@@ -42,10 +42,11 @@ export default function TermsNonprofits() {
         offers a charitable giving platform (the “<b>Platform</b>”) through
         which we accept and receive charitable contributions from donors (“
         <b>Donors</b>”) and make grants to qualified participating nonprofit
-        organizations (“<b>NPOs</b>”, “<b>you</b>” or “<b>your</b>”) to advance
-        their charitable missions. The Platform enables Donors to make donations
-        of fiat currency, cryptocurrencies and securities, and make grant
-        recommendations to NPOs.
+        organizations and fiscally sponsored individuals, unincorporated groups
+        and companies (together, “<b>NPOs</b>”, “<b>you</b>” or “<b>your</b>”)
+        to advance their charitable missions. The Platform enables Donors to
+        make donations of fiat currency, cryptocurrencies and securities, and
+        make grant recommendations to NPOs.
       </p>
 
       <p>
@@ -67,7 +68,7 @@ export default function TermsNonprofits() {
         to these Terms on behalf of an organization or legal entity, you
         represent and warrant that you are authorized to agree to these Terms on
         that organization’s or entity’s behalf and bind them to these Terms (in
-        which case, the references to “you” and “your'' in these Terms, except
+        which case, the references to “you” and “your” in these Terms, except
         for in this sentence, refer to that organization or entity). You further
         represent that you have the full authority to enter into and comply with
         the Terms of this Agreement and have obtained the required
@@ -84,8 +85,8 @@ export default function TermsNonprofits() {
         We may revise and update these Terms from time to time in our sole
         discretion. As set out in Section 9(d), a change takes effect seven (7)
         days after we post it, unless the posting states a later date. Earlier
-        versions of these Terms remain available: the version effective October
-        23, 2026 at{" "}
+        versions of these Terms remain available: the version effective from
+        October 23, 2026 until January 4, 2027 at{" "}
         <Link to={href("/terms-of-use-npo-2026-10")}>
           Nonprofit Terms of Use (October 2026)
         </Link>
@@ -107,7 +108,7 @@ export default function TermsNonprofits() {
         The headings and subheadings are for reference only and do not limit the
         terms or application of the applicable section. Your trust is very
         important to us. If you have questions about this Agreement please
-        contact, {EMAILS.hi}.
+        contact {EMAILS.hi}.
       </p>
 
       <ol type="1">
@@ -175,7 +176,7 @@ export default function TermsNonprofits() {
                   principal and income are maintained in the Fund and are
                   available for expenditure by Better Giving. Although we view
                   contributions in the Fund as long-term investments with
-                  principal remaining intact to support NPO’s in furtherance of
+                  principal remaining intact to support NPOs in furtherance of
                   our mission, we also believe in your right to organizational
                   autonomy and allow for Withdrawal at the discretion of Better
                   Giving. Any Withdrawal requests are reviewed and processed on
@@ -198,23 +199,23 @@ export default function TermsNonprofits() {
           <h3>Grant Eligibility</h3>
           <ol type="a">
             <li>
-              We take steps to confirm that each NPO is a qualified nonprofit
-              organization in good standing.
+              We take steps to confirm that each NPO meets the requirements
+              below that apply to it.
               <ol type="1">
                 <li>
                   <U>
-                    <i>US Charities</i>
+                    <i>U.S. Charities</i>
                   </U>
-                  . If you are legally registered in the United States, we take
-                  steps to confirm that you are recognized by the Internal
-                  Revenue Service as exempt from federal income tax under
-                  Internal Revenue Code 501(c)(3), and have public charity
-                  status under section 509(a)(1) or 509(a)(2), and that such
-                  recognition is not currently revoked.
+                  . If you are legally registered in the United States and are
+                  not a fiscally sponsored NPO, we take steps to confirm that
+                  you are recognized by the Internal Revenue Service as exempt
+                  from federal income tax under Internal Revenue Code 501(c)(3),
+                  and have public charity status under section 509(a)(1) or
+                  509(a)(2), and that such recognition is not currently revoked.
                 </li>
                 <li>
                   <U>
-                    <i>Non-US Charities</i>
+                    <i>Non-U.S. Charities</i>
                   </U>
                   . If you are legally registered outside of the United States,
                   we take steps to confirm that you are recognized as the
@@ -243,7 +244,7 @@ export default function TermsNonprofits() {
                   . Individuals resident in the United States, unincorporated
                   groups based in the United States and companies organized in
                   the United States, carrying out a charitable project, may
-                  receive grants only as fiscally sponsored grantees under the
+                  receive grants only as fiscally sponsored NPOs under the
                   Fiscal Sponsorship and Grant Agreement, on the additional
                   conditions it sets out. Outside the United States, an
                   individual, unincorporated group or company is not eligible,
@@ -348,7 +349,7 @@ export default function TermsNonprofits() {
             <li>
               We reserve the right to request any additional information we may
               require to assess your eligibility as a qualified NPO, on an
-              ongoing basis and at our sole discretion..
+              ongoing basis and at our sole discretion.
             </li>
           </ol>
         </li>
@@ -572,7 +573,7 @@ export default function TermsNonprofits() {
                   <U>External Bank Transfer Fees</U>. External fees are applied
                   by the transacting banks when funds are granted out from
                   Better Giving to a nonprofit bank account. These could include
-                  just the transaction costs, or if required — currency exchange
+                  just the transaction costs, or, if required, currency exchange
                   costs.
                 </li>
                 <li>
@@ -590,7 +591,7 @@ export default function TermsNonprofits() {
           <ol type="a">
             <li>
               You represent and warrant to us that: (i) you are, and at all
-              times during the term of this Agreement will remain, a eligible
+              times during the term of this Agreement will remain, an eligible
               NPO as described in Section 2(a); (ii) you will utilize grants
               received from Better Giving solely in a manner that is consistent
               with such status; (iii) you will at all times be in compliance
@@ -609,8 +610,8 @@ export default function TermsNonprofits() {
             <li>
               You agree and acknowledge that all Donors who make grant
               recommendations to support you have not received and will not
-              receive any goods or services of value in return of their Donation
-              to Better Giving, except where such goods or services are
+              receive any goods or services of value in return for their
+              Donation to Better Giving, except where such goods or services are
               disregarded in accordance with guidance provided by the Internal
               Revenue Service.
             </li>
@@ -635,7 +636,7 @@ export default function TermsNonprofits() {
               provide, material support or resources to any individual or entity
               that commits, attempts to commit, advocates, facilitates, or
               participates in terrorist acts, or has committed, attempted to
-              commit, facilitate, or participated in terrorist acts.
+              commit, facilitated, or participated in terrorist acts.
             </li>
             <li>
               You agree to indemnify, hold harmless, and, at our option, defend
@@ -798,7 +799,7 @@ export default function TermsNonprofits() {
             <li>
               This Agreement, together with any other documents incorporated
               herein by reference constitutes the entire Agreement between us
-              and supersedes all previous negotiation, understandings and
+              and supersedes all previous negotiations, understandings and
               agreements between us in relation to its subject matter.
             </li>
             <li>

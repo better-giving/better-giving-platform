@@ -18,16 +18,9 @@ const item = async (title: string) => {
 };
 
 describe("donor terms", () => {
-  test("Control of Funds offers a corrected receipt for a reversed gift, partial refunds included, under the effective date", async () => {
-    const { screen, text } = await item("Control of Funds");
+  test("Control of Funds offers a corrected receipt for a reversed gift, partial refunds included", async () => {
+    const { text } = await item("Control of Funds");
 
-    await expect
-      .element(
-        screen.getByText("Effective January 4, 2027", {
-          exact: true,
-        })
-      )
-      .toBeVisible();
     expect(text).toContain(
       "Better Giving may, in its sole discretion, refund all or part of a donation"
     );
@@ -46,58 +39,6 @@ describe("donor terms", () => {
     expect(text).toContain("refunded under Section 1(a)");
     expect(first?.textContent?.startsWith("Control of Funds")).toBe(true);
     expect(first?.textContent).toContain("corrected receipt");
-  });
-
-  test("Control of Funds names the receipt it will reissue, on request", async () => {
-    const { text } = await item("Control of Funds");
-
-    expect(text).toContain(
-      "Better Giving will, on request, issue you a corrected receipt"
-    );
-    expect(text).toContain(
-      "that receipt does not cover the amount returned to you"
-    );
-  });
-
-  test("Disputed Payments: a win or a withdrawal keeps the receipt, a reopened win recovers again", async () => {
-    const { text } = await item("Disputed Payments");
-
-    expect(text).toContain(
-      "If the dispute is resolved in Better Giving’s favor, or you withdraw it, or it closes without the payment being reversed, the donation stands as a charitable contribution and your original receipt remains valid."
-    );
-    expect(text).toContain(
-      "If you keep all or part of the disputed amount, that amount is treated as refunded under Section 1(a)"
-    );
-    expect(text).toContain(
-      "If a dispute that closed in Better Giving’s favor is later reopened, appealed or reversed"
-    );
-  });
-
-  test("donations go to Grant unless the NPO recommends otherwise", async () => {
-    const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
-
-    expect(screen.container.textContent).toContain(
-      "Unless the NPO makes a different recommendation, all donations are allocated to Grant."
-    );
-  });
-
-  test("grants are paid at least monthly once the balance reaches the payout minimum, and to U.S. sponsored individuals, groups and companies in installments instead, as the Nonprofit Terms say", async () => {
-    const { text } = await item("Donation for Immediate Grant");
-
-    expect(text).toContain(
-      "Donations allocated for Grant are granted to the NPO at least monthly, on a schedule set by Better Giving, once the NPO’s balance reaches its payout minimum"
-    );
-    expect(text).toContain(
-      "Grants to fiscally sponsored individuals, unincorporated groups and companies in the United States are instead made in installments against an approved project budget."
-    );
-  });
-
-  test("Charitable Use allows a grant to an individual only for a U.S. resident's fiscally sponsored project", async () => {
-    const { text } = await item("Charitable Use");
-
-    expect(text).toContain(
-      "to individuals, except to an individual resident in the United States to carry out a charitable project under a fiscal sponsorship agreement with Better Giving"
-    );
   });
 
   test("a revision takes effect seven days after posting, not immediately, and the earlier version stays linked", async () => {

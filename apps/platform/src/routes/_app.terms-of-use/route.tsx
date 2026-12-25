@@ -31,7 +31,7 @@ export default function TermsDonors() {
 
       <p>
         These Terms of Use (the “<b>Terms</b>”) are a binding contract (“
-        <b>Agreement</b>”) by and between you (“<b>you.</b>” “<b>your,</b>” or “
+        <b>Agreement</b>”) by and between you (“<b>you</b>,” “<b>your</b>,” or “
         <b>Donors</b>”) and <b>Better Giving</b>, Inc. (“Better Giving,” “
         <b>we</b>,” “<b>us</b>,” or “<b>our</b>”). Better Giving is a public
         charity recognized by the Internal Revenue Service (the “IRS”) under
@@ -42,7 +42,8 @@ export default function TermsDonors() {
         Better Giving provides and offers a charitable giving platform (the “
         <b>Platform</b>”) which enables Donors to make charitable contributions
         to Better Giving and make grant recommendations to qualified nonprofit
-        organization(s) (“<b>NPOs</b>”) on the Platform to advance their
+        organizations and fiscally sponsored individuals, unincorporated groups
+        and companies (together, “<b>NPOs</b>”) on the Platform to advance their
         missions. Better Giving accepts contributions of fiat currency,
         cryptocurrency and securities from Donors on the Platform and makes
         charitable grants to NPOs.
@@ -68,7 +69,8 @@ export default function TermsDonors() {
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
         unless the posting states a later date. The earlier version of these
-        Terms, effective October 23, 2026, remains available at{" "}
+        Terms, effective from October 23, 2026 until January 4, 2027, remains
+        available at{" "}
         <Link to={href("/terms-of-use-2026-10")}>
           Donor Terms of Use (October 2026)
         </Link>
@@ -163,16 +165,17 @@ export default function TermsDonors() {
               will take steps to confirm that each NPO you make grant
               recommendations to, is registered as a public charity in good
               standing under Section 501(c)(3) of the Internal Revenue Code or
-              in the case of non-US organizations, recognized as the equivalent
-              of a charitable organization by the appropriate regulatory and/or
-              governmental agencies in the relevant jurisdiction or, for a
-              fiscally sponsored project, that it meets the conditions of its
-              fiscal sponsorship agreement with Better Giving. If circumstances
-              make it impossible or inappropriate to disburse funds to the
-              recommended charitable organization, we may, at our sole
-              discretion, select an alternate charitable organization to receive
-              the grant. You acknowledge that the ultimate discretion in
-              fulfilling a grant recommendation rests with Better Giving.
+              in the case of non-U.S. organizations, recognized as the
+              equivalent of a charitable organization by the appropriate
+              regulatory and/or governmental agencies in the relevant
+              jurisdiction or, for a fiscally sponsored project, that it meets
+              the conditions of its Fiscal Sponsorship and Grant Agreement with
+              Better Giving. If circumstances make it impossible or
+              inappropriate to disburse funds to the recommended charitable
+              organization, we may, at our sole discretion, select an alternate
+              charitable organization to receive the grant. You acknowledge that
+              the ultimate discretion in fulfilling a grant recommendation rests
+              with Better Giving.
             </li>
             <li>
               <b>Donor Fees</b>. NPOs may elect to have Donor Fees set as either
@@ -188,10 +191,10 @@ export default function TermsDonors() {
               with the Internal Revenue Code, grants are not permitted for
               non-charitable purposes; to individuals, except to an individual
               resident in the United States to carry out a charitable project
-              under a fiscal sponsorship agreement with Better Giving; for
-              political purposes or to support political campaign activities; or
-              for any purpose that would provide benefits, goods or services to
-              Donors or other related parties.
+              under a Fiscal Sponsorship and Grant Agreement with Better Giving;
+              for political purposes or to support political campaign
+              activities; or for any purpose that would provide benefits, goods
+              or services to Donors or other related parties.
             </li>
           </ol>
         </li>
@@ -230,7 +233,7 @@ export default function TermsDonors() {
               Policy both principal and income are available for expenditure by
               Better Giving. Although we view contributions in the Fund as
               long-term investments with principal remaining intact to support
-              NPO’s in furtherance of our mission, we also believe in an NPO’s
+              NPOs in furtherance of our mission, we also believe in an NPO’s
               right to organizational autonomy and allow for Withdrawal at the
               discretion of Better Giving.
             </li>
@@ -255,7 +258,7 @@ export default function TermsDonors() {
           <h3>Indemnity, Warranties and Disclaimers.</h3>
           <ol className="list-[lower-alpha]">
             <li>
-              You agree to indemnify, hold harmless, and, defend Better Giving
+              You agree to indemnify, hold harmless, and defend Better Giving
               and its affiliates and each of its and their officers, directors,
               employees, licensees, agents and vendors from and against all
               claims, costs, losses, damages, expenses (including attorneys’
@@ -265,7 +268,7 @@ export default function TermsDonors() {
               Terms. Better Giving reserves the right to assume the exclusive
               defense and control of any matter otherwise subject to
               indemnification by you and, in such case, you agree to cooperate
-              with Better Giving’ defense of such claim.
+              with Better Giving’s defense of such claim.
             </li>
             <li>
               YOU ACKNOWLEDGE THAT OUR PERFORMANCE HEREUNDER IS PROVIDED ON AN
@@ -287,7 +290,7 @@ export default function TermsDonors() {
           should seek independent professional advice from an individual who is
           licensed and qualified in the area for which such advice would be
           appropriate. We do not offer any tax or legal advice. Please consider
-          working with a tax professional, account and/or attorney to address
+          working with a tax professional, accountant and/or attorney to address
           any questions you may have concerning the impact of using the Platform
           to make donations. You agree and acknowledge that it is your
           responsibility to consult with any tax professionals regarding the

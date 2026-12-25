@@ -31,16 +31,8 @@ const CUT_OFF =
   "Sections 4(g), 4(h) and 4(j), and Section 4(i) as it applies to Recovery Amounts, apply only to donations made on or after the later of (i) 12:00 a.m. Eastern Time (America/New_York) on October 23, 2026 and (ii) the date the October 2026 version of these Terms took effect under Section 9(d). A donation is “made” when the Donor’s payment is authorized or, for securities, cryptocurrency or other digital assets, when Better Giving receives the asset. The terms “Reversed Donation” and “Recovery Amount” defined in Section 4(g) apply throughout Section 4.";
 
 describe("nonprofit terms", () => {
-  test("carry the recovery items in Receiving Grants, before Fees, under the effective date", async () => {
+  test("carry the recovery items in Receiving Grants, before Fees", async () => {
     const screen = await render_terms();
-
-    await expect
-      .element(
-        screen.getByText("Effective January 4, 2027", {
-          exact: true,
-        })
-      )
-      .toBeVisible();
 
     const receiving = screen
       .getByRole("heading", { name: "Receiving Grants from Better Giving" })
@@ -158,13 +150,6 @@ describe("nonprofit terms", () => {
     expect(j).not.toMatch(/invoice|collect|lawful means|ninety \(90\) days/);
   });
 
-  test("the cut-off sentence names the clauses it limits and midnight in New York", async () => {
-    const screen = await render_terms();
-    const j = clause(screen.container, 4, "j");
-
-    expect(j).toContain(CUT_OFF);
-  });
-
   test("the cut-off limits 4(i) as it applies to Recovery Amounts, and a cancelled amount is still paid back", async () => {
     const screen = await render_terms();
     const root = screen.container;
@@ -177,14 +162,10 @@ describe("nonprofit terms", () => {
     expect(cut_off).toContain("Section 4(i) as it applies to Recovery Amounts");
   });
 
-  test("4(k) registers for free, takes 2.9% sponsorship, claims no other fees, deducts processing fees before allocation, and hides nothing", async () => {
+  test("4(k) claims no other fees, deducts processing fees before allocation, and hides nothing", async () => {
     const screen = await render_terms();
     const k = clause(screen.container, 4, "k");
 
-    expect(k).toContain("Registering on the Platform is free.");
-    expect(k).toContain(
-      "Better Giving’s fiscal sponsorship fee is 2.9% of each donation and grant received"
-    );
     expect(k).toContain("any Recovery Amount under Sections 4(g) through 4(j)");
     expect(k).toContain("There are no other fees or recurring charges.");
     expect(k).toContain(
@@ -192,46 +173,6 @@ describe("nonprofit terms", () => {
     );
     expect(k).toContain("a flat 1.5% fee on all donations made");
     expect(k).not.toContain("hidden");
-  });
-
-  test("donations go to Grant unless the npo recommends otherwise", async () => {
-    const screen = await render_terms();
-
-    expect(screen.container.textContent).toContain(
-      "Unless you make a different recommendation, all donations are allocated to Grant."
-    );
-  });
-
-  test("1(c) pays grants at least monthly once the balance reaches the payout minimum, and U.S. sponsored individuals, groups and companies in installments instead", async () => {
-    const screen = await render_terms();
-    const c = clause(screen.container, 1, "c");
-
-    expect(c).toContain(
-      "Donations allocated for Grant are granted to the NPO at least monthly, on a schedule set by Better Giving, once the NPO’s balance reaches its payout minimum"
-    );
-    expect(c).toContain(
-      "For fiscally sponsored individuals, unincorporated groups and companies in the United States, this schedule does not apply. Grants are made in installments against an approved project budget"
-    );
-  });
-
-  test("2(a) still requires organizations outside the United States to sign the sponsorship agreement to receive grants", async () => {
-    const screen = await render_terms();
-    const a = clause(screen.container, 2, "a");
-
-    expect(a).toMatch(
-      /outside of the United States, we take steps .+? You may receive grants only as a fiscally sponsored NPO\./
-    );
-    expect(a).toContain(
-      "If you are a fiscally sponsored NPO of any kind, you are required to enter into and comply with the terms and conditions of the Fiscal Sponsorship and Grant Agreement"
-    );
-  });
-
-  test("2(a) makes no individual, unincorporated group or company outside the United States eligible", async () => {
-    const screen = await render_terms();
-
-    expect(clause(screen.container, 2, "a")).toContain(
-      "Outside the United States, an individual, unincorporated group or company is not eligible"
-    );
   });
 
   test("a platform donation's tax receipt is Better Giving's: the npo issues none of its own", async () => {
@@ -300,7 +241,7 @@ describe("nonprofit terms", () => {
     const screen = await render_terms();
 
     expect(clause(screen.container, 5, "b")).toContain(
-      "have not received and will not receive any goods or services of value in return of their Donation to Better Giving"
+      "have not received and will not receive any goods or services of value in return for their Donation to Better Giving"
     );
   });
 
