@@ -20,6 +20,7 @@ import { user } from "../schema/auth";
 import {
   campaign_members,
   campaigns,
+  supporter_campaigns,
   type TCampaignStatus,
   type TCampaignType,
 } from "../schema/campaign";
@@ -31,6 +32,7 @@ import { subscriptions } from "../schema/subscription";
 import { v_campaign_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
 import type { DbOrTx } from "./helpers";
+import { npo_slug_owner } from "./npo";
 
 export interface ICampaignInput {
   id: string;
@@ -75,18 +77,21 @@ const raised = sql`COALESCE(${v_campaign_total_usd.total}, 0)`.mapWith(
   v_campaign_total_usd.total
 );
 
+/** what `present` reads, off campaigns joined to its owner, creator and total */
+export const campaign_columns = {
+  campaign: campaigns,
+  raised,
+  owner_slug: npos.slug,
+  owner_published: npos.published,
+  owner_name: npos.name,
+  owner_image: npos.image,
+  owner_logo: npos.logo,
+  creator_name: sql<string>`${user.first_name} || ' ' || ${user.last_name}`,
+};
+
 function campaign_query() {
   return db
-    .select({
-      campaign: campaigns,
-      raised,
-      owner_slug: npos.slug,
-      owner_published: npos.published,
-      owner_name: npos.name,
-      owner_image: npos.image,
-      owner_logo: npos.logo,
-      creator_name: sql<string>`${user.first_name} || ' ' || ${user.last_name}`,
-    })
+    .select(campaign_columns)
     .from(campaigns)
     .innerJoin(npos, eq(npos.id, campaigns.owner_npo_id))
     .innerJoin(user, eq(user.id, campaigns.creator_id))
@@ -96,7 +101,7 @@ function campaign_query() {
     );
 }
 
-function present(
+export function present(
   row: Awaited<ReturnType<ReturnType<typeof campaign_query>["where"]>>[number]
 ) {
   const { target_number, target_smart, ...rest } = row.campaign;
@@ -117,6 +122,10 @@ function present(
 
 export type ICampaignRow = ReturnType<typeof present>;
 
+/** a nonprofit's own campaigns, without the ones supporters started for it:
+ * those change only through `supporter-campaign.ts` */
+export const is_own_campaign = sql`NOT EXISTS (SELECT 1 FROM ${supporter_campaigns} WHERE ${supporter_campaigns.id} = ${campaigns.id})`;
+
 /** admin list. a campaign folded from a multi-beneficiary fund is left out:
  * that fund keeps its own page and editor (see `folded_campaign_public`), so
  * it lists once, as its fund row */
@@ -125,6 +134,7 @@ export async function campaign_list(npo_id: number): Promise<ICampaignRow[]> {
     .where(
       and(
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         sql`(${campaigns.legacy_fund_id} IS NULL OR (SELECT count(*) FROM ${fund_members} WHERE ${fund_members.fund_id} = ${campaigns.legacy_fund_id}) <= 1)`
       )
     )
@@ -136,7 +146,7 @@ export async function campaign_count(npo_id: number): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(campaigns)
-    .where(eq(campaigns.owner_npo_id, npo_id));
+    .where(and(eq(campaigns.owner_npo_id, npo_id), is_own_campaign));
   return row?.n ?? 0;
 }
 
@@ -145,7 +155,11 @@ export async function campaign_get(
   id: string
 ): Promise<ICampaignRow | undefined> {
   const [row] = await campaign_query().where(
-    and(eq(campaigns.id, id), eq(campaigns.owner_npo_id, npo_id))
+    and(
+      eq(campaigns.id, id),
+      eq(campaigns.owner_npo_id, npo_id),
+      is_own_campaign
+    )
   );
   return row && present(row);
 }
@@ -154,7 +168,7 @@ const PG_INT_MAX = 2_147_483_647;
 
 /** public page: draft and unknown stay absent. ended and live both return.
  * an all-digit `org` is the owner's id (a slug is never all digits), any other
- * value its slug */
+ * value its current or a former slug */
 export async function campaign_public(
   org: string,
   campaign_slug: string
@@ -164,9 +178,7 @@ export async function campaign_public(
   if (owner_id !== null && owner_id > PG_INT_MAX) return undefined;
   const [row] = await campaign_query().where(
     and(
-      owner_id === null
-        ? sql`LOWER(${npos.slug}) = LOWER(${org})`
-        : eq(campaigns.owner_npo_id, owner_id),
+      eq(campaigns.owner_npo_id, owner_id ?? npo_slug_owner(org)),
       sql`LOWER(${campaigns.slug}) = LOWER(${campaign_slug})`,
       sql`${campaigns.status} <> 'draft'`
     )
@@ -322,7 +334,7 @@ export async function campaign_live_count(npo_id: number): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(campaigns)
-    .where(and(eq(campaigns.owner_npo_id, npo_id), is_live()));
+    .where(and(eq(campaigns.owner_npo_id, npo_id), is_own_campaign, is_live()));
   return row?.n ?? 0;
 }
 
@@ -388,12 +400,14 @@ export function campaign_accepts(
   return true;
 }
 
+/** a link in use at the nonprofit, or asked for by a request waiting there */
 export async function campaign_slug_taken(
   npo_id: number,
   slug: string,
-  except_id?: string
+  except_id?: string,
+  conn: DbOrTx = db
 ): Promise<boolean> {
-  const rows = await db
+  const rows = await conn
     .select({ id: campaigns.id })
     .from(campaigns)
     .where(
@@ -401,6 +415,18 @@ export async function campaign_slug_taken(
         eq(campaigns.owner_npo_id, npo_id),
         sql`LOWER(${campaigns.slug}) = LOWER(${slug})`
       )
+    )
+    .unionAll(
+      conn
+        .select({ id: supporter_campaigns.id })
+        .from(supporter_campaigns)
+        .where(
+          and(
+            eq(supporter_campaigns.npo_id, npo_id),
+            eq(supporter_campaigns.state, "waiting"),
+            sql`LOWER(${supporter_campaigns.page}->>'slug') = LOWER(${slug})`
+          )
+        )
     );
   return rows.some((r) => r.id !== except_id);
 }
@@ -516,6 +542,7 @@ export async function campaign_update(
       and(
         eq(campaigns.id, id),
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         slug_changes ? sql`${campaigns.published_at} is null` : undefined,
         guard
       )
@@ -555,6 +582,7 @@ export async function campaign_publish(
       and(
         eq(campaigns.id, id),
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         sql`${campaigns.status} <> 'ended'`
       )
     )
@@ -583,6 +611,7 @@ export async function campaign_first_publish(
       and(
         eq(campaigns.id, id),
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         sql`${campaigns.status} <> 'ended'`,
         isNull(campaigns.published_at),
         // an end date already past would publish it closed: the bound `fund_is_open_sql` uses
@@ -605,6 +634,7 @@ export async function campaign_end(
       and(
         eq(campaigns.id, id),
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         sql`${campaigns.status} <> 'ended'`
       )
     )
@@ -750,7 +780,13 @@ export async function campaign_delete(
         .where(and(eq(donations.campaign_id, id), closed_for_good));
       await tx
         .delete(campaigns)
-        .where(and(eq(campaigns.id, id), eq(campaigns.owner_npo_id, npo_id)));
+        .where(
+          and(
+            eq(campaigns.id, id),
+            eq(campaigns.owner_npo_id, npo_id),
+            is_own_campaign
+          )
+        );
       return true;
     });
   } catch (err) {

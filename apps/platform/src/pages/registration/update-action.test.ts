@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { TStatus } from "@/reg/schema";
+import { FOREIGN_DOC } from "$/doc-access";
 import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -157,35 +158,6 @@ describe("update_action — step save", () => {
     }
   );
 
-  test("does not take an fs-details save yet", async () => {
-    await seed("01");
-    await test_db
-      .current!.db.update(registrations)
-      .set({ o_type: "us-npo-no-irs-letter", updated_at: SEEN_AT });
-
-    const res = await settle(
-      update_action("3")({
-        request: new Request(`http://localhost/register/${RID}/3`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            update_type: "fs-details",
-            o_incorporation_state: "Delaware",
-          }),
-        }),
-        params: { reg_id: RID },
-        context: {} as any,
-      } as any)
-    );
-
-    expect(res.status).toBe(400);
-    expect(await reg_get(RID)).toMatchObject({
-      o_incorporation_state: null,
-      updated_at: SEEN_AT,
-    });
-    expect(enqueue).not.toHaveBeenCalled();
-  });
-
   test("an org save carrying a type keeps the stored one", async () => {
     await seed("01");
     await test_db
@@ -284,6 +256,279 @@ describe("update_action — where a save lands", () => {
     expect(res.headers.get("X-Remix-Replace")).toBe("true");
     expect((await reg_get(RID))?.o_bank_id).toBe("999");
   });
+});
+
+describe("update_action — fiscal sponsorship details", () => {
+  const person = {
+    name: "Jane Doe",
+    email: EMAIL,
+    role: "Chair",
+    id_doc: OWN_DOC,
+  };
+  const project = {
+    o_type: "us-model-c",
+    o_legal_entity_type: "Unincorporated association",
+    o_responsible_individuals: [person],
+    o_budget_amount: 500,
+    o_budget_costs: "Supplies",
+    o_payout_holder_type: "person",
+    o_payout_holder_name: person.name,
+  } satisfies Partial<typeof registrations.$inferInsert>;
+  const corporation = {
+    o_type: "us-npo-no-irs-letter",
+    o_legal_entity_type: "Nonprofit corporation",
+    o_ein: "123456789",
+    o_incorporation_state: "Iowa",
+    o_jurisdiction: "Iowa",
+    o_articles_of_incorporation: OWN_DOC,
+    o_good_standing_cert: OWN_DOC,
+    o_ein_letter: OWN_DOC,
+    o_project_budget_summary: "Supplies",
+    o_project_individuals: "Jane Doe",
+  } as const;
+
+  const international = {
+    o_type: "other",
+    o_hq_country: "Kenya",
+    o_registration_number: "ke-1",
+    o_legal_entity_type: "Trust",
+    o_project_description: "Clean water",
+    o_proof_of_reg: OWN_DOC,
+    r_proof_of_identity: OWN_DOC,
+    r_org_role: "other",
+    r_org_role_other: "Lead trustee",
+  } as const;
+
+  const signed = (details: Partial<typeof registrations.$inferInsert>) =>
+    test_db.current!.db.insert(registrations).values({
+      id: RID,
+      r_id: EMAIL,
+      status: "01",
+      r_first_name: "Jane",
+      r_last_name: "Doe",
+      r_org_role: "ceo",
+      rm: "search-engines",
+      o_name: "Test Org",
+      o_hq_country: "United States",
+      o_website: "https://test.org",
+      o_designation: "Charity",
+      o_legal_name: "Test Org",
+      o_jurisdiction: "California",
+      o_project_name: "Training",
+      o_project_purpose: "Literacy",
+      o_project_activities: "Tutoring",
+      o_project_locations: "Schools",
+      o_results_publication: "Blog",
+      // an editable application has nothing sent
+      fsa_released_at: null,
+      o_fsa_template_eid: "first-template",
+      o_fsa_signing_url: "https://anvil.test/sign",
+      o_fsa_signed_doc_url: "https://anvil.test/download/doc",
+      o_fsa_doc_eid: "doc",
+      o_bank_id: "111",
+      o_bank_statement: OWN_DOC,
+      ...details,
+    });
+  const save = (fields: object) =>
+    settle(
+      update_action("3")({
+        request: new Request(`http://localhost/register/${RID}/details`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ update_type: "fs-details", ...fields }),
+        }),
+        params: { reg_id: RID },
+      } as any)
+    );
+
+  test("the org step cannot move a project to another country", async () => {
+    await signed(project);
+    expect(
+      (await save({ update_type: "org", o_hq_country: "Canada" })).status
+    ).toBe(400);
+    expect((await reg_get(RID))?.o_hq_country).toBe("United States");
+  });
+
+  test.each([
+    ["a new signer name", { r_first_name: "Jill" }],
+    ["a role described in other words", { r_org_role_other: "Trustee" }],
+  ])(
+    "international: %s clears the signed agreement, and the save goes to the summary",
+    async (_, edit) => {
+      await signed(international);
+
+      const res = await save({ update_type: "contact", ...edit });
+
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        ...edit,
+        o_fsa_signed_doc_url: null,
+      });
+    }
+  );
+
+  // the documents step posts all three fields, changed or not
+  test.each([
+    ["another registration document", `${STORE}/docs/u-1/new-reg.pdf`, true],
+    ["the same documents", OWN_DOC, false],
+  ])(
+    "international: saving %s takes back only an agreement signed over others",
+    async (_, o_proof_of_reg, revoked) => {
+      await signed(international);
+
+      const res = await save({
+        update_type: "fsa-doc",
+        o_registration_number: international.o_registration_number,
+        r_proof_of_identity: international.r_proof_of_identity,
+        o_proof_of_reg,
+      });
+
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        o_proof_of_reg,
+        o_fsa_signing_url: revoked ? null : "https://anvil.test/sign",
+        o_fsa_signed_doc_url: revoked
+          ? null
+          : "https://anvil.test/download/doc",
+        o_fsa_doc_eid: revoked ? null : "doc",
+        o_fsa_template_eid: revoked ? null : "first-template",
+      });
+    }
+  );
+
+  test.each([
+    ["a project name for a person", { o_payout_holder_name: "Test Org" }],
+    [
+      "a holder outside the project",
+      { o_payout_holder_name: "Another Person" },
+    ],
+    [
+      "removing the selected holder",
+      { o_responsible_individuals: [{ ...person, name: "June Doe" }] },
+    ],
+  ] as const)("rejects %s in a partial project save", async (_, edit) => {
+    await signed(project);
+    expect((await save(edit)).status).toBe(400);
+    expect(await reg_get(RID)).toMatchObject({
+      ...project,
+      o_fsa_doc_eid: "doc",
+    });
+  });
+
+  test("accepts an unanswered draft but refuses an incomplete holder choice", async () => {
+    await test_db.current!.db.insert(registrations).values({
+      id: RID,
+      r_id: EMAIL,
+      status: "01",
+      o_type: "us-model-c",
+      o_name: "Test Org",
+    });
+    expect((await save({ o_budget_amount: 500 })).status).toBe(302);
+    expect((await save({ o_payout_holder_type: "person" })).status).toBe(400);
+    expect((await save({ o_payout_holder_name: "Test Org" })).status).toBe(400);
+    expect(await reg_get(RID)).toMatchObject({
+      o_budget_amount: 500,
+      o_payout_holder_type: null,
+      o_payout_holder_name: null,
+    });
+  });
+
+  test.each([
+    [
+      "articles of incorporation",
+      corporation,
+      { o_articles_of_incorporation: OTHERS_DOC },
+    ],
+    [
+      "a good standing certificate",
+      corporation,
+      { o_good_standing_cert: OTHERS_DOC },
+    ],
+    ["an EIN letter", corporation, { o_ein_letter: OTHERS_DOC }],
+    [
+      "a budget document",
+      project,
+      // the summary is cleared so that the file alone is a valid budget
+      {
+        o_budget_doc: OTHERS_DOC,
+        o_budget_amount: null,
+        o_budget_costs: null,
+      },
+    ],
+    [
+      "a responsible individual's ID",
+      project,
+      { o_responsible_individuals: [{ ...person, id_doc: OTHERS_DOC }] },
+    ],
+  ] as const)(
+    "refuses %s from another user's uploads, writing nothing",
+    async (_, details, edit) => {
+      await signed(details);
+      const before = await reg_get(RID);
+
+      const res = await save(edit);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ message: FOREIGN_DOC });
+      expect(await reg_get(RID)).toEqual(before);
+    }
+  );
+
+  test("rejects a save that mixes in another path's fields", async () => {
+    await signed(project);
+    const res = await save({
+      o_budget_amount: 700,
+      o_incorporation_state: "Maine",
+    });
+    expect(res.status).toBe(400);
+    expect(await reg_get(RID)).toMatchObject({
+      ...project,
+      o_fsa_doc_eid: "doc",
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["budget", project, { o_budget_amount: 700 }],
+    [
+      "budget upload",
+      project,
+      { o_budget_doc: OWN_DOC, o_budget_amount: null, o_budget_costs: null },
+    ],
+    [
+      "people",
+      project,
+      { o_responsible_individuals: [{ ...person, role: "Treasurer" }] },
+    ],
+    [
+      "identity document",
+      project,
+      {
+        o_responsible_individuals: [
+          { ...person, id_doc: `${STORE}/docs/u-1/photo.pdf` },
+        ],
+      },
+    ],
+    ["incorporation state", corporation, { o_incorporation_state: "Maine" }],
+  ] as const)(
+    "a change to %s is saved and returns to the summary",
+    async (_, details, edit) => {
+      await signed({
+        ...details,
+        o_fsa_template_eid: null,
+        o_fsa_signing_url: null,
+        o_fsa_signed_doc_url: null,
+        o_fsa_doc_eid: null,
+      });
+      const res = await save(edit);
+      expect(res.headers.get("location")).toBe("../5");
+      expect(await reg_get(RID)).toMatchObject({
+        ...details,
+        ...edit,
+        ...(details === corporation && { o_jurisdiction: "Maine" }),
+      });
+    }
+  );
 });
 
 describe("update_action — document urls", () => {

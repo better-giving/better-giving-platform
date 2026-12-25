@@ -73,6 +73,71 @@ const stripe_only = (o: Partial<IReg> = {}) =>
     ...o,
   });
 
+describe("a fiscal sponsorship in review", () => {
+  const sent_at = "2026-12-24T00:00:00.000Z";
+  const w9 = { w9_sent_at: sent_at, o_w9_doc_eid: "w9-doc" };
+  const fsa = {
+    fsa_released_at: sent_at,
+    o_fsa_signed_doc_url: "https://s/signed",
+  };
+
+  test.each<[string, Partial<IReg>]>([
+    ["a project's W-9 and agreement", { o_type: "us-model-c", ...w9, ...fsa }],
+    ["the only document it signs", { o_type: "other", ...fsa }],
+  ])("%s signed: staff are told to approve", async (_, o) => {
+    await handle_reg_updated(reg({ status: "02", ...o }));
+
+    expect(send_alert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: "Application signed and ready to approve",
+        action: expect.objectContaining({
+          url: "http://x/platform/applications/reg-1",
+        }),
+      })
+    );
+    expect(create_deal).not.toHaveBeenCalled();
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, Partial<IReg>]>([
+    ["its W-9 is signed and its agreement isn't sent", w9],
+    [
+      "its agreement is signed and its W-9 isn't",
+      { ...fsa, w9_sent_at: sent_at },
+    ],
+  ])("a project alerts nobody while %s", async (_, o) => {
+    await handle_reg_updated(reg({ status: "02", o_type: "us-model-c", ...o }));
+
+    expect(send_alert).not.toHaveBeenCalled();
+    expect(create_deal).not.toHaveBeenCalled();
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("a refused alert is reported, and the company is still synced", async () => {
+    const refusal = new Error("slack invalid_auth");
+    send_alert.mockRejectedValueOnce(refusal);
+
+    await handle_reg_updated(
+      stripe_only({ status: "02", o_type: "other", ...fsa })
+    );
+
+    expect(report_error).toHaveBeenCalledWith(refusal, {
+      reg_id: "reg-1",
+      during: "signed alert",
+    });
+    expect(update_or_create_company).toHaveBeenCalledOnce();
+  });
+
+  test("on submit, is announced to sales", async () => {
+    await handle_reg_updated(reg({ status: "02", o_type: "us-model-c" }));
+
+    expect(send_alert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: "New application submitted for review" })
+    );
+    expect(create_deal).toHaveBeenCalledOnce();
+  });
+});
+
 describe("registration status mails", () => {
   test("an approval for a blank first and org name greets and names without a placeholder", async () => {
     await handle_reg_updated(reg({ status: "03", status_approved_npo_id: 42 }));

@@ -117,7 +117,7 @@ describe("agreement_of", () => {
         o_legal_entity_type: "Unincorporated association",
         o_hq_country: "United States",
         o_registration_number: "mc-99",
-        // the agreement step's typed fields must not win for model c
+        // the agreement form's typed fields must not win for model c
         o_project_budget_summary: "typed summary",
         o_project_individuals: "typed individuals",
         ...attachment,

@@ -4,6 +4,7 @@ import { fund_closes_at } from "@/campaign/is-open";
 import { all_method_ids, freqs_default } from "@/donations/form-terms";
 import { to_text } from "@/helpers/portable-text";
 import type { DonateMethodId, IIncrement, TFrequency } from "@/schemas";
+import { is_own_campaign } from "../pg/queries/campaign";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { reachable_npos } from "../pg/queries/npo-access";
 import { campaigns } from "../pg/schema/campaign";
@@ -232,6 +233,7 @@ export async function list_campaigns(
     .where(
       and(
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         status ? status_sql(status as CampaignStatus) : undefined,
         older(sql`${campaigns.created_at}`, sql`${campaigns.id}`, cursor)
       )
@@ -299,7 +301,13 @@ export async function read_campaign_detail(
     .select(campaign_cols)
     .from(campaigns)
     .innerJoin(npos, eq(npos.id, campaigns.owner_npo_id))
-    .where(and(eq(campaigns.id, id), eq(campaigns.owner_npo_id, npo_id)));
+    .where(
+      and(
+        eq(campaigns.id, id),
+        eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign
+      )
+    );
   return row ? detail_of(row) : null;
 }
 
@@ -418,7 +426,7 @@ function form_of(row: FormRow, npo_id: number) {
     row.recipient_fund_id !== null && row.fund_owner === npo_id;
   return {
     id: row.id,
-    // the form's label; `name` is the recipient donors see. the admin list's
+    // the form's label; `name` is the recipient's at creation. the admin list's
     // fallback, so an unlabelled form reads as it does there
     name: row.tag || row.name,
     // the donor page turns away only an inactive form; a null status is live
@@ -590,7 +598,13 @@ async function require_own_campaign(
   const [row] = await db
     .select({ id: campaigns.id })
     .from(campaigns)
-    .where(and(eq(campaigns.id, id), eq(campaigns.owner_npo_id, npo_id)));
+    .where(
+      and(
+        eq(campaigns.id, id),
+        eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign
+      )
+    );
   if (!row)
     return not_found(`Campaign ${id} does not exist for this nonprofit.`);
   return null;
@@ -792,7 +806,10 @@ function gift_query(db: DbOrTx) {
       donation_tributes,
       eq(donation_tributes.donation_id, donations.id)
     )
-    .leftJoin(campaigns, eq(campaigns.id, donations.campaign_id));
+    .leftJoin(
+      campaigns,
+      and(eq(campaigns.id, donations.campaign_id), is_own_campaign)
+    );
 }
 
 export async function list_donations(
@@ -1206,6 +1223,7 @@ export async function get_results(
     .where(
       and(
         eq(campaigns.owner_npo_id, npo_id),
+        is_own_campaign,
         campaign_id ? eq(campaigns.id, campaign_id) : undefined
       )
     )

@@ -27,6 +27,11 @@ interface Props {
   specs: FileSpec;
   /** opts into the document row with Replace and Remove and supplies its format hint */
   document_hint?: string;
+  /** shows `document_hint` only while the field holds no file */
+  empty_hint?: boolean;
+  /** the text and the name of the button that picks another file. without one
+   * it reads "Replace" and is named after `dropzone_name` */
+  replace_label?: string;
   error?: string;
   /** hands the accepted file to the app's upload endpoint and resolves to the
    * stored url. injected: the endpoint is the app's, not the design system's. */
@@ -61,6 +66,11 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
   const [replace_err, set_replace_err] = useState<string>();
   const stored =
     props.document_hint && is_url(props.value) ? props.value : undefined;
+
+  const hint =
+    props.empty_hint && props.value && props.value !== "failure"
+      ? undefined
+      : props.document_hint;
 
   // a pick or removal swaps the focused control; focus stays put when the
   // applicant is on another field while the document uploads
@@ -160,9 +170,7 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
 
   const error = props.error || (stored && replace_err);
   const described_by =
-    [error && error_id, props.document_hint && hint_id]
-      .filter(Boolean)
-      .join(" ") || undefined;
+    [error && error_id, hint && hint_id].filter(Boolean).join(" ") || undefined;
 
   const api = useFileUpload({
     translations: { dropzone: props.dropzone_name },
@@ -242,11 +250,16 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
               size="sm"
               ref={replace_ref}
               disabled={props.disabled}
-              aria-label={`Replace ${props.dropzone_name}`}
+              aria-label={
+                props.replace_label
+                  ? undefined
+                  : `Replace ${props.dropzone_name}`
+              }
               aria-describedby={described_by}
               onClick={() => api.openFilePicker()}
             >
-              <FileUp aria-hidden className="size-3" /> Replace
+              <FileUp aria-hidden className="size-3" />{" "}
+              {props.replace_label ?? "Replace"}
             </Button>
             <Button
               variant="ghost"
@@ -340,9 +353,9 @@ export function FileDropzone({ ref, ...props }: Props & { ref?: Ref<El> }) {
       <span id={error_id} className="field-err mt-1 empty:hidden">
         {error}
       </span>
-      {props.document_hint && (
+      {hint && (
         <p id={hint_id} className="mt-2 text-sm text-gray-11">
-          {props.document_hint}
+          {hint}
         </p>
       )}
     </FileUpload.RootProvider>

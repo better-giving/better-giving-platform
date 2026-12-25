@@ -16,7 +16,7 @@ vi.mock("#/.server/auth", () => ({
 import { bank_statement_spec } from "#/components/bank-details/recipient-details/spec";
 import { img_spec as funds_img_spec } from "#/pages/funds/common";
 import { upload_limits } from "@/constants/upload";
-import { fileSpec as fsa_spec } from "./_app.register.$reg_id._steps.3/fsa/types";
+import { file_spec as registration_spec } from "./_app.register.$reg_id._steps.details/schema";
 import { bannerSpec, logoSpec } from "./admin.$id.organization/schema";
 import { img_spec as program_img_spec } from "./admin.$id.program-editor.$program_id/common";
 import { action } from "./api.file-upload";
@@ -193,8 +193,10 @@ describe("file upload", () => {
 });
 
 describe("upload size limits", () => {
-  test("the fsa dropzone's limit fits under the server cap", () => {
-    expect(fsa_spec.mbLimit * 1e6).toBeLessThanOrEqual(upload_limits.max_bytes);
+  test("the registration dropzones' limit fits under the server cap", () => {
+    expect(registration_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+      upload_limits.max_bytes
+    );
   });
 });
 

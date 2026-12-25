@@ -97,6 +97,9 @@ export const registrations = pgTable(
     // must accept only this weld-data eid, and it lives in its own column
     // rather than in `user.w_form`, the user's referral w-form
     o_w9_weld_eid: text("o_w9_weld_eid"),
+    // when staff last sent the w-9 for signing; the agreement's is
+    // `fsa_released_at`
+    w9_sent_at: timestamptz("w9_sent_at"),
     // document group eid of the signed w-9
     o_w9_doc_eid: text("o_w9_doc_eid"),
 

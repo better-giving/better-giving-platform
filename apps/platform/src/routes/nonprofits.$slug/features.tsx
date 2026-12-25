@@ -6,10 +6,11 @@ import {
   ZapIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { SavingsCoverage } from "#/components/savings-coverage";
 
 interface Item {
   title: string;
-  description: string;
+  description: ReactNode;
   result: string;
   icon: ReactNode;
 }
@@ -31,8 +32,11 @@ export const items: Item[] = [
   },
   {
     title: "Bulletproof Security & Compliance",
-    description:
-      "Card data is handled by Stripe (PCI SAQ A). Savings are held in FDIC-insured accounts.",
+    description: (
+      <>
+        Card data is handled by Stripe (PCI SAQ A). <SavingsCoverage />
+      </>
+    ),
     result: "Result: Sleep easy knowing everything's secure.",
     icon: <Shield className="text-primary-fg pictogram-sm" />,
   },

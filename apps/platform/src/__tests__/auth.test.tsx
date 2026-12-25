@@ -728,6 +728,23 @@ describe("login flow", () => {
     expect(sent_links.filter((l) => l.email === TEST_EMAIL).at(-1)).toBeFalsy();
   });
 
+  it("offers sign up with the same return address", async () => {
+    const target = "/admin/connector/allow?client=claude&state=s.1";
+
+    const Stub = login_stub();
+    const screen = await render(
+      <Stub
+        initialEntries={[`/login?redirect=${encodeURIComponent(target)}`]}
+      />
+    );
+
+    const link = screen.getByRole("link", { name: "Sign up", exact: true });
+    await expect.element(link).toBeVisible();
+    const to = new URL((link.element() as HTMLAnchorElement).href);
+    expect(to.pathname).toBe("/signup");
+    expect(to.searchParams.get("redirect")).toBe(target);
+  });
+
   it("redirects to original page after login with ?redirect param", async () => {
     await create_verified_user();
 

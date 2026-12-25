@@ -441,7 +441,9 @@ describe("dashboard — transfer savings → investments", () => {
         })
       )
       .toBeInTheDocument();
-    await expect.element(screen.getByText("Savings")).toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(screen.getByText("Investments")).toBeInTheDocument();
     await expect
       .element(screen.getByRole("link", { name: /deposit/i }))
@@ -827,6 +829,31 @@ describe("dashboard loader — where payouts go", () => {
       expect(data.by_hand).toBe(by_hand);
     }
   );
+
+  it("a nonprofit paid by hand sees no payout date", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo!.id, "bank-1", "default", "Chase ••1234");
+    // the line shows once there is a payout history
+    await test_db.current!.db.insert(payouts).values({
+      id: "p-1",
+      source_id: "don-1",
+      npo_id: npo!.id,
+      source: "donation",
+      type: "settled",
+      amount: 250,
+      date: "2026-11-09T15:00:00.000Z",
+    });
+
+    const screen = await render_dashboard(npo!.id);
+
+    await expect
+      .element(
+        screen.getByText(/our team will review your payout and send it to/i)
+      )
+      .toBeVisible();
+    expect(screen.getByText(/will be paid out to/i).query()).toBeNull();
+  });
 });
 
 describe("dashboard — returned payout notice", () => {
@@ -957,7 +984,9 @@ describe("dashboard — returned payout notice", () => {
 
     const screen = await render_dashboard(npo.id);
 
-    await expect.element(screen.getByText("Savings")).toBeVisible();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeVisible();
     expect(screen.getByText("Your bank sent a payout back").query()).toBeNull();
   });
 });
@@ -1431,7 +1460,9 @@ describe("dashboard — bounced payout notice", () => {
 
     const screen = await render_dashboard(npo.id);
 
-    await expect.element(screen.getByText("Savings")).toBeVisible();
+    await expect
+      .element(screen.getByText("Savings", { exact: true }))
+      .toBeVisible();
     expect(bounce_notice(screen).query()).toBeNull();
   });
 });

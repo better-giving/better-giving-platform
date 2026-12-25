@@ -11,20 +11,13 @@ afterEach(reset_viewport);
 async function render_at(
   url_step: number | string,
   o_type: IReg["o_type"],
-  step: 1 | 2 | 3 | 4 | 5,
-  details_done = false
+  step: 1 | 2 | 3 | 4 | 5
 ) {
   const Stub = createRoutesStub([
     {
       path: "/register/:reg_id/:step",
       HydrateFallback: () => null,
-      Component: () => (
-        <ProgressIndicator
-          step={step}
-          o_type={o_type}
-          details_done={details_done}
-        />
-      ),
+      Component: () => <ProgressIndicator step={step} o_type={o_type} />,
     },
   ]);
   const screen = await render(
@@ -44,7 +37,7 @@ async function render_at(
 }
 
 describe("ProgressIndicator", () => {
-  it("gives a 501(c)(3) four steps with no agreement among them", async () => {
+  it("gives a 501(c)(3) four steps with no page of its own", async () => {
     expect((await render_at(4, "501c3", 4)).labels).toEqual([
       "Contact Details",
       "Organization",
@@ -53,46 +46,25 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  it("gives an international org five steps including the agreement", async () => {
-    expect((await render_at(4, "other", 4)).labels).toEqual([
-      "Contact Details",
-      "Organization",
-      "Fiscal Sponsorship",
-      "Banking",
-      "Review",
-    ]);
-  });
-
   it.each([
-    ["us-npo-no-irs-letter", "Documents"],
-    ["us-model-c", "Project"],
+    ["other", 3, "Documents"],
+    ["us-npo-no-irs-letter", "details", "Documents"],
+    ["us-model-c", "details", "Project"],
   ] as const)(
-    "gives %s its own page before the agreement",
-    async (t, label) => {
-      const r = await render_at("details", t, 3);
+    "gives %s its own page and no agreement step",
+    async (o_type, url_step, label) => {
+      const r = await render_at(url_step, o_type, 3);
       expect(r.labels).toEqual([
         "Contact Details",
         "Organization",
         label,
-        "Fiscal Sponsorship",
         "Banking",
         "Review",
       ]);
       expect(r.current).toContain(label);
-      expect(r.complete).toEqual([true, true, false, false, false, false]);
+      expect(r.complete).toEqual([true, true, false, false, false]);
     }
   );
-
-  it("shades a u.s. path's own page once it is answered", async () => {
-    expect((await render_at(3, "us-model-c", 3, true)).complete).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
-  });
 
   // url step 4 is banking for everyone, but it is the 3rd label for a
   // 501(c)(3) and the 4th for an international org — get the shift wrong and
@@ -118,12 +90,6 @@ describe("ProgressIndicator", () => {
     expect((await render_at(5, "other", 5)).current).toContain("Review");
   });
 
-  it("highlights the agreement at url step 3 for an international org", async () => {
-    expect((await render_at(3, "other", 3)).current).toContain(
-      "Fiscal Sponsorship"
-    );
-  });
-
   it("highlights contact at url step 1", async () => {
     expect((await render_at(1, "501c3", 1)).current).toContain(
       "Contact Details"
@@ -139,7 +105,7 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  it("shades the agreement once an international org is past it", async () => {
+  it("shades the documents once an international org is past them", async () => {
     expect((await render_at(4, "other", 4)).complete).toEqual([
       true,
       true,
@@ -165,9 +131,7 @@ describe("ProgressIndicator", () => {
       {
         path: "/register/:reg_id/:step",
         HydrateFallback: () => null,
-        Component: () => (
-          <ProgressIndicator step={2} o_type="501c3" details_done={false} />
-        ),
+        Component: () => <ProgressIndicator step={2} o_type="501c3" />,
       },
     ]);
     const screen = await render(<Stub initialEntries={["/register/abc/2"]} />);

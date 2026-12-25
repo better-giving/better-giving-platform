@@ -6,13 +6,12 @@ import {
 } from "react-router";
 import { safeParse } from "valibot";
 import { to_auth } from "#/.server/auth";
-import { us_fsa_template_eid } from "#/.server/registration/gen-fsa-signing-url/template";
 import { reg_user } from "#/pages/registration/data/reg-user";
 import type { Reg$IdData } from "#/pages/registration/types";
 import { resp } from "@/helpers/https";
 import { Progress } from "@/reg/progress";
 import { GRANT_STEP, grant_open, routes, steps } from "@/reg/routes";
-import { fs_details_type, type IReg, reg_id, type TStatus } from "@/reg/schema";
+import { open_docs, type IReg, reg_id, type TStatus } from "@/reg/schema";
 import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
@@ -22,26 +21,6 @@ export const current_version = (reg: IReg) =>
   reg.updated_at == null
     ? isNull(registrations.updated_at)
     : eq(registrations.updated_at, reg.updated_at);
-
-const visible_registration = (reg: IReg) => {
-  if (!fs_details_type(reg.o_type)) return reg;
-  if (reg.fsa_released_at) {
-    if (reg.o_fsa_signed_doc_url) return reg;
-    const template = us_fsa_template_eid();
-    if (template) {
-      if (!reg.o_fsa_signing_url || reg.o_fsa_template_eid === template)
-        return reg;
-      return { ...reg, o_fsa_doc_eid: undefined, o_fsa_signing_url: undefined };
-    }
-  }
-  return {
-    ...reg,
-    fsa_released_at: null,
-    o_fsa_doc_eid: undefined,
-    o_fsa_signing_url: undefined,
-    o_fsa_signed_doc_url: undefined,
-  };
-};
 
 /** which child of `/register/:reg_id` this request matched. `params` says
  * nothing about it — the layout wraps every child alike — so the grant it hands
@@ -74,7 +53,7 @@ export const reg_loader: LoaderFunction = async ({ params, request, url }) => {
   }
   return {
     user,
-    reg: visible_registration(reg),
+    reg,
     connect_routing: stripe_env.connect_routing,
   } satisfies Reg$IdData;
 };
@@ -106,6 +85,16 @@ export const wizard_exit = (
   }
 };
 
+/** where a request about signing goes unless staff sent a document that is
+ * still unsigned. a draft goes to the summary too, which sends it on to the
+ * step it is at. */
+export const sign_exit = (
+  reg: IWizardExitRow & Parameters<typeof open_docs>[0]
+): string | undefined =>
+  open_docs(reg).length > 0
+    ? undefined
+    : (wizard_exit(reg) ?? `/register/${reg.id}/${steps.summary}`);
+
 export const step_loader =
   (this_step: Progress["step"]) =>
   async ({ params, request, url }: LoaderFunctionArgs) => {
@@ -130,12 +119,12 @@ export const step_loader =
     // submitted. payout details can stop meeting `Progress` after submission
     // (routing turned off, or its only stripe account disconnected), and
     // sending it back to a step would loop: `wizard_exit` returns it here.
-    if (reg.status === "02") return visible_registration(reg);
+    if (reg.status === "02") return reg;
 
     const r = new Progress(reg, stripe_env.connect_routing);
     if (this_step > r.step) {
       return redirect(`../${r.step}`);
     }
 
-    return visible_registration(reg);
+    return reg;
   };

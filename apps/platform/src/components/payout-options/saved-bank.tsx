@@ -2,7 +2,7 @@ import { Badge, ExtLink } from "@better-giving/ui";
 import { SquareArrowOutUpRight } from "lucide-react";
 import { type Ref, useId } from "react";
 import { doc_href } from "@/docs";
-import { BANK_PAYOUT_SENTENCE } from "./rows";
+import { BANK_PAYOUT_SENTENCE, BY_HAND_PAYOUT_SENTENCE } from "./rows";
 
 export interface ISavedBank {
   /** the recipient account's id at the payout provider */
@@ -10,6 +10,8 @@ export interface ISavedBank {
   /** the statement as the record stores it; this card turns it into the
    * `/api/docs` link. empty means no statement on file, and no link. */
   statement_ref: string;
+  /** staff send this nonprofit's payouts by hand, on no schedule */
+  by_hand?: boolean;
   onChange: () => void;
   /** focus lands here once a save replaces the form this card stands in for */
   heading_ref?: Ref<HTMLHeadingElement>;
@@ -21,6 +23,7 @@ export interface ISavedBank {
 export function SavedBank({
   account_id,
   statement_ref,
+  by_hand = false,
   onChange,
   heading_ref,
   classes = "",
@@ -51,7 +54,9 @@ export function SavedBank({
           Change
         </button>
       </div>
-      <p className="text-gray-11">{BANK_PAYOUT_SENTENCE}</p>
+      <p className="text-gray-11">
+        {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_SENTENCE}
+      </p>
       <p>
         <span className="font-semibold">Account ID:</span>{" "}
         <span className="text-gray-11">{account_id}</span>
@@ -61,7 +66,7 @@ export function SavedBank({
           href={doc_href(statement_ref)}
           className="flex items-center gap-2 link justify-self-start"
         >
-          <SquareArrowOutUpRight aria-hidden className="icon-md" />
+          <SquareArrowOutUpRight aria-hidden className="icon-sm" />
           <span>Bank statement</span>
         </ExtLink>
       )}

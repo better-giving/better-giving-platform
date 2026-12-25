@@ -6,7 +6,7 @@ export type Chrome = "marketing" | "minimal" | "bare";
 
 // single source of truth for public chrome intent buckets. keyed by the first
 // path segment of every public route (routes under `_app.*` / `_landing.*`).
-// the drift test in `public-chrome.test.tsx` enumerates the actual
+// the drift test in `public-chrome.test.ts` enumerates the actual
 // route table and fails if any public top-level segment is missing here — so a
 // new route becomes a red test, not a silent marketing misbucket.
 //
@@ -49,6 +49,8 @@ export const CHROME_BY_SEGMENT: Record<string, Chrome> = {
   "terms-of-use": "marketing",
   "terms-of-use-npo": "marketing",
   "terms-of-use-npo-2024": "marketing",
+  "terms-of-use-npo-2026-10": "marketing",
+  "terms-of-use-2026-10": "marketing",
   "terms-of-use-referrals": "marketing",
   "terms-of-use-sms": "marketing",
   "donation-forms": "marketing",

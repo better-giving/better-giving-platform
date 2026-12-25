@@ -86,7 +86,7 @@ describe("registration wizard card at 375", () => {
     ]);
     const screen = await render(<Stub initialEntries={["/register"]} />);
     await expect
-      .element(screen.getByText("Register your nonprofit"))
+      .element(screen.getByText("Register your organization"))
       .toBeVisible();
 
     const card = document.querySelector<HTMLElement>(".card")!;

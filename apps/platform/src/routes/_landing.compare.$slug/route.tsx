@@ -10,6 +10,7 @@ import {
 } from "#/components/compare/format";
 import { faq_jsonld } from "#/components/compare/jsonld";
 import { SourcesList } from "#/components/compare/sources-list";
+import { CoverageLink } from "#/components/savings-coverage";
 import { compare_chips, compare_page } from "#/content/compare/data";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
@@ -93,6 +94,12 @@ export default function Page({
             <h2 className="section-heading">{s.h2}</h2>
             <p className="text-gray-11 leading-relaxed max-w-2xl text-pretty">
               {s.text}
+              {s.coverage_link && (
+                <>
+                  {" "}
+                  <CoverageLink />
+                </>
+              )}
             </p>
           </div>
         ))}

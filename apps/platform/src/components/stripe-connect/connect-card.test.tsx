@@ -587,11 +587,8 @@ describe("StripeConnectCard", () => {
     ).toBeNull();
   });
 
-  test.each<[NonNullable<IStripeConnectCard["ineligible"]>, string]>([
-    [
-      { reason: "fiscal_sponsored" },
-      "Stripe isn't available to fiscally sponsored nonprofits, so there's nothing to connect.",
-    ],
+  test.each<[NonNullable<IStripeConnectCard["ineligible"]>, string | RegExp]>([
+    [{ reason: "fiscal_sponsored" }, /isn't available with fiscal sponsorship/],
     [
       { reason: "country", hq_country: "Brazil" },
       `Stripe isn't available for nonprofits headquartered in Brazil. We can send card, bank and wallet donations to a Stripe account for nonprofits headquartered in ${TRANSFER_COUNTRIES_COPY}.`,

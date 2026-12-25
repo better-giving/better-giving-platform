@@ -1,5 +1,6 @@
 import { CircleAlert } from "lucide-react";
-import { href, Link, useFetcher } from "react-router";
+import { Link, useFetcher } from "react-router";
+import { routes } from "@/reg/routes";
 import type { ErrorQueryParams } from "./types";
 
 export default function ErrorPage(props: ErrorQueryParams) {
@@ -28,7 +29,7 @@ export default function ErrorPage(props: ErrorQueryParams) {
       </button>
       <Link
         className="w-full max-w-105 btn-secondary btn mt-4"
-        to={href("/register")}
+        to={`../${routes.sign}`}
         aria-disabled={isRedirecting}
       >
         Back

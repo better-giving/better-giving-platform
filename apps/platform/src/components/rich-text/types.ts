@@ -12,6 +12,12 @@ export type Editable = {
   charLimit?: number;
   disabled?: boolean;
   error?: string;
+  /** names the text box to a screen reader: the visible label's text */
+  label?: string;
+  /** where the count of characters sits: in the toolbar, or in one row with the
+   * error under the field
+   * @default "toolbar" */
+  counter?: "toolbar" | "below";
 };
 
 export type EditorClasses = {

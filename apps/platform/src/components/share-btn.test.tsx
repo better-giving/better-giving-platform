@@ -19,7 +19,7 @@ describe("ShareButton", () => {
       .element(screen.getByRole("menuitem", { name: /facebook/i }))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("menuitem", { name: /twitter/i }))
+      .element(screen.getByRole("menuitem", { name: "X", exact: true }))
       .toBeVisible();
     await expect
       .element(screen.getByRole("menuitem", { name: /linkedin/i }))
@@ -46,11 +46,29 @@ describe("ShareButton", () => {
     expect(fb_href).toContain(encodeURIComponent(url));
 
     const x_href = screen
-      .getByRole("menuitem", { name: /twitter/i })
+      .getByRole("menuitem", { name: "X", exact: true })
       .element()
       .getAttribute("href");
     expect(x_href).toContain("x.com/intent/tweet");
     expect(x_href).toContain(encodeURIComponent(orgName));
+  });
+
+  test("Email carries the link in the body, encoded once", async () => {
+    const link = "https://better.giving/org/acme/winter?from=mail&n=1";
+    const screen = await render(<ShareButton orgName={orgName} url={link} />);
+    await screen.getByRole("button").first().click();
+
+    const mail = new URL(
+      screen
+        .getByRole("menuitem", { name: /email/i })
+        .element()
+        .getAttribute("href") ?? ""
+    );
+    expect(mail.protocol).toBe("mailto:");
+    expect([...mail.searchParams]).toEqual([
+      ["subject", "Support Test Org"],
+      ["body", link],
+    ]);
   });
 
   test("Copy link writes url to clipboard", async () => {

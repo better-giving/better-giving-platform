@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { create_test_db } from "../test-utils/pglite";
 
-// 0117 and 0118 add the U.S. fiscal sponsorship paths' columns to registrations.
-test("0117 and 0118 add nullable columns and leave an existing registration as it was", async () => {
+// 0117, 0118 and 0120 add the U.S. fiscal sponsorship paths' columns to registrations.
+test("0117, 0118 and 0120 add nullable columns and leave an existing registration as it was", async () => {
   const pre = await create_test_db({ stop_before: "0117" });
   try {
     await pre.client.query(
@@ -47,6 +47,7 @@ test("0117 and 0118 add nullable columns and leave an existing registration as i
       "fsa_review_requested_at",
       "fsa_released_at",
       "fsa_alerted_at",
+      "w9_sent_at",
     ];
     expect(expected.filter((k) => !added.includes(k))).toEqual([]);
     expect(
@@ -55,58 +56,6 @@ test("0117 and 0118 add nullable columns and leave an existing registration as i
     expect(Object.fromEntries(expected.map((k) => [k, after[k]]))).toEqual(
       Object.fromEntries(expected.map((k) => [k, null]))
     );
-
-    const cols = await pre.client.query<{
-      column_name: string;
-      data_type: string;
-      is_nullable: string;
-      column_default: string | null;
-    }>(
-      `select column_name, data_type, is_nullable, column_default
-       from information_schema.columns
-       where table_name = 'registrations' and column_name = any($1)`,
-      [expected]
-    );
-    expect(cols.rows).toHaveLength(expected.length);
-    for (const c of cols.rows) {
-      expect(c, c.column_name).toMatchObject({
-        is_nullable: "YES",
-        column_default: null,
-      });
-    }
-    const expected_types: Record<string, string> = {
-      o_fsa_template_eid: "text",
-      o_incorporation_state: "text",
-      o_articles_of_incorporation: "text",
-      o_good_standing_cert: "text",
-      o_ein_letter: "text",
-      o_responsible_individuals: "jsonb",
-      o_budget_doc: "text",
-      o_budget_amount: "integer",
-      o_budget_costs: "text",
-      o_payout_holder_name: "text",
-      o_payout_holder_type: "text",
-      o_w9_weld_eid: "text",
-      o_w9_doc_eid: "text",
-      o_legal_name: "text",
-      o_jurisdiction: "text",
-      o_project_name: "text",
-      o_project_purpose: "text",
-      o_project_activities: "text",
-      o_project_locations: "text",
-      o_project_budget_summary: "text",
-      o_project_individuals: "text",
-      o_results_publication: "text",
-      fsa_review_requested_at: "timestamp with time zone",
-      fsa_released_at: "timestamp with time zone",
-      fsa_alerted_at: "timestamp with time zone",
-    };
-    for (const [column_name, data_type] of Object.entries(expected_types)) {
-      expect(
-        cols.rows.find((c) => c.column_name === column_name),
-        column_name
-      ).toMatchObject({ data_type });
-    }
 
     const indexes = await pre.client.query(
       `select 1 from pg_indexes

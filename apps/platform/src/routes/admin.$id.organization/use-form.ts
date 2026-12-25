@@ -31,6 +31,16 @@ const page_fields = [
   "overview",
 ] as const satisfies (keyof ProfileFV)[];
 
+// a project can have no public registration number: only the exact empty
+// value bypasses the normal format checks
+const project_schema = v.object({
+  ...schema.entries,
+  registration_number: v.union([
+    v.literal(""),
+    schema.entries.registration_number,
+  ]),
+});
+
 const page_schema = v.pick(profile_schema, page_fields);
 const social_media_schema = v.pick(profile_schema, ["social_media_urls"]);
 
@@ -98,9 +108,11 @@ export function use_organization_form(
   set_prompt: SetPrompt
 ) {
   const locked = init.slug !== "";
+  const number_required = init.registration_number !== "";
+  const org_schema = number_required ? schema : project_schema;
   const form = useForm<FV>({
     defaultValues: init,
-    resolver: valibotResolver(schema),
+    resolver: valibotResolver(org_schema),
   });
   use_revalidate_errored(form);
   const { control, formState } = form;
@@ -121,12 +133,25 @@ export function use_organization_form(
   const name = useWatch({ control, name: "name" });
 
   /** the group's own fields, focusing the first invalid one. a locked slug is
-   * not part of the group */
-  const validate = () =>
-    form.trigger(
+   * not part of the group. a project's number may stay empty, but once one
+   * is saved it can be changed and never cleared */
+  const validate = async () => {
+    const ok = await form.trigger(
       locked ? fields.filter((name) => name !== "slug") : [...fields],
       { shouldFocus: true }
     );
+    if (!ok) return false;
+    const saved = form.formState.defaultValues?.registration_number ?? "";
+    if (saved === "" || form.getValues("registration_number") !== "") {
+      return true;
+    }
+    form.setError(
+      "registration_number",
+      { type: "required", message: "required" },
+      { shouldFocus: true }
+    );
+    return false;
+  };
 
   const submit = async () => {
     if (!(await validate())) return;
@@ -135,7 +160,10 @@ export function use_organization_form(
       async () => {
         // a locked slug is not part of this save. an empty stand-in keeps
         // `slug`'s assignment rules off a value that was stored earlier.
-        const fv = v.parse(schema, locked ? { ...values, slug: "" } : values);
+        const fv = v.parse(
+          org_schema,
+          locked ? { ...values, slug: "" } : values
+        );
         const update: Update = {};
         if (!locked && dirty("slug") && fv.slug !== "") {
           const found = await fetch(`/api/npos/${fv.slug}?fields=id`).then(
@@ -150,7 +178,7 @@ export function use_organization_form(
           }
           update.slug = fv.slug;
         }
-        if (dirty("registration_number")) {
+        if (dirty("registration_number") && fv.registration_number !== "") {
           update.registration_number = fv.registration_number;
         }
         if (dirty("logo")) update.logo = fv.logo;
@@ -170,6 +198,11 @@ export function use_organization_form(
     );
   };
 
+  // the marker follows the saved baseline: a number saved in this session
+  // reads as required, as `validate` treats it
+  const saved_number_required =
+    (formState.defaultValues?.registration_number ?? "") !== "";
+
   return {
     ...form,
     errors: formState.errors,
@@ -178,6 +211,7 @@ export function use_organization_form(
     save: submit,
     validate,
     locked,
+    number_required: number_required || saved_number_required,
     logo,
     designation,
     hq_country,

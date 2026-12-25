@@ -1,7 +1,7 @@
 import { ExtLink, Image } from "@better-giving/ui";
 import { ArrowRight } from "lucide-react";
 import { href, Link } from "react-router";
-import laira_waiving from "#/assets/laira/laira-waiving.webp";
+import laira_puzzle from "#/assets/laira/laira-puzzle.webp";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
 import {
@@ -96,9 +96,9 @@ export default function Page() {
       <div className="page py-24">
         <div className="max-w-3xl mx-auto grid gap-5 justify-items-center text-center">
           <Image
-            src={laira_waiving}
+            src={laira_puzzle}
             width={130}
-            alt="Laira waving"
+            alt="Laira adding a piece to a puzzle"
             className="mb-1"
           />
           <h2 className="section-heading">How the commons stays free</h2>

@@ -1,10 +1,12 @@
 import { ExtLink } from "@better-giving/ui";
 import { ArrowRight, CircleQuestionMark } from "lucide-react";
+import type { ReactNode } from "react";
+import { SavingsCoverage } from "#/components/savings-coverage";
 import { INTERCOM_HELP } from "@/constants/urls";
 
 interface Item {
   title: string;
-  description: string;
+  description: ReactNode;
 }
 
 export const items: Item[] = [
@@ -15,8 +17,11 @@ export const items: Item[] = [
   },
   {
     title: "Is our money safe?",
-    description:
-      "A: Card data is handled by Stripe (PCI SAQ A). Savings are held in FDIC-insured accounts at Fidelity Investments.",
+    description: (
+      <>
+        A: Card data is handled by Stripe (PCI SAQ A). <SavingsCoverage />
+      </>
+    ),
   },
   {
     title: "What if we're too small?",

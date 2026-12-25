@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, not, sql } from "drizzle-orm";
 import { photo_link_ttl_ms } from "@/constants/upload";
+import { is_own_campaign } from "../pg/queries/campaign";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { campaigns } from "../pg/schema/campaign";
 import { connector_photo_links } from "../pg/schema/connector";
@@ -26,7 +27,7 @@ const sha256_hex = (value: string) =>
   createHash("sha256").update(value, "utf8").digest("hex");
 
 /** issues a link bound to `campaign_id`; null when that campaign isn't
- * `npo_id`'s or has ended */
+ * `npo_id`'s own or has ended */
 export async function issue_photo_link(
   db: DbOrTx,
   npo_id: number,
@@ -58,6 +59,7 @@ export async function issue_photo_link(
           and(
             eq(campaigns.id, campaign_id),
             eq(campaigns.owner_npo_id, npo_id),
+            is_own_campaign,
             not(ended_sql(now))
           )
         )

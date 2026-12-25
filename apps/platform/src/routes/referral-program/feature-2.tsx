@@ -17,21 +17,25 @@ export const items: TListItem[] = [
     title2: "Get Your Unique Link",
     description:
       "Sign up for a free Better Giving account and access your referral link.",
-    image: { src: laira_laptop, width: 50, alt: "Laira negotiating" },
+    image: { src: laira_laptop, width: 50, alt: "Laira using a laptop" },
   },
   {
     title1: "Step 2",
     title2: "Share with Your Network",
     description:
       "Send your link to nonprofits, consultants, or anyone who could benefit.",
-    image: { src: laira_heart, width: 60, alt: "Laira using laptop" },
+    image: { src: laira_heart, width: 60, alt: "Laira holding a heart" },
   },
   {
     title1: "Step 3",
     title2: "Earn Rewards",
     description:
       "Earn through Better Giving whenever your referred nonprofits succeed their donations stay 100% theirs.",
-    image: { src: laira_shake_hands, width: 90, alt: "Laira presenting" },
+    image: {
+      src: laira_shake_hands,
+      width: 90,
+      alt: "Two Lairas shaking hands",
+    },
   },
 ];
 

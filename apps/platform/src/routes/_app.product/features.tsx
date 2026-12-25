@@ -16,8 +16,8 @@ const features = [
     body: "Show real-time progress to motivate donors.",
   },
   {
-    title: "Peer-to-peer fundraising",
-    body: "Every supporter can crowdfund on your behalf.",
+    title: "Fundraising campaigns",
+    body: "Run your own, and approve the ones supporters start for you.",
   },
   {
     title: "Dedication gifts",

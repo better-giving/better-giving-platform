@@ -18,7 +18,7 @@ import type { IBalanceDeltas } from "@/types/donation";
 import { donate_url_of } from "../../hosting/public";
 import { db } from "../db";
 import { finite } from "../schema/columns";
-import { npos } from "../schema/npo";
+import { npo_slug_history, npos } from "../schema/npo";
 import { user_npo_memberships } from "../schema/user";
 import { v_contributions } from "../schema/views";
 import { to_target } from "./fmt";
@@ -246,22 +246,34 @@ export async function npo_get_locked(
   return row_to_npo(row);
 }
 
-export async function npo_by_slug(slug: string): Promise<INpo | undefined> {
-  const [row] = await joined_select().where(
-    eq(sql`LOWER(${npos.slug})`, slug.toLowerCase())
+export function npo_slug_owner(slug: string) {
+  const key = slug.toLowerCase();
+  return (
+    db
+      .select({ id: sql<number | null>`${npos.id}` })
+      .from(npos)
+      // spelled as npos_slug_lower_idx's expression, or the planner can't use it
+      .where(eq(sql`LOWER(${npos.slug})`, key))
+      .unionAll(
+        db
+          .select({ id: npo_slug_history.npo_id })
+          .from(npo_slug_history)
+          .where(eq(npo_slug_history.slug, key))
+      )
+      .limit(1)
   );
+}
+
+export async function npo_by_slug(slug: string): Promise<INpo | undefined> {
+  const [row] = await joined_select().where(eq(npos.id, npo_slug_owner(slug)));
   if (!row) return undefined;
   return row_to_npo(row);
 }
 
-/** whether any nonprofit holds `slug`, compared case-insensitively. */
+/** whether `slug` is any nonprofit's current or former one, compared
+ * case-insensitively. a former slug stays taken after its nonprofit is deleted. */
 export async function npo_slug_taken(slug: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: npos.id })
-    .from(npos)
-    // spelled as npos_slug_lower_idx's expression, or the planner can't use it
-    .where(eq(sql`LOWER(${npos.slug})`, slug.toLowerCase()))
-    .limit(1);
+  const rows = await npo_slug_owner(slug);
   return rows.length > 0;
 }
 
@@ -402,8 +414,7 @@ export async function set_npo_audit_context(
   );
 }
 
-// no lookup sync needed — UNIQUE constraints handle slug/keyword/regnum.
-// a slug, once stored, is permanent: campaign and donate links depend on it.
+// the nonprofit can set its own slug only once.
 // the predicate and the write are one statement, so a concurrent first write
 // rechecks the row after it takes the lock and matches nothing.
 export async function npo_update(

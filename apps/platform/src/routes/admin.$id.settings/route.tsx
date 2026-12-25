@@ -49,7 +49,7 @@ function Page({ loaderData: endow }: Route.ComponentProps) {
       >
         <TabList aria-label="Settings" scroll>
           {TABS.map((item) => (
-            <Tab key={item.id} value={item.id}>
+            <Tab key={item.id} value={item.id} classes="max-sm:px-1">
               {item.name}
             </Tab>
           ))}

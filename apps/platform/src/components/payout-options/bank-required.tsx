@@ -8,8 +8,7 @@ import {
 
 export interface IBankRequired {
   /** why Stripe is out: the bank is then badged Required. absent when
-   *  Stripe isn't offered at all (routing off): no badge, and the note says
-   *  nothing about Stripe */
+   *  Stripe isn't offered at all (routing off): no badge and no note */
   ineligible?: TConnectIneligibility;
   /** the bank form, with its own Back and Submit */
   children: ReactNode;
@@ -19,7 +18,7 @@ export interface IBankRequired {
 
 const reasons = (i: TConnectIneligibility) =>
   i.reason === "fiscal_sponsored"
-    ? "Stripe isn't available to fiscally sponsored nonprofits."
+    ? "Stripe isn't available with fiscal sponsorship."
     : `Stripe isn't available for nonprofits headquartered in ${i.hq_country}. We can send card, bank and wallet donations to a Stripe account for nonprofits headquartered in ${TRANSFER_COUNTRIES_COPY}.`;
 
 /** registration step 4 when the bank payout is the only way to get paid:
@@ -39,25 +38,13 @@ export function BankRequired({
           </h2>
           {ineligible && <Badge variant="primary">Required</Badge>}
         </div>
-        <div className="grid gap-1 rounded bg-panel px-4 py-3 text-sm">
-          {ineligible ? (
-            <>
-              <p className="font-medium">{reasons(ineligible)}</p>
-              <p className="text-gray-11">
-                Your bank payout is how you get paid, so it's required. Every
-                donation, including card, bank and wallet donations, pays out to
-                your bank, every 3 days once your balance reaches your payout
-                minimum.
-              </p>
-            </>
-          ) : (
-            <p className="text-gray-11">
-              Your bank payout is how you get paid. Every donation pays out to
-              your bank, every 3 days once your balance reaches your payout
-              minimum.
-            </p>
-          )}
-        </div>
+        {/* only why the bank is required: how payouts work is told once a
+            bank is saved */}
+        {ineligible && (
+          <p className="rounded bg-panel px-4 py-3 text-sm">
+            {reasons(ineligible)}
+          </p>
+        )}
       </section>
       {children}
     </div>

@@ -22,8 +22,9 @@ const recipient_id = v.pipe(
   v.union([uuid, $int_gte1]),
   v.transform((x) => x.toString())
 );
+export const BG_RECIPIENT_ID = "1";
 const donation_recipient = v.object({
-  id: v.fallback(recipient_id, "1"),
+  id: v.fallback(recipient_id, BG_RECIPIENT_ID),
   name: v.fallback(v.pipe(v.string(), v.nonEmpty()), "Better Giving"),
   /** int-str array */
   members: v.array(v.string()),
@@ -41,7 +42,7 @@ export const donation_recipient_init = (
   overrides?: Partial<DonationRecipient>
 ): DonationRecipient => {
   return {
-    id: "1",
+    id: BG_RECIPIENT_ID,
     name: "Better Giving",
     members: [],
     donor_address_required: false,
