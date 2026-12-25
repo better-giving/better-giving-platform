@@ -148,15 +148,11 @@ export const site_sessions = pgTable(
   (t) => [index("site_sessions_npo_id_idx").on(t.npo_id)]
 );
 
-/** no longer read or written: a bank-detail change needs no emailed code. the
- * table goes in a later release than this one, since the deployment it replaces
- * still uses it.
- *
- * the emailed code a site session needed before a bank-detail change. one row
- * per code sent; the newest of a session is the current one. `code_hash` is a
- * hash of the row id and the code, so the table holds no code. `wrong_tries`
- * only ever counts up, and a row stops working at five. `verified_at` opens
- * the form, `spent_at` closes it again after the one change */
+/** unused: nothing reads or writes it. a row is a code emailed to a site session
+ * to allow one bank-detail change: `code_hash` is a hash of the row id and
+ * the code, so the table holds no code. `wrong_tries` counts failed entries,
+ * `verified_at` is when the code was entered correctly, and `spent_at` is when
+ * it was used for the change */
 export const site_bank_codes = pgTable(
   "site_bank_codes",
   {

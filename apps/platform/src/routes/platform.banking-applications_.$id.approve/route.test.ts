@@ -98,22 +98,26 @@ const submit = (type: "approved" | "rejected") => {
 describe("the approve submit, posted around the page", () => {
   it("refuses and writes nothing when wise cannot show the account", async () => {
     q.bapp_get.mockResolvedValue(bapp("under-review"));
+    q.bapp_approve.mockResolvedValue({ status: "under-review" });
     wise.v2_account.mockRejectedValue(new Error("wise down"));
 
     const r: unknown = await submit("approved").catch((e: unknown) => e);
 
     expect(r).toBeInstanceOf(Response);
     expect((r as Response).status).toBe(409);
-    expect(q.bapp_update_status).not.toHaveBeenCalled();
+    expect(q.bapp_approve).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
   });
 
   it("refuses and writes nothing when the application is no longer under review", async () => {
     q.bapp_get.mockResolvedValue(bapp("approved"));
+    q.bapp_approve.mockResolvedValue({ status: "under-review" });
 
     const r: unknown = await submit("approved").catch((e: unknown) => e);
 
     expect((r as Response).status).toBe(409);
-    expect(q.bapp_update_status).not.toHaveBeenCalled();
+    expect(q.bapp_approve).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
   });
 
   it("approves an application under review whose account wise returns, and queues the email naming it", async () => {

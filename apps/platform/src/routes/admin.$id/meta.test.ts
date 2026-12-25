@@ -75,7 +75,7 @@ describe("admin document titles", () => {
     expect("meta" in dashboard_route).toBe(false);
   });
 
-  test("campaigns, edit, settings, organization, and public profile replace the layout title", () => {
+  test("campaigns, edit, settings, organization, payouts and grants replace the layout title", () => {
     const pages = [
       [
         "Campaigns - North Shore",

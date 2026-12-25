@@ -656,7 +656,7 @@ export async function npo_search(
 ): Promise<INposPage> {
   const { query: q, page = 1, ...p } = params;
 
-  // a nonprofit whose site is not ready yet is not public yet
+  // a nonprofit whose site is being set up, paused or failed is not listed
   const conditions: SQL[] = [eq(npos.active, true), not_awaiting_site()];
 
   if (p.published?.length)

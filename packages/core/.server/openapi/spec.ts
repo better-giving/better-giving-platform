@@ -4325,7 +4325,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "delete_dashboard_bank_method",
         summary: "Delete one of the nonprofit's filed bank accounts",
         description:
-          "Deletes the bank account by the banking page's rule: the default can't go while another approved account could take its place, which is 422 `unprocessable` whose `detail` is the page's message. The nonprofit's team is emailed that the account was removed. Another nonprofit's account, or an id that is not one, is 404 `not_found`, and so is a repeated DELETE, which sends nothing.",
+          "Deletes the bank account by the banking page's rule: the default can't go while another approved account could take its place, which is 422 `unprocessable` whose `detail` is the page's message. Every member with money access is emailed that the account was removed. Another nonprofit's account, or an id that is not one, is 404 `not_found`, and so is a repeated DELETE, which sends nothing.",
         parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
         responses: {
           200: dash_bank_ok(

@@ -161,7 +161,7 @@ export async function reachable_npos(
   return [...held, ...listed];
 }
 
-/** whether the person can open the nonprofit's admin */
+/** whether the person can reach the nonprofit */
 export async function user_reaches_npo(
   db: DbOrTx,
   user_id: string,
@@ -170,7 +170,7 @@ export async function user_reaches_npo(
   return user_reaches_any(db, user_id, [npo_id]);
 }
 
-/** whether the person can open any of the nonprofits' admin */
+/** whether the person can reach any of the nonprofits */
 export async function user_reaches_any(
   db: DbOrTx,
   user_id: string,

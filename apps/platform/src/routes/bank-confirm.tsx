@@ -85,8 +85,9 @@ export function ConfirmView({
       return (
         <Shell title="Request confirmed">
           <p className="text-gray-11">
-            Better Giving staff review {page.account} for {page.npo_name} before
-            any payout goes to it. Your team gets an email with their decision.
+            {page.account} for {page.npo_name} went to Better Giving staff for
+            review. No payout goes to it unless they approve it. Your team gets
+            an email with their decision.
           </p>
         </Shell>
       );
