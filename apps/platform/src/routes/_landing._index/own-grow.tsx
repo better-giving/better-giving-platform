@@ -1,6 +1,6 @@
 import { Image } from "@better-giving/ui";
+import laira_key from "#/assets/laira/laira-key.webp";
 import laira_presentation from "#/assets/laira/laira-presentation.webp";
-import laira_shaking_hands from "#/assets/laira/laira-shaking-hands-x2.webp";
 import { CoverageLink } from "#/components/savings-coverage";
 
 interface IOwnGrow {
@@ -24,9 +24,9 @@ export function OwnGrow({ classes = "" }: IOwnGrow) {
         <div className="grid gap-6 md:grid-cols-2 mt-12">
           <div className="card flex flex-col gap-4">
             <Image
-              src={laira_shaking_hands}
-              width={120}
-              alt="Two Lairas shaking hands"
+              src={laira_key}
+              width={98}
+              alt="Laira holding a golden key"
               loading="lazy"
               decoding="async"
             />

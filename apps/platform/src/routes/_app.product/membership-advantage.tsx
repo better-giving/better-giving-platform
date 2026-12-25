@@ -1,6 +1,6 @@
 import { Image } from "@better-giving/ui";
 import { Check } from "lucide-react";
-import laira_gift from "#/assets/laira/laira-gift.webp";
+import laira_gift from "#/assets/laira/laira-gift-hd.webp";
 
 const points = [
   "Automatic branded tax receipts to every donor",
