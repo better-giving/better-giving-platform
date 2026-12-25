@@ -2,6 +2,9 @@ import { describe, expect, test, vi } from "vitest";
 
 const npo_get = vi.hoisted(() => vi.fn());
 vi.mock("$/pg/queries/npo", () => ({ npo_get }));
+vi.mock("$/pg/queries/supporter-campaign", () => ({
+  sc_waiting_count: vi.fn(async () => 0),
+}));
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({
     user_ctx: true,
