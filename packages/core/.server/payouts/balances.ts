@@ -46,8 +46,8 @@ export type PayoutBlocked = "inactive" | "no_payout_method" | "on_hold";
  * with no default bank there is nowhere to send. a run that nets what the
  * nonprofit owes needs a bank only when `plan` pays out: under the minimum or
  * taken whole by what is owed, it sends no transfer. one paid by a wire sent
- * by hand is not blocked here: the run sends it nothing, and staff send the
- * wire on no schedule. takes the row `npo_balances` already read */
+ * by hand is blocked only when inactive: the run sends it nothing, and staff
+ * send the wire on no schedule. takes the row `npo_balances` already read */
 export async function payout_blocked(
   npo: INpo,
   plan: NetPlan | null,

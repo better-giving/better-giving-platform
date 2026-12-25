@@ -1645,7 +1645,7 @@ describe("balance body against the published schema", () => {
     });
     expect(schema_errors(schema(), blocked)).toEqual([]);
 
-    // a wire paid by hand is due with a date
+    // paid by hand: still dated, though the run sends no money
     const due = await balance_body("bal-due", {
       cash: 120.5,
       payout_minimum: 100,

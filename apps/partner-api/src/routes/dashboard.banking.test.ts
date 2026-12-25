@@ -156,36 +156,36 @@ describe("GET /dashboard/banking", () => {
     [
       "a default and one under review",
       ["default", "under-review"],
-      false,
-      true,
+      { has_bank: true, bank_pending: false, bank_in_review: true },
     ],
-    ["one under review and no default", ["under-review"], true, true],
-    ["a default and none under review", ["default"], false, false],
-  ] as const)(
-    "%s: what the bank flags say",
-    async (_, statuses, bank_pending, bank_in_review) => {
-      const id = await hosted();
-      await db()
-        .insert(banking_apps)
-        .values(
-          statuses.map((status, i) => ({
-            id: `${301 + i}`,
-            npo_id: id,
-            status,
-          }))
-        );
-
-      const r = await json(
-        await banking.loader(site_get(id, "/dashboard/banking"))
+    [
+      "one under review and no default",
+      ["under-review"],
+      { has_bank: false, bank_pending: true, bank_in_review: true },
+    ],
+    [
+      "a default and none under review",
+      ["default"],
+      { has_bank: true, bank_pending: false, bank_in_review: false },
+    ],
+  ] as const)("%s: what the bank flags say", async (_, statuses, flags) => {
+    const id = await hosted();
+    await db()
+      .insert(banking_apps)
+      .values(
+        statuses.map((status, i) => ({
+          id: `${301 + i}`,
+          npo_id: id,
+          status,
+        }))
       );
 
-      expect(r.body).toMatchObject({
-        has_bank: !bank_pending,
-        bank_pending,
-        bank_in_review,
-      });
-    }
-  );
+    const r = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+
+    expect(r.body).toMatchObject(flags);
+  });
 
   test.each([
     ["manual_wire", true],

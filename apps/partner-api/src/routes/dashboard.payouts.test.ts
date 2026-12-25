@@ -264,14 +264,21 @@ describe("GET /dashboard/payouts", () => {
     [
       "a default and one under review",
       ["default", "under-review"],
-      false,
-      true,
+      { has_bank: true, bank_pending: false, bank_in_review: true },
     ],
-    ["one under review and no default", ["under-review"], true, true],
-    ["a default and none under review", ["default"], false, false],
+    [
+      "one under review and no default",
+      ["under-review"],
+      { has_bank: false, bank_pending: true, bank_in_review: true },
+    ],
+    [
+      "a default and none under review",
+      ["default"],
+      { has_bank: true, bank_pending: false, bank_in_review: false },
+    ],
   ] as const)(
     "%s: what the bank flags say on every page",
-    async (_, statuses, bank_pending, bank_in_review) => {
+    async (_, statuses, flags) => {
       const { id } = (await seed_npo(db()))!;
       await seed_hosted_member(db(), id);
       await db()
@@ -284,8 +291,7 @@ describe("GET /dashboard/payouts", () => {
           }))
         );
 
-      for (const body of await two_pages(id))
-        expect(body).toMatchObject({ bank_pending, bank_in_review });
+      for (const body of await two_pages(id)) expect(body).toMatchObject(flags);
     }
   );
 
