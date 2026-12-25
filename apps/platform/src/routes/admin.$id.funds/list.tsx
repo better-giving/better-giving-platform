@@ -31,7 +31,7 @@ interface ISupporterCampaigns {
   to_review: IListedCampaign[];
   live: IListedCampaign[];
   ended: IListedCampaign[];
-  /** fundraisers from before nonprofits approved campaigns */
+  /** fundraisers, which need no approval from the nonprofit */
   funds: IFundItem[];
   endow: {
     id: number;

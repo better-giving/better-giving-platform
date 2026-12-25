@@ -42,7 +42,7 @@ export interface IRefusal {
   closed?: boolean;
   /** the person has sent as many requests as a day allows */
   limited?: boolean;
-  /** the draft a first request that was not sent is kept as */
+  /** the draft that keeps the page of a first request that wasn't sent */
   draft_id?: string;
   /** nothing on the form is wrong: the request itself failed */
   failed?: boolean;

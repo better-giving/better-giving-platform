@@ -10,8 +10,8 @@ import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import type { ISupporterNpo } from "$/pg/queries/supporter-campaign";
 
-// what the server answers is the servers' own tests' business: here only what
-// the page does with an answer is
+// covers what the page does with each answer; which answer the server gives is
+// covered by the routes' own tests
 vi.mock("./api", () => ({ loader: vi.fn(), action: vi.fn() }));
 vi.mock("#/routes/dashboard.funds_.$id_.edit/api", () => ({
   loader: vi.fn(),

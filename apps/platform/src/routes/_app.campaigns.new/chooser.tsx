@@ -52,7 +52,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
     );
   const search_soon = use_debounce(search, 300);
 
-  // text typed before the page could hear it
+  // text typed before the page hydrated
   const search_typed = useEffectEvent(() => {
     const typed = input.current?.value.trim() ?? "";
     if (typed !== query) search(typed);

@@ -8,10 +8,9 @@ interface Props {
 }
 
 /** the last path segment of a stored url, percent-decoded. the drop area shows
- * this rather than the whole url: the url is long, unreadable, and — before the
- * link moved out of the drop area — was also the button's accessible name.
- * storage puts 16 random hex digits before the extension; the person who picked
- * the file never saw them. */
+ * this rather than the whole url, which is long and unreadable. storage puts 16
+ * random hex digits before the extension; the person who picked the file never
+ * saw them. */
 export function file_name(url: string): string {
   const last = (url.split("?")[0].split("/").pop() || url).replace(
     /-[0-9a-f]{16}(?=\.\w+$)/,

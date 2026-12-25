@@ -30,7 +30,7 @@ export interface IMyCampaignRow {
   created_at: string;
 }
 
-/** a fundraiser from before nonprofits approved campaigns */
+/** a fundraiser, which needs no approval from its nonprofits */
 export interface IFundraiserRow {
   id: string;
   name: string;
@@ -181,7 +181,7 @@ export function MyCampaigns(props: IMyCampaigns) {
       <PageHeader title="My campaigns" primary={start} classes="mb-6" />
       <CampaignTable
         columns={COLUMNS}
-        // an older fundraiser's row can carry both View and Edit
+        // a fundraiser's row can carry both View and Edit
         actions_classes={props.funds.length > 0 ? "@4xl:w-40" : "@4xl:w-27"}
         rows={rows}
       />

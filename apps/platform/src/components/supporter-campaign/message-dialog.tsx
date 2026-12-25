@@ -56,8 +56,8 @@ function Content(props: IContent) {
   const [message, set_message] = useState("");
   useEffect(() => () => set_has_text(false), [set_has_text]);
 
-  // the dialog holds both of its own ways out while there is text; Escape
-  // still closes it
+  // while there is text the dialog ignores Escape as well as a press outside;
+  // only the press can lose the text by accident, so Escape is put back here
   const on_escape = useRef(on_close);
   useEffect(() => {
     on_escape.current = on_close;
