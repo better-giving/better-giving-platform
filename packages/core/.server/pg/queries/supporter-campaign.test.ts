@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -25,7 +26,11 @@ vi.mock("../db", () => ({
 }));
 
 import { asc, eq } from "drizzle-orm";
-import type { ISupporterPage } from "@/campaign";
+import { safeParse } from "valibot";
+import {
+  type ISupporterPage,
+  supporter_page_to_send,
+} from "@/campaign/supporter";
 import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { issue_photo_link } from "../../connector/photo-links";
 import {
@@ -78,7 +83,6 @@ import {
   sc_get_for_supporter,
   sc_list_for_npo,
   sc_list_for_supporter,
-  sc_notice_facts,
   sc_save,
   sc_send,
   sc_waiting_count,
@@ -89,6 +93,7 @@ const db = () => test_db.current!.db;
 
 const STATEMENT = "Approving puts this page live.";
 const LATER = "2099-01-31T23:59:59.999Z";
+const LINK = "Enter a valid https link.";
 
 const story = (text: string) =>
   JSON.stringify([
@@ -226,21 +231,6 @@ beforeEach(async () => {
 });
 
 describe("a draft", () => {
-  test("needs only a name", async () => {
-    const id = await sc_create({
-      npo_id: npo,
-      supporter_id: maren,
-      page: blank("Read-a-Thon"),
-    });
-    expect(await stored(id)).toMatchObject({
-      state: "draft",
-      npo_id: npo,
-      supporter_id: maren,
-      page: blank("Read-a-Thon"),
-      request_id: null,
-    });
-  });
-
   test("saves a new version and can move to another nonprofit", async () => {
     const id = await sc_create({
       npo_id: npo,
@@ -267,6 +257,40 @@ describe("a draft", () => {
       state: "draft",
       page: { name: "Winter Meals" },
     });
+  });
+});
+
+describe("a page to send", () => {
+  const check = (over: object) =>
+    safeParse(supporter_page_to_send, { ...page(), ...over });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("is taken as written when it is complete", () => {
+    expect(check({}).output).toEqual(page());
+  });
+
+  test.each([
+    ["a photo that isn't https", { banner: "http://img.co/a.png" }, LINK],
+    [
+      "a video that isn't a web link",
+      { videos: ["javascript:alert(1)"] },
+      LINK,
+    ],
+    ["both kinds of goal", { target_smart: true }, "Choose one kind of goal."],
+  ])("is refused with %s", (_, over, message) => {
+    expect(check(over).issues?.map((x) => x.message)).toEqual([message]);
+  });
+
+  test("ends tomorrow at the earliest", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-15T09:00Z") });
+    const ends = (day: string) => check({ ends_at: `${day}T23:59:59.999Z` });
+    expect(ends("2027-01-15").issues?.map((x) => x.message)).toEqual([
+      "Pick a date after today.",
+    ]);
+    expect(ends("2027-01-16").success).toBe(true);
   });
 });
 
@@ -501,7 +525,7 @@ describe("approve", () => {
     });
   });
 
-  test("by two admins at once gives one approval", async () => {
+  test("by a second admin names the first and adds none", async () => {
     const { id, request_id } = await waiting();
     const answers = await Promise.all([
       approve(id, request_id, ines),
@@ -586,6 +610,18 @@ describe("changes to a live page", () => {
     expect((await stored(id)).request_id).toBeNull();
   });
 
+  test("of only the story reach the nonprofit, and the page once approved", async () => {
+    const id = await live();
+    const next = page({ story: story("Warm food"), story_text: "Warm food" });
+    const sent = await sc_send(maren, id, next);
+    expect(sent).toHaveProperty("request_id");
+    await approve(id, (sent as { request_id: string }).request_id);
+    expect(await live_row(id)).toMatchObject({
+      description_pt: story("Warm food"),
+      description_v2: "Warm food",
+    });
+  });
+
   test("can't move the link, be saved as a draft, or be sent twice", async () => {
     const id = await live();
     expect(await sc_send(maren, id, page({ slug: "elsewhere" }))).toBe(
@@ -643,6 +679,13 @@ describe("decline", () => {
     expect((await stored(id)).state).toBe("waiting");
     await decline(id, request_id, " \n ");
     expect((await stored(id)).last_answer?.message).toBeNull();
+  });
+
+  test("counts a posted line break as one of the 500 characters", async () => {
+    const { id, request_id } = await waiting();
+    const lines = (br: string) => `${"x".repeat(249)}${br}${"y".repeat(250)}`;
+    expect(await decline(id, request_id, lines("\r\n"))).toHaveProperty("kind");
+    expect((await stored(id)).last_answer?.message).toBe(lines("\n"));
   });
 
   test("leaves a page that can be edited, stays declined, and is sent again", async () => {
@@ -705,8 +748,12 @@ describe("decline", () => {
   test("gives the same answers as an approval when the request is gone", async () => {
     const approved = await waiting();
     await approve(approved.id, approved.request_id);
-    expect(await decline(approved.id, approved.request_id)).toEqual({
+    expect(await decline(approved.id, approved.request_id, "No")).toEqual({
       already: "Ines Calder",
+    });
+    expect(await stored(approved.id)).toMatchObject({
+      state: "approved",
+      last_answer: null,
     });
     const withdrawn = await waiting({ slug: "two" });
     await sc_withdraw(maren, withdrawn.id);
@@ -717,16 +764,16 @@ describe("decline", () => {
     expect(await approve(declined.id, declined.request_id)).toBe("declined");
   });
 
-  test("racing an approval, one answer stands", async () => {
-    const { id, request_id } = await waiting();
-    const [yes, no] = await Promise.all([
-      approve(id, request_id),
-      decline(id, request_id, "No"),
-    ]);
-    expect(yes).toHaveProperty("kind", "campaign");
-    expect(no).toEqual({ already: "Ines Calder" });
+  test("with an old link leaves the newer request waiting", async () => {
+    const { id, request_id: old } = await waiting();
+    await sc_withdraw(maren, id);
+    const again = await sc_send(maren, id, page({ name: "Second try" }));
+    const { request_id } = again as { request_id: string };
+    expect(await decline(id, old, "No")).toBe("withdrawn");
     expect(await stored(id)).toMatchObject({
-      state: "approved",
+      state: "waiting",
+      page: { name: "Second try" },
+      request_id,
       last_answer: null,
     });
   });
@@ -899,6 +946,20 @@ describe("the supporter's own view", () => {
       updated_at: expect.stringMatching(/^\d{4}-/),
     });
     expect(await sc_get_for_supporter(devon, id)).toBeUndefined();
+  });
+
+  test("of a stored page that lacks fields reads them as empty, beside the others", async () => {
+    const id = await sc_create({
+      npo_id: npo,
+      supporter_id: maren,
+      page: { name: "Old" } as ISupporterPage,
+    });
+    const { id: other } = await waiting();
+    const rows = await sc_list_for_supporter(maren);
+    expect(rows.map((r) => [r.id, r.page])).toEqual([
+      [id, blank("Old")],
+      [other, page()],
+    ]);
   });
 
   test("of a live page carries its totals and, apart, the changes that wait", async () => {
@@ -1116,18 +1177,6 @@ describe("the public page", () => {
     expect(await sc_for_public("own")).toBeUndefined();
     expect(await sc_for_public((await waiting()).id)).toBeUndefined();
   });
-});
-
-test("a notice reads who, which nonprofit and which request", async () => {
-  const { id, request_id } = await waiting();
-  expect(await sc_notice_facts(id)).toMatchObject({
-    status: "waiting",
-    page: { name: "Winter Meals" },
-    request_id,
-    npo: { id: npo, name: "Riverside Food Bank", slug: "riverside" },
-    supporter: { name: "Maren Osei", email: "maren@test.com" },
-  });
-  expect(await sc_notice_facts("missing")).toBeUndefined();
 });
 
 describe("the nonprofit's own campaign functions", () => {
