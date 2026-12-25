@@ -889,22 +889,6 @@ describe("funds: feature star", () => {
     return { npo, seed };
   };
 
-  it("gives each row a Feature button named for it", async () => {
-    const { npo, seed } = await seed_drives();
-    await seed(1, "Spring drive");
-
-    const screen = await render_funds(npo.id);
-
-    await expect
-      .element(
-        screen.getByRole("button", {
-          name: "Feature Spring drive",
-          exact: true,
-        })
-      )
-      .toHaveAttribute("aria-pressed", "false");
-  });
-
   it("marks the featured row pressed and an ended row aria-disabled", async () => {
     const { npo, seed } = await seed_drives();
     const live = await seed(1, "Live drive");

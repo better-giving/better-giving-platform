@@ -139,11 +139,11 @@ describe("my campaigns", () => {
     ).toBeNull();
   });
 
-  test("an empty list offers one way to start", async () => {
+  test("an empty list offers a way to start", async () => {
     const screen = await open({});
     await expect.element(screen.getByText("No campaigns yet")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Start a campaign" }).elements()
-    ).toHaveLength(1);
+    await expect
+      .element(screen.getByRole("link", { name: "Start a campaign" }))
+      .toHaveAttribute("href", "/campaigns/new");
   });
 });

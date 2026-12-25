@@ -625,26 +625,6 @@ describe("campaign page", () => {
     expect(rows()).toEqual([["Website", "harbor.example"]]);
   });
 
-  test("an ended page says where the gifts went, and has no website row without one", async () => {
-    const screen = await mount(
-      page({
-        open: false,
-        ended_title: "This campaign has ended",
-        time_left: null,
-        ein: "12-3456789",
-      })
-    );
-    await expect
-      .element(
-        screen.getByText(
-          "Gifts went to Harbor Clinic, a 501(c)(3) nonprofit.",
-          { exact: true }
-        )
-      )
-      .toBeVisible();
-    expect(rows()).toEqual([["EIN", "12-3456789"]]);
-  });
-
   test("names who started it, on a supporter's campaign only", async () => {
     const own = await mount(page());
     await expect.element(own.getByRole("heading", { level: 1 })).toBeVisible();

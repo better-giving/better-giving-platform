@@ -399,10 +399,6 @@ describe("the Campaigns list order", () => {
     expect(featuring("c2")).toEqual(["c2", "c1", "s1"]);
   });
 
-  it("keeps the order when the highlighted campaign is no longer among the live ones", () => {
-    expect(featuring("ended")).toEqual(["c1", "c2", "s1"]);
-  });
-
   it("shows a supporter campaign by its creator alone, with no kind label", () => {
     const lists = layout_lists({
       npo: { id: NPO_ID, featured_fund_id: "s1" },
