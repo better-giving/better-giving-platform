@@ -85,8 +85,10 @@ export function PublicLayout({
               color: flat_colors.gray_11,
             }}
           >
-            {LEGAL_NAME} | EIN: {EIN} | Copyright {new Date().getUTCFullYear()}{" "}
-            All Rights reserved.
+            {LEGAL_NAME} is a 501(c)(3) nonprofit{" "}
+            <span style={{ whiteSpace: "nowrap" }}>(EIN {EIN}).</span>
+            <br />© {new Date().getUTCFullYear()} {LEGAL_NAME} All rights
+            reserved.
           </Text>
           {bottom_content}
         </Container>
