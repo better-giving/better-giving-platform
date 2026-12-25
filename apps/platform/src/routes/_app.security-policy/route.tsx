@@ -1,3 +1,4 @@
+import { ExtLink } from "@better-giving/ui";
 import { href, Link } from "react-router";
 import { metas } from "#/helpers/seo";
 import { app_name, base_url } from "@/constants/env";
@@ -72,9 +73,14 @@ export default function SecurityPolicy() {
       <p>
         On our donation form, card and bank payments, Apple Pay, and Google Pay
         are handled by <strong>Stripe</strong>, a{" "}
-        <strong>PCI DSS Level 1–certified</strong> processor. Donors enter their
-        card details directly with Stripe, so full card numbers never reach{" "}
-        {app_name} servers.
+        <ExtLink
+          href="https://docs.stripe.com/security"
+          className="link underline"
+        >
+          PCI DSS Level 1–certified
+        </ExtLink>{" "}
+        processor. Donors enter their card details directly with Stripe, so full
+        card numbers never reach {app_name} servers.
       </p>
       <p>
         The form also takes PayPal and Venmo through <strong>PayPal</strong>,
