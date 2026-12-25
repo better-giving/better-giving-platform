@@ -1,5 +1,6 @@
 import { Accordion } from "@better-giving/ui";
 import { useSyncExternalStore } from "react";
+import { CoverageLink } from "#/components/savings-coverage";
 import type { ICompareFaq } from "#/content/compare/types";
 
 interface IFaqList {
@@ -32,7 +33,17 @@ export function FaqList({ items, classes = "" }: IFaqList) {
       items={items.map((f, i) => ({
         value: `q${i}`,
         trigger: f.q,
-        content: <p className="text-gray-11 leading-relaxed">{f.a}</p>,
+        content: (
+          <p className="text-gray-11 leading-relaxed">
+            {f.a}
+            {f.coverage_link && (
+              <>
+                {" "}
+                <CoverageLink />
+              </>
+            )}
+          </p>
+        ),
       }))}
     />
   );

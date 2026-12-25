@@ -15,7 +15,8 @@ export interface LoaderData {
   wacc: V2RecipientAccount | null;
   /** wise was unreachable — distinct from an application carrying no account */
   wacc_unavailable: boolean;
-  /** what the approve prompt's loader and action will take */
+  /** undecided, with a payout to read: sending a document and approving both
+   * need it */
   approvable: boolean;
 }
 

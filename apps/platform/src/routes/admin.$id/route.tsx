@@ -5,7 +5,9 @@ import {
   user_ctx,
 } from "#/.server/auth";
 import { DashboardFrame, rail_from } from "#/components/dashboard-frame";
+import { routes } from "#/pages/admin/routes";
 import { npo_get } from "$/pg/queries/npo";
+import { sc_waiting_count } from "$/pg/queries/supporter-campaign";
 import type { Route } from "./+types/route";
 import { linkGroups } from "./constants";
 import { OrgSwitcher } from "./org-switcher";
@@ -31,22 +33,35 @@ export const loader = async ({ context, request }: Route.LoaderArgs) => {
     account: await account_of(user),
     id,
     rail: rail_from(request),
+    waiting: await sc_waiting_count(id),
     endow: {
       logo: npo.logo,
       name: npo.name,
       allocation: npo.allocation,
       payout_minimum: npo.payout_minimum,
     },
-  } satisfies LoaderData;
+  } satisfies LoaderData & { waiting: number };
 };
 
 export default function AdminLayout({
   loaderData: data,
 }: Route.ComponentProps) {
+  const { campaigns } = routes;
+  const { waiting } = data;
   return (
     <DashboardFrame
       rootRoute="/admin/:id/"
       linkGroups={linkGroups}
+      counts={
+        waiting > 0
+          ? {
+              [campaigns]: {
+                count: waiting,
+                to: `${campaigns}?tab=supporters`,
+              },
+            }
+          : undefined
+      }
       rail={data.rail}
       account={{ ...data.account, org: data.endow.name }}
       brand={<OrgSwitcher {...data.endow} />}

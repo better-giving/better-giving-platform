@@ -23,8 +23,15 @@ export const meta: Route.MetaFunction = ({ matches }) =>
 
 export default CacheRoute(Page);
 function Page({ loaderData, params }: Route.ComponentProps) {
-  const { methods, stripe, connect_routing, has_bank, bank_pending, held } =
-    loaderData;
+  const {
+    methods,
+    stripe,
+    connect_routing,
+    has_bank,
+    bank_pending,
+    by_hand,
+    held,
+  } = loaderData;
   use_strip_connect_params(connect_routing && !!stripe.notice);
   const stripe_linked = is_linked(stripe.status);
   const holds_money = !!held && held.total > 0;
@@ -54,6 +61,7 @@ function Page({ loaderData, params }: Route.ComponentProps) {
         stripe_status={stripe.status}
         holds_money={holds_money}
         bank_pending={bank_pending}
+        by_hand={by_hand}
         add_href="new"
       />
 

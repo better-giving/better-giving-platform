@@ -1,9 +1,10 @@
+import type { TSupporterPageField } from "../campaign/supporter";
 import type {
   IDonation,
   IDonationSettled,
   TDonationSource,
 } from "../donations";
-import type { IReg } from "../reg/schema";
+import type { IReg, TSignDoc } from "../reg/schema";
 import type { TFrequency } from "../schemas";
 import type { Alert } from "../slack";
 import type { ISub } from "../subscriptions";
@@ -166,6 +167,14 @@ export interface IRegCreatedPayload {
   unproven: boolean;
 }
 
+/** staff sent a fiscal sponsorship applicant a document to sign */
+export interface IRegDocSentPayload {
+  id: string;
+  doc: TSignDoc;
+  /** the send's own time on the row, so each send keys apart */
+  sent_at: string;
+}
+
 interface ISubDeactivatedBase {
   id: string;
   platform: string;
@@ -205,6 +214,56 @@ export interface ISubCancelFailedEmailPayload extends Pick<
   cancelled_at: string;
 }
 
+interface ISupporterCampaignRequest {
+  campaign_id: string;
+  /** the send for approval the event is about */
+  request_id: string;
+}
+
+/** a request still waiting: one message per admin of the nonprofit */
+interface ISupporterCampaignWaiting extends ISupporterCampaignRequest {
+  event: "requested" | "reminder";
+  /** the admin's email */
+  to: string;
+}
+
+interface ISupporterCampaignChangesWaiting extends ISupporterCampaignRequest {
+  event: "changes_requested";
+  /** the admin's email */
+  to: string;
+  changed: TSupporterPageField[];
+}
+
+interface ISupporterCampaignApproved extends ISupporterCampaignRequest {
+  event: "approved" | "changes_approved";
+}
+
+interface ISupporterCampaignDeclined extends ISupporterCampaignRequest {
+  event: "declined" | "changes_declined";
+  /** what the nonprofit wrote */
+  message: string | null;
+}
+
+/** the nonprofit ended it */
+interface ISupporterCampaignEnded {
+  event: "ended";
+  campaign_id: string;
+  /** what the nonprofit wrote */
+  message: string | null;
+}
+
+/** beside its event, ids and recipient, carries only the changed fields and the
+ * nonprofit's message: the row drops them when the page is withdrawn or sent
+ * again. the handler reads the rest when it mails */
+export type ISupporterCampaignNoticePayload =
+  | ISupporterCampaignWaiting
+  | ISupporterCampaignChangesWaiting
+  | ISupporterCampaignApproved
+  | ISupporterCampaignDeclined
+  | ISupporterCampaignEnded;
+
+export type ISupporterCampaignReminderPayload = ISupporterCampaignRequest;
+
 export interface ITipReceivedPayload {
   id: string;
   date: string;
@@ -241,9 +300,12 @@ export type Payloads = {
   "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
   "reg-created": IRegCreatedPayload;
+  "reg-doc-sent": IRegDocSentPayload;
   "reg-updated": IReg;
   "sub-cancel-failed-email": ISubCancelFailedEmailPayload;
   "sub-deactivated": ISubDeactivatedPayload;
+  "supporter-campaign-notice": ISupporterCampaignNoticePayload;
+  "supporter-campaign-reminder": ISupporterCampaignReminderPayload;
   "tip-received": ITipReceivedPayload;
 };
 
@@ -309,6 +371,9 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
   "reg-created": (p) => `reg.created_${p.id}`,
+  // one per send: a document sent again is its own mail
+  "reg-doc-sent": (p) =>
+    `reg.doc-sent_${p.id}_${p.doc}_${p.sent_at.replace(/:/g, "")}`,
   // one key per row state: every write stamps updated_at, so a new save is a
   // new key and a repeat enqueue of the same row is not.
   "reg-updated": (p) =>
@@ -322,6 +387,16 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
     p.by_donor
       ? `sub.deactivated_${p.id}_${p.cancel_requested_at.replace(/:/g, "")}`
       : `sub.deactivated_${p.id}`,
+  // one per request, event and recipient: a page sent again after a decline
+  // mails again. a campaign ends once
+  "supporter-campaign-notice": (p) =>
+    [
+      `supporter-campaign.${p.event}_${p.campaign_id}`,
+      ...("request_id" in p ? [p.request_id] : []),
+      ...("to" in p ? [p.to] : []),
+    ].join("_"),
+  "supporter-campaign-reminder": (p) =>
+    `supporter-campaign.reminder-due_${p.campaign_id}_${p.request_id}`,
   "tip-received": (p) => `tip_${p.id}`,
 };
 
@@ -384,6 +459,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "owed-notice": { retries: 3 },
   // only the welcome mail; registration's update side is `reg-updated`.
   "reg-created": { retries: 3 },
+  "reg-doc-sent": { retries: 3 },
   "sub-cancel-failed-email": { retries: 3 },
   "tip-received": { retries: 3 },
   // a lost cancel keeps charging a donor who cancelled. a stripe repeat is
@@ -403,6 +479,16 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // this kind must be sent through `schedule` in `$/kit/queue.ts`, never
   // `enqueue`.
   "don-match-chase": { delay_s: 3 * 24 * 60 * 60 },
+  "supporter-campaign-notice": { retries: 3 },
+  // sent through `schedule`, like the chase. the handler puts one notice per
+  // admin on the queue, and this backoff keeps every retry inside
+  // `DEDUPE_WINDOW_MS` (`$/kit/queue.ts`): one that repeats a half-done round
+  // reaches only the admins it had missed
+  "supporter-campaign-reminder": {
+    delay_s: 7 * 24 * 60 * 60,
+    retries: 3,
+    backoff_s: [30, 2 * 60, 5 * 60],
+  },
   // the fallback capture for an approval whose browser never captured. held
   // past the browser's own capture so the two don't race under one request
   // id; the handler re-reads the order and captures only one still APPROVED.

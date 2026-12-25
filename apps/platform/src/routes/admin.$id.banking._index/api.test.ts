@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -101,6 +102,17 @@ async function load() {
     context: { get: (k: unknown) => (k === admin_ctx ? npo_id : undefined) },
   } as any);
 }
+
+describe("banking loader — payouts by hand", () => {
+  test.each([
+    ["manual_wire", true],
+    ["wise", false],
+  ] as const)("%s: by_hand is %s", async (payout_method, by_hand) => {
+    await db().update(npos).set({ payout_method }).where(eq(npos.id, npo_id));
+
+    expect((await load()).by_hand).toBe(by_hand);
+  });
+});
 
 describe("banking loader — held money", () => {
   test("the held card is net of what the npo owes", async () => {

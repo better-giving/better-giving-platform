@@ -7,7 +7,7 @@ import { TERMS_RECOVERY_FROM, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
 /** the October 2024 nonprofit terms, kept word for word below the "Prior
- * version" banner as they stood before the current version replaced them;
+ * version" banner as they stood before the October 2026 terms replaced them;
  * the banner's "until" date is `TERMS_RECOVERY_FROM` */
 const SUPERSEDED = terms_date_label(TERMS_RECOVERY_FROM);
 
@@ -29,11 +29,14 @@ export const meta: Route.MetaFunction = () => [
 ];
 export default function TermsNonprofits2024() {
   return (
-    <div className="page prose lg:prose-lg py-20">
+    <main className="page prose lg:prose-lg py-20">
       <p>
         <b>Prior version.</b> These are the Nonprofit Organization Terms of Use
-        effective from October 25, 2024 until {SUPERSEDED}. The current version
-        is at <Link to={href("/terms-of-use-npo")}>Nonprofit Terms of Use</Link>
+        effective from October 25, 2024 until {SUPERSEDED}. The version that
+        replaced them is at{" "}
+        <Link to={href("/terms-of-use-npo-2026-10")}>
+          Nonprofit Terms of Use (October 2026)
+        </Link>
         .
       </p>
       <i className="text-gray-11 text-right block">
@@ -707,6 +710,6 @@ export default function TermsNonprofits2024() {
           </ol>
         </li>
       </ol>
-    </div>
+    </main>
   );
 }

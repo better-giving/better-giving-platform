@@ -6,7 +6,7 @@ import { base_url } from "@/constants/env";
 import { terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-const EFFECTIVE = terms_date_label("2026-10-23");
+const EFFECTIVE = terms_date_label("2027-01-04");
 
 const U = ({ children }: PropsWithChildren) => (
   <span className="underline">{children}</span>
@@ -31,7 +31,7 @@ export default function TermsDonors() {
 
       <p>
         These Terms of Use (the “<b>Terms</b>”) are a binding contract (“
-        <b>Agreement</b>”) by and between you (“<b>you.</b>” “<b>your,</b>” or “
+        <b>Agreement</b>”) by and between you (“<b>you</b>,” “<b>your</b>,” or “
         <b>Donors</b>”) and <b>Better Giving</b>, Inc. (“Better Giving,” “
         <b>we</b>,” “<b>us</b>,” or “<b>our</b>”). Better Giving is a public
         charity recognized by the Internal Revenue Service (the “IRS”) under
@@ -42,7 +42,8 @@ export default function TermsDonors() {
         Better Giving provides and offers a charitable giving platform (the “
         <b>Platform</b>”) which enables Donors to make charitable contributions
         to Better Giving and make grant recommendations to qualified nonprofit
-        organization(s) (“<b>NPOs</b>”) on the Platform to advance their
+        organizations and fiscally sponsored individuals, unincorporated groups
+        and companies (together, “<b>NPOs</b>”) on the Platform to advance their
         missions. Better Giving accepts contributions of fiat currency,
         cryptocurrency and securities from Donors on the Platform and makes
         charitable grants to NPOs.
@@ -51,10 +52,11 @@ export default function TermsDonors() {
         In furtherance of its charitable mission, Better Giving (1) receives
         donations from Donors and makes follow-on grants to NPOs based upon
         Donor recommendations; (2) provides fiscal sponsorship services to
-        qualifying NPOs, and accepts donations and grants on their behalf; and
-        (3) maintains and manages a board designated endowment fund (or
-        quasi-endowment) (hereinafter the “<b>Fund</b>”) to support NPOs with
-        sustainable grant funding, at Better Giving’s sole discretion.
+        qualifying NPOs, accepting donations and grants for their projects and
+        making grants to them; and (3) maintains and manages a board designated
+        endowment fund (or quasi-endowment) (hereinafter the “<b>Fund</b>”) to
+        support NPOs with sustainable grant funding, at Better Giving’s sole
+        discretion.
       </p>
       <p>
         By making donations to Better Giving, you acknowledge and represent that
@@ -66,7 +68,13 @@ export default function TermsDonors() {
       <p>
         We may revise and update these Terms from time to time at our sole
         discretion. A change takes effect seven (7) days after we post it,
-        unless the posting states a later date.
+        unless the posting states a later date. The earlier version of these
+        Terms, effective from October 23, 2026 until {EFFECTIVE}, remains
+        available at{" "}
+        <Link to={href("/terms-of-use-2026-10")}>
+          Donor Terms of Use (October 2026)
+        </Link>
+        .
       </p>
       <p>
         The headings and subheadings are for reference only and do not limit the
@@ -155,16 +163,19 @@ export default function TermsDonors() {
             <li>
               <b>NPO Eligibility and Variance Power</b>. On an ongoing basis, we
               will take steps to confirm that each NPO you make grant
-              recommendations to, is registered as a public charity in good
+              recommendations to is registered as a public charity in good
               standing under Section 501(c)(3) of the Internal Revenue Code or
-              in the case of non-US organizations, recognized as the equivalent
-              of a charitable organization by the appropriate regulatory and/or
-              governmental agencies in the relevant jurisdiction. If
-              circumstances make it impossible or inappropriate to disburse
-              funds to the recommended charitable organization, we may, at our
-              sole discretion, select an alternate charitable organization to
-              receive the grant. You acknowledge that the ultimate discretion in
-              fulfilling a grant recommendation rests with Better Giving.
+              in the case of non-U.S. organizations, recognized as the
+              equivalent of a charitable organization by the appropriate
+              regulatory and/or governmental agencies in the relevant
+              jurisdiction or, if it is a fiscally sponsored NPO in the United
+              States, meets the conditions of its Fiscal Sponsorship and Grant
+              Agreement with Better Giving. If circumstances make it impossible
+              or inappropriate to disburse funds to the recommended charitable
+              organization, we may, at our sole discretion, select an alternate
+              charitable organization to receive the grant. You acknowledge that
+              the ultimate discretion in fulfilling a grant recommendation rests
+              with Better Giving.
             </li>
             <li>
               <b>Donor Fees</b>. NPOs may elect to have Donor Fees set as either
@@ -177,11 +188,13 @@ export default function TermsDonors() {
               <b>Charitable Use</b>. Donations made to Better Giving may only be
               used for charitable purposes in accordance with any and all
               applicable local, state, federal or national laws. In compliance
-              with the Internal Revenue Code, grants are not permitted to
-              individuals; for non-charitable purposes; for political purposes
-              or to support political campaign activities; or for any purpose
-              that would provide benefits, goods or services to Donors or other
-              related parties.
+              with the Internal Revenue Code, grants are not permitted for
+              non-charitable purposes; to individuals, except to an individual
+              resident in the United States to carry out a charitable project
+              under a Fiscal Sponsorship and Grant Agreement with Better Giving;
+              for political purposes or to support political campaign
+              activities; or for any purpose that would provide benefits, goods
+              or services to Donors or other related parties.
             </li>
           </ol>
         </li>
@@ -198,15 +211,19 @@ export default function TermsDonors() {
           <ol className="list-[lower-alpha]">
             <li>
               <b>Donation for Immediate Grant</b> (“Grant”). Donations allocated
-              for Grant are granted to the NPO on a monthly basis at the
-              discretion of Better Giving.
+              for Grant are granted to the NPO at least monthly, on a schedule
+              set by Better Giving, once the NPO’s balance reaches its payout
+              minimum, at the discretion of Better Giving. Grants to fiscally
+              sponsored individuals, unincorporated groups and companies in the
+              United States are instead made in installments against an approved
+              project budget.
             </li>
             <li>
               <b>Money-Market</b> (“Savings”). Donations allocated to Savings
               are maintained in a money-market account to accrue interest until
               the NPO makes a grant request (“Withdrawal”) to Better Giving.
-              Unless a different investment recommendation is made by NPO, all
-              donations are automatically allocated to Savings.
+              Unless the NPO makes a different recommendation, all donations are
+              allocated to Grant.
             </li>
             <li>
               <b>Sustainability Fund</b> (“Investment”). Donations allocated to
@@ -216,7 +233,7 @@ export default function TermsDonors() {
               Policy both principal and income are available for expenditure by
               Better Giving. Although we view contributions in the Fund as
               long-term investments with principal remaining intact to support
-              NPO’s in furtherance of our mission, we also believe in an NPO’s
+              NPOs in furtherance of our mission, we also believe in an NPO’s
               right to organizational autonomy and allow for Withdrawal at the
               discretion of Better Giving.
             </li>
@@ -241,7 +258,7 @@ export default function TermsDonors() {
           <h3>Indemnity, Warranties and Disclaimers.</h3>
           <ol className="list-[lower-alpha]">
             <li>
-              You agree to indemnify, hold harmless, and, defend Better Giving
+              You agree to indemnify, hold harmless, and defend Better Giving
               and its affiliates and each of its and their officers, directors,
               employees, licensees, agents and vendors from and against all
               claims, costs, losses, damages, expenses (including attorneys’
@@ -251,7 +268,7 @@ export default function TermsDonors() {
               Terms. Better Giving reserves the right to assume the exclusive
               defense and control of any matter otherwise subject to
               indemnification by you and, in such case, you agree to cooperate
-              with Better Giving’ defense of such claim.
+              with Better Giving’s defense of such claim.
             </li>
             <li>
               YOU ACKNOWLEDGE THAT OUR PERFORMANCE HEREUNDER IS PROVIDED ON AN
@@ -273,7 +290,7 @@ export default function TermsDonors() {
           should seek independent professional advice from an individual who is
           licensed and qualified in the area for which such advice would be
           appropriate. We do not offer any tax or legal advice. Please consider
-          working with a tax professional, account and/or attorney to address
+          working with a tax professional, accountant and/or attorney to address
           any questions you may have concerning the impact of using the Platform
           to make donations. You agree and acknowledge that it is your
           responsibility to consult with any tax professionals regarding the
@@ -294,7 +311,7 @@ export default function TermsDonors() {
             <li>
               Our failure to partially or fully exercise any right will not be
               considered a waiver of that right unless we so state in writing to
-              you. The waiver of any breach, shall not prevent a subsequent
+              you. The waiver of any breach shall not prevent a subsequent
               exercise of such right or be deemed a waiver of any subsequent
               breach of the same or any other term of this Agreement. Any
               remedies made available to us by the terms of this Agreement are

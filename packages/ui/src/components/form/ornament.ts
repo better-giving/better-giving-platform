@@ -2,7 +2,7 @@
  * hit areas for an interactive ornament sitting inside a field's box — the
  * drawer chevron, the clear X, the show-password eye.
  *
- * the glyph is 16-20px, which is under WCAG 2.2 SC 2.5.8's 24px floor, and the
+ * the glyph is 14-20px, which is under WCAG 2.2 SC 2.5.8's 24px floor, and the
  * spacing exception can't rescue it: the ornament sits ON TOP of the input,
  * which is itself a target. so the hit area is the field's full-height edge
  * rather than a box grown around the glyph — the lane's padding lands the

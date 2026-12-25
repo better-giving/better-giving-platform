@@ -7,7 +7,7 @@ import Success from "./success";
 const unsigned: IReg = {
   id: "6f1c2b7e-3f0a-4a53-9f0b-0d6f1f1f7a01",
   r_id: "applicant@example.com",
-  status: "01",
+  status: "02",
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
   o_type: "other",
@@ -24,6 +24,9 @@ const unsigned: IReg = {
   o_proof_of_reg: "https://example.com/reg.pdf",
   o_project_description: "aid work",
   o_legal_entity_type: "Nonprofit Corporation",
+  o_bank_id: "999",
+  o_bank_statement: "https://example.com/bank.pdf",
+  fsa_released_at: "2026-01-02T00:00:00.000Z",
   o_fsa_signing_url: "https://anvil.test/sign",
 };
 
@@ -55,7 +58,7 @@ const open = (read: () => IReg) => {
             />
           ),
         },
-        { path: "4", Component: () => <p>bank step</p> },
+        { path: "5", Component: () => <p>summary</p> },
       ],
     },
   ]);
@@ -69,7 +72,7 @@ afterEach(async () => {
   await cleanup();
 });
 
-test("holds Continue until the signature is saved, then opens the bank step", async () => {
+test("holds Continue until the signature is saved, then opens the summary", async () => {
   let reg = unsigned;
   const read = vi.fn(() => reg);
   const screen = await open(read);
@@ -89,18 +92,35 @@ test("holds Continue until the signature is saved, then opens the bank step", as
     timeout: 6000,
   });
   reg = signed;
-  await screen.getByRole("link", { name: "Continue" }).click({ timeout: 8000 });
-  await expect.element(screen.getByText("bank step")).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading"), { timeout: 8000 })
+    .toHaveTextContent("Fiscal Sponsorship Agreement signature saved");
+  await screen.getByRole("link", { name: "Continue" }).click();
+  await expect.element(screen.getByText("summary")).toBeVisible();
 });
 
-test("stops rechecking after a minute and says not to sign again", async () => {
+test("a signed draft goes on to its bank step", async () => {
+  const screen = await open(() => ({
+    ...signed,
+    status: "01",
+    fsa_released_at: null,
+    o_bank_id: undefined,
+    o_bank_statement: undefined,
+  }));
+
+  await expect
+    .element(screen.getByRole("link", { name: "Continue" }))
+    .toHaveAttribute("href", `/register/${unsigned.id}/4`);
+});
+
+test("stops rechecking after a minute and lets the applicant go on", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const read = vi.fn(() => unsigned);
   const screen = await open(read);
   const saving = screen.getByRole("button", { name: "Saving your signature" });
   const gave_up = screen
     .getByRole("status")
-    .getByText("You don't need to sign again");
+    .getByText(/taking longer than usual to save/);
   await expect.element(saving).toBeDisabled();
 
   await vi.advanceTimersByTimeAsync(59_000);
@@ -110,8 +130,8 @@ test("stops rechecking after a minute and says not to sign again", async () => {
 
   await expect.element(gave_up).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "Continue" }))
-    .toBeDisabled();
+    .element(screen.getByRole("link", { name: "Continue" }))
+    .toBeVisible();
 
   const reads = read.mock.calls.length;
   expect(reads).toBeGreaterThan(1);

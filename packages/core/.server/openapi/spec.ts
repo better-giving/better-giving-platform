@@ -1007,12 +1007,12 @@ const PARTNER_BALANCE = {
     available_minor: {
       type: "integer",
       description:
-        "The part of the grant balance the next grants run will pay out, before anything the nonprofit owes is taken off, once the net of what it owes reaches `payout_minimum_minor`; else 0. What the run sends is `next_payout.amount_minor`.",
+        "The part of the grant balance the next grants run will pay out, before anything the nonprofit owes is taken off, once the net of what it owes reaches `payout_minimum_minor`; else 0. What the run sends is `next_payout.amount_minor`. For a nonprofit whose payouts Better Giving staff send by hand, the run sends nothing: this is the part waiting for them to send, before anything the nonprofit owes is taken off.",
     },
     pending_minor: {
       type: "integer",
       description:
-        "The rest of the grant balance: all of it while the next grants run will not pay out (the net of what the nonprofit owes is under `payout_minimum_minor`, or all taken by what is owed), and any part the run does not pay, such as a returned transfer's credit.",
+        "The rest of the grant balance: all of it while `available_minor` is 0 (the net of what the nonprofit owes is under `payout_minimum_minor`, or all taken by what is owed), and any part not ready to pay, such as a returned transfer's credit.",
     },
     savings_minor: { type: "integer" },
     investments_minor: { type: "integer" },
@@ -1024,13 +1024,13 @@ const PARTNER_BALANCE = {
         amount_minor: { type: "integer" },
       },
       description:
-        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. A nonprofit paid by manual wire keeps its date: Better Giving marks that payout pending on the date and staff send the wire by hand.",
+        "What the next grants run sends: `amount_minor` is `available_minor` less what the nonprofit owes, never under `payout_minimum_minor`. Null when nothing will be sent (under the minimum, or all taken by what is owed), or when `payout_blocked` is set. For a nonprofit whose payouts Better Giving staff send by hand (`by_hand` on `GET /dashboard`, which needs the `Better-Giving-Member` header) this is set the same way, but the run sends it nothing: staff send the wire on no schedule, so don't show the date as its payout date.",
     },
     payout_blocked: {
       type: ["string", "null"],
       enum: ["inactive", "no_payout_method", "on_hold", null],
       description:
-        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out, and when no transfer is due to need a bank. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
+        "Why a payout would not be sent: the nonprofit is inactive, has no approved bank account, or its payouts are on hold after a transfer came back (returned, bounced, charged back or awaiting repair). Null when payouts can go out, and when no transfer is due to need a bank. For a nonprofit whose payouts Better Giving staff send by hand, only `inactive` applies, so null doesn't mean a bank is on file. The grant balance keeps its `available` or `pending` status either way. Ignore a value you don't recognize: more may be added.",
     },
     payout_minimum_minor: { type: "integer" },
     relationship: {
@@ -1073,7 +1073,7 @@ const D_MAY_GROW = "Ignore a value you don't recognize: more may be added.";
 const D_PAYOUT = {
   type: "object",
   description:
-    "A payout: one gift's or withdrawal's share of the balance, for a grants run to pay to the nonprofit's bank.",
+    "A payout: one gift's or withdrawal's share of the balance, for a grants run, or Better Giving staff by hand, to pay to the nonprofit's bank.",
   required: ["id", "date", "amount_minor", "source", "reference", "status"],
   properties: {
     id: D_STR,
@@ -1098,7 +1098,7 @@ const D_PAYOUT = {
         cancelled: true,
         void: true,
       }),
-      description: `\`pending\`: in the balance until the next grants run. \`processing\`: claimed by a run, on its way. \`settled\`: delivered. \`bounced\`: its transfer went off the ordinary path; it may still be delivered or refunded. \`returned\`: the bank sent it back and the money is in the balance. \`refunded_loss\`: refunded, but the nonprofit kept the funds. \`error\`: it failed. \`refunded\`: it was refunded. \`cancelled\`: it was cancelled by hand. \`void\`: voided by staff, not counted. ${D_MAY_GROW}`,
+      description: `\`pending\`: in the balance, waiting for a grants run to pay it or, for a nonprofit whose payouts Better Giving staff send by hand, for them to send it. \`processing\`: claimed by a run, on its way. \`settled\`: delivered, or nothing was sent because what the nonprofit owed took it all. \`bounced\`: its transfer went off the ordinary path; it may still be delivered or refunded. \`returned\`: the bank sent it back and the money is in the balance. \`refunded_loss\`: refunded, but the nonprofit kept the funds. \`error\`: it failed. \`refunded\`: it was refunded. \`cancelled\`: it was cancelled by hand. \`void\`: voided by staff, not counted. ${D_MAY_GROW}`,
     },
     settled_date: {
       ...D_TIME,
@@ -1114,7 +1114,8 @@ const D_PAYOUT = {
 
 const D_GRANT = {
   type: "object",
-  description: "A grant: one transfer of a grants run.",
+  description:
+    "A grant: one transfer of a grants run, or one wire Better Giving staff sent by hand.",
   required: ["id", "date", "amount_minor", "status", "charged_back"],
   properties: {
     id: D_STR,
@@ -1425,6 +1426,18 @@ const D_BANK_PENDING = {
   description: "No default bank, and a filed one is under review.",
 };
 
+const D_BANK_IN_REVIEW = {
+  type: "boolean",
+  description:
+    "A filed bank account is under review, with or without a default bank on file. Read a missing value as false.",
+};
+
+const D_BY_HAND = {
+  type: "boolean",
+  description:
+    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. Read a missing value as false.",
+};
+
 const D_METHOD_PROPS = {
   id: D_STR,
   summary: D_STR,
@@ -1651,7 +1664,8 @@ const PARTNER_DASHBOARD = {
     balances: D_BALANCES,
     next_payout_date: {
       ...D_TIME,
-      description: "When the grants run next pays out.",
+      description:
+        "When the grants run next pays out. Not this nonprofit's payout date while `by_hand` is true.",
     },
     payout_minimum_minor: D_INT,
     payout_to: {
@@ -1675,6 +1689,8 @@ const PARTNER_DASHBOARD = {
       },
     },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     returned: {
       ...D_RETURNED,
       description:
@@ -1740,6 +1756,8 @@ const PARTNER_DASHBOARD_PAYOUTS = {
     next_cursor: D_CURSOR,
     has_bank: { type: "boolean", description: "A default bank is on file." },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     held: {
       ...D_HELD,
       description: `On the first page only (no \`cursor\`). ${D_HELD.description}`,
@@ -1981,6 +1999,8 @@ const PARTNER_DASHBOARD_BANKING = {
     },
     has_bank: { type: "boolean", description: "A default bank is on file." },
     bank_pending: D_BANK_PENDING,
+    bank_in_review: D_BANK_IN_REVIEW,
+    by_hand: D_BY_HAND,
     stripe: {
       type: ["object", "null"],
       description:

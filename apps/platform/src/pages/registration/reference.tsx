@@ -9,7 +9,9 @@ type Props = {
 export default function Reference({ id, classes = "" }: Props) {
   return (
     <div className={classes}>
-      <span className="font-semibold mr-2 text-gray-12">Your reference:</span>
+      <span className="font-semibold mr-2 text-gray-12">
+        Registration reference
+      </span>
       <span className="block mt-1 wrap-anywhere md:inline md:mt-0">{id}</span>
 
       {/* hidden outside the Tooltip: a glyph hidden inside it would leave
@@ -18,8 +20,8 @@ export default function Reference({ id, classes = "" }: Props) {
         <Tooltip
           tip={
             <Content className="text-xs max-w-xs">
-              Enter this reference on the registration page to continue from
-              where you finished.
+              Enter this reference on the registration page to resume your
+              application.
               <Arrow />
             </Content>
           }

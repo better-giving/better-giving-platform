@@ -6,6 +6,7 @@ import { index_sources, long_date_of } from "#/components/compare/format";
 import { faq_jsonld } from "#/components/compare/jsonld";
 import { SourcesList } from "#/components/compare/sources-list";
 import { SupRefs } from "#/components/compare/sup-refs";
+import { CoverageLink } from "#/components/savings-coverage";
 import { compare_generated, compare_index } from "#/content/compare/data";
 import { metas } from "#/helpers/seo";
 import { CtaBand } from "#/pages/@sections/cta-band";
@@ -91,6 +92,12 @@ export default function Page({
               <p className="text-base/relaxed text-gray-12 text-pretty">
                 {it.text}
                 <SupRefs ids={it.sources.map((s) => s.id)} numbers={numbers} />
+                {it.coverage_link && (
+                  <>
+                    {" "}
+                    <CoverageLink />
+                  </>
+                )}
               </p>
             </div>
           ))}

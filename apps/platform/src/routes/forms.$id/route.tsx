@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { parent_origin, Steps, type TDonation } from "#/components/donation";
+import { BG_RECIPIENT_ID } from "#/components/donation/types";
 import { donor_fv_blank } from "@/donations/schema";
 import type { IForm } from "@/forms/interfaces";
 import type { Route } from "./+types/route";
@@ -16,6 +17,7 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
   // browser, so it is this document's own embedder either way.
   const [sp] = useSearchParams();
   const host_origin = parent_origin(sp.get("parent_origin"));
+  const recipient_id = d.recipient_fund_id ?? String(d.recipient_npo_id ?? "");
   const init_state: TDonation = {
     base_url,
     method: d.donate_methods?.at(0) || ("stripe" as const),
@@ -23,8 +25,8 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
     mode: "preview",
     donor: donor_fv_blank,
     recipient: {
-      id: d.recipient_fund_id ?? String(d.recipient_npo_id ?? ""),
-      name: d.name,
+      id: recipient_id,
+      name: recipient_id === BG_RECIPIENT_ID ? d.name : rd.name,
       hide_bg_tip: rd.hide_bg_tip,
       members: [],
       donor_address_required: rd.donor_address_required,

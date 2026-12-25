@@ -18,6 +18,8 @@ import { save_rail } from "./rail";
 
 interface IDashboardFrame {
   linkGroups: LinkGroup[];
+  /** what waits behind a link, by that link's `to`, and where it waits */
+  counts?: Record<string, { count: number; to: string }>;
   /** the pattern each link's relative `to` hangs off, e.g. `/admin/:id/` */
   rootRoute: string;
   account: { name: string; email?: string; org?: string };
@@ -43,6 +45,7 @@ interface IDashboardFrame {
  *  contracts and cannot be lifted into a component. */
 export function DashboardFrame({
   linkGroups,
+  counts,
   rootRoute,
   account,
   rail,
@@ -68,8 +71,9 @@ export function DashboardFrame({
   const active = find_active_link(linkGroups, rootRoute, path, {
     honour_end: true,
   });
-  // the bar names the section a page belongs to, nested or not: an `end` link
-  // (Campaigns) is exact-match for the sidebar's mark, not for where you are
+  // the section a page belongs to, nested or not: an `end` link (Campaigns) is
+  // the page only at its own address, and holds the pages under it. the bar
+  // names it and the sidebar marks it
   const section = find_active_link(linkGroups, rootRoute, path);
 
   return (
@@ -81,9 +85,10 @@ export function DashboardFrame({
           title: g.title,
           items: g.links.map((l) => ({
             label: l.title,
-            to: l.to,
+            to: counts?.[l.to]?.to ?? l.to,
+            count: counts?.[l.to]?.count,
             icon: <l.icon.fn style={{ inlineSize: "1em", blockSize: "1em" }} />,
-            current: active?.link === l,
+            current: active?.link === l || (section?.link === l && "ancestor"),
           })),
         }))}
         account={{

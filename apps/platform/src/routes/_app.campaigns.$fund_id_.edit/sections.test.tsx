@@ -280,9 +280,7 @@ describe("campaign edit — per-section save", () => {
     const goal_value = screen.getByLabelText(/how much money/i);
     await expect.element(goal_value).toHaveDisplayValue("1,234.567");
 
-    await screen
-      .getByRole("button", { name: "Add donation increment" })
-      .click();
+    await screen.getByRole("button", { name: "Add suggested amount" }).click();
     const preset = screen.getByLabelText("Increment 2 amount");
     await preset.fill("2500");
     await expect.element(preset).toHaveDisplayValue("2,500");

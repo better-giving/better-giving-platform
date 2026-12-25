@@ -820,6 +820,41 @@
       "when": 1798045889163,
       "tag": "0116_settlement_sent_figures",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798075412292,
+      "tag": "0117_registrations_us_fs_paths",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798079108674,
+      "tag": "0118_registration_signing_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798116094963,
+      "tag": "0119_npo_slug_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798125907613,
+      "tag": "0120_registration_w9_sent",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798184782247,
+      "tag": "0121_supporter_campaigns",
+      "breakpoints": true
     }
   ]
 }

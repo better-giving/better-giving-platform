@@ -86,7 +86,7 @@ describe("registration wizard card at 375", () => {
     ]);
     const screen = await render(<Stub initialEntries={["/register"]} />);
     await expect
-      .element(screen.getByText("Register your nonprofit"))
+      .element(screen.getByText("Register your organization"))
       .toBeVisible();
 
     const card = document.querySelector<HTMLElement>(".card")!;
@@ -96,7 +96,7 @@ describe("registration wizard card at 375", () => {
   test("the footer gives the applicant's answer and reference, one over the other", async () => {
     await page.viewport(375, 896);
     const screen = await render_wizard();
-    const label = screen.getByText("Your reference:", { exact: true });
+    const label = screen.getByText("Registration reference", { exact: true });
     const reference = screen.getByText(RID, { exact: true });
     await expect.element(label).toBeVisible();
     await expect.element(screen.getByText(/EIN 123456789/)).toBeVisible();

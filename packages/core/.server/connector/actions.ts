@@ -47,7 +47,8 @@ export const HOSTED_SITE_ACTIONS = [
 /** the paths of those actions Platform has no route for, where a classic
  * nonprofit is pointed at the block actions. `record_donation` is left out:
  * its path is a Platform route whose POST is `unknown_action`, which a
- * classic nonprofit gets */
+ * classic nonprofit gets. The connector reads the `/content/catalog` answers
+ * to tell the two kinds apart: tell its owner before changing them */
 export const HOSTED_SITE_PATHS: readonly RegExp[] = [
   /^\/connector\/v1\/campaigns\/[^/]+\/content\/?$/i,
   /^\/connector\/v1\/donation-page\/content\/?$/i,

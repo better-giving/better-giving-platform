@@ -7,8 +7,10 @@ import { VideoModal } from "./video-modal";
 
 interface IVideos extends UseFieldArrayReturn<FV, "videos", "id"> {
   classes?: string;
+  /** the label and its button alone until there is a video */
+  no_hint?: boolean;
 }
-export function Videos({ classes = "", ...props }: IVideos) {
+export function Videos({ classes = "", no_hint, ...props }: IVideos) {
   const [open, set_open] = useState(false);
   return (
     <div className={`grid content-start @container ${classes}`}>
@@ -23,10 +25,12 @@ export function Videos({ classes = "", ...props }: IVideos) {
           <Plus className="icon-md" />
         </button>
       </div>
-      <p id="videos-description" className="text-gray-11 text-sm mb-2">
-        Upload a video or two about your campaign. You can use a video from your
-        nonprofit.
-      </p>
+      {!no_hint && (
+        <p id="videos-description" className="text-gray-11 text-sm mb-2">
+          Upload a video or two about your campaign. You can use a video from
+          your nonprofit.
+        </p>
+      )}
       <VideoModal
         open={open}
         set_open={set_open}
@@ -35,7 +39,7 @@ export function Videos({ classes = "", ...props }: IVideos) {
           set_open(false);
         }}
       />
-      <List {...props} />
+      {(!no_hint || props.fields.length > 0) && <List {...props} />}
     </div>
   );
 }

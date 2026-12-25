@@ -242,6 +242,7 @@ export default defineConfig((config) => {
           "SLACK_OPTIONAL",
           "AUTH_RATE_LIMIT",
           "ANVIL_TEST_MODE",
+          "ANVIL_FSA_2026_TEMPLATE_ID",
           "COOKIE_CONSENT",
           "NOWPAYMENTS_SIMULATE",
           "PAYPAL_SDK_ENV",
@@ -419,6 +420,8 @@ export default defineConfig((config) => {
           "src/routes/_app.terms-of-use/**",
           "src/routes/_app.terms-of-use-npo/**",
           "src/routes/_app.terms-of-use-npo-2024/**",
+          "src/routes/_app.terms-of-use-npo-2026-10/**",
+          "src/routes/_app.terms-of-use-2026-10/**",
           "src/routes/_app.terms-of-use-referrals/**",
           "src/routes/_app.terms-of-use-sms/**",
 

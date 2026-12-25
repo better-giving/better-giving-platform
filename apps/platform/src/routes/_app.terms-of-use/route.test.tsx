@@ -18,16 +18,9 @@ const item = async (title: string) => {
 };
 
 describe("donor terms", () => {
-  test("Control of Funds offers a corrected receipt for a reversed gift, partial refunds included, under the effective date", async () => {
-    const { screen, text } = await item("Control of Funds");
+  test("Control of Funds offers a corrected receipt for a reversed gift, partial refunds included", async () => {
+    const { text } = await item("Control of Funds");
 
-    await expect
-      .element(
-        screen.getByText("Effective October 23, 2026", {
-          exact: true,
-        })
-      )
-      .toBeVisible();
     expect(text).toContain(
       "Better Giving may, in its sole discretion, refund all or part of a donation"
     );
@@ -48,32 +41,7 @@ describe("donor terms", () => {
     expect(first?.textContent).toContain("corrected receipt");
   });
 
-  test("Control of Funds names the receipt it will reissue, on request", async () => {
-    const { text } = await item("Control of Funds");
-
-    expect(text).toContain(
-      "Better Giving will, on request, issue you a corrected receipt"
-    );
-    expect(text).toContain(
-      "that receipt does not cover the amount returned to you"
-    );
-  });
-
-  test("Disputed Payments: a win or a withdrawal keeps the receipt, a reopened win recovers again", async () => {
-    const { text } = await item("Disputed Payments");
-
-    expect(text).toContain(
-      "If the dispute is resolved in Better Giving’s favor, or you withdraw it, or it closes without the payment being reversed, the donation stands as a charitable contribution and your original receipt remains valid."
-    );
-    expect(text).toContain(
-      "If you keep all or part of the disputed amount, that amount is treated as refunded under Section 1(a)"
-    );
-    expect(text).toContain(
-      "If a dispute that closed in Better Giving’s favor is later reopened, appealed or reversed"
-    );
-  });
-
-  test("a revision takes effect seven days after posting, not immediately", async () => {
+  test("a revision takes effect seven days after posting, not immediately, and the earlier version stays linked", async () => {
     const screen = await render(<Stub initialEntries={["/terms-of-use"]} />);
     const text = (
       screen.getByText(/^We may revise and update these Terms/).element()
@@ -84,5 +52,10 @@ describe("donor terms", () => {
       "We may revise and update these Terms from time to time at our sole discretion. A change takes effect seven (7) days after we post it, unless the posting states a later date."
     );
     expect(screen.container.textContent).not.toContain("effective immediately");
+    await expect
+      .element(
+        screen.getByRole("link", { name: "Donor Terms of Use (October 2026)" })
+      )
+      .toHaveAttribute("href", "/terms-of-use-2026-10");
   });
 });

@@ -19,21 +19,31 @@ import {
   ListIcon,
   ListOrderedIcon,
 } from "lucide-react";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { is_absolute_web_href } from "@/helpers/safe-href";
-import { list_ordinal, to_document, to_text } from "./helpers";
+import { list_ordinal, to_document } from "./helpers";
 import { pt_schema } from "./schema";
 import type { Editable as EditableProps, Props } from "./types";
 
 type El = Pick<HTMLDivElement, "focus">;
 
-function PtEditor({ ref, ...props }: Props & { ref?: Ref<El> }) {
+interface IEditor {
+  /** the message under the field, which describes the text box */
+  error_id: string;
+  /** characters of text */
+  count: number;
+  ref?: Ref<El>;
+}
+
+function PtEditor({ ref, ...props }: Props & IEditor) {
   // readOnly is rendered upstream via PortableText; this module only mounts in edit mode.
   return (
     <EditableShell
       {...(props as EditableProps)}
       content={props.content}
       classes={props.classes}
+      error_id={props.error_id}
+      count={props.count}
       ref={ref}
     />
   );
@@ -42,39 +52,29 @@ function PtEditor({ ref, ...props }: Props & { ref?: Ref<El> }) {
 function EditableShell({
   ref,
   ...props
-}: EditableProps & {
-  content: Props["content"];
-  classes?: Props["classes"];
-  ref?: Ref<El>;
-}) {
+}: EditableProps &
+  IEditor & {
+    content: Props["content"];
+    classes?: Props["classes"];
+  }) {
   const [initial] = useState(() => to_document(props.content.value));
   return (
     <EditorProvider
       initialConfig={{ schemaDefinition: pt_schema, initialValue: initial }}
     >
-      <EventListenerPlugin
-        on={(event) => {
-          if (event.type === "mutation") {
-            const value =
-              (event.value as PortableTextBlock[] | undefined) ?? [];
-            const text = toPlainText(value);
-            props.onChange({
-              value: text.length <= 0 ? "" : JSON.stringify(value),
-              length: text.length,
-            });
-          }
-        }}
-      />
+      <ChangeBridge onChange={props.onChange} />
       <FocusBridge fwdRef={ref} />
       <Toolbar
-        // a form seeded from stored json carries no length until the first edit
-        char_count={props.content.length ?? to_text(props.content.value).length}
-        char_limit={props.charLimit}
+        char_count={props.count}
+        char_limit={props.counter === "below" ? undefined : props.charLimit}
       />
       <PortableTextEditable
         // the field around it already rings on focus-within; a second ring
         // here would box the text area inside the field's own
         className="mt-2 flex-1 outline-0"
+        aria-label={props.label}
+        aria-invalid={!!props.error}
+        aria-describedby={props.error ? props.error_id : undefined}
         placeholder={props.placeHolder}
         renderStyle={render_style}
         renderDecorator={render_decorator}
@@ -83,6 +83,33 @@ function EditableShell({
         renderAnnotation={render_annotation}
       />
     </EditorProvider>
+  );
+}
+
+/** the editor hands over a change once the typing pauses, so an edit still on
+ * its way goes out as focus leaves: a press on a save button finds it */
+function ChangeBridge({ onChange }: Pick<EditableProps, "onChange">) {
+  const editor = useEditor();
+  const waiting = useRef(false);
+  const emit = (value: PortableTextBlock[] = []) => {
+    waiting.current = false;
+    const text = toPlainText(value);
+    onChange({
+      value: text.length <= 0 ? "" : JSON.stringify(value),
+      length: text.length,
+    });
+  };
+  return (
+    <EventListenerPlugin
+      on={(event) => {
+        if (event.type === "patch") waiting.current = true;
+        else if (event.type === "mutation") {
+          emit(event.value as PortableTextBlock[] | undefined);
+        } else if (event.type === "blurred" && waiting.current) {
+          emit(editor.getSnapshot().context.value as PortableTextBlock[]);
+        }
+      }}
+    />
   );
 }
 

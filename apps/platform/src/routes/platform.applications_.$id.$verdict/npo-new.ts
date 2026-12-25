@@ -7,6 +7,7 @@ import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import type { Progress, TStatus } from "@/reg";
+import { paid_by_hand } from "@/reg/schema";
 import { org_slug } from "@/schemas";
 import { hosting_client } from "$/hosting/client";
 import { get_site, reserve_site } from "$/hosting/registry";
@@ -16,7 +17,10 @@ import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { bapp_put } from "$/pg/queries/banking";
 import type { Tx } from "$/pg/queries/helpers";
-import { set_npo_audit_context } from "$/pg/queries/npo";
+import {
+  project_registration_number,
+  set_npo_audit_context,
+} from "$/pg/queries/npo";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
@@ -42,6 +46,7 @@ export type EndowContentFromReg = Pick<
   | "referrer_expiry"
   | "referral_id"
   | "stripe_account_id"
+  | "payout_method"
 >;
 
 /** what `reg-updated` carries, plus the npo the approval minted: met by the
@@ -141,15 +146,21 @@ export const npo_new = async (
   const ecfr: EndowContentFromReg = {
     active_in_countries: r.o_activity_countries ?? [],
     endow_designation: r.o_designation,
-    fiscal_sponsored: r.o_type === "other",
+    fiscal_sponsored: r.o_type !== "501c3",
     hq_country: r.o_hq_country,
     kyc_donors_only: true,
     name: r.o_name,
     registration_number:
-      r.o_type === "501c3" ? r.o_ein : r.o_registration_number,
+      r.o_type === "us-model-c"
+        ? project_registration_number()
+        : r.o_type === "501c3"
+          ? r.o_ein
+          : r.o_registration_number!,
     url: r.o_website,
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,
+    // the grants run skips a manual wire, so nothing goes out before staff send it
+    payout_method: paid_by_hand(r.o_type) ? "manual_wire" : "wise",
   };
 
   if (r.rm === "referral" && r.rm_referral_code) {

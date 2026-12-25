@@ -372,6 +372,21 @@ describe("payout methods list", () => {
       .element(bank.getByRole("link", { name: "Add bank account" }))
       .toHaveAttribute("href", `/admin/${npo.id}/banking/new`);
   });
+
+  it("gives a nonprofit paid by hand no schedule", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    const screen = await render_list(npo.id);
+
+    const bank = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(
+        bank.getByText(
+          "Our team reviews and sends each payout to your bank account once your balance reaches your payout minimum."
+        )
+      )
+      .toBeVisible();
+    expect(bank.getByText(/every 3 days/).query()).toBeNull();
+  });
 });
 const USER_ID = "npo-member-1";
 
@@ -1175,7 +1190,7 @@ describe("stripe connect card", () => {
     {
       why: "fiscally sponsored",
       seed: { fiscal_sponsored: true },
-      says: /fiscally sponsored nonprofits/i,
+      says: /isn't available with fiscal sponsorship/i,
     },
     {
       why: "headquartered outside the transfer countries",

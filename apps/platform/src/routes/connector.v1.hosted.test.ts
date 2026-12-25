@@ -216,6 +216,17 @@ describe("an action Platform does not serve", () => {
     expect(fetch_mock).not.toHaveBeenCalled();
   });
 
+  // the connector tells a classic nonprofit from a hosted one by this answer
+  test("a classic nonprofit's content catalog is invalid and reaches no site", async () => {
+    await seed(false);
+
+    const res = await call("GET", "/connector/v1/content/catalog");
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe("invalid");
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
+
   test("a read of an action Platform does not serve reaches the site's own answer", async () => {
     await seed(true);
     fetch_mock.mockResolvedValueOnce(

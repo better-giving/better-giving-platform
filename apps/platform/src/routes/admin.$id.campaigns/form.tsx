@@ -30,14 +30,13 @@ import { RichText, to_content } from "#/components/rich-text";
 import { UrlText } from "#/components/url-text";
 import { img_spec } from "#/pages/funds/common";
 import { Videos } from "#/pages/funds/common/videos";
-import { CAMPAIGN_TYPES } from "@/campaign";
+import { CAMPAIGN_TYPES, STORY_MAX_CHARS } from "@/campaign";
 import { to_freq_bools, to_freqs } from "@/helpers/donation";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { increment_label_max_chars } from "@/schemas";
 import { type FV, form_schema } from "./form-schema";
 import { link_from_name } from "./link";
 import { LinkField } from "./link-field";
-import { STORY_MAX_CHARS } from "./schema";
 
 const TYPE_LABEL: Record<(typeof CAMPAIGN_TYPES)[number], string> = {
   year_end: "Year-end",

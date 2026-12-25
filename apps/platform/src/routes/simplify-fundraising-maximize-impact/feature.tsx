@@ -16,7 +16,11 @@ const items: TListItem[] = [
     title2: "Sign Up",
     description:
       "Register online. No platform fee while the optional donor contribution stays on. Turning that ask off is a 1.5% fee.",
-    image: { src: laira_shake_hands, width: 100, alt: "Laira negotiating" },
+    image: {
+      src: laira_shake_hands,
+      width: 100,
+      alt: "Two Lairas shaking hands",
+    },
   },
   {
     title1: "Step 2",

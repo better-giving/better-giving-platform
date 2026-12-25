@@ -12,7 +12,22 @@ export function format_amount(amount: IAmount): string {
   return `${primary} (approx. ${amount.value_usd.toFixed(2)} USD)`;
 }
 
-const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, unit: string) =>
+  `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"}`;
+
+/** "$4,000", or "$20.50" when there are cents */
+export const format_usd = (n: number): string =>
+  n.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+
+/** text someone typed, safe in a subject: a line break there would end the
+ * header */
+export const one_line = (text: string): string =>
+  text.replace(/[\s\p{Cc}]+/gu, " ").trim();
 
 /**
  * the span between two iso timestamps, in the largest unit that still reads as

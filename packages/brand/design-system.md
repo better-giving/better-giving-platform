@@ -1688,7 +1688,7 @@ one a multiple of `--spacing`, two of them on its half-step. The icon source is
 | `icon-xs` | 12px | a glyph inside `text-xs` copy: the external-link mark, a pencil in a dense row |
 | `icon-sm` | 14px | a glyph beside `text-sm` copy: an arrow in a link, a check in a list |
 | `icon-md` | 16px | the default: a glyph beside body text, in a menu row, in a `btn-sm` |
-| `icon-lg` | 18px | a glyph riding inside a control: a back chevron, a CTA's arrow, a `+`/`−` toggle, a check in a claim |
+| `icon-lg` | 18px | a glyph riding inside a control: a CTA's arrow, a `+`/`−` toggle, a check in a claim |
 | `icon-xl` | 20px | a standalone glyph: a close `X`, a field ornament, a status spinner |
 | `icon-2xl` | 24px | the biggest glyph still sized against what holds it: a modal's close `X`, a carousel chevron, a mark in a dense card |
 
@@ -1742,7 +1742,7 @@ nothing refuses a new one there. Widening it is its own slice.
 | `size-4.5` / `sm:size-6` | 5 prompt close `X`es; plus `donor/donation-form-info.tsx`'s star, whose second box is `@6xl:size-5` |
 | `size-16` / `sm:size-20` | 2: the `signup.success` and `login_.reset/success` checks |
 | `size-10` | 3 `giving-tuesday` feature marks |
-| `size-4`, `size-5` | 5, through `Copier`'s `classes.icon` |
+| `size-4`, `size-5` | 8, through `Copier`'s `classes.icon` |
 
 A responsive pair is two boxes and a step is one, so those have no step to move
 to; the single-value ones are `size-*`, the other old spelling, which no rule

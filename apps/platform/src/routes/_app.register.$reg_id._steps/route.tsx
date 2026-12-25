@@ -9,12 +9,13 @@ export default function Layout() {
   const { reg, user, connect_routing } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
+  const prog = new Progress(reg, connect_routing);
 
   return (
     <div className="grid w-full justify-items-center px-5 md:px-0">
       <div className="w-full md:w-[90%] max-w-250 md:pt-6 grid md:grid-cols-[auto_minmax(0,1fr)] bg-card rounded-card border border-hairline">
         <ProgressIndicator
-          step={new Progress(reg, connect_routing).step}
+          step={prog.step}
           o_type={reg.o_type}
           classes="md:min-w-48 lg:min-w-62 md:mr-14"
         />

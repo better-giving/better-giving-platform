@@ -782,6 +782,7 @@ describe("POST /dashboard/banking/applications", () => {
     );
     expect(read.body.pending_applications).toEqual([r.body.application]);
     expect(read.body.methods).toEqual([]);
+    expect(read.body.bank_in_review).toBe(false);
   });
 
   test("the banking read lists only open requests, newest first", async () => {

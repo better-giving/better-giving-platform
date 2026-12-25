@@ -70,6 +70,17 @@ describe("compare index", () => {
     }
   });
 
+  test("the savings coverage link ends the card with the FDIC claim", async () => {
+    const screen = await render_index();
+    const link = screen.getByRole("link", { name: "How coverage works" });
+    await expect.element(link).toBeVisible();
+    const claim = compare_index.includes.find((i) => i.coverage_link)!;
+    // the numbered source links sit between the claim and the link
+    const text = link.element().closest("p")?.textContent;
+    expect(text?.startsWith(claim.text)).toBe(true);
+    expect(text?.endsWith("How coverage works")).toBe(true);
+  });
+
   test("the visible FAQ questions are the json-ld questions", async () => {
     const screen = await render_index();
     const visible = [

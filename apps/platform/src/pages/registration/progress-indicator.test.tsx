@@ -9,7 +9,7 @@ import { ProgressIndicator } from "./progress-indicator";
 afterEach(reset_viewport);
 
 async function render_at(
-  url_step: number,
+  url_step: number | string,
   o_type: IReg["o_type"],
   step: 1 | 2 | 3 | 4 | 5
 ) {
@@ -37,7 +37,7 @@ async function render_at(
 }
 
 describe("ProgressIndicator", () => {
-  it("gives a 501(c)(3) four steps with no agreement among them", async () => {
+  it("gives a 501(c)(3) four steps with no page of its own", async () => {
     expect((await render_at(4, "501c3", 4)).labels).toEqual([
       "Contact Details",
       "Organization",
@@ -46,21 +46,36 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  it("gives an international org five steps including the agreement", async () => {
-    expect((await render_at(4, "other", 4)).labels).toEqual([
-      "Contact Details",
-      "Organization",
-      "Fiscal Sponsorship",
-      "Banking",
-      "Review",
-    ]);
-  });
+  it.each([
+    ["other", 3, "Documents"],
+    ["us-npo-no-irs-letter", "details", "Documents"],
+    ["us-model-c", "details", "Project"],
+  ] as const)(
+    "gives %s its own page and no agreement step",
+    async (o_type, url_step, label) => {
+      const r = await render_at(url_step, o_type, 3);
+      expect(r.labels).toEqual([
+        "Contact Details",
+        "Organization",
+        label,
+        "Banking",
+        "Review",
+      ]);
+      expect(r.current).toContain(label);
+      expect(r.complete).toEqual([true, true, false, false, false]);
+    }
+  );
 
   // url step 4 is banking for everyone, but it is the 3rd label for a
   // 501(c)(3) and the 4th for an international org — get the shift wrong and
   // the highlight sits on the wrong row for every US applicant past step 2.
   it("highlights banking at url step 4 for a 501(c)(3)", async () => {
     expect((await render_at(4, "501c3", 4)).current).toContain("Banking");
+  });
+
+  // a 501(c)(3) with no EIN sits at step 3, which has no row of its own
+  it("highlights banking at url step 3 for a 501(c)(3)", async () => {
+    expect((await render_at(3, "501c3", 3)).current).toContain("Banking");
   });
 
   it("highlights banking at url step 4 for an international org", async () => {
@@ -73,12 +88,6 @@ describe("ProgressIndicator", () => {
 
   it("highlights review at url step 5 for an international org", async () => {
     expect((await render_at(5, "other", 5)).current).toContain("Review");
-  });
-
-  it("highlights the agreement at url step 3 for an international org", async () => {
-    expect((await render_at(3, "other", 3)).current).toContain(
-      "Fiscal Sponsorship"
-    );
   });
 
   it("highlights contact at url step 1", async () => {
@@ -96,7 +105,7 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  it("shades the agreement once an international org is past it", async () => {
+  it("shades the documents once an international org is past them", async () => {
     expect((await render_at(4, "other", 4)).complete).toEqual([
       true,
       true,
@@ -116,9 +125,7 @@ describe("ProgressIndicator", () => {
     ]);
   });
 
-  // collapsed below md the current row shows alone, so a connector above it
-  // would hang off nothing
-  it("draws no connector above the lone row when collapsed on a phone", async () => {
+  it("shows the current step on a phone and opens the other steps on request", async () => {
     await page.viewport(390, 844);
     const Stub = createRoutesStub([
       {
@@ -128,16 +135,13 @@ describe("ProgressIndicator", () => {
       },
     ]);
     const screen = await render(<Stub initialEntries={["/register/abc/2"]} />);
-    const connector = () =>
-      screen.container.querySelector<HTMLElement>(
-        "[data-curr] > div:first-child"
-      );
-    await expect.poll(() => connector()).not.toBeNull();
-    expect(getComputedStyle(connector()!).display).toBe("none");
-
+    await expect.element(screen.getByText("Organization")).toBeVisible();
+    await expect.element(screen.getByText("Contact Details")).not.toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Expand steps" }));
+    await expect.element(screen.getByText("Contact Details")).toBeVisible();
+    await expect.element(screen.getByText("Review")).toBeVisible();
     await expect
-      .poll(() => getComputedStyle(connector()!).display)
-      .not.toBe("none");
+      .element(screen.getByRole("button", { name: "Collapse steps" }))
+      .toHaveAttribute("aria-expanded", "true");
   });
 });

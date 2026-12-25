@@ -107,9 +107,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
 
   return (
     <form className="w-full" onSubmit={handleSubmit(submit, clear_refusal)}>
-      <h2 className="text-center sm:text-left text-xl mb-2">
-        Organization details
-      </h2>
+      <h2 className="text-xl mb-2">Organization details</h2>
 
       <UrlInput
         {...register("o_website")}

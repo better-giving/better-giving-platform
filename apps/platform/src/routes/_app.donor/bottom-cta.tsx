@@ -1,6 +1,6 @@
 import { Image } from "@better-giving/ui";
 import { href, Link } from "react-router";
-import laira_waiving from "#/assets/laira/laira-waiving.webp";
+import laira_waving from "#/assets/laira/laira-waving-hd.webp";
 
 export function BottomCta({ classes = "" }) {
   return (
@@ -22,7 +22,8 @@ export function BottomCta({ classes = "" }) {
         </Link>
       </div>
       <Image
-        src={laira_waiving}
+        src={laira_waving}
+        width={197}
         className="place-self-center mb-8 order-1 @5xl:order-2"
       />
     </div>

@@ -1,0 +1,70 @@
+import { expect, test } from "vitest";
+import { create_test_db } from "../test-utils/pglite";
+
+// 0117, 0118 and 0120 add the U.S. fiscal sponsorship paths' columns to registrations.
+test("0117, 0118 and 0120 add nullable columns and leave an existing registration as it was", async () => {
+  const pre = await create_test_db({ stop_before: "0117" });
+  try {
+    await pre.client.query(
+      `insert into registrations (id, r_id, status, o_type, o_fsa_doc_eid, updated_at)
+       values ('r-legacy', 'jane@test.com', '01', 'other', 'doc-0', '2026-09-01T00:00:00.000Z')`
+    );
+    const read = async () =>
+      (
+        await pre.client.query<Record<string, unknown>>(
+          `select * from registrations where id = 'r-legacy'`
+        )
+      ).rows[0]!;
+    const before = await read();
+
+    await pre.migrate_rest();
+
+    const after = await read();
+    const added = Object.keys(after).filter((k) => !(k in before));
+    const expected = [
+      "o_fsa_template_eid",
+      "o_incorporation_state",
+      "o_articles_of_incorporation",
+      "o_good_standing_cert",
+      "o_ein_letter",
+      "o_responsible_individuals",
+      "o_budget_doc",
+      "o_budget_amount",
+      "o_budget_costs",
+      "o_payout_holder_name",
+      "o_payout_holder_type",
+      "o_w9_weld_eid",
+      "o_w9_doc_eid",
+      "o_legal_name",
+      "o_jurisdiction",
+      "o_project_name",
+      "o_project_purpose",
+      "o_project_activities",
+      "o_project_locations",
+      "o_project_budget_summary",
+      "o_project_individuals",
+      "o_results_publication",
+      "fsa_review_requested_at",
+      "fsa_released_at",
+      "fsa_alerted_at",
+      "w9_sent_at",
+    ];
+    expect(expected.filter((k) => !added.includes(k))).toEqual([]);
+    expect(
+      Object.fromEntries(Object.keys(before).map((k) => [k, after[k]]))
+    ).toEqual(before);
+    expect(Object.fromEntries(expected.map((k) => [k, after[k]]))).toEqual(
+      Object.fromEntries(expected.map((k) => [k, null]))
+    );
+
+    const indexes = await pre.client.query(
+      `select 1 from pg_indexes
+       where tablename = 'registrations'
+         and indexname = 'registrations_o_w9_doc_eid_idx'
+         and indexdef like '%(o_w9_doc_eid)'`
+    );
+    expect(indexes.rows).toHaveLength(1);
+  } finally {
+    await pre.client.close();
+  }
+}, 30_000);

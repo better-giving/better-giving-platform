@@ -40,8 +40,7 @@ export const LongTip = () => {
       <Tooltip
         tip={
           <div className={`${tip_cls} max-w-xs`}>
-            Funds held in Fidelity Government Money Market (SPAXX) consisting of
-            cash, US Government Securities and Repurchase Agreements
+            Savings earn variable interest. Better Giving is not a bank.
           </div>
         }
       >

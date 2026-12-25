@@ -10,7 +10,7 @@ import type { IPaginator } from "#/types/components";
 import { toPP } from "@/helpers/date";
 import type { IReg, TStatus } from "@/reg";
 import { Progress } from "@/reg/progress";
-import type { TRegsSortKey } from "@/reg/schema";
+import { signing_status, type TRegsSortKey } from "@/reg/schema";
 
 interface Props extends IPaginator<IReg> {
   empty_msg?: string;
@@ -18,7 +18,7 @@ interface Props extends IPaginator<IReg> {
   connect_routing: boolean;
 }
 
-const step_labels = ["Contact", "Org", "Agreement", "Banking"];
+const step_labels = ["Contact", "Org", "Documents", "Banking"];
 
 export function Table({
   items,
@@ -192,7 +192,7 @@ function Status({ status, reg, connect_routing }: IStatusProps) {
         <span
           className={`${dot_color[status]} size-2 rounded-full inline-block shrink-0`}
         />
-        {text[status]}
+        {signing_status(reg) ?? text[status]}
       </span>
       {progress && (
         <div

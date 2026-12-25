@@ -1,11 +1,11 @@
-import { auth_mdlwr } from "#/.server/auth";
+import { login_mdlwr } from "#/.server/auth";
 import { AllowScreen } from "#/components/connector/allow-screen";
 import { metas } from "#/helpers/seo";
 import type { Route } from "./+types/route";
 
 export { action, loader } from "./api";
 
-export const middleware = [auth_mdlwr];
+export const middleware = [login_mdlwr];
 
 export const meta: Route.MetaFunction = () => metas({ title: "Connect" });
 
