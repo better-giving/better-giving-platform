@@ -22,6 +22,7 @@ CREATE TABLE "supporter_campaigns" (
 	"request_id" text,
 	"sent_at" timestamptz,
 	"last_answer" jsonb,
+	"declined_requests" text[] DEFAULT '{}'::text[] NOT NULL,
 	"ended_at" timestamptz,
 	"ended_by" text,
 	"ended_message" text,

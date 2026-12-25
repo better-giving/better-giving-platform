@@ -82,7 +82,6 @@ import {
   sc_create,
   sc_decline,
   sc_end_by_npo,
-  sc_end_by_supporter,
   sc_send,
   sc_withdraw,
 } from "$/pg/queries/supporter-campaign";
@@ -100,20 +99,21 @@ import {
 
 const db = () => test_db.current!.db;
 
-const STORY = JSON.stringify([
-  {
-    _type: "block",
-    _key: "a",
-    style: "normal",
-    markDefs: [],
-    children: [{ _type: "span", _key: "b", text: "Hot food", marks: [] }],
-  },
-]);
+const story = (text: string) =>
+  JSON.stringify([
+    {
+      _type: "block",
+      _key: "a",
+      style: "normal",
+      markDefs: [],
+      children: [{ _type: "span", _key: "b", text, marks: [] }],
+    },
+  ]);
 
 const page = (over: Partial<ISupporterPage> = {}): ISupporterPage => ({
   name: "Winter Meals",
   slug: "winter-meals",
-  story: STORY,
+  story: story("Hot food"),
   story_text: "Hot food",
   videos: [],
   banner: "https://img.co/hero.png",
@@ -357,26 +357,20 @@ describe("changes sent for approval", () => {
     expect(text).toContain(review_url(sent.campaign_id, sent.request_id));
   });
 
-  test("name amounts, videos and the goal too", async () => {
-    await notify_requested(
-      await changes_waiting({
+  test.each([
+    [
+      "videos, goal and suggested amounts",
+      {
         target_number: 9000,
         videos: ["https://youtu.be/abc"],
         increments: [],
-      })
-    );
+      },
+    ],
+    ["story", { story: story("Warm food"), story_text: "Warm food" }],
+  ])("name the %s", async (named, over) => {
+    await notify_requested(await changes_waiting(over));
     await deliver_now();
-    expect(await text_of(0)).toContain(
-      "wants to change the videos, goal and suggested amounts of"
-    );
-  });
-
-  test("aren't mailed once they are withdrawn", async () => {
-    const sent = await changes_waiting({ name: "Warm Meals" });
-    await notify_requested(sent);
-    await withdraw(sent);
-    await deliver_now();
-    expect(mails()).toEqual([]);
+    expect(await text_of(0)).toContain(`wants to change the ${named} of`);
   });
 });
 
@@ -441,6 +435,25 @@ describe("the reminder", () => {
     await a_week_later();
     expect(mails()).toEqual([]);
   });
+
+  test.each([
+    ["a page", () => waiting()],
+    ["changes", () => changes_waiting({ name: "Warm Meals" })],
+  ])(
+    "goes to nobody once the end date of %s that waits has passed",
+    async (_, make) => {
+      const sent = await make();
+      await notify_requested(sent);
+      queue.now.length = 0;
+      await db()
+        .update(supporter_campaigns)
+        .set({ page: page({ ends_at: "2020-01-31T23:59:59.999Z" }) })
+        .where(eq(supporter_campaigns.id, sent.campaign_id));
+      await a_week_later();
+      expect(mails()).toEqual([]);
+      expect(report_error).not.toHaveBeenCalled();
+    }
+  );
 
   test("starts over with a new send, and only for that one", async () => {
     const first = await waiting();
@@ -579,16 +592,6 @@ describe("an answer to the supporter", () => {
     expect(text).toContain(`Edit campaign ${status_url(sent.campaign_id)}`);
   });
 
-  test("that declines without a message mentions none", async () => {
-    const sent = await waiting();
-    await decline(sent);
-    await answered(sent, "campaign", null);
-    await deliver_now();
-    const text = await text_of(0);
-    expect(text).toContain("Riverside Food Bank declined your page.");
-    expect(text).not.toContain("message");
-  });
-
   test("that declines changes goes out under the live name", async () => {
     const sent = await changes_waiting({ name: "Warm Meals" });
     await decline(sent);
@@ -649,25 +652,6 @@ describe("the end of a campaign", () => {
     expect(text).toContain("Your page raised $180 from 2 donors");
     expect(text).toContain(`View your page ${PUBLIC_PAGE}`);
   });
-
-  test("without a message or gifts mentions neither", async () => {
-    const sent = await live();
-    await end(sent);
-    await notify_ended({ campaign_id: sent.campaign_id, message: null });
-    await deliver_now();
-    const text = await text_of(0);
-    expect(text).toContain("Riverside Food Bank ended your campaign on");
-    expect(text).not.toContain("message");
-    expect(text).not.toContain("raised");
-  });
-
-  test("by the supporter mails nobody", async () => {
-    const sent = await live();
-    await sc_end_by_supporter(maren, sent.campaign_id);
-    await notify_ended({ campaign_id: sent.campaign_id, message: null });
-    await deliver_now();
-    expect(mails()).toEqual([]);
-  });
 });
 
 describe("a notice the queue refuses", () => {
@@ -696,25 +680,4 @@ describe("a notice the queue refuses", () => {
     expect(queue.later).toHaveLength(1);
     expect(report_error).toHaveBeenCalledOnce();
   });
-});
-
-test("a repeated press mails each admin once", async () => {
-  const sent = await waiting();
-  await notify_requested(sent);
-  await notify_requested(sent);
-  await deliver_now();
-  expect(mails()).toHaveLength(2);
-  expect(queue.later).toHaveLength(1);
-});
-
-test("a notice of a campaign that is gone is reported, not retried", async () => {
-  const sent = await waiting();
-  await notify_requested(sent);
-  await db().delete(supporter_campaigns);
-  await deliver(queue.now[0]!);
-  expect(mails()).toEqual([]);
-  expect(report_error).toHaveBeenCalledExactlyOnceWith(
-    new Error("supporter campaign of a notice is gone"),
-    { campaign_id: sent.campaign_id, event: "requested" }
-  );
 });

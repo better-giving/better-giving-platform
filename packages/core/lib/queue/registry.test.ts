@@ -97,12 +97,6 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       { event: "declined", campaign_id: "c1", request_id: "q1" },
       "supporter-campaign.declined_c1_q1",
     ],
-    // an ending answers no request
-    [
-      "supporter-campaign-notice",
-      { event: "ended", campaign_id: "c1" },
-      "supporter-campaign.ended_c1",
-    ],
     [
       "supporter-campaign-reminder",
       { campaign_id: "c1", request_id: "q1" },

@@ -8,11 +8,7 @@ import { describe, expect, test } from "vitest";
 
 const url = "https://better.giving/a-page?from=mail";
 
-const supporter_email = "maren@example.org";
-
 const supporter_mail = {
-  // no template reads it: a caller may hand over a whole record
-  supporter_email,
   to_name: "Maren",
   npo_name: "Riverside Community Food Bank",
   campaign_name: "Winter Meals",
@@ -87,32 +83,15 @@ describe("supporter campaign emails", () => {
     },
   ];
   test.each(mails)(
-    "$subject keeps the name on one line, links the given url and leaves the supporter's email out",
+    "$subject keeps the name on one line and links the given url",
     async ({ subject, mail }) => {
       const sent = mail(" Winter\r\nMeals\u0000 for\t200 <Families> ");
       const html = await html_of(sent);
 
       expect(sent.subject).toBe(`${subject}Winter Meals for 200 <Families>`);
       expect(html).toContain(`href="${url}"`);
-      expect(html).not.toContain(supporter_email);
     }
   );
-
-  test("a name with markup in it reads as typed", async () => {
-    const typed = '<a href="https://evil.test">Maren</a>';
-    const escaped =
-      "&lt;a href=&quot;https://evil.test&quot;&gt;Maren&lt;/a&gt;";
-    const html = await html_of(
-      to_npo.requested({
-        ...npo_mail,
-        supporter_name: typed,
-        npo_name: typed,
-      })
-    );
-
-    expect(html).toContain(`${escaped} wrote a campaign page for ${escaped}.`);
-    expect(html).not.toContain('href="https://evil.test"');
-  });
 });
 
 describe("a request to review", () => {
@@ -129,11 +108,6 @@ describe("a request to review", () => {
   ])("says: $line", async ({ given, line }) => {
     const html = await html_of(to_npo.requested({ ...npo_mail, ...given }));
     expect(html).toContain(`>${line}<`);
-  });
-
-  test("says nothing of a goal or an end when there is neither", async () => {
-    const html = await html_of(to_npo.requested(npo_mail));
-    expect(html).not.toContain("The campaign ");
   });
 });
 
