@@ -15,7 +15,9 @@ import { user_npo_memberships } from "../schema/user";
 import type { DbOrTx } from "./helpers";
 
 /** the one rule for which nonprofits a person (not platform staff, whose
- * `role: admin` is the caller's check) can open the admin of.
+ * `role: admin` is the caller's check) can reach. reaching one is not seeing
+ * its admin pages here: once its site has opened (`opened_site_label`), those
+ * send its people to the site.
  *
  * - a nonprofit with no hosted site, or a hosted one whose site has not yet
  *   sent its member list: a membership row decides.
@@ -23,7 +25,6 @@ import type { DbOrTx } from "./helpers";
  *   an empty one. the person's email, read from their user row on every call
  *   so a removal takes effect on the next request, must be on it with money
  *   access, and must be verified; a membership row counts for nothing there.
- *
  * - a nonprofit accepted with a hosted site that has not been ready yet: nobody
  *   opens it, whoever is a member or listed. its applicant still sees the
  *   application in review.
@@ -31,11 +32,12 @@ import type { DbOrTx } from "./helpers";
  * the list belongs to a site Platform provisioned, so a list for a nonprofit
  * with no `hosted_sites` row (a partner's key can put one) is never read.
  *
- * everything below is built from `user_opens`, so a caller that asks in SQL
- * (who the admins of a nonprofit are) and one that asks per person agree. */
+ * every per-person check below is built from `user_opens`, so they agree. who
+ * gets a nonprofit's mail is `npo_admins`' own query (`./user`), which still
+ * names the members of one nobody can open yet. */
 
 /** accepted, but its site has not been ready yet. `opened_at` is never cleared,
- * so a site that fails later keeps its nonprofit's admin open */
+ * so a site that fails later does not shut its nonprofit again */
 const held_shut = (npo_id: SQL | AnyColumn | number) =>
   sql<boolean>`exists (
       select 1 from hosted_sites hs_h

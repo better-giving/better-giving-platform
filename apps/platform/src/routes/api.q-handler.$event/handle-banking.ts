@@ -70,6 +70,7 @@ async function send_change_notice(
     account: data.bank_summary ?? "",
     npo_name: npo?.name ?? "your organization",
     changed_at: data.changed_at,
+    under_review: data.under_review,
   });
   await send_email_or_throw({ node, subject, to: admins.map((a) => a.email) });
 }

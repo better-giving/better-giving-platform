@@ -75,7 +75,7 @@ export function ConfirmView({
       return (
         <Shell title="This link can't be used">
           <p className="text-gray-11">
-            Confirm links expire after 72 hours, and a newer email replaces an
+            A request expires after 72 hours, and a newer email replaces an
             older link. Use the link in our latest email, or add the bank
             account again from your website once the request expires.
           </p>
@@ -93,8 +93,9 @@ export function ConfirmView({
     case "refused":
       return (
         <Shell title="This account can't be added">
-          <p className="text-gray-11">
-            {page.account} for {page.npo_name}: {page.message}
+          <p className="text-gray-11">{page.message}</p>
+          <p className="text-sm text-gray-11">
+            {page.account} for {page.npo_name}
           </p>
         </Shell>
       );
@@ -152,7 +153,7 @@ export default function BankConfirm({
 
 export function ErrorBoundary() {
   return (
-    <Shell title="Something went wrong">
+    <Shell title="This page couldn't load">
       <p className="text-gray-11">Reload the page to try again.</p>
     </Shell>
   );

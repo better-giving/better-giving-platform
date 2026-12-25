@@ -69,7 +69,7 @@ function Jsx({
         .
       </Text>
       <Text style={{ marginBottom: 0, fontWeight: 600 }}>
-        What you do on your site
+        What your team does on your site
       </Text>
       <ul style={{ marginTop: 4, paddingLeft: 20, fontSize: 14 }}>
         <li style={item}>

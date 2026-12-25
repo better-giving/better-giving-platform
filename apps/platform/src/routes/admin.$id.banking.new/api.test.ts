@@ -99,6 +99,7 @@ describe("new banking application", () => {
           bank_id: "40000001",
           bank_summary: "USD account ending in 1234",
           changed_at: q.bapp_put.mock.calls[0]![1].date_created,
+          under_review: true,
         }),
       })
     );

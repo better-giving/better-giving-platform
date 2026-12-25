@@ -6,7 +6,7 @@ export interface AuthMockOpts {
   session?: boolean | { user: any };
   /** include user_ctx (default true) */
   user_ctx?: boolean;
-  /** include auth_mdlwr, admin_mdlwr, npo_admin_mdlwr as vi.fn() */
+  /** include auth_mdlwr, admin_mdlwr, admin_layout_mdlwr as vi.fn() */
   middleware?: boolean;
 }
 
@@ -41,7 +41,6 @@ export function make_auth_mock(opts: AuthMockOpts = {}) {
   if (opts.middleware) {
     mock.auth_mdlwr = vi.fn();
     mock.admin_mdlwr = vi.fn();
-    mock.npo_admin_mdlwr = vi.fn();
     mock.admin_layout_mdlwr = vi.fn();
   }
 

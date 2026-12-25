@@ -8,6 +8,12 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
     // one link email per request; a later ask is the sender's to hold off
     ["bank-request-confirm", { id: "r1" }, "bank-request.confirm_r1"],
     ["banking-approved", { npo_id: 42 }, "banking.approved_42"],
+    // one email per account: staff can decide two inside the window
+    [
+      "banking-approved",
+      { npo_id: 42, bank_id: "3001" },
+      "banking.approved_42_3001",
+    ],
     // in flight from before the account was recorded
     ["banking-default", { npo_id: 42 }, "banking.default_42"],
     // one notice per change: an account can become the default again
@@ -35,6 +41,11 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       "banking.new_42_3001_2026-12-09T142000.000Z",
     ],
     ["banking-rejected", { npo_id: 42 }, "banking.rejected_42"],
+    [
+      "banking-rejected",
+      { npo_id: 42, bank_id: "3001" },
+      "banking.rejected_42_3001",
+    ],
     // one transfer per routed dist, however often settlement resends it
     ["connect-transfer", { dist_id: "dist-1" }, "connect.transfer_dist-1"],
     // a dispute's release is its own message, never collapsed into the

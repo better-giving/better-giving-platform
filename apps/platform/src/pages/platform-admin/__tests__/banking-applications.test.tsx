@@ -408,7 +408,11 @@ describe("approve flow", () => {
       .toBeVisible();
 
     const events = await get_outbox_events();
-    expect(events.some((e) => e.id === "banking-approved")).toBe(true);
+    expect(events.find((e) => e.id === "banking-approved")?.payload).toEqual({
+      npo_id: npo.id,
+      bank_id: bapp_id,
+      bank_summary: row.bank_summary,
+    });
   });
 
   it("auto-defaults when npo has only 1 bapp", async () => {
@@ -540,7 +544,12 @@ describe("reject flow", () => {
       .toBeInTheDocument();
 
     const events = await get_outbox_events();
-    expect(events.some((e) => e.id === "banking-rejected")).toBe(true);
+    expect(events.find((e) => e.id === "banking-rejected")?.payload).toEqual({
+      npo_id: npo.id,
+      bank_id: bapp_id,
+      bank_summary: row.bank_summary,
+      rejection_reason: "Missing documentation",
+    });
   });
 
   it("reject without reason shows validation error", async () => {

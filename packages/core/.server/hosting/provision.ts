@@ -638,9 +638,10 @@ async function queue_initial_readiness(
 }
 
 /** The site-live email: the welcome that replaces the acceptance email for a
- * hosted applicant, and the same email to each other member the newest create
- * answer gave a join link. Each reader's own link goes in their email, a link
- * is cleared from the row once claimed, and an expired one is dropped unsent.
+ * hosted applicant, and the same email without its line on the acceptance to
+ * each other member the newest create answer gave a join link. Each reader's
+ * own link goes in their email, a link is cleared from the row once claimed,
+ * and an expired one is dropped unsent.
  * The claim is made before the mail service is contacted, so concurrent runs
  * cannot both send; a failed send puts back what was not sent for a retry: the
  * welcome claim in any state, the unsent links (under any newer ones) only to a

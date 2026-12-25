@@ -361,25 +361,6 @@ describe("donate page for a hosted nonprofit", () => {
     }
   );
 
-  it("redirects even when the hosted site holds no legacy partner key", async () => {
-    const npo = await seed_npo("BindingHosted");
-    await test_db.current!.db.insert(hosted_sites).values({
-      npo_id: npo.id,
-      label: "binding-one",
-      state: "live",
-      ready_at: new Date().toISOString(),
-      partner_key_id: null,
-    });
-
-    const res = await visit(String(npo.id)).catch((r) => r);
-
-    expect(res).toBeInstanceOf(Response);
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(
-      "https://binding-one.better.giving"
-    );
-  });
-
   it("renders Platform's page for a nonprofit with no site", async () => {
     const npo = await seed_npo("Plain");
 

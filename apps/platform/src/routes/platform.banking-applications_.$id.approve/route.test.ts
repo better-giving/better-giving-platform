@@ -35,6 +35,7 @@ const bapp = (status: string) => ({
   id: String(BAPP_ID),
   npo_id: 7,
   status,
+  bank_summary: "USD account ending in 4417",
   bank_statement_url: "https://example.com/statement.pdf",
   date_created: "2026-10-01T00:00:00.000Z",
   updated_at: "2026-10-01T00:00:00.000Z",
@@ -115,7 +116,7 @@ describe("the approve submit, posted around the page", () => {
     expect(q.bapp_update_status).not.toHaveBeenCalled();
   });
 
-  it("approves an application under review whose account wise returns", async () => {
+  it("approves an application under review whose account wise returns, and queues the email naming it", async () => {
     q.bapp_get.mockResolvedValue(bapp("under-review"));
     q.npo_default_bapp.mockResolvedValue({ id: "39999", status: "default" });
     q.bapp_approve.mockResolvedValue({ status: "under-review" });
@@ -125,9 +126,20 @@ describe("the approve submit, posted around the page", () => {
     expect(q.bapp_approve).toHaveBeenCalledWith(String(BAPP_ID), 7, {
       as_default: false,
     });
+    expect(queue.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "banking-approved",
+        dedupe: "banking.approved_7_40001",
+        payload: {
+          npo_id: 7,
+          bank_id: "40001",
+          bank_summary: "USD account ending in 4417",
+        },
+      })
+    );
   });
 
-  it("still lets a reject through while wise is down", async () => {
+  it("still lets a reject through while wise is down, and queues the email with the account and the reason", async () => {
     q.bapp_get.mockResolvedValue(bapp("under-review"));
     wise.v2_account.mockRejectedValue(new Error("wise down"));
     q.bapp_update_status.mockResolvedValue({ status: "under-review" });
@@ -135,6 +147,18 @@ describe("the approve submit, posted around the page", () => {
     await submit("rejected");
 
     expect(q.bapp_update_status).toHaveBeenCalled();
+    expect(queue.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "banking-rejected",
+        dedupe: "banking.rejected_7_40001",
+        payload: {
+          npo_id: 7,
+          bank_id: "40001",
+          bank_summary: "USD account ending in 4417",
+          rejection_reason: "no",
+        },
+      })
+    );
   });
 });
 

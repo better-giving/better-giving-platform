@@ -106,6 +106,7 @@ export async function file_bank_application(
       bank_id: row.id,
       bank_summary: filed_account.bank_summary,
       changed_at: filed_account.date_created,
+      under_review: true,
     },
   };
 }

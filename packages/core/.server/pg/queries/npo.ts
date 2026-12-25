@@ -382,7 +382,7 @@ export async function npo_owned_by_regnum(
               .where(eq(user_npo_memberships.npo_id, npos.id))
           ),
           // a hosted nonprofit whose site has sent someone with money access:
-          // they can open its admin even with no membership row
+          // it has someone behind it even with no membership row
           exists(
             db
               .select({ x: sql`1` })

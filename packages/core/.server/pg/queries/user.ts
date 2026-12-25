@@ -287,8 +287,8 @@ export async function npo_admins(npo_id: number): Promise<INpoAdmin[]> {
   ];
 }
 
-/** may open this org's admin: the membership rule, or for a hosted nonprofit
- * the site's list (`./npo-access`). a platform admin is the caller's check */
+/** can reach this org: the membership rule, or for a hosted nonprofit the
+ * site's list (`./npo-access`). a platform admin is the caller's check */
 export async function npo_admin_member(
   user_id: string,
   npo_id: number

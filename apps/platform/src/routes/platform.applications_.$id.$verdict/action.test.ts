@@ -883,7 +883,7 @@ describe("approve", () => {
       expect(new Set(provisions().map((m) => m.dedupe)).size).toBe(1);
     });
 
-    test("a repeat after the dedupe window enqueues nothing new", async () => {
+    test("a repeat after the dedupe window queues nothing at all", async () => {
       hosting.on = true;
       await verdict("approved");
       await age_past_dedupe();
@@ -892,7 +892,8 @@ describe("approve", () => {
 
       await verdict("approved");
 
-      expect(provisions()).toHaveLength(0);
+      expect(scheduled).toEqual([]);
+      expect(enqueued).toEqual([]);
     });
   });
 

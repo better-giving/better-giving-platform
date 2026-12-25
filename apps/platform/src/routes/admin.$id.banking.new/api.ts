@@ -28,7 +28,7 @@ export const action: ActionFunction = async (args) => {
   const p = v.safeParse(schema, payload);
   if (p.issues) return resp.fail(400, p.issues[0].message);
   const x = p.output;
-  // `npo_admin_mdlwr` vouches for the url's npo only; the body's id is the client's say-so
+  // `admin_layout_mdlwr` vouches for the url's npo only; the body's id is the client's say-so
   const npo_id = args.context.get(admin_ctx);
   if (x.endowmentID !== npo_id)
     return resp.fail(

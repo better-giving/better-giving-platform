@@ -15,8 +15,8 @@ export const BANK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const bank_token_hash = (token: string) =>
   createHash("sha256").update(token, "utf8").digest("hex");
 
-/** how long a sent link holds before the queue may send a fresh one: a
- * replayed application, or a retry after a send that failed */
+/** how long a sent link holds off a fresh one, which a replayed application
+ * asks for. a send that failed took its token back, so its retry isn't held */
 export const BANK_TOKEN_RESEND_MS = 10 * 60 * 1000;
 
 /**

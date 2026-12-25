@@ -65,6 +65,8 @@ export interface IChange {
   npo_name: string;
   /** iso; undefined on a message sent before this was recorded */
   changed_at?: string;
+  /** an added account staff have yet to decide on */
+  under_review?: boolean;
   /** when the mail goes out, which decides whether it says "today" */
   now?: Date;
 }
@@ -122,6 +124,12 @@ function ChangeJsx(data: IChange) {
       {data.changed_at && (
         <Text style={{ marginTop: 0, color: flat_colors.gray_11 }}>
           {when_of(data.changed_at, data.now ?? new Date())}
+        </Text>
+      )}
+      {data.change === "added" && data.under_review && (
+        <Text>
+          {APP_NAME} staff review the account before any payout goes to it. Your
+          team gets an email with their decision.
         </Text>
       )}
       <Text style={{ marginTop: 24, fontSize: 16, lineHeight: "24px" }}>

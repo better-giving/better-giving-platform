@@ -66,13 +66,13 @@ export const hosted_sites = pgTable(
     // set once the site's event endpoint passed its signed test
     ready_at: timestamptz("ready_at"),
     refreshed_at: timestamptz("refreshed_at"),
-    // true when accepting an application created the row. the nonprofit then
-    // has no admin, and its applicant sees the application in review, until
-    // `opened_at` is set; the welcome email is its acceptance email. false for
-    // a nonprofit that had its admin before it had a site
+    // true when accepting an application created the row: until `opened_at` is
+    // set, no member can open the nonprofit and its applicant sees the
+    // application in review, and the welcome email is its acceptance email.
+    // false for a nonprofit that was on Platform before it had a site
     from_application: boolean("from_application").notNull().default(false),
     // the first time the site was ready. unlike `ready_at` it is never cleared,
-    // so a later repair takes nobody's admin away
+    // so a later repair does not shut the nonprofit again
     opened_at: timestamptz("opened_at"),
     // claimed just before the welcome email is sent, so it is sent once;
     // cleared again if that send fails, whatever the site's state

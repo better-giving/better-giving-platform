@@ -787,10 +787,16 @@ describe("POST /dashboard/banking/applications", () => {
 
   test("the banking read lists only open requests, newest first", async () => {
     const id = await hosted();
+    const other = await hosted();
     const doc = await uploaded(id);
     const request = (
       wise_recipient_id: string,
-      o: { created_at: string; expires_at: string; confirmed_at?: string }
+      o: {
+        created_at: string;
+        expires_at: string;
+        confirmed_at?: string;
+        npo_id?: number;
+      }
     ) =>
       db()
         .insert(bank_change_requests)
@@ -810,6 +816,12 @@ describe("POST /dashboard/banking/applications", () => {
       created_at: "2026-11-24T10:00:00.000Z",
       expires_at: "2026-11-27T10:00:00.000Z",
       confirmed_at: "2026-11-24T11:00:00.000Z",
+    });
+    // open, but another nonprofit's
+    await request("703", {
+      npo_id: other,
+      created_at: NOW,
+      expires_at: IN_72H,
     });
     recipient_is(4242);
     const older = await json(await apply(id, body_for(doc), { idem: "a" }));
@@ -1067,6 +1079,18 @@ describe("POST /dashboard/banking/applications", () => {
       created_at: "2026-11-20T10:00:00.000Z",
       expires_at: "2026-11-23T10:00:00.000Z",
     });
+    // another nonprofit's open request takes none of this one's room
+    await db()
+      .insert(bank_change_requests)
+      .values({
+        npo_id: await hosted(),
+        wise_recipient_id: "888",
+        bank_summary: "EUR account",
+        bank_statement_url: "r2://private/x",
+        requested_by: "pat@example.org",
+        created_at: NOW,
+        expires_at: IN_72H,
+      });
     const doc = await uploaded(id);
     recipient_is(4242);
 

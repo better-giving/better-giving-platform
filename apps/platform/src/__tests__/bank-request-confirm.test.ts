@@ -428,6 +428,8 @@ describe("the added notice's dedupe key", () => {
 
       const key = `banking.new_${npo_id}_4242_${at.replaceAll(":", "")}`;
       expect(keys()).toEqual([key, key]);
+      // both filings counted the accounts while holding the nonprofit's lock
+      expect(lock_at_count).toEqual([true, true]);
     }
   );
 

@@ -23,7 +23,8 @@ function Page({ loaderData: data }: Route.ComponentProps) {
           <a className="link" href={`https://${data.site_host}`}>
             {data.site_host}
           </a>
-          .
+          . The people below get its donation and banking emails. The site can
+          have more members.
         </p>
       ) : (
         <NavLink className="btn btn-primary gap-2 justify-self-end" to="add">

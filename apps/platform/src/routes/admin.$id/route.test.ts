@@ -28,7 +28,8 @@ const load = () =>
 
 describe("npo admin layout wiring", () => {
   // wiring pin: the other tests call the middleware itself or stub it, and the
-  // shared admin pair here would lose the hosted and held answers
+  // staff pair (`auth_mdlwr`, `admin_mdlwr`) here would lose the hosted and
+  // held answers
   test("the layout is gated by the admin layout middleware alone", () => {
     expect(middleware).toEqual([admin_layout_mdlwr]);
   });

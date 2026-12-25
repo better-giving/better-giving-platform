@@ -23,8 +23,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
       <h2 className="text-xl mb-2">Summary</h2>
       {reg.status === "04" && (
         <p className="text-sm mb-4">
-          If you are happy with the details you have submitted, click continue.
-          If you wish to check, click update as required.
+          If you are happy with the details you have submitted, click Resubmit.
+          To change a step, click Update beside it.
         </p>
       )}
 

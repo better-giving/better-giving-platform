@@ -9,7 +9,9 @@ import {
   vi,
 } from "vitest";
 import {
+  handle_banking_approved,
   handle_banking_new_account,
+  handle_banking_rejected,
   handle_banking_set_default,
   handle_banking_deleted,
 } from "#/routes/api.q-handler.$event/handle-banking";
@@ -64,10 +66,8 @@ vi.mock("#/.server/toast", async () => {
   };
 });
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
-vi.mock("./auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import { eq } from "drizzle-orm";
-import { RouterContextProvider } from "react-router";
 import { loader as login_loader } from "#/routes/_app.login/route";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
@@ -83,7 +83,6 @@ import { partner_members } from "$/pg/schema/partner";
 import { user_invites, user_npo_memberships } from "$/pg/schema/user";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { admin_checks } from "../utils";
-import { npo_admin_mdlwr, user_ctx } from "./middleware";
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -130,25 +129,7 @@ async function person(email: string, verified = true, role = "user") {
 const hold = (user_id: string, npo_id: number) =>
   db().insert(user_npo_memberships).values({ user_id, npo_id });
 
-/** the nonprofit admin middleware's answer: the status it throws, or 200 */
-async function mdlwr(
-  user: { id: string; role?: string | null },
-  npo_id: number
-) {
-  const context = new RouterContextProvider();
-  context.set(user_ctx, user as never);
-  try {
-    await npo_admin_mdlwr(
-      { params: { id: String(npo_id) }, context } as never,
-      async () => undefined as never
-    );
-    return 200;
-  } catch (e) {
-    return (e as Response).status;
-  }
-}
-
-/** the same rule through the admin api checks */
+/** the admin api checks' answer for `current.user`: the status, or 200 */
 async function checks(npo_id: number) {
   const res = await admin_checks({
     request: new Request("https://app.test/api/x"),
@@ -168,7 +149,6 @@ describe("a hosted nonprofit's member list", () => {
       { email: "jane@hope.test", money: true },
     ]);
 
-    expect(await mdlwr(jane, npo.id)).toBe(200);
     expect(await npo_admin_member(jane.id, npo.id)).toBe(true);
     current.user = jane;
     expect(await checks(npo.id)).toBe(200);
@@ -181,14 +161,15 @@ describe("a hosted nonprofit's member list", () => {
       { email: "jane@hope.test", money: false },
     ]);
 
-    expect(await mdlwr(jane, npo.id)).toBe(403);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(403);
     expect(await user_npos(jane.id)).toEqual([]);
     expect((await npo_admins(npo.id)).map((a) => a.email)).toEqual([]);
 
     await put_members(route_db, npo.id, 2, [
       { email: "jane@hope.test", money: true },
     ]);
-    expect(await mdlwr(jane, npo.id)).toBe(200);
+    expect(await checks(npo.id)).toBe(200);
   });
 
   it("matches the email whatever its case", async () => {
@@ -197,7 +178,8 @@ describe("a hosted nonprofit's member list", () => {
     await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
-    expect(await mdlwr(jane, npo.id)).toBe(200);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(200);
   });
 
   it("refuses the same email when it is not verified", async () => {
@@ -207,7 +189,6 @@ describe("a hosted nonprofit's member list", () => {
       { email: "jane@hope.test", money: true },
     ]);
 
-    expect(await mdlwr(jane, npo.id)).toBe(403);
     expect(await npo_admin_member(jane.id, npo.id)).toBe(false);
     expect(await user_npos(jane.id)).toEqual([]);
     current.user = jane;
@@ -220,13 +201,14 @@ describe("a hosted nonprofit's member list", () => {
     await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
-    expect(await mdlwr(jane, npo.id)).toBe(200);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(200);
 
     await put_members(route_db, npo.id, 2, [
       { email: "someone@hope.test", money: true },
     ]);
 
-    expect(await mdlwr(jane, npo.id)).toBe(403);
+    expect(await checks(npo.id)).toBe(403);
     expect(await user_npos(jane.id)).toEqual([]);
   });
 
@@ -241,7 +223,8 @@ describe("a hosted nonprofit's member list", () => {
       .set({ email: "jane@elsewhere.test" })
       .where(eq(user_table.id, jane.id));
     // the session's copy still says the old address
-    expect(await mdlwr(jane, npo.id)).toBe(403);
+    current.user = jane;
+    expect(await checks(npo.id)).toBe(403);
   });
 
   it("before any list arrives, a membership row decides", async () => {
@@ -250,8 +233,10 @@ describe("a hosted nonprofit's member list", () => {
     const other = await person("other@hope.test");
     await hold(member.id, npo.id);
 
-    expect(await mdlwr(member, npo.id)).toBe(200);
-    expect(await mdlwr(other, npo.id)).toBe(403);
+    current.user = member;
+    expect(await checks(npo.id)).toBe(200);
+    current.user = other;
+    expect(await checks(npo.id)).toBe(403);
     expect((await user_npos(member.id)).map((x) => x.id)).toEqual([npo.id]);
   });
 
@@ -263,7 +248,6 @@ describe("a hosted nonprofit's member list", () => {
       { email: "jane@hope.test", money: true },
     ]);
 
-    expect(await mdlwr(member, npo.id)).toBe(403);
     expect(await npo_admin_member(member.id, npo.id)).toBe(false);
     expect(await user_npos(member.id)).toEqual([]);
     current.user = member;
@@ -275,7 +259,8 @@ describe("a hosted nonprofit's member list", () => {
     const member = await person("member@hope.test");
     await hold(member.id, npo.id);
     await put_members(route_db, npo.id, 1, []);
-    expect(await mdlwr(member, npo.id)).toBe(403);
+    current.user = member;
+    expect(await checks(npo.id)).toBe(403);
   });
 
   it("a listed person who also holds a row is one nonprofit, not two", async () => {
@@ -309,16 +294,17 @@ describe("a nonprofit accepted with a site that has not been ready yet", () => {
     const npo = await held();
     const member = await person("ada@hope.test");
     await hold(member.id, npo.id);
-    expect(await mdlwr(member, npo.id)).toBe(403);
+    current.user = member;
+    expect(await checks(npo.id)).toBe(403);
     expect(await user_npos(member.id)).toEqual([]);
 
     await put_members(db() as never, npo.id, 1, [
       { email: "ada@hope.test", money: true },
     ]);
-    expect(await mdlwr(member, npo.id)).toBe(403);
+    expect(await checks(npo.id)).toBe(403);
 
     await open(npo.id);
-    expect(await mdlwr(member, npo.id)).toBe(200);
+    expect(await checks(npo.id)).toBe(200);
   });
 });
 
@@ -332,8 +318,10 @@ describe("what the list does not change", () => {
       { email: "listed@plain.test", money: true },
     ]);
 
-    expect(await mdlwr(member, npo.id)).toBe(200);
-    expect(await mdlwr(listed, npo.id)).toBe(403);
+    current.user = member;
+    expect(await checks(npo.id)).toBe(200);
+    current.user = listed;
+    expect(await checks(npo.id)).toBe(403);
   });
 
   it("platform staff get in anywhere", async () => {
@@ -342,12 +330,13 @@ describe("what the list does not change", () => {
     await put_members(route_db, npo.id, 1, [
       { email: "jane@hope.test", money: true },
     ]);
-    expect(await mdlwr(staff, npo.id)).toBe(200);
+    current.user = staff;
+    expect(await checks(npo.id)).toBe(200);
   });
 });
 
-describe("the org switcher and the landing agree with the middleware", () => {
-  it("a listed person's nonprofits are those the middleware lets them open", async () => {
+describe("the org switcher and the landing agree with the admin api checks", () => {
+  it("a listed person's nonprofits are those the admin api checks let them open", async () => {
     const hosted = await nonprofit(true);
     const hosted_removed = await nonprofit(true);
     const plain = await nonprofit(false);
@@ -362,9 +351,10 @@ describe("the org switcher and the landing agree with the middleware", () => {
     ]);
 
     const listed = (await user_npos(jane.id)).map((x) => x.id).sort();
+    current.user = jane;
     const opened: number[] = [];
     for (const id of [hosted.id, hosted_removed.id, plain.id]) {
-      if ((await mdlwr(jane, id)) === 200) opened.push(id);
+      if ((await checks(id)) === 200) opened.push(id);
     }
     expect(listed).toEqual(opened.sort());
     expect(listed).toEqual([hosted.id, plain.id].sort());
@@ -429,6 +419,70 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       expect(text).toContain("10:42 AM Pacific Time");
       // the period keeps the footer's "team for <name> on" from matching
       expect(text).toContain(`for ${npo.name}.`);
+    }
+  );
+
+  it.each([
+    ["filed from the banking page", true],
+    ["accepted with the application", undefined],
+  ])(
+    "the added notice for an account %s says staff review it: %s",
+    async (_, under_review) => {
+      const npo = await nonprofit(true);
+      await put_members(db(), npo.id, 1, [
+        { email: "money@hope.test", money: true },
+      ]);
+      const mail = vi.mocked(send_email_or_throw);
+      mail.mockClear();
+
+      await handle_banking_new_account({
+        npo_id: npo.id,
+        bank_id: "10001",
+        bank_summary: "USD account ending in 1234",
+        under_review,
+      });
+
+      const { node } = mail.mock.calls[0]![0];
+      const text = await render(node as never, { plainText: true });
+      expect(text.includes("staff review the account before any payout")).toBe(
+        under_review === true
+      );
+    }
+  );
+
+  it.each([
+    ["approved", handle_banking_approved, []],
+    ["rejected", handle_banking_rejected, ["Reason: Statement is unreadable"]],
+  ] as const)(
+    "tells the money team which account was %s",
+    async (verdict, send, reason_lines) => {
+      const npo = await nonprofit(true);
+      const former = await person("former@hope.test");
+      await hold(former.id, npo.id);
+      await put_members(db(), npo.id, 1, [
+        { email: "money@hope.test", money: true },
+        { email: "other@hope.test", money: false },
+      ]);
+      const mail = vi.mocked(send_email_or_throw);
+      mail.mockClear();
+
+      await send({
+        npo_id: npo.id,
+        bank_id: "10001",
+        bank_summary: "USD account ending in 1234",
+        ...(verdict === "rejected" && {
+          rejection_reason: "Statement is unreadable",
+        }),
+      });
+
+      expect(mail).toHaveBeenCalledOnce();
+      const { node, to } = mail.mock.calls[0]![0];
+      expect(to).toEqual(["money@hope.test"]);
+      const text = await render(node as never, { plainText: true });
+      expect(text).toContain(
+        `UPDATE: USD account ending in 1234 has been ${verdict}.`
+      );
+      for (const line of reason_lines) expect(text).toContain(line);
     }
   );
 

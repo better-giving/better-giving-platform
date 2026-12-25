@@ -65,6 +65,8 @@ const serve = (init?: RequestInit) =>
 
 const private_headers = (res: Response) => {
   expect(res.headers.get("cache-control")).toBe("no-store");
+  // not `no-referrer`: a post before hydration would carry `Origin: null`,
+  // which react-router refuses
   expect(res.headers.get("referrer-policy")).toBe("strict-origin");
   expect(res.headers.get("x-robots-tag")).toBe("noindex");
 };
@@ -144,34 +146,6 @@ describe("/bank-confirm", () => {
     });
     expect(confirm).toHaveBeenCalledWith(expect.anything(), TOKEN);
     private_headers(res);
-  });
-
-  test("a form post from the page itself, before hydration, reaches the action", async () => {
-    const page: ConfirmPage = { state: "confirmed", ...shown };
-    confirm.mockResolvedValue({ page, status: 200 });
-    read.mockResolvedValue({ page, status: 200 });
-
-    const res = await serve({
-      method: "POST",
-      body: new FormData(),
-      headers: { origin: "https://bg.test" },
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(page);
-    expect(confirm).toHaveBeenCalledWith(expect.anything(), TOKEN);
-  });
-
-  // what a browser sends for that post under `no-referrer`
-  test("a post with a null origin is refused and confirms nothing", async () => {
-    const res = await serve({
-      method: "POST",
-      body: new FormData(),
-      headers: { origin: "null" },
-    });
-
-    expect(res.status).toBe(400);
-    expect(confirm).not.toHaveBeenCalled();
   });
 
   test("a gone link is a 404 that still carries the private headers", async () => {

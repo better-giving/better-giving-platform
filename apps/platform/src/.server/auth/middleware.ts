@@ -45,24 +45,6 @@ export const admin_mdlwr: MiddlewareFunction = async ({ context }, next) => {
 
 export const admin_ctx = createContext<number>();
 
-export const npo_admin_mdlwr: MiddlewareFunction = async (
-  { params, context },
-  next
-) => {
-  const user = context.get(user_ctx);
-  const p = safeParse($int_gte1, params.id);
-  if (p.issues) throw resp.status(400, p.issues[0].message);
-  const id = p.output;
-
-  if (user.role !== "admin") {
-    // a membership row, or for a hosted nonprofit its site's member list
-    if (!(await user_reaches_npo(db, user.id, id))) throw resp.status(403);
-  }
-
-  context.set(admin_ctx, id);
-  return next();
-};
-
 /** the one check of the `admin.$id` layout. staff open every nonprofit's
  * admin. for anyone else, a hosted nonprofit's admin is its own site once that
  * site has opened, so any admin URL of it goes there. before then an account

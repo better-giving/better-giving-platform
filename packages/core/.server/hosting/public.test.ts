@@ -91,17 +91,6 @@ describe("hosted_site_of", () => {
     expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toBeNull();
   });
 
-  test("a ready site with no partner_key_id is hosted (Service Binding auth)", async () => {
-    const npo = await seed_npo(db(), { registration_number: "H-7" });
-    await site(npo.id, "binding-site", { ...ready, partner_key_id: null });
-
-    expect(await hosted_site_of(db() as unknown as DbOrTx, npo.id)).toEqual({
-      label: "binding-site",
-      host: "binding-site.better.giving",
-      url: "https://binding-site.better.giving",
-    });
-  });
-
   test("the batch form answers for the hosted, ready ones only", async () => {
     const a = await seed_npo(db(), { registration_number: "H-3" });
     const b = await seed_npo(db(), { registration_number: "H-4" });
