@@ -4066,7 +4066,7 @@
       "competitor": "Infinite Giving",
       "suggested_url": "https://better.giving/compare/infinite-giving",
       "seo_title": "Infinite Giving vs Better Giving, nonprofit reserves",
-      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers high-yield savings and the Sustainability Fund with no minimum.",
+      "meta_description": "Infinite Giving offers investment advice for a quoted fee. Better Giving offers FDIC-insured savings (limits apply) and the Sustainability Fund with no minimum.",
       "eyebrow": "Better Giving vs Infinite Giving",
       "headline": "Infinite Giving vs Better Giving for nonprofit reserves",
       "h1": "Infinite Giving vs Better Giving for nonprofit reserves",
@@ -4253,7 +4253,8 @@
       "faq": [
         {
           "q": "How can a small nonprofit earn interest on its reserves?",
-          "a": "On Better Giving, you can send part of each gift to high-yield savings that earn a little over 3%, with no minimum. Rates can change."
+          "a": "On Better Giving, you can send part of each gift to high-yield savings that earn a little over 3%, with no minimum. Rates can change. Savings are held in FDIC-insured accounts (limits apply).",
+          "coverage_link": true
         },
         {
           "q": "How much does Infinite Giving cost?",
