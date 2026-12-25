@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { createContext, type MiddlewareFunction } from "react-router";
+import { createContext, type MiddlewareFunction, redirect } from "react-router";
 import { safeParse } from "valibot";
+import { login_url } from "#/helpers/login-url";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
 import { db } from "$/pg/db";
@@ -14,15 +15,22 @@ export type AuthUser = NonNullable<
 
 export const user_ctx = createContext<AuthUser>();
 
-export const auth_mdlwr: MiddlewareFunction = async (
-  { request, context, url },
-  next
-) => {
-  const session = await auth.api.getSession({ headers: request.headers });
-  if (!session) throw to_auth(url);
-  context.set(user_ctx, session.user);
-  return next();
-};
+const session_mdlwr =
+  (signed_out: (from: URL) => Response): MiddlewareFunction =>
+  async ({ request, context, url }, next) => {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) throw signed_out(url);
+    context.set(user_ctx, session.user);
+    return next();
+  };
+
+export const auth_mdlwr = session_mdlwr(to_auth);
+
+/** `auth_mdlwr` for a page meant for existing accounts: a signed-out visitor is
+ * sent to `/login`, not `/signup` */
+export const login_mdlwr = session_mdlwr((from) =>
+  redirect(login_url(from.pathname + from.search))
+);
 
 export const admin_mdlwr: MiddlewareFunction = async ({ context }, next) => {
   const user = context.get(user_ctx);
