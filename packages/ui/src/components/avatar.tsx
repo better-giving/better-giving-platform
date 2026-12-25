@@ -45,7 +45,14 @@ const xs_ink = "bg-gray-1 text-accent-12";
 const interactive =
   "cursor-pointer transition-colors duration-fast hover:not-aria-expanded:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] after:absolute after:inset-[min(0px,calc((100%-var(--ds-hit-target))/2))]";
 const image =
-  "absolute inset-0 size-full rounded-[inherit] object-cover data-[logo]:bg-inherit data-[logo]:object-contain";
+  "absolute size-full rounded-[inherit] object-cover data-[logo]:bg-inherit data-[logo]:object-contain";
+/** on a tile with a hairline the image lies over it with a clear edge of its
+ *  own, so its corner is the tile's inner one whatever radius the tile has;
+ *  without the edge a sliver of fill shows in each corner. the auto margin
+ *  centers it: at a fractional pixel ratio the browser draws a 1px edge thinner
+ *  than 1px, and a box sized in px would cover the hairline */
+const framed_image =
+  "box-content -inset-px m-auto border border-transparent bg-clip-padding";
 
 type Look = {
   /** the person or organization; its initials are the fallback. without one
@@ -127,7 +134,7 @@ export function Avatar(props: Props) {
           src={drawn_src}
           alt=""
           data-logo={is_logo || undefined}
-          className={image}
+          className={`${image} ${is_logo && !is_xs ? framed_image : "inset-0"}`}
           onError={() => set_failed(drawn_src)}
           // an image that failed before hydration fired its error unheard
           ref={(el) => {

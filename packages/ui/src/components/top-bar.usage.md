@@ -85,7 +85,7 @@ The trail belongs to the page header: when a `PageHeader` shows `parents`, the t
 
 `RouteProgress`: `value`, 0 to 100, and `label` (default "Loading page"). A page that draws the line without the bar imports it from `./components/route-progress`, which loads no bar, menu or avatar code. A 2px `--primary` line across the top of the nearest positioned ancestor (the bar is one), on the top layer of the stacking ladder (`z-top`), `role="progressbar"` named "Loading page" with `aria-valuenow`. It grows to the value over `--duration-slow` and, at 100, fades out over the same speed; under `prefers-reduced-motion` both happen at once, so the line steps. Under forced colors the line is `Highlight`, where its `--primary` fill would be forced to `Canvas` and vanish.
 
-The app drives the value: set 5 when a navigation starts, raise it toward 95 while the navigation runs, set 100 when it lands, and `null` once the fade is over (300ms). The item ships no trickle, so the pace is the app's.
+The app drives the value: set 5 when a navigation starts, raise it toward 95 while the navigation runs, and set 100 when it lands. Once the fade is over (300ms), take the line away: pass `null` as `TopBar`'s `progress`, or stop rendering a `RouteProgress` of the page's own, whose `value` is always a number. The item ships no trickle, so the pace is the app's.
 
 ## Accessibility
 

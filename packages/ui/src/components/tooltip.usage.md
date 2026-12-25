@@ -1,6 +1,6 @@
 # tooltip
 
-Registry item `tooltip` (files: `components/tooltip.tsx`, `components/popup.ts`). Needs the `tokens` item, `react`, `@ui-sdk/react` and `@ui-sdk/core`.
+Registry item `tooltip` (files: `components/tooltip.tsx`, `components/popup.ts`). Needs the `tokens` item, `react`, `react-dom`, `@ui-sdk/react` and `@ui-sdk/core`.
 
 The Ark UI version of this item also shipped `helpers/theme-host.ts`. If `update` lists that file as no longer shipped, delete it, unless your own code imports it.
 
@@ -46,7 +46,7 @@ Opens on hover and keyboard focus, closes on Escape and blur, and stays open whi
 Some cases to plan for:
 
 - Focus opens the tip only after a key press the page itself heard. The first Tab into the page from the address bar opens none. The registry's menu, dialog and sheet hand focus back to the trigger without opening its tip, whether a key or a press closed them.
-- In a dialog, Escape goes to the dialog, and the tip leaves with it. A dialog that refuses to close leaves the tip open until the pointer or focus moves off the trigger.
+- In a dialog, Escape closes only the tip when focus or a press opened it; the next Escape closes the dialog. A tip opened only by hover leaves the key alone, so one Escape closes the tip and the dialog together. The key a tip uses does not reach your own key handlers, except a capture listener on `window`, which may hear it before `event.defaultPrevented` is set. With the plain-CSS `tooltip-css` it does reach them, with `event.defaultPrevented` set.
 - In a heading or a link, an open tip's words are part of the heading's or link's name until it closes. Put the `Tooltip` beside a heading, not in it.
 - A `dir` that changes while the tip is open takes effect at its next opening.
 - A mouse press on a trigger that only informs, made before its tip has opened (within 50ms, or after Escape), keeps the tip open when the pointer leaves: the library counts it as opened by the press. A press elsewhere, Escape or moving focus closes it.

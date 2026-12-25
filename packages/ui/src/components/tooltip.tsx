@@ -8,6 +8,7 @@ import {
   type ComponentProps,
   cloneElement,
   createContext,
+  type FocusEvent,
   Fragment,
   isValidElement,
   type ReactNode,
@@ -17,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { popup_anim, popup_shell, popup_text } from "./popup";
 
 // no-op: `Content` draws the arrow itself, as `Tooltip` knows whether the tip
@@ -150,6 +152,43 @@ export function Tooltip(props: Props) {
     (child["aria-expanded"] === true || child["aria-expanded"] === "true");
   if (open && menu_open) set_open(false);
 
+  // focus or a press opened the tip, or came to one hover had opened
+  const holds_escape = useRef(false);
+  const hold = {
+    // capture: the library skips our `onClick` when the child's own cancels
+    // the click
+    onClickCapture: () => {
+      holds_escape.current = true;
+    },
+    onFocus: (event: FocusEvent) => {
+      if (event.currentTarget.matches(":focus-visible"))
+        holds_escape.current = true;
+    },
+    // a hovered tip outlives the focus
+    onBlur: () => {
+      holds_escape.current = false;
+    },
+  };
+  useEffect(() => {
+    if (!open) return;
+    // the library's own Escape uses up the key for every tip, so a dialog
+    // around one that only hover opened would stay open, and it lets the
+    // page's handlers hear the key a focused tip used. it listens on the
+    // document and the trigger: the window hears the key first
+    const on_escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      if (holds_escape.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      // closed before the library hears the key: it gives Escape to the
+      // topmost part still open
+      flushSync(() => set_open(false));
+    };
+    window.addEventListener("keydown", on_escape, true);
+    return () => window.removeEventListener("keydown", on_escape, true);
+  }, [open]);
+
   const [rail] = useState<Placement>(() => ({
     side: "inline-end",
     sideOffset: 8,
@@ -189,8 +228,9 @@ export function Tooltip(props: Props) {
     <UiTooltip
       open={open}
       onOpenChange={(next, details) => {
-        if (next && menu_open) details.cancel();
-        else set_open(next);
+        if (next && menu_open) return details.cancel();
+        if (next) holds_escape.current = details.reason !== "trigger-hover";
+        set_open(next);
       }}
       delay={50}
       closeDelay={150}
@@ -217,10 +257,15 @@ export function Tooltip(props: Props) {
         {props.tip}
       </PlacementContext>
       {as_child ? (
-        <TooltipTrigger ref={trigger_ref} render={with_type(props.children)} />
+        <TooltipTrigger
+          ref={trigger_ref}
+          {...hold}
+          render={with_type(props.children)}
+        />
       ) : (
         <TooltipTrigger
           ref={trigger_ref}
+          {...hold}
           className={wrap_trigger}
           // a hidden label, not aria-label: an ancestor named through its own
           // aria-labelledby (a radio's label) skips a nested labelledby, so the

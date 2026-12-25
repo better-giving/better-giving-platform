@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
+import { Modal } from "./modal";
 import { popup_shell } from "./popup";
 import { Radio, RadioGroup } from "./radio";
 import { Arrow, Content, Tooltip } from "./tooltip";
@@ -247,5 +248,55 @@ describe("Tooltip", () => {
     await expect.poll(() => warn.mock.calls.length).toBeGreaterThan(0);
     expect(String(warn.mock.calls[0][0])).toContain("inside a link or button");
     warn.mockRestore();
+  });
+});
+
+describe("Tooltip and Escape in a dialog", () => {
+  const mount = async () => {
+    const on_close = vi.fn();
+    await render(
+      <Modal open onClose={on_close}>
+        <h2>Add bank</h2>
+        <input aria-label="Name" />
+        <Tooltip tip={<Content>Nine digits</Content>}>
+          <button type="button">Routing number</button>
+        </Tooltip>
+      </Modal>
+    );
+    await expect
+      .element(page.getByRole("textbox", { name: "Name" }))
+      .toHaveFocus();
+    return on_close;
+  };
+  const trigger = () => page.getByRole("button", { name: "Routing number" });
+  const tip = () => page.getByRole("tooltip");
+
+  test.each([
+    ["focus", () => userEvent.tab()],
+    ["a press", () => trigger().click()],
+  ])(
+    "a tip opened by %s takes the first Escape, the dialog the next",
+    async (_, open) => {
+      const on_close = await mount();
+      await open();
+      await expect.element(tip()).toBeVisible();
+
+      await userEvent.keyboard("{Escape}");
+      await expect.element(tip()).not.toBeInTheDocument();
+      expect(on_close).not.toHaveBeenCalled();
+
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(on_close).toHaveBeenCalledOnce());
+    }
+  );
+
+  test("a tip only hover opened leaves Escape to the dialog", async () => {
+    const on_close = await mount();
+    await trigger().hover();
+    await expect.element(tip()).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(on_close).toHaveBeenCalledOnce());
+    await expect.element(tip()).not.toBeInTheDocument();
   });
 });

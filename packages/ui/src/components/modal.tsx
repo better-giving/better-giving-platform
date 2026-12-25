@@ -27,10 +27,10 @@ interface Props extends PropsWithChildren {
   /**
    * content-box geometry tier. defaults to `sm` (512px).
    *
-   * `"none"` is for a dialog that is not a centered content box — the
-   * dashboard's edge-anchored sidebar drawer, its only user. it brings its own
-   * position and size through `classes` and takes only the stacking context
-   * from here. prefer a tier.
+   * `"none"` is for a dialog that is not a centered content box, such as
+   * an edge-anchored sidebar drawer. it brings its own position and size
+   * through `classes` and takes only the stacking context from here. prefer a
+   * tier.
    */
   size?: ModalSize | "none";
   open: boolean;

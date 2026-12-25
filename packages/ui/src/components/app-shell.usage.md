@@ -83,7 +83,7 @@ footer={
 - `groups` (required): the sidebar's links, the `nav-list` item's `NavGroup[]`: untitled or titled groups of rows with a 16px glyph, the label and a count, and parent rows over a section's pages (`children`): Settings over Profile, Page, Notifications and the rest is the sidebar's, so a settings page needs no section nav of its own (the `settings-layout` item holds only the cards). The app marks the current link.
 - `account` (required): `{ name, org?, src?, menu }`. A button at the sidebar's foot (a 32px avatar, the name, the organization under it, `chevrons-up-down`) opening the `menu` rows upward (`top-start`).
 - `phone_title`: optional `ReactNode`, drawn beside the menu button inside the mobile bar under 768px only (`undefined`, `null`, `false` and `""` draw nothing).
-- The route-load line: one per page, the page's own. Place `RouteProgress` (from the `top-bar` item) as a direct child of `children` (not inside a wrapper). The shell pins that line across the top of the page column while the page scrolls: under 768px across the frame's top edge, over the mobile bar; from 768px from the sidebar's edge to the frame's end, over `<main>`'s top edge.
+- The route-load line: one per page, the page's own. Place `RouteProgress` as a direct child of `children` (not inside a wrapper). Import it from `./components/route-progress`, a file of the `top-bar` item that loads none of the bar's code. The shell pins that line across the top of the page column while the page scrolls: under 768px across the frame's top edge, over the mobile bar; from 768px from the sidebar's edge to the frame's end, over `<main>`'s top edge.
 - `collapsed` and `onCollapsedChange` (required): the rail, controlled. The registry ships no storage; the app keeps the choice (local storage, a cookie, the user's settings) and passes it back. The collapse toggle asks for the other state. It sits at the end of the sidebar's head, after the mark.
 - `children`: the page, inside `<main>`. Its blocks are 20px apart.
 - `footer`: the app's footer line, inside a `<footer>` after `<main>`, drawn only when passed (`null`, `undefined` and `false` draw none, so `footer={signed_in && <Legal />}` is safe). The app decides what it holds, a copyright, its links (`<a>` or the router's `Link`), plain text, each child one item of the line; the shell lays them out and inks them. Text and a link that belong together go in one `<span>`, so they stay one item.
@@ -122,7 +122,7 @@ footer={
 - Delete `bar` and `brand_collapsed` (both removed; `brand_collapsed` no longer compiles).
 - Move desktop titles, breadcrumbs and bar actions into the page header inside `<main>` (`PageHeader` from `page-header`, or `top-bar` only on standalone pages without `AppShell`).
 - Pass `phone_title` for an optional short title beside the menu button under 768px.
-- Pass `<RouteProgress>` (from `top-bar`) as a direct child of `<AppShell>` instead of `bar.progress`.
+- Pass `<RouteProgress>` (from `./components/route-progress`, a file of the `top-bar` item) as a direct child of `<AppShell>` instead of `bar.progress`.
 
 ## Migrating from 1.x
 

@@ -4,16 +4,16 @@
   "registryVersion": "12.0.0",
   "items": {
     "app-shell": {
-      "version": "3.3.0",
+      "version": "3.3.1",
       "files": {
         "components/app-shell.tsx": "950bb95138c85b3880b2bfa5257f3e80c29d897f48e94d08b41b23a8829bacac",
-        "components/app-shell.usage.md": "11d4db71b4875df4e94f3e795924a4722f4c9033d1e46dac3303931f94a2ff3f"
+        "components/app-shell.usage.md": "b1a0769b0a03b154aba077a83a9daa5d47dfbaf79bf593f1ab94cfad263fa971"
       }
     },
     "avatar": {
-      "version": "1.3.0",
+      "version": "1.3.1",
       "files": {
-        "components/avatar.tsx": "b52e7bbad9aa284411b5095d176f2f5b3a22e6f5107623dafb4d4a78d1850479",
+        "components/avatar.tsx": "0196a3aee10a9eabc4f08e4cf1eb99438e733930ae11b3ad97e565d2e8ff64bf",
         "components/avatar.usage.md": "615c2bf43f6228d20447a48f12bf1a8667a3a3c0e8bdee84ab70e715c2a3426e"
       }
     },
@@ -68,10 +68,10 @@
       }
     },
     "dialog": {
-      "version": "3.0.0",
+      "version": "3.0.1",
       "files": {
         "components/dialog.usage.md": "54d99d0129c3d89c3d452f3a485886695672f741c68d1f1173b18307c0496e10",
-        "components/modal.tsx": "732a2c3ea2d7549de437b780f83066dd22ad91be1b2be1c35632f0bf75fa9deb",
+        "components/modal.tsx": "185d0df30f7d6bf79d614738bb75ff6eb8763f8ab73be6f625b9e3e00cb49f6e",
         "components/stripe-challenge.ts": "1e721733dccc567d1035c0b8804d28304a76714f64b8df4cb989bdee0a7d18b0",
         "helpers/body-portal.tsx": "c44b9fb47ef3f33fd2b55c135383090491dab624317cf84f6d86bebd66de4894",
         "helpers/dialog-focus.ts": "df8f73aff3d352ca1c06dd2d275c4f0b80ec919f3a7cbe2f12ffa9774e75cbc7",
@@ -226,19 +226,19 @@
       }
     },
     "tooltip": {
-      "version": "1.6.0",
+      "version": "1.6.1",
       "files": {
         "components/popup.ts": "7036be1bb4ab2386177301e7e62fbab03ade332d8422a12d0b9fe7d6b93f224d",
-        "components/tooltip.tsx": "02db4586f7ac05ec782affa8dac9f72c63a56c27b538890b585c9ecad8e4fd71",
-        "components/tooltip.usage.md": "1caa9c31fccec72978539d880ad68828efae5288e270ec8a49d61ece3c34e1df"
+        "components/tooltip.tsx": "7846197ba2a668c4eb469d5fa5be321721ee11a43fbcc48e901e44b2474e3ddc",
+        "components/tooltip.usage.md": "c19a2ae5e8c63009210c7f360dd121e58559f4e7cd5ac064dfb69a9a7271d492"
       }
     },
     "top-bar": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "files": {
         "components/route-progress.tsx": "7d2a5a87f46ba82fbeda41ad0e04b6143cf034e9f103a9a775e012cb84864f68",
         "components/top-bar.tsx": "7ce8502777739f99022736d4b39831d79aec116dc3b4a0c4b65d0cd4ac354f82",
-        "components/top-bar.usage.md": "4a19c3bb29c6e5cda9b5c4ce270b4cefad51d9a049ed7a3299b7804d724fbc04"
+        "components/top-bar.usage.md": "64cfd54de11102d3d9ed0f87eba854e17fb9d278552359adbfdb31bd179b1605"
       }
     },
     "variables": {
