@@ -9,17 +9,12 @@
     "includes": [
       {
         "h3": "No platform fee",
-        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Fundraisers run at no extra cost, open worldwide.",
+        "text": "Nonprofits pay no platform fee while donors can add an optional donation to Better Giving, a 501(c)(3). Turn that off and the fee is a flat 1.5%. Your own campaigns run at no extra cost.",
         "sources": [
           {
             "id": "bg_pricing",
             "url": "https://better.giving/pricing",
             "title": "Better Giving pricing"
-          },
-          {
-            "id": "bg_fundraisers",
-            "url": "https://better.giving/campaigns",
-            "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide"
           }
         ]
       },
@@ -410,12 +405,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["bw_pricing"],
           "core": false
@@ -632,14 +623,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -808,12 +791,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, in Bloomerang Fundraising",
           "competitor_sources": ["bl_pricing"],
           "core": false
@@ -998,14 +977,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -1148,12 +1119,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, on every plan",
           "competitor_sources": ["db_pricing"],
           "core": false
@@ -1326,14 +1293,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -2184,12 +2143,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, official and peer-to-peer fundraisers",
           "competitor_sources": ["eo_pricing"],
           "core": false
@@ -2375,14 +2330,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -2877,12 +2824,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, with teams and leaderboards",
           "competitor_sources": ["gl_pricing"],
           "core": false
@@ -3063,14 +3006,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         },
         {
           "id": "bg_join",
@@ -3807,12 +3742,12 @@
       "competitor": "GoFundMe",
       "suggested_url": "https://better.giving/compare/gofundme",
       "seo_title": "GoFundMe alternative for nonprofits, fees and features",
-      "meta_description": "GoFundMe charges certified nonprofits 2.2% + $0.30 per donation. Better Giving offers a donation form and worldwide fundraisers at no extra cost.",
+      "meta_description": "GoFundMe charges certified nonprofits 2.2% + $0.30 per donation. Better Giving offers a donation form and campaigns at no extra cost.",
       "eyebrow": "Better Giving vs GoFundMe",
-      "headline": "GoFundMe alternative for nonprofits and charity fundraisers",
-      "h1": "GoFundMe alternative for nonprofits and charity fundraisers",
+      "headline": "GoFundMe alternative for nonprofit fundraising",
+      "h1": "GoFundMe alternative for nonprofit fundraising",
       "intro_p1": "GoFundMe's big strength is reach. It says its peer-to-peer tools put campaigns in front of more than 200 million people, so if you want supporters to run personal fundraisers for you, that's hard to match. Certified nonprofits pay no platform fee and one transaction fee of 2.2% + $0.30 per US donation, and GoFundMe Pro adds more tools on a custom annual plan.",
-      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and Better Giving also runs fundraisers at no extra cost, open to supporters worldwide. Neither carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
+      "intro_p2": "Better Giving focuses on nonprofits. You get a donation form on your own website with your branding, and you can run your own campaigns at no extra cost. Neither carries a platform fee while the optional donor donation to Better Giving stays on, and the donation form takes stock, DAF, IRA and crypto, which GoFundMe doesn't list for nonprofit fundraisers. We're also one of 15 platforms endorsing the National Council of Nonprofits principles for ethical online fundraising.",
       "intro_sources": [
         {
           "id": "gf_pro",
@@ -3836,12 +3771,6 @@
           "id": "bg_pricing",
           "url": "https://better.giving/pricing",
           "title": "Better Giving pricing",
-          "checked": "2026-11-16"
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
           "checked": "2026-11-16"
         },
         {
@@ -3950,12 +3879,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, with a community of 200+ million",
           "competitor_sources": ["gf_pro"],
           "core": false
@@ -3969,7 +3894,7 @@
           "core": false
         }
       ],
-      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, fundraisers open worldwide at no extra cost, and savings and an endowment fund.",
+      "who_each_suits": "GoFundMe suits a nonprofit that wants supporters to start personal fundraisers in front of a huge audience. Better Giving suits a nonprofit that wants its own branded donation form on its website with stock, DAF, IRA and crypto gifts, its own campaigns at no extra cost, and savings and an endowment fund.",
       "h2": {
         "table": "GoFundMe vs Better Giving, feature by feature",
         "suits": "Should you choose GoFundMe or Better Giving?",
@@ -3979,7 +3904,7 @@
       "sections": [
         {
           "h2": "Fundraising for a nonprofit or for a person",
-          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and fundraisers run at no extra cost, open to supporters worldwide."
+          "text": "GoFundMe welcomes personal causes as well as nonprofits, and for a personal emergency it's often the right tool. Better Giving focuses on nonprofits. Donations go to the organization, donors get a tax receipt from Better Giving, a 501(c)(3), and your nonprofit can run its own campaigns at no extra cost."
         },
         {
           "h2": "GoFundMe Pro pricing",
@@ -3993,7 +3918,7 @@
       "faq": [
         {
           "q": "Can I use GoFundMe for a nonprofit?",
-          "a": "Yes. Certified nonprofits pay no platform fee and 2.2% + $0.30 per US donation, and GoFundMe Pro uses custom pricing. Better Giving is an alternative built around nonprofits, with a donation form for your own site and fundraisers at no extra cost."
+          "a": "Yes. Certified nonprofits pay no platform fee and 2.2% + $0.30 per US donation, and GoFundMe Pro uses custom pricing. Better Giving is an alternative built around nonprofits, with a donation form for your own site and campaigns at no extra cost."
         },
         {
           "q": "What does GoFundMe charge nonprofits?",
@@ -4132,14 +4057,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"
@@ -5001,12 +4918,8 @@
         },
         {
           "feature": "Peer-to-peer fundraising",
-          "better_giving": "Yes, fundraisers at no extra cost, open worldwide",
-          "better_giving_sources": [
-            "bg_fundraisers",
-            "bg_pricing",
-            "bg_product"
-          ],
+          "better_giving": "Not yet",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes",
           "competitor_sources": ["nf_pricing"],
           "core": false
@@ -5187,14 +5100,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_fundraisers",
-          "url": "https://better.giving/campaigns",
-          "title": "Better Giving, Oct 2026. Fundraisers at no extra cost, open worldwide",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint), loads in a browser and lists live fundraisers. Fact itself is Tim's statement, Better Giving, Oct 2026"
         }
       ],
       "last_verified": "2026-11-16"

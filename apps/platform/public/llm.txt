@@ -60,7 +60,7 @@ Errors from the public read endpoints, and from any `/api/` path that matches no
 ## Marketplace & Discovery
 
 - [Nonprofit Marketplace](https://better.giving/marketplace): search nonprofits by name, cause, or geography
-- [Campaigns](https://better.giving/campaigns): browse peer-to-peer and organizational fundraising campaigns
+- [Campaigns](https://better.giving/campaigns): browse fundraising campaigns that support one or several nonprofits
 
 ## Getting Started
 
