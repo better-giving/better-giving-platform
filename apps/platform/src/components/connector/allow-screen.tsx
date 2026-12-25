@@ -77,7 +77,7 @@ export function AllowScreen({
         </h2>
       </header>
 
-      <div className="flex items-center gap-3 rounded bg-panel px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-3 rounded bg-panel px-4 py-3.5">
         <span
           aria-hidden
           className="flex-center size-10 shrink-0 rounded-full bg-primary text-lg font-bold text-primary-fg"
@@ -86,9 +86,13 @@ export function AllowScreen({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-gray-11">Signed in as</p>
-          <p className="truncate font-bold">{email}</p>
+          <p className="font-bold wrap-anywhere">{email}</p>
         </div>
-        <Form method="post" action={href("/logout")} className="shrink-0">
+        <Form
+          method="post"
+          action={href("/logout")}
+          className="shrink-0 max-sm:basis-full max-sm:ps-13"
+        >
           <input type="hidden" name="redirect" value={pathname + search} />
           <Button type="submit" variant="outline" size="sm">
             Switch account

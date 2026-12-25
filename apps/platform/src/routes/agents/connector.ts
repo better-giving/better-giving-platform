@@ -29,14 +29,14 @@ To connect in ChatGPT:
 
 1. Open [Better Giving in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14), or open Plugins and search for "Better Giving". Availability depends on the ChatGPT plan and workspace.
 2. Choose Install plugin if it is shown, then Connect.
-3. Sign in at better.giving and choose Allow.
+3. Log in at better.giving, choose your nonprofit, and choose Allow.
 
 To connect in Claude:
 
-1. Open https://claude.ai/customize/connectors, choose Add, then Add custom connector. On Team and Enterprise plans, an owner first adds it in Organization settings, under Connectors.
+1. Open https://claude.ai/customize/connectors, choose Add, then Add custom connector. On Team and Enterprise plans, an owner first adds it in Organization settings, under Connectors. Members then open https://claude.ai/customize/connectors and go to step 4.
 2. Enter ${CONNECTOR_URL} and choose Continue.
 3. Check that Sign-in method says OAuth, then choose Add.
-4. Choose Connect, sign in at better.giving, and choose Allow.
+4. Choose Connect, log in at better.giving, choose your nonprofit, and choose Allow.
 
 To connect in Gemini:
 
@@ -44,13 +44,13 @@ Google allows this only for personal Google accounts, not work or school ones, f
 
 1. Open https://gemini.google.com/customize/connectors?mcp_url=https%3A%2F%2Fapp.connect.better.giving%2Fmcp. If no box opens, go to Customize, then Connectors, choose + Custom, and enter ${CONNECTOR_URL}.
 2. Choose Next, tick the checkbox to accept, then choose Connect. Scroll down and choose Agree and continue.
-3. Sign in at better.giving and choose Allow.
+3. Log in at better.giving, choose your nonprofit, and choose Allow.
 4. Back in Gemini, choose Connect again.
 5. In a chat, type @Better and choose Better Giving.
 
 Gemini can start and publish a campaign too, and say how it is doing. It answers in text, with no campaign card or Publish button: to publish, the person says yes in the chat, then chooses Allow when Gemini asks.
 
-Then ask: "Show me my published campaigns."
+To check that it worked, in any of these apps, ask: "Show me my published campaigns."
 
 What it can do:
 

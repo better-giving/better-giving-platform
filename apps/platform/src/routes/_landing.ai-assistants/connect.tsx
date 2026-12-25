@@ -1,7 +1,11 @@
 import { ExtLink } from "@better-giving/ui";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
-import { type ClientId, clients } from "#/components/connector/clients";
+import {
+  CLIENT_IDS,
+  type ClientId,
+  clients,
+} from "#/components/connector/clients";
 import { CONNECTOR_DOCS_URL } from "#/routes/agents/connector";
 import { guides } from "./guides";
 import { ClientLogo } from "./logo";
@@ -16,6 +20,7 @@ interface IConnect {
 export function Connect({ classes = "" }: IConnect) {
   const shown = useSyncExternalStore(on_hash_change, shown_app, () => null);
   use_jump_after_router();
+  use_jump_on_return();
 
   return (
     <section
@@ -70,9 +75,10 @@ function shown_app(): ClientId {
   return "claude";
 }
 
-/** the router gives every hash jump it didn't make the same key, so after the
- *  second one its scroll restoration puts the page back where the first left
- *  it. this runs after that and returns to the picked panel */
+/** the router saves scroll positions by key, and a hash jump it didn't make has
+ *  the same key as the first page of the visit. so on a pick after arriving
+ *  from another page, its scroll restoration can undo the jump. this runs after
+ *  that and returns to the picked panel */
 function use_jump_after_router() {
   const location = useLocation();
   const handled = useRef(location);
@@ -80,8 +86,23 @@ function use_jump_after_router() {
   useEffect(() => {
     if (handled.current === location) return;
     handled.current = location;
+    if (!location.hash) return;
     document.querySelector("#connect :target")?.scrollIntoView();
   }, [location]);
+}
+
+/** when the router brings the page back, as on Back from another page, it makes
+ *  no hash jump, so nothing is `:target` though the address names an app. this
+ *  has the browser make that jump */
+function use_jump_on_return() {
+  useEffect(() => {
+    const { hash } = window.location;
+    if (!CLIENT_IDS.some((id) => hash === `#${id}`)) return;
+    if (document.querySelector("#connect :target")) return;
+    window.location.replace(hash);
+    // the hash stays the same, so the browser sends no `hashchange` for this
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }, []);
 }
 
 const chosen_tab: Record<ClientId, string> = {

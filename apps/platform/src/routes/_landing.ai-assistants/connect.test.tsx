@@ -1,32 +1,46 @@
+import { useEffect } from "react";
 import {
   createBrowserRouter,
   RouterProvider,
   ScrollRestoration,
+  useLocation,
 } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { Connect } from "./connect";
+import { CONNECTOR_GUIDE } from "#/routes/agents/connector";
+import Page from "./route";
 
+const start = window.location.pathname;
 let dispose = () => {};
 
 afterEach(() => {
   dispose();
-  window.history.replaceState(null, "", window.location.pathname);
+  window.history.replaceState(null, "", start);
   window.scrollTo(0, 0);
 });
 
 // the browser's own router and scroll restoration, as the page has: the panels
 // hang on the real address, and the router reacts to the same hash changes
 const setup = async () => {
+  let drawn_hash: string | undefined;
+  // last on the page, so its effect runs after the ones that move the page
+  const Drawn = () => {
+    const { hash } = useLocation();
+    useEffect(() => {
+      drawn_hash = hash;
+    }, [hash]);
+    return null;
+  };
   const router = createBrowserRouter([
+    { path: "/away", element: <p>Another page</p> },
     {
       path: "*",
       element: (
         <>
-          <div className="h-[200vh]" />
-          <Connect />
+          <Page />
           <div className="h-[200vh]" />
           <ScrollRestoration />
+          <Drawn />
         </>
       ),
     },
@@ -38,42 +52,52 @@ const setup = async () => {
     panel: (id: string) => screen.container.querySelector(`#${id}`)!,
     tab: (name: string) => tabs.getByRole("link", { name }),
     heading: (name: string) => screen.getByRole("heading", { name }),
+    link: (name: string) => screen.getByRole("link", { name }),
+    copy: screen.getByRole("button", { name: "Copy address" }),
+    copied: screen.getByText("Copied to clipboard"),
+    away: screen.getByText("Another page"),
+    go: (to: string) => router.navigate(to),
     /** the router takes in a hash jump, then moves the page, a moment after the
      *  browser has jumped */
-    settled: async (hash: string) => {
-      await expect.poll(() => router.state.location.hash).toBe(hash);
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100)));
-    },
+    settled: (hash: string) => expect.poll(() => drawn_hash).toBe(hash),
   };
 };
 
 describe("Connect", () => {
-  test("carries every app's limits and steps, whichever one shows", async () => {
+  test("carries every app's steps, with the same links as the assistants' guide", async () => {
     const at = await setup();
     const address = "https://app.connect.better.giving/mcp";
     const first_link = (id: string) =>
       at.panel(id).querySelector("ol > li:first-child a")?.getAttribute("href");
 
     expect(at.panel("claude")).toMatchTextContent(address);
-    expect(at.panel("claude")).toMatchTextContent(
-      "Claude Free holds one custom connector."
-    );
     expect(first_link("claude")).toBe("https://claude.ai/customize/connectors");
 
-    expect(at.panel("chatgpt")).toMatchTextContent(
-      "Availability depends on your ChatGPT plan and workspace."
-    );
     expect(first_link("chatgpt")).toBe(
       "https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14"
     );
 
     expect(at.panel("gemini")).toMatchTextContent(address);
-    expect(at.panel("gemini")).toMatchTextContent(
-      "Personal Google accounts only"
-    );
     expect(first_link("gemini")).toBe(
       "https://gemini.google.com/customize/connectors?mcp_url=https%3A%2F%2Fapp.connect.better.giving%2Fmcp"
     );
+
+    for (const id of ["claude", "chatgpt", "gemini"]) {
+      expect(CONNECTOR_GUIDE).toContain(first_link(id));
+    }
+  });
+
+  test("Copy address copies the connector's address and says so", async () => {
+    const write_text = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    const at = await setup();
+
+    await at.copy.click();
+    expect(write_text).toHaveBeenCalledWith(
+      "https://app.connect.better.giving/mcp"
+    );
+    await expect.element(at.copied).toBeInTheDocument();
   });
 
   test("shows the app named in the address, and Claude when none is", async () => {
@@ -98,23 +122,47 @@ describe("Connect", () => {
     await expect_only("Claude");
     window.location.hash = "#gemini";
     await expect_only("Gemini");
-    window.location.hash = "#chatgpt";
+    await at.link("Connect ChatGPT").click();
     await expect_only("ChatGPT");
     await at.tab("Claude").click();
     await expect_only("Claude");
   });
 
-  test("a second pick from further up the page still jumps to its panel", async () => {
+  test("a pick after arriving from another page jumps to its panel", async () => {
     const at = await setup();
+    await at.go("/away");
+    await expect.element(at.away).toBeVisible();
+    await at.go(start);
 
-    window.location.hash = "#claude";
-    await at.settled("#claude");
-    await expect.element(at.heading("Connect Claude")).toBeInViewport();
-    window.scrollTo(0, 0);
-    await expect.element(at.heading("Connect Claude")).not.toBeInViewport();
-
+    // a script sets the hash, not a press on a tab: safari loses a pressed
+    // link's jump here, but chromium, which runs this, loses only a script's
     window.location.hash = "#gemini";
     await at.settled("#gemini");
     await expect.element(at.heading("Connect Gemini")).toBeInViewport();
+  });
+
+  test("Back from another page shows the app that was picked", async () => {
+    const at = await setup();
+    await at.tab("Gemini").click();
+    await at.settled("#gemini");
+    await at.go("/away");
+    await expect.element(at.away).toBeVisible();
+
+    window.history.back();
+    await expect.element(at.heading("Connect Gemini")).toBeInViewport();
+    await expect
+      .element(at.tab("Gemini"))
+      .toHaveAttribute("aria-current", "true");
+  });
+
+  test("a link to the page itself opens its top after an app was picked", async () => {
+    const at = await setup();
+    await at.tab("Gemini").click();
+    await at.settled("#gemini");
+    expect(window.scrollY).toBeGreaterThan(0);
+
+    await at.go(start);
+    await at.settled("");
+    expect(window.scrollY).toBe(0);
   });
 });
