@@ -22,6 +22,7 @@ import { to_fn } from "$/donation-recipient";
 import { campaign_accepts, campaign_by_id } from "$/pg/queries/campaign";
 import { form_get } from "$/pg/queries/form";
 import { npo_program_get } from "$/pg/queries/program";
+import { sc_get_for_npo } from "$/pg/queries/supporter-campaign";
 import { capture_order } from "./paypal/capture-order";
 
 const providers = {
@@ -122,18 +123,22 @@ export const action: ActionFunction = async ({ request }) => {
   const from = to_from(donor);
 
   // a campaign this nonprofit does not own is dropped and the gift is unattributed.
-  // one it owns that is not live, or is past its end, is refused.
+  // one it owns that is not live, or is past its end, is refused, and so is a
+  // supporter's page it hasn't approved, which is not a campaign yet.
   let campaign_id: string | undefined;
   let program_req = program;
   if (requested_campaign) {
     const campaign = await campaign_by_id(requested_campaign);
     const owned =
       campaign && typeof to_id === "number" && campaign.owner_npo_id === to_id;
-    if (!owned) {
-      campaign_id = undefined;
-    } else if (!campaign_accepts(campaign, new Date())) {
+    const unapproved =
+      !campaign &&
+      typeof to_id === "number" &&
+      (await sc_get_for_npo(to_id, requested_campaign));
+    if (unapproved || (owned && !campaign_accepts(campaign, new Date()))) {
       return resp.refuse("This campaign isn't accepting donations right now.");
-    } else {
+    }
+    if (owned) {
       campaign_id = campaign.id;
       program_req = campaign.program_id
         ? { id: campaign.program_id, name: campaign.program_name ?? "" }

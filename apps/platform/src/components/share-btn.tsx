@@ -52,7 +52,7 @@ export const share_links = ({
     {
       name: "Email",
       icon: <MailIcon className="icon-md" />,
-      href: `mailto:?subject=${encodeURIComponent(`Support ${orgName}`)}`,
+      href: `mailto:?subject=${encodeURIComponent(`Support ${orgName}`)}&body=${encodeURIComponent(url)}`,
     },
   ];
 };

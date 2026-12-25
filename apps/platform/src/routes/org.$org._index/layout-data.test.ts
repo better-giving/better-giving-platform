@@ -385,6 +385,24 @@ describe("the Campaigns list order", () => {
     expect(ids("gone", [supporter("s1")])).toEqual(["c1", "c2", "s1"]);
   });
 
+  const featuring = (featured_campaign_id: string) =>
+    layout_lists({
+      npo: { id: NPO_ID, slug: "acme", featured_campaign_id },
+      campaigns: [own("c1"), own("c2")],
+      funds: ok([supporter("s1")]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    }).give.map((g) => g.id);
+
+  it("puts the campaign the nonprofit highlights first", () => {
+    expect(featuring("c2")).toEqual(["c2", "c1", "s1"]);
+  });
+
+  it("keeps the order when the highlighted campaign is no longer among the live ones", () => {
+    expect(featuring("ended")).toEqual(["c1", "c2", "s1"]);
+  });
+
   it("shows a supporter campaign by its creator alone, with no kind label", () => {
     const lists = layout_lists({
       npo: { id: NPO_ID, featured_fund_id: "s1" },

@@ -222,7 +222,7 @@ describe("funds — pagination", () => {
       .element(screen.getByText("Fund 1", { exact: true }))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: /load more funds/i }))
+      .element(screen.getByRole("button", { name: /load more campaigns/i }))
       .toBeInTheDocument();
   });
 
@@ -232,7 +232,7 @@ describe("funds — pagination", () => {
 
     await expect.element(screen.getByText("Small Fund 0")).toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: /load more funds/i }))
+      .element(screen.getByRole("button", { name: /load more campaigns/i }))
       .not.toBeInTheDocument();
   });
 });

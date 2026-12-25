@@ -53,6 +53,24 @@ describe("ShareButton", () => {
     expect(x_href).toContain(encodeURIComponent(orgName));
   });
 
+  test("Email carries the link in the body, encoded once", async () => {
+    const link = "https://better.giving/org/acme/winter?from=mail&n=1";
+    const screen = await render(<ShareButton orgName={orgName} url={link} />);
+    await screen.getByRole("button").first().click();
+
+    const mail = new URL(
+      screen
+        .getByRole("menuitem", { name: /email/i })
+        .element()
+        .getAttribute("href") ?? ""
+    );
+    expect(mail.protocol).toBe("mailto:");
+    expect([...mail.searchParams]).toEqual([
+      ["subject", "Support Test Org"],
+      ["body", link],
+    ]);
+  });
+
   test("Copy link writes url to clipboard", async () => {
     const write_text = vi
       .spyOn(navigator.clipboard, "writeText")

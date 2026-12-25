@@ -63,18 +63,21 @@ function page(over: Partial<ICampaignPage> = {}): ICampaignPage {
     org_name: "Harbor Clinic",
     org_href: "/org/harbor",
     logo: null,
+    started_by: null,
+    ein: null,
     tag: "Year-end",
     program_name: "Warmth fund",
     hero: null,
     hero_alt: "",
     story: { value: "" },
     videos: [],
-    raised_line: "$1,200 raised of $8,000 goal",
+    raised: "$1,200",
+    raised_rest: "raised of $8,000 goal",
     bar: { raised: 1200, goal: 8000 },
-    donor_line: "18 donors · 12 days left",
-    no_gifts: false,
+    donor_count: "18 donors",
+    time_left: "12 days left",
     open: true,
-    ended_body: null,
+    ended_title: null,
     donors: { id: "npo-1", campaign_id: "camp-1" },
     form: <p>Form body</p>,
     share: {
@@ -83,6 +86,14 @@ function page(over: Partial<ICampaignPage> = {}): ICampaignPage {
     },
     ...over,
   };
+}
+
+/** the nonprofit's details, label and value */
+function rows() {
+  return [...document.querySelectorAll("dl dt")].map((dt) => [
+    dt.textContent,
+    dt.nextElementSibling?.textContent,
+  ]);
 }
 
 describe("campaign page", () => {
@@ -439,9 +450,8 @@ describe("campaign page", () => {
       const screen = await mount(
         page({
           open: false,
-          ended_body:
-            "It no longer takes donations. Thank you to everyone who gave.",
-          donor_line: "18 donors · Ended",
+          ended_title: "This campaign ended on Dec 21, 2026",
+          time_left: null,
           story: long_story,
         })
       );
@@ -460,14 +470,14 @@ describe("campaign page", () => {
           .query()
       ).toBeNull();
       await expect
-        .element(screen.getByRole("heading", { name: "Giving has ended" }))
+        .element(
+          screen.getByRole("heading", {
+            name: "This campaign ended on Dec 21, 2026",
+          })
+        )
         .toBeVisible();
       await expect
-        .element(
-          screen.getByText(
-            "It no longer takes donations. Thank you to everyone who gave."
-          )
-        )
+        .element(screen.getByText("Thank you to everyone who gave."))
         .toBeVisible();
       const visit = screen.getByRole("link", { name: "Visit Harbor Clinic" });
       await expect.element(visit).toBeVisible();
@@ -480,14 +490,17 @@ describe("campaign page", () => {
       const screen = await mount(
         page({
           open: false,
-          ended_body:
-            "It no longer takes donations. Thank you to everyone who gave.",
-          donor_line: "18 donors · Ended",
+          ended_title: "This campaign ended on Dec 21, 2026",
+          time_left: null,
           story: long_story,
         })
       );
       await expect
-        .element(screen.getByRole("heading", { name: "Giving has ended" }))
+        .element(
+          screen.getByRole("heading", {
+            name: "This campaign ended on Dec 21, 2026",
+          })
+        )
         .toBeVisible();
       window.scrollTo(0, document.documentElement.scrollHeight);
       await expect
@@ -574,42 +587,74 @@ describe("campaign page", () => {
     expect(close.element().matches(":focus-visible")).toBe(false);
   });
 
-  test("a website renders on the legal line without a legal string", async () => {
+  test("the gift goes to a named nonprofit, with its ein and website to look up", async () => {
     const screen = await mount(
       page({
+        ein: "12-3456789",
         website: { href: "https://harbor.example", label: "harbor.example" },
       })
     );
-    const link = screen.getByRole("link", { name: "harbor.example" });
-    await expect.element(link).toBeVisible();
-    expect(link.element().getAttribute("href")).toBe("https://harbor.example");
-    expect(link.element().className).toContain("underline");
-    expect(link.element().className).toContain("font-semibold");
-    expect(link.element().parentElement?.textContent).toBe("harbor.example");
-  });
-
-  test("legal text renders without a website", async () => {
-    const screen = await mount(page({ legal: "501(c)(3) · EIN 12-3456789" }));
     await expect
-      .element(screen.getByText("501(c)(3) · EIN 12-3456789"))
+      .element(
+        screen.getByText("Gifts go to Harbor Clinic, a 501(c)(3) nonprofit.", {
+          exact: true,
+        })
+      )
       .toBeVisible();
+    expect(rows()).toEqual([
+      ["EIN", "12-3456789"],
+      ["Website", "harbor.example"],
+    ]);
     expect(
-      screen.getByRole("link", { name: "harbor.example" }).query()
-    ).toBeNull();
+      screen
+        .getByRole("link", { name: "harbor.example" })
+        .element()
+        .getAttribute("href")
+    ).toBe("https://harbor.example");
   });
 
-  test("legal text and a website share one line", async () => {
+  test("without an ein the nonprofit isn't called a 501(c)(3), and the row is left out", async () => {
     const screen = await mount(
       page({
-        legal: "501(c)(3) · EIN 12-3456789",
         website: { href: "https://harbor.example", label: "harbor.example" },
       })
     );
-    const link = screen.getByRole("link", { name: "harbor.example" });
-    await expect.element(link).toBeVisible();
-    expect(link.element().parentElement?.textContent).toBe(
-      "501(c)(3) · EIN 12-3456789 · harbor.example"
+    await expect
+      .element(screen.getByText("Gifts go to Harbor Clinic.", { exact: true }))
+      .toBeVisible();
+    expect(rows()).toEqual([["Website", "harbor.example"]]);
+  });
+
+  test("an ended page says where the gifts went, and has no website row without one", async () => {
+    const screen = await mount(
+      page({
+        open: false,
+        ended_title: "This campaign has ended",
+        time_left: null,
+        ein: "12-3456789",
+      })
     );
+    await expect
+      .element(
+        screen.getByText(
+          "Gifts went to Harbor Clinic, a 501(c)(3) nonprofit.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    expect(rows()).toEqual([["EIN", "12-3456789"]]);
+  });
+
+  test("names who started it, on a supporter's campaign only", async () => {
+    const own = await mount(page());
+    await expect.element(own.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(own.getByText(/Started by/).query()).toBeNull();
+    await own.unmount();
+
+    const supporters = await mount(page({ started_by: "Maren Osei" }));
+    await expect
+      .element(supporters.getByText("Started by Maren Osei", { exact: true }))
+      .toBeVisible();
   });
 
   test("a thank-you names the gift that landed", async () => {
@@ -649,8 +694,7 @@ describe("campaign page", () => {
     const screen = await mount(
       page({
         open: false,
-        ended_body:
-          "It no longer takes donations. Thank you to everyone who gave.",
+        ended_title: "This campaign ended on Dec 21, 2026",
         thanks: { amount: "$40", receipt: "/donations/gift-2" },
       })
     );
@@ -660,7 +704,7 @@ describe("campaign page", () => {
     const receipt = screen.getByRole("link", { name: "View your receipt" });
     expect(receipt.element().getAttribute("href")).toBe("/donations/gift-2");
     expect(
-      screen.getByRole("heading", { name: "Giving has ended" }).query()
+      screen.getByRole("heading", { name: /This campaign ended/ }).query()
     ).toBeNull();
   });
 
@@ -668,8 +712,7 @@ describe("campaign page", () => {
     const screen = await mount(
       page({
         open: false,
-        ended_body:
-          "It no longer takes donations. Thank you to everyone who gave.",
+        ended_title: "This campaign ended on Dec 21, 2026",
         gift_failed: true,
       })
     );
@@ -677,17 +720,13 @@ describe("campaign page", () => {
       .element(screen.getByText("This gift didn't go through"))
       .toBeVisible();
     expect(
-      screen.getByRole("heading", { name: "Giving has ended" }).query()
+      screen.getByRole("heading", { name: /This campaign ended/ }).query()
     ).toBeNull();
     expect(
       screen.getByText("You can try again from this page.").query()
     ).toBeNull();
     await expect
-      .element(
-        screen.getByText(
-          "It no longer takes donations. Thank you to everyone who gave."
-        )
-      )
+      .element(screen.getByText("This campaign ended on Dec 21, 2026."))
       .toBeVisible();
     const visit = screen.getByRole("link", { name: "Visit Harbor Clinic" });
     await expect.element(visit).toBeVisible();

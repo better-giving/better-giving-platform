@@ -16,6 +16,7 @@ import {
 } from "$/pg/queries/campaign";
 import { npo_get } from "$/pg/queries/npo";
 import { reg_public_ein } from "$/pg/queries/registration";
+import { sc_for_public } from "$/pg/queries/supporter-campaign";
 import type { Route } from "./+types/route";
 
 /** a preview of an unpublished owner depends on who asked, so it stays out of
@@ -98,6 +99,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     npo,
     donor_count,
     registration,
+    supporter,
     thanks_settled,
     thanks_repeat,
     base_usd,
@@ -105,6 +107,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     npo_get(campaign.owner_npo_id),
     campaign_donor_count(campaign.id),
     reg_public_ein(campaign.owner_npo_id),
+    sc_for_public(campaign.id),
     donation_id === ""
       ? false
       : campaign_settled_donation(campaign.id, donation_id),
@@ -146,6 +149,10 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
         hq_country: npo.hq_country,
       },
       closed: !campaign_accepts(campaign, now),
+      started_by: supporter?.supporter_name ?? null,
+      // who ended it and what they wrote stay between the supporter and the
+      // nonprofit; the page states only the date
+      ended_at: supporter?.ended_at ?? null,
       now: now.toISOString(),
       base_url: url.origin,
       // the stored slugs, never the casing the visitor typed

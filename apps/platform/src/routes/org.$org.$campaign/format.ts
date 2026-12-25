@@ -49,12 +49,6 @@ export function percent_label(raised: number, goal: number): string {
   return `${n}%`;
 }
 
-/** the page joins this with the website, so the separating dot stays there. */
-export function legal_line(ein: string | null): string | undefined {
-  if (!ein) return;
-  return `501(c)(3) · EIN ${ein}`;
-}
-
 export function website_link(
   url: string | null
 ): { href: string; label: string } | undefined {
@@ -95,37 +89,28 @@ export function shown_end(ends_at: string | null, now: Date): string | null {
   return ends_at;
 }
 
-export function ended_label(ends_at: string | null): string {
-  if (!ends_at) return "Ended";
-  return `Ended ${format_ended_date(ends_at)}`;
-}
-
-export function closed_body(ends_at: string | null): string {
-  if (!ends_at) {
-    return "It no longer takes donations. Thank you to everyone who gave.";
-  }
-  return `It stopped taking donations on ${format_ended_date(ends_at)}. Thank you to everyone who gave.`;
+/** the heading of a page that takes no more gifts. a campaign ended by hand may
+ * have no date stored */
+export function ended_title(ended_at: string | null): string {
+  if (!ended_at) return "This campaign has ended";
+  return `This campaign ended on ${format_ended_date(ended_at)}`;
 }
 
 /** display only. a settled match is already inside raised and donors. a repeat donor is already inside the count. */
 export function shown_totals(input: {
   raised: number;
   donors: number;
-  open: boolean;
   thanks_usd: number | null;
-  thanks_present: boolean;
   already_settled: boolean;
   repeat_donor: boolean;
-}): { raised: number; donors: number; no_gifts: boolean } {
+}): { raised: number; donors: number } {
   const extra =
     input.thanks_usd != null && input.thanks_usd > 0 && !input.already_settled
       ? input.thanks_usd
       : 0;
-  const donors = input.donors + (extra > 0 && !input.repeat_donor ? 1 : 0);
   return {
     raised: input.raised + extra,
-    donors,
-    no_gifts: input.open && donors === 0 && !input.thanks_present,
+    donors: input.donors + (extra > 0 && !input.repeat_donor ? 1 : 0),
   };
 }
 
@@ -137,7 +122,7 @@ export function days_left(ends_at: string, now: number): number | null {
   return Math.ceil(ms / DAY);
 }
 
-/** null once the end has passed. the caller shows the ended label instead. */
+/** null once the end has passed. the ended card carries the date instead. */
 export function time_left(ends_at: string, now: Date): string | null {
   const ms = new Date(ends_at).getTime() - now.getTime();
   if (!(ms > 0)) return null;

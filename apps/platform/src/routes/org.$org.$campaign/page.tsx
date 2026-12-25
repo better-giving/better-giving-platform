@@ -38,7 +38,11 @@ export interface ICampaignPage {
   org_name: string;
   org_href: string;
   logo: string | null;
-  legal?: string;
+  /** the supporter who started it; null on the nonprofit's own campaign */
+  started_by: string | null;
+  /** the nonprofit's 501(c)(3) ein; without one the page doesn't call it a
+   * 501(c)(3) */
+  ein: string | null;
   website?: { href: string; label: string };
   tag: string | null;
   program_name: string | null;
@@ -46,12 +50,14 @@ export interface ICampaignPage {
   hero_alt: string;
   story: RichTextContent;
   videos: { url: string; title?: string }[];
-  raised_line: string;
+  /** the amount alone: it reads larger than the rest of its sentence */
+  raised: string;
+  raised_rest: string;
   bar: { raised: number; goal: number } | null;
-  donor_line: string;
-  no_gifts: boolean;
+  donor_count: string | null;
+  time_left: string | null;
   open: boolean;
-  ended_body: string | null;
+  ended_title: string | null;
   thanks?: { amount: string; receipt?: string };
   gift_failed?: boolean;
   pay_busy?: boolean;
@@ -209,9 +215,10 @@ export function CampaignPage(props: ICampaignPage) {
                 />
               </div>
               <Progress {...props} />
+              <Recipient {...props} />
               <DonorMsgs
                 layout="feed"
-                classes="order-8 lg:order-none"
+                classes="order-9 lg:order-none"
                 id={props.donors.id}
                 campaign_id={props.donors.campaign_id}
                 highlight={props.highlight}
@@ -287,25 +294,14 @@ function Mast(props: ICampaignPage) {
     <div className="order-2 flex flex-col gap-3 lg:order-none">
       {/* the org header above already names the nonprofit with its logo;
           the mast keeps only what the header doesn't carry */}
-      {(props.legal || props.website) && (
-        <p className="order-2 text-sm text-gray-11 lg:order-2">
-          {props.legal}
-          {props.legal && props.website ? " · " : null}
-          {props.website && (
-            <ExtLink
-              href={props.website.href}
-              className="link font-semibold underline"
-            >
-              {props.website.label}
-            </ExtLink>
-          )}
-        </p>
-      )}
-      <h1 className="order-1 text-3xl font-bold leading-[1.15] tracking-[-0.02em] text-balance break-words lg:text-4xl">
+      <h1 className="text-3xl font-bold leading-[1.15] tracking-[-0.02em] text-balance break-words lg:text-4xl">
         {props.title}
       </h1>
+      {props.started_by && (
+        <p className="break-words">Started by {props.started_by}</p>
+      )}
       {(props.tag || props.program_name) && (
-        <div className="order-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {props.tag && (
             <p className="inline-block rounded bg-secondary px-2 py-1 text-xs font-semibold uppercase tracking-badge text-gray-12">
               {props.tag}
@@ -349,7 +345,7 @@ function Notice(props: ICampaignPage) {
               <p>You can try again from this page.</p>
             ) : (
               <>
-                {props.ended_body ? <p>{props.ended_body}</p> : null}
+                {props.ended_title && <p>{props.ended_title}.</p>}
                 <Link
                   to={props.org_href}
                   className="link text-sm font-semibold"
@@ -363,13 +359,15 @@ function Notice(props: ICampaignPage) {
       </section>
     );
   }
-  if (!props.open && props.ended_body) {
+  if (!props.open && props.ended_title) {
     return (
       <section className="order-1 lg:order-none">
         <div className="bg-card rounded-card border border-hairline">
           <div className="flex flex-col gap-2 p-4">
-            <h2 className="text-xl font-bold">Giving has ended</h2>
-            <p>{props.ended_body}</p>
+            <h2 className="text-xl font-bold text-balance">
+              {props.ended_title}
+            </h2>
+            <p>Thank you to everyone who gave.</p>
             <Link to={props.org_href} className="link text-sm font-semibold">
               Visit {props.org_name}
             </Link>
@@ -384,10 +382,50 @@ function Notice(props: ICampaignPage) {
 function Progress(props: ICampaignPage) {
   return (
     <div className="order-3 flex flex-col gap-2 lg:order-none">
-      <p className="text-base">{props.raised_line}</p>
+      <p>
+        <b className="text-xl font-bold">{props.raised}</b> {props.raised_rest}
+      </p>
       {props.bar && <GoalBar raised={props.bar.raised} goal={props.bar.goal} />}
-      <p className="text-base">{props.donor_line}</p>
-      {props.no_gifts && <p className="text-base">No gifts yet</p>}
+      {(props.donor_count || props.time_left) && (
+        <div className="mt-2 grid gap-1 text-sm">
+          {props.donor_count && <p>{props.donor_count}</p>}
+          {props.time_left && <p>{props.time_left}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** who the gifts go to, and what a donor looks up about them */
+function Recipient(props: ICampaignPage) {
+  // a name such as "Acme Inc." brings its own full stop
+  const stop = props.org_name.endsWith(".") ? "" : ".";
+  return (
+    <div className="order-8 grid gap-2.5 text-sm lg:order-none">
+      <p className="break-words">
+        {props.open ? "Gifts go to" : "Gifts went to"} {props.org_name}
+        {props.ein ? ", a 501(c)(3) nonprofit." : stop}
+      </p>
+      {(props.ein || props.website) && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5">
+          {props.ein && (
+            <>
+              <dt className="text-gray-11">EIN</dt>
+              <dd>{props.ein}</dd>
+            </>
+          )}
+          {props.website && (
+            <>
+              <dt className="text-gray-11">Website</dt>
+              <dd className="break-words">
+                <ExtLink href={props.website.href} className="link font-medium">
+                  {props.website.label}
+                </ExtLink>
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
     </div>
   );
 }
