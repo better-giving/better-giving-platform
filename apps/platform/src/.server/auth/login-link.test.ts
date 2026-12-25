@@ -47,6 +47,8 @@ import {
   request_login_link,
 } from "./login-link";
 import { auth_options, login_link_plugin } from "./options";
+import { mint_resume_link } from "./resume-link";
+import { create_unverified_user } from "./unverified-user";
 
 const ORIGIN = "http://localhost:4200";
 
@@ -79,41 +81,6 @@ beforeEach(() => {
 const from_ip = (ip: string) => new Headers({ "x-forwarded-for": ip });
 
 describe("request_login_link", () => {
-  it("lands an off-site redirect_to back on this origin", async () => {
-    await request_login_link({
-      email: "donor@example.com",
-      redirect_to: "https://evil.example/phish",
-      headers: from_ip("203.0.113.7"),
-    });
-
-    expect(sent_links).toHaveLength(1);
-    const link = new URL(sent_links[0]!.url);
-    expect(link.searchParams.get("callbackURL")).toBe("/marketplace");
-    const on_error = new URL(
-      link.searchParams.get("errorCallbackURL")!,
-      ORIGIN
-    );
-    expect(on_error.origin).toBe(ORIGIN);
-    expect(on_error.searchParams.get("redirect")).toBe("/marketplace");
-  });
-
-  it("carries an on-site redirect_to into the link", async () => {
-    await request_login_link({
-      email: "donor@example.com",
-      redirect_to: "/donate/1",
-      headers: from_ip("203.0.113.7"),
-    });
-
-    expect(sent_links).toHaveLength(1);
-    const link = new URL(sent_links[0]!.url);
-    expect(link.searchParams.get("callbackURL")).toBe("/donate/1");
-    const on_error = new URL(
-      link.searchParams.get("errorCallbackURL")!,
-      ORIGIN
-    );
-    expect(on_error.searchParams.get("redirect")).toBe("/donate/1");
-  });
-
   it("stops mailing one address once its quota is spent, whatever its spelling", async () => {
     for (let i = 0; i < LINK_PER_EMAIL.max; i++) {
       await request_login_link({
@@ -199,6 +166,112 @@ describe("request_login_link", () => {
       headers: from_ip("198.51.100.4"),
     });
     expect(sent_links).toHaveLength(1);
+  });
+});
+
+/** opens a mailed link as a browser would, and says where it lands */
+async function open_link(url: string) {
+  const res: Response = await test_auth_ref.current.handler(new Request(url));
+  return {
+    status: res.status,
+    location: res.headers.get("location"),
+    signed_in: res.headers
+      .getSetCookie()
+      .some((c) => c.startsWith("better-auth.session_token=")),
+  };
+}
+
+const PAGES = [
+  ["no query", "/marketplace"],
+  ["a referral code", "/register/welcome?referrer=ABC123"],
+  [
+    "an assistant's request",
+    "/admin/connector/allow?client=https%3A%2F%2Fclaude.ai%2Fcb%3Fa%3D1%26b%3D2&state=a~b%2Bc%3D",
+  ],
+  ["a percent sign", "/marketplace?query=100%25"],
+] as const;
+
+describe("opening the mailed link", () => {
+  it.each(["https://evil.example/phish", "//evil.example", "/%2Fevil.example"])(
+    "lands an off-site redirect_to (%s) on the marketplace, used or not",
+    async (off_site) => {
+      const email = "lead@example.org";
+      await create_unverified_user({ email });
+      await request_login_link({ email, redirect_to: off_site });
+      const [link] = sent_links;
+
+      expect((await open_link(link!.url)).location).toBe(
+        `${ORIGIN}/marketplace`
+      );
+      const used = new URL((await open_link(link!.url)).location!);
+      expect(used.origin).toBe(ORIGIN);
+      expect(used.searchParams.get("redirect")).toBe("/marketplace");
+    }
+  );
+
+  it.each(PAGES)("signs them in on a page with %s", async (_, page) => {
+    const email = "lead@example.org";
+    await create_unverified_user({ email });
+    await request_login_link({ email, redirect_to: page });
+
+    expect(await open_link(sent_links[0]!.url)).toEqual({
+      status: 302,
+      location: `${ORIGIN}${page}`,
+      signed_in: true,
+    });
+  });
+
+  it.each(PAGES)(
+    "opens check-email on a used link, whose resend lands on a page with %s",
+    async (_, page) => {
+      const email = "lead+giving@example.org";
+      await create_unverified_user({ email });
+      await request_login_link({ email, redirect_to: page });
+      await open_link(sent_links[0]!.url);
+
+      const used = await open_link(sent_links[0]!.url);
+      expect(used).toMatchObject({ status: 302, signed_in: false });
+      const screen = new URL(used.location!);
+      expect(screen.origin + screen.pathname).toBe(`${ORIGIN}/check-email`);
+      expect(Object.fromEntries(screen.searchParams)).toMatchObject({
+        email,
+        redirect: page,
+        stale: "1",
+      });
+
+      await request_login_link({
+        email: screen.searchParams.get("email")!,
+        redirect_to: screen.searchParams.get("redirect")!,
+      });
+      expect(await open_link(sent_links[1]!.url)).toEqual({
+        status: 302,
+        location: `${ORIGIN}${page}`,
+        signed_in: true,
+      });
+    }
+  );
+
+  it("resumes an application, and opens check-email for the same address once used", async () => {
+    const email = "resume+giving@example.org";
+    await create_unverified_user({ email });
+    const url = await mint_resume_link({
+      email,
+      redirect_to: "/register/r1/4",
+    });
+
+    expect(await open_link(url)).toEqual({
+      status: 302,
+      location: `${ORIGIN}/register/r1/4`,
+      signed_in: true,
+    });
+
+    const screen = new URL((await open_link(url)).location!);
+    expect(screen.pathname).toBe("/check-email");
+    expect(Object.fromEntries(screen.searchParams)).toMatchObject({
+      email,
+      redirect: "/register/r1/4",
+      stale: "1",
+    });
   });
 });
 

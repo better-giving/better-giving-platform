@@ -35,15 +35,12 @@ beforeEach(() => {
 
 describe("/check-email resend action", () => {
   it("resends the login link when Turnstile passes", async () => {
-    const res = await action({
-      ...doc_args(
-        post({
-          email: "lead@example.org",
-          redirect: "/marketplace",
-          [TURNSTILE_FIELD]: "tok_ok",
-        })
-      ),
-    } as any);
+    const request = post({
+      email: "lead@example.org",
+      redirect: "/register/welcome?referrer=ABC123",
+      [TURNSTILE_FIELD]: "tok_ok",
+    });
+    const res = await action({ ...doc_args(request) } as any);
 
     expect(res).toEqual({ time_remaining: 30 });
     expect(verify_turnstile).toHaveBeenCalledWith(
@@ -52,7 +49,11 @@ describe("/check-email resend action", () => {
         action: "resend-login-link",
       })
     );
-    expect(request_login_link).toHaveBeenCalledTimes(1);
+    expect(request_login_link).toHaveBeenCalledExactlyOnceWith({
+      email: "lead@example.org",
+      redirect_to: "/register/welcome?referrer=ABC123",
+      headers: request.headers,
+    });
   });
 
   it("refuses with 403 and sends nothing when Turnstile fails", async () => {
