@@ -44,10 +44,10 @@ interface ISupporterCampaigns {
 }
 
 // each table draws its own columns; the shared widths line them up
-const SECOND = "@4xl:w-46";
-const THIRD = "@4xl:w-34";
-const FOURTH = "@4xl:w-32";
-const ACTIONS = "@4xl:w-62";
+const SECOND = "@5xl:w-46";
+const THIRD = "@5xl:w-34";
+const FOURTH = "@5xl:w-32";
+const ACTIONS = "@5xl:w-62";
 
 const SUPPORTER: ICampaignColumn = {
   label: "Supporter",
@@ -57,7 +57,7 @@ const SUPPORTER: ICampaignColumn = {
 const REVIEW_COLUMNS: ICampaignColumn[] = [
   SUPPORTER,
   // a list reads the kind of request before its date
-  { label: "Sent", classes: `${THIRD} @max-4xl:order-3` },
+  { label: "Sent", classes: `${THIRD} @max-5xl:order-3` },
   { label: "Request", classes: FOURTH },
 ];
 const COLUMNS: ICampaignColumn[] = [
@@ -312,7 +312,7 @@ function EndButton({ name_id, on_press }: IEndButton) {
       type="button"
       aria-labelledby={`${id} ${name_id}`}
       onClick={on_press}
-      className={`${quiet_destructive} @max-4xl:ms-auto`}
+      className={`${quiet_destructive} @max-5xl:ms-auto`}
     >
       <span id={id}>End campaign</span>
     </button>

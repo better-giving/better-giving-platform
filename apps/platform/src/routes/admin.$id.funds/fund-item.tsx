@@ -94,7 +94,7 @@ export const FundActions = ({ name_id, ...props }: IFundActions) => {
         // would drop the dialog's return focus onto `<body>`
         <button
           type="button"
-          className={`${quiet_destructive} inline-flex items-center gap-2 @max-4xl:ms-auto${busy ? " pending" : ""}`}
+          className={`${quiet_destructive} inline-flex items-center gap-2 @max-5xl:ms-auto${busy ? " pending" : ""}`}
           disabled={!props.active}
           aria-disabled={busy || undefined}
           aria-busy={busy}

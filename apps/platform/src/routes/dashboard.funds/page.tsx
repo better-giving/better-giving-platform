@@ -52,9 +52,9 @@ export interface IMyCampaigns {
 }
 
 const COLUMNS: ICampaignColumn[] = [
-  { label: "Status", narrow: "with_actions", classes: "@4xl:w-50" },
-  { label: "End date", classes: "@4xl:w-34" },
-  { label: "Raised", numeric: true, classes: "@4xl:w-24" },
+  { label: "Status", narrow: "with_actions", classes: "@5xl:w-50" },
+  { label: "End date", classes: "@5xl:w-34" },
+  { label: "Raised", numeric: true, classes: "@5xl:w-24" },
 ];
 
 const NO_END_MS = Date.parse(MAX_EXPIRATION_ISO);
@@ -67,7 +67,7 @@ interface ISortedRow extends ICampaignTableRow {
 function Badges({ status }: { status: TSupporterCampaignStatus }) {
   const [badge, ...more] = status_badges(status);
   return (
-    <span className="flex items-center gap-2.5 whitespace-nowrap @4xl:flex-col @4xl:items-start @4xl:gap-1.5">
+    <span className="flex items-center gap-2.5 whitespace-nowrap @5xl:flex-col @5xl:items-start @5xl:gap-1.5">
       {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
       {more.map((x) => (
         <span key={x.label} className="text-sm text-gray-11">
@@ -182,7 +182,7 @@ export function MyCampaigns(props: IMyCampaigns) {
       <CampaignTable
         columns={COLUMNS}
         // a fundraiser's row can carry both View and Edit
-        actions_classes={props.funds.length > 0 ? "@4xl:w-40" : "@4xl:w-27"}
+        actions_classes={props.funds.length > 0 ? "@5xl:w-40" : "@5xl:w-27"}
         rows={rows}
       />
     </>

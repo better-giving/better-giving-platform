@@ -7,7 +7,7 @@ export interface ICampaignColumn {
   label: string;
   /** figures, read down at the end edge */
   numeric?: boolean;
-  /** below @4xl: with its label (the default), on its own with the row's
+  /** below @5xl: with its label (the default), on its own with the row's
    * actions at the end of its line, or as "by …" under the name */
   narrow?: "labeled" | "with_actions" | "byline";
   /** its width as a table, and its place in the list when that differs */
@@ -51,16 +51,16 @@ export function CampaignTable(props: ICampaignTable) {
     <div className={`@container ${props.classes ?? ""}`}>
       <table
         aria-labelledby={heading_id}
-        className="w-full @max-4xl:block @4xl:table-fixed"
+        className="w-full @max-5xl:block @5xl:table-fixed"
       >
         <thead
-          className={props.heading ? "@max-4xl:block" : "@max-4xl:sr-only"}
+          className={props.heading ? "@max-5xl:block" : "@max-5xl:sr-only"}
         >
-          <tr className="border-hairline text-sm text-gray-11 @max-4xl:block @4xl:border-b">
+          <tr className="border-hairline text-sm text-gray-11 @max-5xl:block @5xl:border-b">
             <th
               id={heading_id}
               scope="col"
-              className="pb-3 text-start align-baseline font-medium @max-4xl:block"
+              className="pb-3 text-start align-baseline font-medium @max-5xl:block"
             >
               {props.heading ? (
                 <h2 className="text-lg font-bold text-gray-12">
@@ -74,20 +74,20 @@ export function CampaignTable(props: ICampaignTable) {
               <th
                 key={c.label}
                 scope="col"
-                className={`pb-3 align-baseline font-medium @max-4xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
+                className={`pb-3 align-baseline font-medium @max-5xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
               >
                 {c.label}
               </th>
             ))}
             <th
               scope="col"
-              className={`@max-4xl:sr-only ${props.actions_classes}`}
+              className={`@max-5xl:sr-only ${props.actions_classes}`}
             >
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody className="@max-4xl:block">
+        <tbody className="@max-5xl:block">
           {props.rows.map((row) => (
             <Row
               key={row.id}
@@ -114,16 +114,16 @@ function Row({
   const name_id = useId();
   const byline = row.cells[columns.findIndex((c) => c.narrow === "byline")];
   return (
-    <tr className="border-hairline not-last:border-b @max-4xl:grid @max-4xl:grid-cols-2 @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-4 @max-4xl:py-5 @max-4xl:first:pt-0 @max-4xl:last:pb-0 @max-4xl:ps-16 @max-4xl:text-sm">
+    <tr className="border-hairline not-last:border-b @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-center @max-5xl:gap-x-4 @max-5xl:gap-y-4 @max-5xl:py-5 @max-5xl:first:pt-0 @max-5xl:last:pb-0 @max-5xl:ps-16 @max-5xl:text-sm">
       <th
         scope="row"
-        className="text-start text-base font-normal @max-4xl:col-span-full @max-4xl:-ms-16 @4xl:py-4 @4xl:pe-6"
+        className="text-start text-base font-normal @max-5xl:col-span-full @max-5xl:-ms-16 @5xl:py-4 @5xl:pe-6"
       >
-        <div className="flex items-start gap-4 @4xl:items-center">
+        <div className="flex items-start gap-4 @5xl:items-center">
           <Tile
             src={row.image}
             name={row.name}
-            classes="size-12 rounded text-sm @4xl:size-14"
+            classes="size-12 rounded text-sm @5xl:size-14"
           />
           <div className="min-w-0 leading-snug">
             {row.to ? (
@@ -144,7 +144,7 @@ function Row({
               <p className="text-sm text-gray-11 wrap-anywhere">{row.under}</p>
             )}
             {byline && (
-              <div className="text-sm text-gray-11 wrap-anywhere @4xl:hidden">
+              <div className="text-sm text-gray-11 wrap-anywhere @5xl:hidden">
                 by {byline}
               </div>
             )}
@@ -157,20 +157,20 @@ function Row({
         return (
           <td
             key={c.label}
-            className={`@4xl:py-4 ${c.numeric ? "tabular-nums @4xl:text-end" : "@4xl:pe-6"} ${c.narrow === "with_actions" ? "@max-4xl:order-1" : ""} ${cell && c.narrow !== "byline" ? "" : "@max-4xl:hidden"} ${labeled ? "@max-4xl:order-2 @max-4xl:self-start" : ""} ${c.classes}`}
+            className={`@5xl:py-4 ${c.numeric ? "tabular-nums @5xl:text-end" : "@5xl:pe-6"} ${c.narrow === "with_actions" ? "@max-5xl:order-1" : ""} ${cell && c.narrow !== "byline" ? "" : "@max-5xl:hidden"} ${labeled ? "@max-5xl:order-2 @max-5xl:self-start" : ""} ${c.classes}`}
           >
             {labeled && (
-              <span className="block text-gray-11 @4xl:hidden">{c.label}</span>
+              <span className="block text-gray-11 @5xl:hidden">{c.label}</span>
             )}
             {cell}
           </td>
         );
       })}
       <td
-        className={`@4xl:py-4 @4xl:ps-6 ${beside ? "@max-4xl:order-1" : "@max-4xl:order-3 @max-4xl:col-span-full"}`}
+        className={`@5xl:py-4 @5xl:ps-6 ${beside ? "@max-5xl:order-1" : "@max-5xl:order-3 @max-5xl:col-span-full"}`}
       >
         <div
-          className={`flex flex-wrap items-center gap-x-5 gap-y-2 @4xl:justify-end ${beside ? "@max-4xl:justify-end" : ""}`}
+          className={`flex flex-wrap items-center gap-x-5 gap-y-2 @5xl:justify-end ${beside ? "@max-5xl:justify-end" : ""}`}
         >
           {row.actions(name_id)}
         </div>
@@ -186,7 +186,7 @@ export const RaisedCell = ({ raised, goal }: IRaised) => (
     {goal !== null && (
       <>
         {" "}
-        <span className="@4xl:block @4xl:text-sm @4xl:text-gray-11">
+        <span className="@5xl:block @5xl:text-sm @5xl:text-gray-11">
           of {to_usd(goal)}
         </span>
       </>
