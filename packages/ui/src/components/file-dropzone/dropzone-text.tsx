@@ -31,8 +31,9 @@ export function DropzoneText({ value, mbLimit }: Props) {
   }
   if (value === "loading") {
     return (
-      <div className="grid place-items-center">
-        <LoaderCircle className="text-gray-11 animate-spin" />
+      <div className="flex items-center gap-2 text-sm text-gray-11">
+        <LoaderCircle aria-hidden className="icon-md animate-spin" />
+        Uploading
       </div>
     );
   }

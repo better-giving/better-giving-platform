@@ -22,6 +22,8 @@ function Controlled({
 }: {
   initial?: FileOutput;
   document_hint?: string;
+  empty_hint?: boolean;
+  replace_label?: string;
   view_href?: (url: string) => string;
 }) {
   const [value, set_value] = useState<FileOutput>(initial);
@@ -664,6 +666,30 @@ describe("FileDropzone", () => {
       const dropzone = screen.container.querySelector("[data-disabled]");
       expect(dropzone).not.toBeNull();
     });
+  });
+
+  test("shows an empty-only hint again once the file is removed", async () => {
+    const screen = await render(
+      <Controlled
+        initial="https://files.co/photo.png"
+        document_hint="Leave this empty to use the nonprofit image."
+        empty_hint
+        replace_label="Replace photo"
+      />
+    );
+    const hint = screen.getByText("Leave this empty");
+    await expect.element(hint).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Replace photo" }))
+      .toBeVisible();
+
+    await screen.getByRole("button", { name: "Remove" }).click();
+    await expect.element(hint).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Supporting document" }))
+      .toHaveAccessibleDescription(
+        "Leave this empty to use the nonprofit image."
+      );
   });
 });
 

@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notInArray,
   or,
   type SQL,
   type SQLWrapper,
@@ -43,6 +44,7 @@ import {
   present,
 } from "./campaign";
 import type { DbOrTx, Tx } from "./helpers";
+import { reachable_npos } from "./npo-access";
 
 type Row = typeof supporter_campaigns.$inferSelect;
 type Set = Partial<typeof supporter_campaigns.$inferInsert>;
@@ -731,4 +733,107 @@ export async function sc_notice_facts(
 ): Promise<ISupporterCampaign | undefined> {
   const [row] = await load(by_id(id));
   return row;
+}
+
+export interface ISupporterNpo {
+  id: number;
+  name: string;
+  slug: string | null;
+  logo: string | null;
+  city: string | null;
+  state: string | null;
+  /** takes new supporter campaigns */
+  open: boolean;
+}
+
+const npo_open = sql<boolean>`(${npos.active} AND ${npos.published} AND ${npos.fund_opt_in})`;
+
+const npo_query = () => {
+  // joined, since drizzle drops table names from the columns of a select
+  // without joins and a subquery needs them to tell the two tables apart
+  const place = db
+    .select({ city: registrations.o_city, state: registrations.o_state })
+    .from(registrations)
+    .where(eq(registrations.status_approved_npo_id, npos.id))
+    .orderBy(
+      sql`${registrations.updated_at} DESC NULLS LAST`,
+      desc(registrations.id)
+    )
+    .limit(1)
+    .as("place");
+  return db
+    .select({
+      id: npos.id,
+      name: npos.name,
+      slug: npos.slug,
+      logo: npos.logo,
+      city: sql<string | null>`nullif(btrim(${place.city}), '')`,
+      state: sql<string | null>`nullif(btrim(${place.state}), '')`,
+      open: npo_open.mapWith(Boolean),
+    })
+    .from(npos)
+    .leftJoinLateral(place, sql`true`);
+};
+
+/** one nonprofit as the campaign form names it */
+export async function sc_npo(id: number): Promise<ISupporterNpo | undefined> {
+  const [row] = await npo_query().where(eq(npos.id, id));
+  return row;
+}
+
+const NPO_CHOICES_PER_PAGE = 20;
+
+export interface ISupporterNpoChoices {
+  /** the ones the person administers, whether or not they take supporter
+   * campaigns */
+  own: ISupporterNpo[];
+  /** a page of the others, only those that take supporter campaigns */
+  items: ISupporterNpo[];
+  page: number;
+  pages: number;
+  /** matches among the others, on every page */
+  total: number;
+}
+
+/** the nonprofits a person can start a campaign for, by name */
+export async function sc_npo_choices(input: {
+  user_id: string;
+  query: string;
+  page: number;
+}): Promise<ISupporterNpoChoices> {
+  const q = input.query.trim().replace(/[\\%_]/g, "\\$&");
+  const named = q ? sql`${npos.name} ILIKE ${`%${q}%`}` : undefined;
+  // names that begin with the query first
+  const order = [
+    ...(q ? [desc(sql`${npos.name} ILIKE ${`${q}%`}`)] : []),
+    sql`lower(${npos.name})`,
+    npos.id,
+  ];
+  const mine = (await reachable_npos(db, input.user_id)).map((r) => r.npo_id);
+  const others = and(
+    npo_open,
+    named,
+    mine.length > 0 ? notInArray(npos.id, mine) : undefined
+  );
+  const [own, items, [found]] = await Promise.all([
+    mine.length > 0
+      ? npo_query()
+          .where(and(inArray(npos.id, mine), npos.active, named))
+          .orderBy(...order)
+      : [],
+    npo_query()
+      .where(others)
+      .orderBy(...order)
+      .limit(NPO_CHOICES_PER_PAGE)
+      .offset((input.page - 1) * NPO_CHOICES_PER_PAGE),
+    db.select({ n: count() }).from(npos).where(others),
+  ]);
+  const total = found?.n ?? 0;
+  return {
+    own,
+    items,
+    page: input.page,
+    pages: Math.ceil(total / NPO_CHOICES_PER_PAGE),
+    total,
+  };
 }

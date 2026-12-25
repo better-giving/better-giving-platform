@@ -21,19 +21,29 @@ import {
 } from "lucide-react";
 import { type Ref, useImperativeHandle, useState } from "react";
 import { is_absolute_web_href } from "@/helpers/safe-href";
-import { list_ordinal, to_document, to_text } from "./helpers";
+import { list_ordinal, to_document } from "./helpers";
 import { pt_schema } from "./schema";
 import type { Editable as EditableProps, Props } from "./types";
 
 type El = Pick<HTMLDivElement, "focus">;
 
-function PtEditor({ ref, ...props }: Props & { ref?: Ref<El> }) {
+interface IEditor {
+  /** the message under the field, which describes the text box */
+  error_id: string;
+  /** characters of text */
+  count: number;
+  ref?: Ref<El>;
+}
+
+function PtEditor({ ref, ...props }: Props & IEditor) {
   // readOnly is rendered upstream via PortableText; this module only mounts in edit mode.
   return (
     <EditableShell
       {...(props as EditableProps)}
       content={props.content}
       classes={props.classes}
+      error_id={props.error_id}
+      count={props.count}
       ref={ref}
     />
   );
@@ -42,11 +52,11 @@ function PtEditor({ ref, ...props }: Props & { ref?: Ref<El> }) {
 function EditableShell({
   ref,
   ...props
-}: EditableProps & {
-  content: Props["content"];
-  classes?: Props["classes"];
-  ref?: Ref<El>;
-}) {
+}: EditableProps &
+  IEditor & {
+    content: Props["content"];
+    classes?: Props["classes"];
+  }) {
   const [initial] = useState(() => to_document(props.content.value));
   return (
     <EditorProvider
@@ -67,14 +77,16 @@ function EditableShell({
       />
       <FocusBridge fwdRef={ref} />
       <Toolbar
-        // a form seeded from stored json carries no length until the first edit
-        char_count={props.content.length ?? to_text(props.content.value).length}
-        char_limit={props.charLimit}
+        char_count={props.count}
+        char_limit={props.counter === "below" ? undefined : props.charLimit}
       />
       <PortableTextEditable
         // the field around it already rings on focus-within; a second ring
         // here would box the text area inside the field's own
         className="mt-2 flex-1 outline-0"
+        aria-label={props.label}
+        aria-invalid={!!props.error}
+        aria-describedby={props.error ? props.error_id : undefined}
         placeholder={props.placeHolder}
         renderStyle={render_style}
         renderDecorator={render_decorator}

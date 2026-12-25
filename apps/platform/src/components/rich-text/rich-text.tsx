@@ -1,8 +1,8 @@
 import { ContentLoader } from "@better-giving/ui";
 import { unpack } from "@better-giving/ui/helpers";
 import { PortableText } from "@portabletext/react";
-import { lazy, type Ref, Suspense, useEffect, useState } from "react";
-import { to_document } from "./helpers";
+import { lazy, type Ref, Suspense, useEffect, useId, useState } from "react";
+import { to_document, to_text } from "./helpers";
 import { pt_components } from "./pt-components";
 import { pt_value } from "./pt-value";
 import type { Props } from "./types";
@@ -33,6 +33,9 @@ export function RichText({
 }: Props & { ref?: Ref<El> }) {
   const style = unpack(classes);
   const is_client = use_is_client();
+  const error_id = useId();
+  // a form seeded from stored json carries no length until the first edit
+  const count = props.content.length ?? to_text(props.content.value).length;
 
   const fallback = Array(10)
     .fill(null)
@@ -54,17 +57,40 @@ export function RichText({
           />
         ) : is_client ? (
           <Suspense fallback={fallback}>
-            <Editor classes={classes} ref={ref} {...props} />
+            <Editor
+              classes={classes}
+              ref={ref}
+              error_id={error_id}
+              count={count}
+              {...props}
+            />
           </Suspense>
         ) : (
           fallback
         )}
       </div>
-      <p
-        className={`empty:hidden text-destructive-subtle-fg text-xs mt-1 ${style.error}`}
-      >
-        {props.error}
-      </p>
+      {props.counter === "below" ? (
+        <div className="mt-1 flex items-start gap-x-3">
+          <p
+            id={error_id}
+            className={`field-err min-w-0 flex-1 ${style.error}`}
+          >
+            {props.error}
+          </p>
+          <span
+            className={`ms-auto shrink-0 text-xs text-gray-11 tabular-nums ${style.counter}`}
+          >
+            {count}/{props.charLimit}
+          </span>
+        </div>
+      ) : (
+        <p
+          id={error_id}
+          className={`empty:hidden text-destructive-subtle-fg text-xs mt-1 ${style.error}`}
+        >
+          {props.error}
+        </p>
+      )}
     </div>
   );
 }

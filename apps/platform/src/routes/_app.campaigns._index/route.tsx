@@ -20,7 +20,7 @@ export const meta: Route.MetaFunction = () =>
     image: hero,
     title: "Campaigns",
     description:
-      "Campaigns that support one or several nonprofits. Every donation goes where you want it to.",
+      "Pick a nonprofit and write your page. It goes live once they approve it.",
   });
 
 export { ErrorBoundary } from "#/components/error";

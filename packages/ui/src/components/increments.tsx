@@ -30,10 +30,10 @@ export function Increments({
       className={`${classes} grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 gap-y-2`}
     >
       <div className="flex items-center gap-2 col-span-3">
-        <p className="font-semibold text-sm">Donation increments</p>
+        <p className="font-semibold text-sm">Suggested amounts</p>
         <button
           type="button"
-          aria-label="Add donation increment"
+          aria-label="Add suggested amount"
           className="glyph-btn font-bold"
           onClick={() => onAdd("")}
         >
@@ -52,8 +52,7 @@ export function Increments({
       <div className="mt-2 grid grid-cols-subgrid gap-y-6 col-span-3">
         {fields.length === 0 ? (
           <Info classes="col-span-3">
-            Click the plus symbol to add preset donation increments for donors
-            to choose
+            Click the plus symbol to add amounts for donors to choose
           </Info>
         ) : (
           fields.map((f, idx) => {
@@ -66,7 +65,7 @@ export function Increments({
                 {/* in the tab order on purpose — a row that can be added
                     by keyboard has to be removable by one too. */}
                 <button
-                  aria-label="Remove donation increment"
+                  aria-label="Remove suggested amount"
                   className="glyph-btn justify-self-start"
                   type="button"
                   onClick={() => onRemove(idx)}

@@ -1,4 +1,5 @@
-import { Image } from "@better-giving/ui";
+import { Button, Image } from "@better-giving/ui";
+import { href } from "react-router";
 import hero from "./hero.webp";
 
 export default function Hero({ classes = "" }: { classes?: string }) {
@@ -15,9 +16,17 @@ export default function Hero({ classes = "" }: { classes?: string }) {
         </h1>
 
         <p className="text-xl lg:text-2xl max-lg:text-center text-balance ">
-          Campaigns that support one or several nonprofits. Every donation goes
-          where you want it to.
+          Pick a nonprofit and write your page. It goes live once they approve
+          it.
         </p>
+        <Button
+          to={href("/campaigns/new")}
+          variant="secondary"
+          size="lg"
+          classes="mt-6 max-lg:w-full"
+        >
+          Start a campaign
+        </Button>
       </div>
 
       <Image width={600} src={hero} className="rounded" />

@@ -572,11 +572,11 @@ describe("donation form tab — add increment", () => {
 
     // click Plus to add increment
     await expect
-      .element(screen.getByText("Donation increments", { exact: true }))
+      .element(screen.getByText("Suggested amounts", { exact: true }))
       .toBeVisible();
     await vi.waitFor(async () => {
       const heading = screen
-        .getByText("Donation increments", { exact: true })
+        .getByText("Suggested amounts", { exact: true })
         .element();
       const plus_btn = heading.closest("div")!.querySelector("button")!;
       await page.elementLocator(plus_btn).click();
