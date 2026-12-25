@@ -83,7 +83,7 @@ describe("/.well-known/mcp.json", () => {
     );
   });
 
-  test("carries an icon and points its server at the server card", async () => {
+  test("carries an icon and lists the donation server and the connector apart", async () => {
     const card = await (await card_at(loader, "/.well-known/mcp.json")).json();
     expect(card.icons).toEqual([
       {
@@ -94,9 +94,21 @@ describe("/.well-known/mcp.json", () => {
     ]);
     expect(card.servers).toEqual([
       {
+        name: "better-giving",
+        title: "Better Giving donations",
+        description: expect.stringContaining("donor"),
         url: "https://preview.better.giving/agents/mcp",
         transport: "streamable-http",
         card: "https://preview.better.giving/.well-known/mcp/server-card.json",
+      },
+      {
+        name: "better-giving-connector",
+        title: "Better Giving Connector",
+        description: expect.stringContaining("your own Better Giving account"),
+        url: "https://app.connect.better.giving/mcp",
+        transport: "streamable-http",
+        documentation: "https://app.connect.better.giving/docs",
+        authentication: { type: "oauth2" },
       },
     ]);
   });

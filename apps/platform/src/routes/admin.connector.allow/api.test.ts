@@ -284,8 +284,9 @@ describe("connector allow", () => {
   test.each([
     ["chatgpt", "chatgpt"],
     ["claude", "claude"],
+    ["gemini", "gemini"],
     ["ChatGPT", null],
-    ["gemini", null],
+    ["copilot", null],
     ["", null],
   ])("a client of %j loads as %j", async (raw, expected) => {
     const { member } = await seed();
