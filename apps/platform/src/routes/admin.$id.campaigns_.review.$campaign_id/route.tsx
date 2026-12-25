@@ -5,14 +5,14 @@ import {
   PageHeader,
   show_toast,
 } from "@better-giving/ui";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { href, Link, useFetcher, useParams } from "react-router";
 import { richtext_styles } from "#/components/rich-text";
 import { ChangeTable } from "#/components/supporter-campaign/change-table";
 import { MessageDialog } from "#/components/supporter-campaign/message-dialog";
 import { Notice } from "#/components/supporter-campaign/notice";
-import { increment_line } from "#/components/supporter-campaign/page";
-import { LabeledRows } from "#/components/supporter-campaign/parts";
+import { amount } from "#/components/supporter-campaign/page";
+import { Address, LabeledRows } from "#/components/supporter-campaign/parts";
 import { PagePreview } from "#/components/supporter-campaign/preview";
 import { focus_without_ring } from "#/hooks/use-route-focus";
 import { keep_form } from "#/routes/_app.campaigns.new/form";
@@ -164,7 +164,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             )}
             {request && (
               <div className="grid gap-4 @max-4xl:sticky @max-4xl:bottom-0 @max-4xl:z-sticky @max-4xl:-mx-4 @max-4xl:-mb-4 @max-4xl:border-t @max-4xl:border-hairline @max-4xl:bg-background @max-4xl:px-4 @max-4xl:pt-4 @max-4xl:pbe-[calc(--spacing(4)+env(safe-area-inset-bottom,0px))] md:@max-4xl:-mx-10 md:@max-4xl:-mb-8 md:@max-4xl:px-10">
-                <p className="text-sm text-pretty wrap-anywhere">
+                <p className="text-sm text-pretty wrap-anywhere @4xl:text-base">
                   {request.statement}
                 </p>
                 <p
@@ -232,7 +232,7 @@ function Asker({ name, email, changes_sent }: IAsker) {
       <div className="flex items-center gap-3">
         <Avatar name={name} size="lg" decorative />
         <div className="min-w-0">
-          <p className="font-bold wrap-anywhere">{name}</p>
+          <p className="font-bold wrap-anywhere @4xl:text-lg">{name}</p>
           <a href={`mailto:${email}`} className="link text-sm wrap-anywhere">
             {email}
           </a>
@@ -266,9 +266,14 @@ function Facts({ page, sent_at }: IFacts) {
         {
           label: "Suggested amounts",
           value: increments.length > 0 && (
-            <ul className="grid gap-1">
+            <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               {increments.map((x, i) => (
-                <li key={i}>{increment_line(x)}</li>
+                <li key={i} className="col-span-full grid grid-cols-subgrid">
+                  <span className="tabular-nums">
+                    {amount(Number(x.value))}
+                  </span>
+                  <span>{x.label}</span>
+                </li>
               ))}
             </ul>
           ),
@@ -282,12 +287,3 @@ function Facts({ page, sent_at }: IFacts) {
     />
   );
 }
-
-/** an address that breaks after a slash or a hyphen before anywhere else */
-const Address = ({ address }: { address: string }) =>
-  address.split(/(?<=[/-])/).map((part, i) => (
-    <Fragment key={i}>
-      {part}
-      <wbr />
-    </Fragment>
-  ));

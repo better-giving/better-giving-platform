@@ -19,7 +19,7 @@ import {
   ListIcon,
   ListOrderedIcon,
 } from "lucide-react";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { is_absolute_web_href } from "@/helpers/safe-href";
 import { list_ordinal, to_document } from "./helpers";
 import { pt_schema } from "./schema";
@@ -62,19 +62,7 @@ function EditableShell({
     <EditorProvider
       initialConfig={{ schemaDefinition: pt_schema, initialValue: initial }}
     >
-      <EventListenerPlugin
-        on={(event) => {
-          if (event.type === "mutation") {
-            const value =
-              (event.value as PortableTextBlock[] | undefined) ?? [];
-            const text = toPlainText(value);
-            props.onChange({
-              value: text.length <= 0 ? "" : JSON.stringify(value),
-              length: text.length,
-            });
-          }
-        }}
-      />
+      <ChangeBridge onChange={props.onChange} />
       <FocusBridge fwdRef={ref} />
       <Toolbar
         char_count={props.count}
@@ -95,6 +83,33 @@ function EditableShell({
         renderAnnotation={render_annotation}
       />
     </EditorProvider>
+  );
+}
+
+/** the editor hands over a change once the typing pauses, so an edit still on
+ * its way goes out as focus leaves: a press on a save button finds it */
+function ChangeBridge({ onChange }: Pick<EditableProps, "onChange">) {
+  const editor = useEditor();
+  const waiting = useRef(false);
+  const emit = (value: PortableTextBlock[] = []) => {
+    waiting.current = false;
+    const text = toPlainText(value);
+    onChange({
+      value: text.length <= 0 ? "" : JSON.stringify(value),
+      length: text.length,
+    });
+  };
+  return (
+    <EventListenerPlugin
+      on={(event) => {
+        if (event.type === "patch") waiting.current = true;
+        else if (event.type === "mutation") {
+          emit(event.value as PortableTextBlock[] | undefined);
+        } else if (event.type === "blurred" && waiting.current) {
+          emit(editor.getSnapshot().context.value as PortableTextBlock[]);
+        }
+      }}
+    />
   );
 }
 

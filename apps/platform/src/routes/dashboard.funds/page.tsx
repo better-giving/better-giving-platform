@@ -52,9 +52,9 @@ export interface IMyCampaigns {
 }
 
 const COLUMNS: ICampaignColumn[] = [
-  { label: "Status", narrow: "with_actions", classes: "@4xl:w-48" },
-  { label: "End date", classes: "@4xl:w-36" },
-  { label: "Raised", numeric: true, classes: "@4xl:w-28" },
+  { label: "Status", narrow: "with_actions", classes: "@4xl:w-50" },
+  { label: "End date", classes: "@4xl:w-34" },
+  { label: "Raised", numeric: true, classes: "@4xl:w-24" },
 ];
 
 const NO_END_MS = Date.parse(MAX_EXPIRATION_ISO);
@@ -176,7 +176,8 @@ export function MyCampaigns(props: IMyCampaigns) {
       <PageHeader title="My campaigns" primary={start} classes="mb-6" />
       <CampaignTable
         columns={COLUMNS}
-        actions_classes="@4xl:w-40"
+        // an older fundraiser's row can carry both View and Edit
+        actions_classes={props.funds.length > 0 ? "@4xl:w-40" : "@4xl:w-27"}
         rows={rows}
       />
     </>

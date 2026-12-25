@@ -1,6 +1,6 @@
 import { Avatar, Button, ContentLoader, EmptyState } from "@better-giving/ui";
 import { ChevronRight, Search } from "lucide-react";
-import { type KeyboardEvent, useRef } from "react";
+import { type KeyboardEvent, useEffect, useEffectEvent, useRef } from "react";
 import {
   href,
   Link,
@@ -51,6 +51,13 @@ export function Chooser({ own, draft, ...others }: IChooser) {
       { replace: true, preventScrollReset: true, state }
     );
   const search_soon = use_debounce(search, 300);
+
+  // text typed before the page could hear it
+  const search_typed = useEffectEvent(() => {
+    const typed = input.current?.value.trim() ?? "";
+    if (typed !== query) search(typed);
+  });
+  useEffect(() => search_typed(), []);
 
   const clear = () => {
     search_soon.cancel();
@@ -105,9 +112,9 @@ export function Chooser({ own, draft, ...others }: IChooser) {
   const has_own = own.length > 0;
 
   return (
-    <div className="page py-8 md:py-12">
+    <main className="page py-6 md:py-12">
       <div className="mx-auto max-w-2xl">
-        <h1 className="text-2xl font-bold">Choose a nonprofit</h1>
+        <h1 className="text-2xl font-bold md:text-3xl">Choose a nonprofit</h1>
         <div className="relative mt-6">
           <Search
             aria-hidden
@@ -140,7 +147,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
         <div ref={list} className="mt-8 grid gap-8" aria-busy={searching}>
           {has_own && (
             <section>
-              <h2 className="mb-3 font-bold">Your nonprofits</h2>
+              <h2 className="mb-3 text-lg font-bold">Your nonprofits</h2>
               {searching ? (
                 <Loading rows={own.length} />
               ) : (
@@ -158,7 +165,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
             <section>
               {has_own && (
                 <div className="mb-3">
-                  <h2 className="font-bold">Other nonprofits</h2>
+                  <h2 className="text-lg font-bold">Other nonprofits</h2>
                   <p className="text-sm text-gray-11">
                     They approve your page before it goes live.
                   </p>
@@ -186,7 +193,7 @@ export function Chooser({ own, draft, ...others }: IChooser) {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -210,7 +217,7 @@ function Rows({ npos, to, state, onKeyDown }: IRows) {
               to={to(npo)}
               state={state}
               onKeyDown={onKeyDown}
-              className="flex items-center gap-3 p-4 hover:bg-secondary-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+              className="flex items-center gap-4 p-4 md:p-5 hover:bg-secondary-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
             >
               <Avatar
                 size="lg"
@@ -243,7 +250,7 @@ function Loading({ rows }: { rows: number }) {
   return (
     <div aria-hidden className={LIST}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 p-4">
+        <div key={i} className="flex items-center gap-4 p-4 md:p-5">
           <ContentLoader className="size-10 shrink-0" />
           <div className="grid flex-1 gap-2">
             <ContentLoader className="h-4 w-1/2" />

@@ -41,13 +41,13 @@ function Start(
   }, []);
 
   return (
-    <div className="page py-8 md:py-12">
+    <main className="page py-6 md:py-12">
       <div className="mx-auto max-w-4xl">
         <h1 ref={heading} className="mb-6 text-2xl font-bold">
           Start a campaign
         </h1>
         <SupporterForm {...props} />
       </div>
-    </div>
+    </main>
   );
 }

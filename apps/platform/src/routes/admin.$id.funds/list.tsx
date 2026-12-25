@@ -11,6 +11,7 @@ import {
   RowAction,
 } from "#/components/supporter-campaign/campaign-table";
 import { MessageDialog } from "#/components/supporter-campaign/message-dialog";
+import { quiet_destructive } from "#/components/supporter-campaign/parts";
 import type { IRefusal } from "#/routes/_app.campaigns.new/schema";
 import type { IListedCampaign } from "#/routes/admin.$id.campaigns/api";
 import {
@@ -43,10 +44,10 @@ interface ISupporterCampaigns {
 }
 
 // each table draws its own columns; the shared widths line them up
-const SECOND = "@4xl:w-[18%]";
-const THIRD = "@4xl:w-[14%]";
-const FOURTH = "@4xl:w-[13%]";
-const ACTIONS = "@4xl:w-68";
+const SECOND = "@4xl:w-46";
+const THIRD = "@4xl:w-34";
+const FOURTH = "@4xl:w-32";
+const ACTIONS = "@4xl:w-56";
 
 const SUPPORTER: ICampaignColumn = {
   label: "Supporter",
@@ -55,7 +56,8 @@ const SUPPORTER: ICampaignColumn = {
 };
 const REVIEW_COLUMNS: ICampaignColumn[] = [
   SUPPORTER,
-  { label: "Sent", classes: THIRD },
+  // a list reads the kind of request before its date
+  { label: "Sent", classes: `${THIRD} @max-4xl:order-3` },
   { label: "Request", classes: FOURTH },
 ];
 const COLUMNS: ICampaignColumn[] = [
@@ -304,7 +306,7 @@ function EndButton({ name_id, on_press }: IEndButton) {
       type="button"
       aria-labelledby={`${id} ${name_id}`}
       onClick={on_press}
-      className="btn btn-sm btn-ghost text-destructive-subtle-fg @max-4xl:ms-auto"
+      className={`${quiet_destructive} @max-4xl:ms-auto`}
     >
       <span id={id}>End campaign</span>
     </button>

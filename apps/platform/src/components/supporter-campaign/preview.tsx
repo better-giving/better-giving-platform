@@ -54,7 +54,7 @@ export function PagePreview(props: IPagePreview) {
       <h2 id={heading_id} className="text-base font-bold">
         {props.heading}
       </h2>
-      <div className="@container overflow-hidden rounded-card border border-hairline bg-card">
+      <div className="@container overflow-hidden rounded-card border border-hairline">
         <div className="flex items-center gap-3 border-b border-hairline px-4 py-4 @2xl:px-6">
           <Avatar
             name={npo.name}
@@ -62,16 +62,18 @@ export function PagePreview(props: IPagePreview) {
             size="sm"
             decorative
           />
-          <span className="min-w-0 font-bold wrap-anywhere">{npo.name}</span>
+          <span className="min-w-0 text-sm font-bold wrap-anywhere @2xl:text-base">
+            {npo.name}
+          </span>
         </div>
         <div className="grid gap-6 p-4 @2xl:p-6">
-          <div className="grid gap-2">
-            <h3 className="text-3xl leading-tight font-bold tracking-tight text-balance wrap-anywhere">
+          <div className="grid gap-1">
+            <h3 className="text-2xl leading-tight font-bold tracking-tight wrap-anywhere @2xl:text-3xl">
               {props.name}
             </h3>
             <p>Started by {props.supporter_name}</p>
           </div>
-          <div className="flex flex-col gap-6 @2xl:grid @2xl:grid-cols-[2fr_1fr] @2xl:gap-8 @5xl:gap-12">
+          <div className="flex flex-col gap-6 @2xl:grid @2xl:grid-cols-[2fr_1fr] @2xl:gap-8 @5xl:grid-cols-[minmax(0,1fr)_19.5rem] @5xl:gap-12">
             <Column>
               <Tile
                 src={props.image}

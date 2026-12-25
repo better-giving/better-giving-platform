@@ -316,6 +316,10 @@ function CampaignForm({
     if (held) return;
     const button = (e.nativeEvent as SubmitEvent).submitter;
     const send = (button as HTMLButtonElement | null)?.value === "send";
+    if (!send) {
+      const filled = getValues("increments").filter((x) => x.value || x.label);
+      if (filled.length < increments.fields.length) increments.replace(filled);
+    }
     const fv = getValues();
     const read = check_page(to_page(settled(fv), send), send);
     const found = read && "errors" in read ? read.errors : {};
@@ -364,7 +368,7 @@ function CampaignForm({
           {!live && (
             <button
               type="button"
-              className="link justify-self-start text-sm"
+              className="link justify-self-start text-sm font-semibold"
               aria-disabled={busy || undefined}
               onClick={change_npo}
             >
@@ -483,7 +487,7 @@ function CampaignForm({
               classes={{
                 // a cell of the Increments subgrid: the "Amount" column header
                 // is the visible label
-                container: "grid grid-rows-subgrid row-span-2",
+                container: "grid w-24 grid-rows-subgrid row-span-2 sm:w-28",
                 label: "sr-only",
                 input: "h-full font-medium",
               }}
@@ -494,13 +498,9 @@ function CampaignForm({
                 {...register(`increments.${idx}.label`)}
                 aria-label={`Description of suggested amount ${idx + 1}`}
                 maxLength={increment_label_max_chars}
-                rows={2}
-                className="w-full outline-ring rounded text-sm font-medium bg-surface px-4 py-3.5 border border-input hover:border-input-hover"
+                rows={1}
+                className="field-sizing-content w-full resize-none outline-ring rounded text-sm font-medium bg-surface px-4 py-3 border border-input hover:border-input-hover"
               />
-              <p className="mt-1 text-left text-xs text-gray-11 tabular-nums">
-                {values.increments[idx]?.label.length ?? 0}/
-                {increment_label_max_chars}
-              </p>
             </BaseField.Root>
           </>
         )}

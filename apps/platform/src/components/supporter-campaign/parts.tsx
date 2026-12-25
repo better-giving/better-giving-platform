@@ -1,6 +1,10 @@
 import { GoalBar, initials } from "@better-giving/ui";
 import { to_usd } from "@better-giving/ui/helpers";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+
+/** a rare, destructive action that stays quiet beside the others */
+export const quiet_destructive =
+  "cursor-pointer rounded py-1 text-sm font-semibold text-destructive-subtle-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-gray-11 disabled:no-underline";
 
 interface ITile {
   src: string | null;
@@ -38,7 +42,7 @@ export interface IRaised {
 export function Raised({ raised, goal }: IRaised) {
   return (
     <div className="grid gap-3">
-      <p className="text-base text-gray-11">
+      <p className="text-sm text-gray-11">
         <span className="text-xl font-bold text-gray-12 tabular-nums">
           {to_usd(raised)}
         </span>{" "}
@@ -66,18 +70,27 @@ export function LabeledRows({ rows, classes = "" }: ILabeledRows) {
   const shown = rows.filter((r) => r.value);
   if (shown.length === 0) return null;
   return (
-    <dl className={`grid gap-2 text-sm ${classes}`}>
+    <dl
+      className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-sm ${classes}`}
+    >
       {shown.map((r) => (
         <div
           key={r.label}
-          className={r.stacked ? "grid gap-1" : "flex items-baseline gap-4"}
+          className={`col-span-full grid ${r.stacked ? "gap-1" : "grid-cols-subgrid items-baseline"}`}
         >
-          <dt className={`shrink-0 text-gray-11 ${r.stacked ? "" : "w-1/3"}`}>
-            {r.label}
-          </dt>
+          <dt className="text-gray-11">{r.label}</dt>
           <dd className="min-w-0 wrap-anywhere">{r.value}</dd>
         </div>
       ))}
     </dl>
   );
 }
+
+/** an address that breaks after a slash or a hyphen before anywhere else */
+export const Address = ({ address }: { address: string }) =>
+  address.split(/(?<=[/-])/).map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));

@@ -18,17 +18,19 @@ interface IChangeTable {
 const FROM_LABEL = "Live now";
 
 const cell =
-  "@lg:py-4 @lg:pe-6 @lg:align-top @max-lg:grid @max-lg:grid-cols-[1fr_2fr] @max-lg:gap-4";
+  "@lg:py-4 @lg:pe-10 @lg:align-top @max-lg:grid @max-lg:gap-x-4 @max-lg:gap-y-1";
 
 /** a live page beside a changed version, one row for each changed field; each
  * field stacks its two versions in a narrow column */
 export function ChangeTable(props: IChangeTable) {
   return (
     <div className={`@container ${props.classes ?? ""}`}>
-      <table className="w-full table-fixed text-sm @max-lg:block">
+      <table
+        className={`w-full table-fixed @max-lg:block ${props.marked ? "" : "text-sm"}`}
+      >
         <thead className="@max-lg:sr-only">
-          <tr className="border-b border-hairline text-start text-gray-11">
-            <th scope="col" className="w-1/5 pb-3 text-start font-medium">
+          <tr className="border-b border-hairline text-start text-sm text-gray-11">
+            <th scope="col" className="w-20 pb-3 text-start font-medium">
               <span className="sr-only">Field</span>
             </th>
             <th scope="col" className="pb-3 text-start font-medium">
@@ -39,7 +41,7 @@ export function ChangeTable(props: IChangeTable) {
             </th>
           </tr>
         </thead>
-        <tbody className="@max-lg:block">
+        <tbody className="@max-lg:grid @max-lg:gap-6">
           {props.rows.map((row) => (
             <Row
               key={row.label}
@@ -67,19 +69,23 @@ function Row({
     marked && "lines" in row.from && "lines" in row.to
       ? word_marks(row.from.lines.join("\n\n"), row.to.lines.join("\n\n"))
       : undefined;
+  // a narrow column has no room to repeat a text nothing was taken out of
+  const only_added =
+    texts?.from.every((x) => !x.changed) && texts.to.some((x) => x.changed);
+  const layout = `${cell} ${marked ? "" : "@max-lg:grid-cols-[6.25rem_minmax(0,1fr)]"}`;
   return (
-    <tr className="border-b border-hairline @max-lg:grid @max-lg:gap-3 @max-lg:py-4">
+    <tr className="@lg:not-last:border-b @lg:not-last:border-hairline @max-lg:grid @max-lg:gap-2">
       <th
         scope="row"
-        className="pe-4 text-start align-top font-bold @lg:py-4 @max-lg:text-base"
+        className="pe-4 text-start align-top text-sm leading-[inherit] font-bold @lg:py-4 @max-lg:text-base"
       >
         {row.label}
       </th>
-      <td className={cell}>
+      <td className={`${layout} ${only_added ? "@max-lg:hidden" : ""}`}>
         <Label>{FROM_LABEL}</Label>
         <Value value={row.from} marks={texts?.from} as="del" />
       </td>
-      <td className={`${cell} @lg:pe-0`}>
+      <td className={`${layout} @lg:pe-0`}>
         <Label>{to_label}</Label>
         <Value value={row.to} marks={texts?.to} as="ins" />
       </td>
@@ -89,7 +95,7 @@ function Row({
 
 /** the column's name again, where the header row is out of sight */
 const Label = ({ children }: { children: ReactNode }) => (
-  <span className="text-gray-11 @lg:hidden">{children}</span>
+  <span className="text-sm text-gray-11 @lg:hidden">{children}</span>
 );
 
 function Value({
@@ -145,8 +151,8 @@ function Changed({ as: Mark, text }: { as: "del" | "ins"; text: string }) {
     <Mark
       className={
         removed
-          ? "bg-destructive-subtle text-destructive-subtle-fg line-through"
-          : "bg-success-subtle text-success-subtle-fg underline"
+          ? "rounded box-decoration-clone bg-destructive-subtle px-1 py-0.5 text-destructive-subtle-fg line-through"
+          : "rounded box-decoration-clone bg-success-subtle px-1 py-0.5 text-success-subtle-fg underline underline-offset-2"
       }
     >
       <span className="sr-only">{removed ? "removed: " : "added: "}</span>

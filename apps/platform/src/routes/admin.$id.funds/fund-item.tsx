@@ -9,6 +9,7 @@ import { LoaderCircle, Star } from "lucide-react";
 import { useId, useRef } from "react";
 import { href, useFetcher, useParams } from "react-router";
 import { RowAction } from "#/components/supporter-campaign/campaign-table";
+import { quiet_destructive } from "#/components/supporter-campaign/parts";
 import {
   fund_row_status,
   STATUS_WORD,
@@ -93,7 +94,7 @@ export const FundActions = ({ name_id, ...props }: IFundActions) => {
         // would drop the dialog's return focus onto `<body>`
         <button
           type="button"
-          className={`btn btn-sm btn-ghost text-destructive-subtle-fg gap-2 @max-4xl:ms-auto${busy ? " pending" : ""}`}
+          className={`${quiet_destructive} inline-flex items-center gap-2 @max-4xl:ms-auto${busy ? " pending" : ""}`}
           disabled={!props.active}
           aria-disabled={busy || undefined}
           aria-busy={busy}

@@ -7,10 +7,10 @@ export interface ICampaignColumn {
   label: string;
   /** figures, read down at the end edge */
   numeric?: boolean;
-  /** below @4xl: with its label (the default), on its own, or on its own with
-   * the row's actions at the end of its line, or as "by …" under the name */
-  narrow?: "labeled" | "plain" | "with_actions" | "byline";
-  /** its width as a table */
+  /** below @4xl: with its label (the default), on its own with the row's
+   * actions at the end of its line, or as "by …" under the name */
+  narrow?: "labeled" | "with_actions" | "byline";
+  /** its width as a table, and its place in the list when that differs */
   classes: string;
 }
 
@@ -114,12 +114,12 @@ function Row({
   const name_id = useId();
   const byline = row.cells[columns.findIndex((c) => c.narrow === "byline")];
   return (
-    <tr className="border-b border-hairline @max-4xl:grid @max-4xl:grid-cols-[1fr_auto] @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-2 @max-4xl:py-4">
+    <tr className="border-hairline not-last:border-b @max-4xl:grid @max-4xl:grid-cols-2 @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-3 @max-4xl:py-5 @max-4xl:ps-16 @max-4xl:text-sm">
       <th
         scope="row"
-        className="text-start font-normal @max-4xl:col-span-full @4xl:py-4 @4xl:pe-6"
+        className="text-start text-base font-normal @max-4xl:col-span-full @max-4xl:-ms-16 @4xl:py-4 @4xl:pe-6"
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-start gap-4 @4xl:items-center">
           <Tile
             src={row.image}
             name={row.name}
@@ -131,12 +131,15 @@ function Row({
                 id={name_id}
                 to={row.to}
                 {...(row.new_tab && NEW_TAB)}
-                className="font-bold link wrap-anywhere"
+                className="rounded leading-snug font-bold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {row.name}
               </Link>
             ) : (
-              <span id={name_id} className="font-bold wrap-anywhere">
+              <span
+                id={name_id}
+                className="leading-snug font-bold wrap-anywhere"
+              >
                 {row.name}
               </span>
             )}
@@ -157,10 +160,10 @@ function Row({
         return (
           <td
             key={c.label}
-            className={`@4xl:py-4 ${c.numeric ? "tabular-nums @4xl:text-end" : "@4xl:pe-6"} ${c.narrow === "with_actions" ? "@max-4xl:order-1" : "@max-4xl:col-span-full"} ${cell && c.narrow !== "byline" ? "" : "@max-4xl:hidden"} ${labeled ? "@max-4xl:order-2 @max-4xl:grid @max-4xl:grid-cols-[1fr_2fr] @max-4xl:gap-4" : ""}`}
+            className={`@4xl:py-4 ${c.numeric ? "tabular-nums @4xl:text-end" : "@4xl:pe-6"} ${c.narrow === "with_actions" ? "@max-4xl:order-1" : ""} ${cell && c.narrow !== "byline" ? "" : "@max-4xl:hidden"} ${labeled ? "@max-4xl:order-2 @max-4xl:self-start" : ""} ${c.classes}`}
           >
             {labeled && (
-              <span className="text-gray-11 @4xl:hidden">{c.label}</span>
+              <span className="block text-gray-11 @4xl:hidden">{c.label}</span>
             )}
             {cell}
           </td>
@@ -169,7 +172,9 @@ function Row({
       <td
         className={`@4xl:py-4 @4xl:ps-6 ${beside ? "@max-4xl:order-1" : "@max-4xl:order-3 @max-4xl:col-span-full"}`}
       >
-        <div className="flex flex-wrap items-center gap-4 @4xl:justify-end">
+        <div
+          className={`flex flex-wrap items-center gap-x-5 gap-y-2 @4xl:justify-end ${beside ? "@max-4xl:justify-end" : ""}`}
+        >
           {row.actions(name_id)}
         </div>
       </td>
@@ -207,7 +212,9 @@ export function RowAction({ name_id, to, label, new_tab }: IRowAction) {
       to={to}
       {...(new_tab && NEW_TAB)}
       aria-labelledby={`${id} ${name_id}`}
-      className={label === "View" ? "link" : "btn btn-secondary"}
+      className={
+        label === "View" ? "link text-sm font-semibold" : "btn btn-secondary"
+      }
     >
       <span id={id}>{label}</span>
     </Link>

@@ -23,7 +23,7 @@ export default function Hero({ classes = "" }: { classes?: string }) {
           to={href("/campaigns/new")}
           variant="secondary"
           size="lg"
-          classes="mt-6 max-lg:w-full"
+          classes="mt-6 max-lg:w-full lg:w-fit"
         >
           Start a campaign
         </Button>

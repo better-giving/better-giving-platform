@@ -6,7 +6,11 @@ import {
   ended_title,
   type IChangeRow,
 } from "#/components/supporter-campaign/page";
-import { Raised, Tile } from "#/components/supporter-campaign/parts";
+import {
+  quiet_destructive,
+  Raised,
+  Tile,
+} from "#/components/supporter-campaign/parts";
 import {
   type IPagePreview,
   PagePreview,
@@ -188,9 +192,9 @@ export function CampaignStatus(props: ICampaignStatus) {
           }
           side={
             <>
-              <div className="grid gap-3">
+              <div className="grid gap-5">
                 <Raised raised={props.raised} goal={props.goal} />
-                <div className="grid gap-1 text-sm text-gray-11 empty:hidden">
+                <div className="grid gap-1 text-sm empty:hidden">
                   {props.donors > 0 && <p>{donor_label(props.donors)}</p>}
                   {is_open &&
                     props.ends_at &&
@@ -206,7 +210,7 @@ export function CampaignStatus(props: ICampaignStatus) {
                 <button
                   type="button"
                   onClick={() => set_ending(true)}
-                  className="btn btn-ghost text-destructive-subtle-fg justify-self-center sm:-ms-4 sm:justify-self-start"
+                  className={`${quiet_destructive} justify-self-center sm:justify-self-start`}
                 >
                   End campaign
                 </button>

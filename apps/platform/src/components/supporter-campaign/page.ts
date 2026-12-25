@@ -142,7 +142,8 @@ const FIELD_LABEL: Record<TSupporterPageField, string> = {
 
 const NONE = "None";
 
-const amount = (n: number) => to_usd(n, Number.isInteger(n) ? 0 : 2);
+/** dollars, with cents only when there are some */
+export const amount = (n: number) => to_usd(n, Number.isInteger(n) ? 0 : 2);
 
 /** a suggested amount and what it pays for, on one line */
 export const increment_line = (x: { value: string; label: string }) =>

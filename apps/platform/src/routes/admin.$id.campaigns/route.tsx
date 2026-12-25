@@ -95,7 +95,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
     loaderData.org_funds.length === 0;
 
   return (
-    <div className="grid px-4 py-4 md:px-10 md:py-8 gap-6 max-w-[1400px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] px-4 py-4 md:px-10 md:py-8 gap-6 max-w-[1400px]">
       <h1 className="sr-only">Campaigns</h1>
       {/* the empty state carries the one create action */}
       {loaderData.view === "campaigns" && !no_campaigns && (
@@ -185,7 +185,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             )}
           </TabPanel>
         ) : (
-          <TabPanel value="supporters" classes="grid gap-6">
+          <TabPanel value="supporters" classes="grid gap-6 md:pt-2">
             <SupporterCampaigns
               to_review={loaderData.to_review}
               live={loaderData.live}

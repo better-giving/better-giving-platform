@@ -194,7 +194,9 @@ describe("choosing a nonprofit", () => {
     await search().fill("museum");
     await expect.element(row(BANK.name)).not.toBeInTheDocument();
     await row(MUSEUM.name).click();
-    await expect.element(page.getByText(MUSEUM.name)).toBeVisible();
+    await expect
+      .element(page.getByText(MUSEUM.name, { exact: true }))
+      .toBeVisible();
     await expect.element(field(/campaign link/i)).toHaveValue("harvest-day");
   });
 });
@@ -242,6 +244,20 @@ describe("writing the page", () => {
       intent: "save",
       page: { name: "Winter meals", slug: "winter-meals", target_smart: true },
     });
+  });
+
+  it("saves a draft without the amounts left empty", async () => {
+    await open("/campaigns/new?npo=1");
+    await field("Name").fill("Winter meals");
+    await button("Add suggested amount").click();
+    await button("Add suggested amount").click();
+    await field(/^Suggested amount 2/).fill("20");
+    await button("Save").click();
+
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    expect(server.answer.mock.calls[0]?.[0].page.increments).toEqual([
+      { value: "20", label: "" },
+    ]);
   });
 
   it("a request that fails keeps the form as it was typed", async () => {
