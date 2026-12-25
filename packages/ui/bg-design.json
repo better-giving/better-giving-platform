@@ -180,9 +180,9 @@
       }
     },
     "slider": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "files": {
-        "components/slider.tsx": "937a381fc67ba2c57115785c0b3c3d9d5134cd5a28287c55d2579724705225d1",
+        "components/slider.tsx": "e0f0967b6be3cb6817a0094b70fa0ee6ec8fe7d39df30421575502763ea25d1f",
         "components/slider.usage.md": "88b7883469cde112d11c24d6e2b0fc551be6f95e5dccdf3f1cc7799b747e4ad8"
       }
     },

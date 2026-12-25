@@ -120,10 +120,14 @@ function Thumb({ index, ...input }: { index: number } & ThumbInputProps) {
 
 type ThumbInputProps = Pick<
   PartProps<"input">,
-  "id" | "aria-labelledby" | "aria-describedby" | "aria-valuetext"
+  "id" | "disabled" | "aria-labelledby" | "aria-describedby" | "aria-valuetext"
 >;
 
-function ThumbInput({ index, ...props }: { index: number } & ThumbInputProps) {
+function ThumbInput({
+  index,
+  disabled,
+  ...props
+}: { index: number } & ThumbInputProps) {
   return usePart(
     slider,
     "thumb-input",
@@ -134,8 +138,12 @@ function ThumbInput({ index, ...props }: { index: number } & ThumbInputProps) {
       onKeyDown: (e) => {
         if (e.key === "Enter") e.preventDefault();
       },
-      // UI SDK writes the input's value itself, so react only starts it
-      render: ({ value, ...rest }) => <input {...rest} defaultValue={value} />,
+      // UI SDK writes the input's value itself, so react only starts it. its
+      // own `disabled` outlasts a disabled fieldset's by a moment, and a
+      // focus() sent then is lost. the browser reads the fieldset itself
+      render: ({ value, ...rest }) => (
+        <input {...rest} disabled={disabled} defaultValue={value} />
+      ),
     },
     "input"
   );
@@ -240,6 +248,7 @@ export function Slider(props: Props) {
               key={i === 0 ? "lower" : "upper"}
               index={i}
               id={input_id(i)}
+              disabled={disabled}
               aria-labelledby={pair ? name_id(i) : undefined}
               aria-describedby={hint ? hint_id : undefined}
               aria-valuetext={reading(v, i)}
