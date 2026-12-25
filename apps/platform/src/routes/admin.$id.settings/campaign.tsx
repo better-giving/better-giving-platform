@@ -1,5 +1,6 @@
 import { Actions, Checkbox, Form as F } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
+import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { useFetcher } from "react-router";
 import * as v from "valibot";
@@ -17,6 +18,7 @@ interface Props {
 
 export function CampaignTab({ fund_opt_in }: Props) {
   const fetcher = useFetcher();
+  const help_id = useId();
 
   const {
     reset,
@@ -52,15 +54,16 @@ export function CampaignTab({ fund_opt_in }: Props) {
       className="grid content-start gap-6"
     >
       <div>
-        <Checkbox {...register("fund_opt_in")} classes="font-medium">
-          Allow campaigns to be created on behalf of your nonprofit
+        <Checkbox
+          {...register("fund_opt_in")}
+          aria-describedby={help_id}
+          classes="font-medium"
+        >
+          Let supporters start campaigns
         </Checkbox>
-        <p className="text-sm text-gray-11 mt-1">
-          This is optional for all Better Giving nonprofits. By opting in,
-          people will be able to create campaigns on your behalf. You will
-          receive 100% of funds raised for campaigns specific to your
-          organization, and a percentage split of campaigns involving multiple
-          nonprofits (such as curated giving indexes).
+        <p id={help_id} className="text-sm text-pretty text-gray-11 mt-1 ms-7">
+          You approve each campaign before donors see it. If you turn this off,
+          campaigns already waiting or live stay as they are.
         </p>
       </div>
 

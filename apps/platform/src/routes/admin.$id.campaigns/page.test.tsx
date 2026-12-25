@@ -1,7 +1,9 @@
 import { createRoutesStub, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("#/.server/auth", () => ({
@@ -10,12 +12,18 @@ vi.mock("#/.server/auth", () => ({
 }));
 vi.mock("#/.server/toast", async () => {
   const { redirect } = await import("react-router");
-  return { redirectWithSuccess: (url: string) => redirect(url) };
+  return {
+    redirectWithSuccess: (url: string) => redirect(url),
+    dataWithSuccess: (data: unknown) => data,
+    dataWithError: (data: unknown) => data,
+  };
 });
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 
 import EditPage from "../admin.$id.campaigns_.$campaign_id/route";
 import NewPage from "../admin.$id.campaigns_.new/route";
+import ReviewPage from "../admin.$id.campaigns_.review.$campaign_id/route";
+import type { IListedCampaign } from "./api";
 import { CampaignForm, type ICampaignFormInit } from "./form";
 import ListPage from "./route";
 
@@ -114,6 +122,343 @@ function SearchProbe() {
   return <output data-testid="url-search">{useLocation().search}</output>;
 }
 
+/** holds each post until the test lets it finish */
+function held_action(answer: () => unknown) {
+  const posts: Record<string, unknown>[] = [];
+  let release = () => {};
+  return {
+    posts,
+    release: () => release(),
+    action: async ({ request }: { request: Request }) => {
+      posts.push(Object.fromEntries(await request.formData()));
+      await new Promise<void>((done) => {
+        release = done;
+      });
+      return answer();
+    },
+  };
+}
+
+const FAILED = { errors: {}, failed: true };
+
+describe("supporter campaigns", () => {
+  const listed = (x: Partial<IListedCampaign>): IListedCampaign => ({
+    id: "c1",
+    name: "Run for reefs",
+    supporter_name: "Ana Reyes",
+    image: null,
+    request_id: null,
+    sent_at: null,
+    has_changes: false,
+    ends_at: null,
+    raised: 40,
+    goal: null,
+    public_to: "/org/acme/reefs",
+    ...x,
+  });
+
+  async function render_supporters(answer: () => unknown = () => null) {
+    const held = held_action(answer);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/campaigns",
+        HydrateFallback: () => null,
+        Component: ListPage,
+        loader: () => ({
+          view: "supporters" as const,
+          endow: {
+            id: 7,
+            slug: "acme",
+            name: "Acme Fund",
+            image: "",
+            fund_opt_in: true,
+            featured_campaign_id: null,
+            featured_fund_id: null,
+          },
+          funds: [],
+          to_review: [
+            listed({
+              id: "c2",
+              name: "Bake sale",
+              request_id: "r2",
+              sent_at: "2026-12-14T00:00:00.000Z",
+              has_changes: true,
+            }),
+          ],
+          live: [listed({}), listed({ id: "c3", name: "Swim for reefs" })],
+          ended: [listed({ id: "c4", name: "Walk for reefs" })],
+          waiting: 1,
+          user: { role: null },
+        }),
+        action: held.action,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/admin/7/campaigns?tab=supporters"]} />
+    );
+    return { ...held, screen };
+  }
+
+  async function open_end(answer?: () => unknown) {
+    const rendered = await render_supporters(answer);
+    const { screen } = rendered;
+    const opener = screen.getByRole("button", {
+      name: "End campaign Run for reefs",
+    });
+    await expect.element(opener).toBeVisible();
+    // a scripted click doesn't focus what it presses, as a real one does
+    (opener.element() as HTMLElement).focus();
+    press(opener);
+    const dialog = screen.getByRole("dialog");
+    await layer_ready();
+    return {
+      ...rendered,
+      opener,
+      dialog,
+      field: dialog.getByRole("textbox", {
+        name: "Message to Ana Reyes (optional)",
+      }),
+      cancel: dialog.getByRole("button", { name: "Cancel" }),
+    };
+  }
+
+  it("lists each campaign by what can be done with it, and counts what waits", async () => {
+    const { screen } = await render_supporters();
+    await expect
+      .element(screen.getByRole("tab", { name: "Supporter campaigns 1" }))
+      .toBeVisible();
+    const waiting = screen.getByRole("table", { name: "To review" });
+    await expect
+      .element(waiting.getByRole("link", { name: "Review Bake sale" }))
+      .toHaveAttribute("href", "/admin/7/campaigns/review/c2?request=r2");
+    expect(
+      screen
+        .getByRole("button", { name: /^End campaign/ })
+        .elements()
+        .map((x) => x.closest("table")?.getAttribute("aria-labelledby"))
+    ).toEqual(
+      Array(2).fill(
+        screen
+          .getByRole("table", { name: "Live" })
+          .element()
+          .getAttribute("aria-labelledby")
+      )
+    );
+    await expect
+      .element(
+        screen
+          .getByRole("table", { name: "Ended" })
+          .getByRole("link", { name: "View Walk for reefs" })
+      )
+      .toHaveAttribute("href", "/org/acme/reefs");
+  });
+
+  it("ends the campaign its row names, with the message", async () => {
+    const { screen, posts, release, dialog, field, cancel, opener } =
+      await open_end();
+    await expect.element(field).toHaveFocus();
+    await field.fill("Thank you, Ana");
+    press(dialog.getByRole("button", { name: "End campaign" }));
+    const pending = dialog.getByRole("button", { name: "Ending…" });
+    await expect.element(pending).toBeDisabled();
+    await expect.element(cancel).toBeDisabled();
+    await vi.waitFor(() => {
+      expect(posts).toEqual([
+        { intent: "end", campaign_id: "c1", message: "Thank you, Ana" },
+      ]);
+    });
+    release();
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+  });
+
+  it("keeps the typed message when ending fails", async () => {
+    const { release, posts, dialog, field } = await open_end(() => FAILED);
+    await field.fill("Thank you, Ana");
+    press(dialog.getByRole("button", { name: "End campaign" }));
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    release();
+    await expect
+      .element(dialog.getByRole("button", { name: "End campaign" }))
+      .toBeEnabled();
+    await expect.element(field).toHaveValue("Thank you, Ana");
+  });
+
+  it("closes on a press outside only while the message is empty", async () => {
+    const { screen, dialog, field, opener } = await open_end();
+    const press_outside = () =>
+      userEvent.click(document.documentElement, { position: { x: 4, y: 4 } });
+    await field.fill("Thank you");
+    await settle_frames();
+    await press_outside();
+    await settle_frames();
+    await expect.element(dialog).toBeVisible();
+    await expect.element(field).toHaveValue("Thank you");
+
+    await field.fill("");
+    await settle_frames();
+    await press_outside();
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+  });
+
+  it("closes on Escape with a message typed, and opens empty again", async () => {
+    const { screen, field, opener } = await open_end();
+    await field.fill("Thank you");
+    await settle_frames();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    press(opener);
+    await expect.element(field).toHaveValue("");
+  });
+});
+
+describe("review page", () => {
+  const supporter = { name: "Ana Reyes", email: "ana@x.test" };
+  const base = {
+    name: "Run for reefs",
+    supporter,
+    sent_at: "2026-12-14T00:00:00.000Z",
+    is_live: false,
+    view_to: null,
+    latest_to: null,
+    page: {
+      npo: { name: "Acme Fund", logo: null, ein: null, website: null },
+      image: null,
+      story: JSON.stringify(
+        Array.from({ length: 30 }, (_, i) => ({
+          _type: "block",
+          _key: `b${i}`,
+          style: "normal",
+          markDefs: [],
+          children: [
+            { _type: "span", _key: `s${i}`, text: `Line ${i}`, marks: [] },
+          ],
+        }))
+      ),
+      goal: null,
+      ends_at: null,
+      increments: [],
+      address: "x.test/org/acme/run-for-reefs",
+    },
+    changes: null,
+    request: {
+      id: "r1",
+      kind: "campaign" as const,
+      statement: "Approving puts this page live.",
+    },
+    notice: null,
+  };
+
+  async function render_review(
+    data: unknown,
+    answer: () => unknown = () => null
+  ) {
+    const held = held_action(answer);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/campaigns/review/:campaign_id",
+        HydrateFallback: () => null,
+        Component: ReviewPage,
+        loader: () => data,
+        action: held.action,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/admin/7/campaigns/review/c1?request=r1"]} />
+    );
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toBeVisible();
+    return { ...held, screen };
+  }
+
+  it("holds both buttons while approving, and says why it couldn't", async () => {
+    const problem = "Another campaign already uses this campaign link.";
+    const { screen, posts, release } = await render_review(base, () => ({
+      problem,
+    }));
+    press(screen.getByRole("button", { name: "Approve" }));
+    await expect
+      .element(screen.getByRole("button", { name: "Approving…" }))
+      .toBeDisabled();
+    await expect
+      .element(screen.getByRole("button", { name: "Decline" }))
+      .toBeDisabled();
+    await vi.waitFor(() => {
+      expect(posts).toEqual([
+        { intent: "approve", request_id: "r1", message: "" },
+      ]);
+    });
+    release();
+    await expect.element(screen.getByText(problem)).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Approve" }))
+      .toBeEnabled();
+  });
+
+  it("declines with the message, and keeps it when that fails", async () => {
+    const { screen, posts, release } = await render_review(base, () => FAILED);
+    press(screen.getByRole("button", { name: "Decline" }));
+    const dialog = screen.getByRole("dialog");
+    const field = dialog.getByRole("textbox");
+    await expect.element(field).toHaveFocus();
+    await field.fill("Please add a photo");
+    press(dialog.getByRole("button", { name: "Decline" }));
+    await vi.waitFor(() => {
+      expect(posts).toEqual([
+        { intent: "decline", request_id: "r1", message: "Please add a photo" },
+      ]);
+    });
+    release();
+    await expect
+      .element(dialog.getByRole("button", { name: "Decline" }))
+      .toBeEnabled();
+    await expect.element(field).toHaveValue("Please add a photo");
+  });
+
+  it("offers no answer to a request that no longer waits", async () => {
+    const { screen } = await render_review({
+      ...base,
+      page: null,
+      request: null,
+      notice: "Ana Reyes withdrew this request.",
+      latest_to: "/admin/7/campaigns/review/c1?request=r2",
+    });
+    await expect
+      .element(screen.getByText("Ana Reyes withdrew this request."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: "See the latest request" }))
+      .toHaveAttribute("href", "/admin/7/campaigns/review/c1?request=r2");
+    expect(screen.getByRole("button").elements()).toHaveLength(0);
+  });
+
+  it("keeps the buttons on a phone's screen without covering the last line", async () => {
+    await page.viewport(375, 700);
+    try {
+      const { screen } = await render_review(base);
+      const approve = screen.getByRole("button", { name: "Approve" });
+      expect(approve.element().getBoundingClientRect().bottom).toBeLessThan(
+        701
+      );
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await settle_frames();
+      const preview = screen.getByRole("region", { name: "Page preview" });
+      expect(
+        preview.element().getBoundingClientRect().bottom
+      ).toBeLessThanOrEqual(
+        screen
+          .getByText(base.request.statement)
+          .element()
+          .getBoundingClientRect().top
+      );
+    } finally {
+      await reset_viewport();
+    }
+  });
+});
+
 describe("campaign list", () => {
   const endow = {
     id: 7,
@@ -154,11 +499,16 @@ describe("campaign list", () => {
               view: "supporters" as const,
               endow,
               funds: [],
+              to_review: [],
+              live: [],
+              ended: [],
+              waiting: 0,
               user: { role: null },
             };
           }
           return {
             view: "campaigns" as const,
+            waiting: 0,
             endow,
             campaigns,
             org_funds,
@@ -229,12 +579,7 @@ describe("campaign list", () => {
       );
     });
     await expect
-      .element(
-        screen.getByText(
-          "These are campaigns people started for your nonprofit. You can leave any you don't want to receive from.",
-          { exact: true }
-        )
-      )
+      .element(screen.getByText("No supporter campaigns yet", { exact: true }))
       .toBeVisible();
     expect(
       screen.getByText("No campaigns yet", { exact: true }).query()

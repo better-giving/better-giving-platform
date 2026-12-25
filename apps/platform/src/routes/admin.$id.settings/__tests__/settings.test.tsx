@@ -282,7 +282,7 @@ describe("campaign tab — defaults", () => {
       .getByRole("tab", { name: "Supporter campaigns", exact: true })
       .click();
 
-    const checkbox = screen.getByLabelText(/allow campaigns/i);
+    const checkbox = screen.getByLabelText(/let supporters start campaigns/i);
     await expect.element(checkbox).toBeVisible();
     await expect.element(checkbox).not.toBeChecked();
     // use page.elementLocator for within-like scoping
@@ -311,7 +311,7 @@ describe("campaign tab — pre-filled", () => {
       .click();
 
     await expect
-      .element(screen.getByLabelText(/allow campaigns/i))
+      .element(screen.getByLabelText(/let supporters start campaigns/i))
       .toBeChecked();
   });
 });
@@ -330,7 +330,7 @@ describe("campaign tab — toggle on", () => {
       .getByRole("tab", { name: "Supporter campaigns", exact: true })
       .click();
 
-    const checkbox = screen.getByLabelText(/allow campaigns/i);
+    const checkbox = screen.getByLabelText(/let supporters start campaigns/i);
     await expect.element(checkbox).toBeVisible();
     await checkbox.click();
 
@@ -341,7 +341,7 @@ describe("campaign tab — toggle on", () => {
       .element(screen.getByRole("button", { name: /submit changes/i }))
       .toBeDisabled();
     await expect
-      .element(screen.getByLabelText(/allow campaigns/i))
+      .element(screen.getByLabelText(/let supporters start campaigns/i))
       .toBeChecked();
   });
 });
@@ -731,7 +731,7 @@ describe("settings tabs", () => {
       )
       .toHaveAttribute("aria-selected", "true");
     await expect
-      .element(screen.getByLabelText(/allow campaigns/i))
+      .element(screen.getByLabelText(/let supporters start campaigns/i))
       .toBeVisible();
     await expect
       .element(screen.getByTestId("url-search"))
@@ -752,7 +752,7 @@ describe("settings tabs", () => {
         )
         .toHaveAttribute("aria-selected", "true");
       await expect
-        .element(screen.getByLabelText(/allow campaigns/i))
+        .element(screen.getByLabelText(/let supporters start campaigns/i))
         .toBeVisible();
     }
   );
@@ -797,7 +797,7 @@ describe("settings tabs", () => {
       .element(screen.getByTestId("url-search"))
       .toHaveTextContent("?tab=campaigns");
     await expect
-      .element(screen.getByLabelText(/allow campaigns/i))
+      .element(screen.getByLabelText(/let supporters start campaigns/i))
       .toBeVisible();
 
     await screen.getByRole("button", { name: "Back", exact: true }).click();
@@ -808,7 +808,7 @@ describe("settings tabs", () => {
       .element(screen.getByRole("tab", { name: "Donation", exact: true }))
       .toHaveAttribute("aria-selected", "true");
     await expect
-      .element(screen.getByLabelText(/allow campaigns/i))
+      .element(screen.getByLabelText(/let supporters start campaigns/i))
       .not.toBeVisible();
   });
 
@@ -848,7 +848,7 @@ describe("settings tabs", () => {
       .click();
     await vi.waitFor(() => {
       const box = screen
-        .getByLabelText(/allow campaigns/i)
+        .getByLabelText(/let supporters start campaigns/i)
         .element()
         .closest("[role='tabpanel']");
       expect(box?.textContent ?? "").not.toContain(

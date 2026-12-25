@@ -18,15 +18,15 @@ interface IChangeTable {
 const FROM_LABEL = "Live now";
 
 const cell =
-  "@lg:py-4 @lg:pe-6 @lg:align-top max-@lg:grid max-@lg:grid-cols-[1fr_2fr] max-@lg:gap-4";
+  "@lg:py-4 @lg:pe-6 @lg:align-top @max-lg:grid @max-lg:grid-cols-[1fr_2fr] @max-lg:gap-4";
 
 /** a live page beside a changed version, one row for each changed field; each
  * field stacks its two versions in a narrow column */
 export function ChangeTable(props: IChangeTable) {
   return (
     <div className={`@container ${props.classes ?? ""}`}>
-      <table className="w-full table-fixed text-sm max-@lg:block">
-        <thead className="max-@lg:sr-only">
+      <table className="w-full table-fixed text-sm @max-lg:block">
+        <thead className="@max-lg:sr-only">
           <tr className="border-b border-hairline text-start text-gray-11">
             <th scope="col" className="w-1/5 pb-3 text-start font-medium">
               <span className="sr-only">Field</span>
@@ -39,7 +39,7 @@ export function ChangeTable(props: IChangeTable) {
             </th>
           </tr>
         </thead>
-        <tbody className="max-@lg:block">
+        <tbody className="@max-lg:block">
           {props.rows.map((row) => (
             <Row
               key={row.label}
@@ -68,10 +68,10 @@ function Row({
       ? word_marks(row.from.lines.join("\n\n"), row.to.lines.join("\n\n"))
       : undefined;
   return (
-    <tr className="border-b border-hairline max-@lg:grid max-@lg:gap-3 max-@lg:py-4">
+    <tr className="border-b border-hairline @max-lg:grid @max-lg:gap-3 @max-lg:py-4">
       <th
         scope="row"
-        className="pe-4 text-start align-top font-bold @lg:py-4 max-@lg:text-base"
+        className="pe-4 text-start align-top font-bold @lg:py-4 @max-lg:text-base"
       >
         {row.label}
       </th>

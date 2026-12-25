@@ -8,8 +8,8 @@ export interface ICampaignColumn {
   /** figures, read down at the end edge */
   numeric?: boolean;
   /** below @4xl: with its label (the default), on its own, or on its own with
-   * the row's actions at the end of its line */
-  narrow?: "labeled" | "plain" | "with_actions";
+   * the row's actions at the end of its line, or as "by …" under the name */
+  narrow?: "labeled" | "plain" | "with_actions" | "byline";
   /** its width as a table */
   classes: string;
 }
@@ -17,7 +17,10 @@ export interface ICampaignColumn {
 export interface ICampaignTableRow {
   id: string;
   name: string;
-  to: string;
+  /** absent, the name is plain text */
+  to?: string;
+  /** opens `to` in a new tab */
+  new_tab?: boolean;
   image: string | null;
   /** under the name */
   under?: string;
@@ -26,6 +29,8 @@ export interface ICampaignTableRow {
   /** given the id of the name, for a control that names itself by the row */
   actions: (name_id: string) => ReactNode;
 }
+
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
 
 interface ICampaignTable {
   /** a section's title, in place of the "Campaign" header */
@@ -46,16 +51,16 @@ export function CampaignTable(props: ICampaignTable) {
     <div className={`@container ${props.classes ?? ""}`}>
       <table
         aria-labelledby={heading_id}
-        className="w-full max-@4xl:block @4xl:table-fixed"
+        className="w-full @max-4xl:block @4xl:table-fixed"
       >
         <thead
-          className={props.heading ? "max-@4xl:block" : "max-@4xl:sr-only"}
+          className={props.heading ? "@max-4xl:block" : "@max-4xl:sr-only"}
         >
-          <tr className="border-b border-hairline text-sm text-gray-11 max-@4xl:block">
+          <tr className="border-b border-hairline text-sm text-gray-11 @max-4xl:block">
             <th
               id={heading_id}
               scope="col"
-              className="pb-3 text-start align-bottom font-medium max-@4xl:block"
+              className="pb-3 text-start align-bottom font-medium @max-4xl:block"
             >
               {props.heading ? (
                 <h2 className="text-lg font-bold text-gray-12">
@@ -69,20 +74,20 @@ export function CampaignTable(props: ICampaignTable) {
               <th
                 key={c.label}
                 scope="col"
-                className={`pb-3 align-bottom font-medium max-@4xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
+                className={`pb-3 align-bottom font-medium @max-4xl:sr-only ${c.numeric ? "text-end" : "text-start"} ${c.classes}`}
               >
                 {c.label}
               </th>
             ))}
             <th
               scope="col"
-              className={`max-@4xl:sr-only ${props.actions_classes}`}
+              className={`@max-4xl:sr-only ${props.actions_classes}`}
             >
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody className="max-@4xl:block">
+        <tbody className="@max-4xl:block">
           {props.rows.map((row) => (
             <Row
               key={row.id}
@@ -107,11 +112,12 @@ function Row({
   beside: boolean;
 }) {
   const name_id = useId();
+  const byline = row.cells[columns.findIndex((c) => c.narrow === "byline")];
   return (
-    <tr className="border-b border-hairline max-@4xl:grid max-@4xl:grid-cols-[1fr_auto] max-@4xl:items-center max-@4xl:gap-x-4 max-@4xl:gap-y-2 max-@4xl:py-4">
+    <tr className="border-b border-hairline @max-4xl:grid @max-4xl:grid-cols-[1fr_auto] @max-4xl:items-center @max-4xl:gap-x-4 @max-4xl:gap-y-2 @max-4xl:py-4">
       <th
         scope="row"
-        className="text-start font-normal max-@4xl:col-span-full @4xl:py-4 @4xl:pe-6"
+        className="text-start font-normal @max-4xl:col-span-full @4xl:py-4 @4xl:pe-6"
       >
         <div className="flex items-center gap-4">
           <Tile
@@ -120,15 +126,27 @@ function Row({
             classes="size-12 rounded text-sm @4xl:size-14"
           />
           <div className="min-w-0">
-            <Link
-              id={name_id}
-              to={row.to}
-              className="font-bold link wrap-anywhere"
-            >
-              {row.name}
-            </Link>
+            {row.to ? (
+              <Link
+                id={name_id}
+                to={row.to}
+                {...(row.new_tab && NEW_TAB)}
+                className="font-bold link wrap-anywhere"
+              >
+                {row.name}
+              </Link>
+            ) : (
+              <span id={name_id} className="font-bold wrap-anywhere">
+                {row.name}
+              </span>
+            )}
             {row.under && (
               <p className="text-sm text-gray-11 wrap-anywhere">{row.under}</p>
+            )}
+            {byline && (
+              <div className="text-sm text-gray-11 wrap-anywhere @4xl:hidden">
+                by {byline}
+              </div>
             )}
           </div>
         </div>
@@ -139,7 +157,7 @@ function Row({
         return (
           <td
             key={c.label}
-            className={`@4xl:py-4 ${c.numeric ? "tabular-nums @4xl:text-end" : "@4xl:pe-6"} ${c.narrow === "with_actions" ? "max-@4xl:order-1" : "max-@4xl:col-span-full"} ${cell ? "" : "max-@4xl:hidden"} ${labeled ? "max-@4xl:order-2 max-@4xl:grid max-@4xl:grid-cols-[1fr_2fr] max-@4xl:gap-4" : ""}`}
+            className={`@4xl:py-4 ${c.numeric ? "tabular-nums @4xl:text-end" : "@4xl:pe-6"} ${c.narrow === "with_actions" ? "@max-4xl:order-1" : "@max-4xl:col-span-full"} ${cell && c.narrow !== "byline" ? "" : "@max-4xl:hidden"} ${labeled ? "@max-4xl:order-2 @max-4xl:grid @max-4xl:grid-cols-[1fr_2fr] @max-4xl:gap-4" : ""}`}
           >
             {labeled && (
               <span className="text-gray-11 @4xl:hidden">{c.label}</span>
@@ -149,7 +167,7 @@ function Row({
         );
       })}
       <td
-        className={`@4xl:py-4 @4xl:ps-6 ${beside ? "max-@4xl:order-1" : "max-@4xl:order-3 max-@4xl:col-span-full"}`}
+        className={`@4xl:py-4 @4xl:ps-6 ${beside ? "@max-4xl:order-1" : "@max-4xl:order-3 @max-4xl:col-span-full"}`}
       >
         <div className="flex flex-wrap items-center gap-4 @4xl:justify-end">
           {row.actions(name_id)}
@@ -178,14 +196,16 @@ interface IRowAction {
   name_id: string;
   to: string;
   label: "Edit" | "View" | "Review";
+  new_tab?: boolean;
 }
 
 /** a row's link, named with its campaign; "View" is quiet, the rest buttons */
-export function RowAction({ name_id, to, label }: IRowAction) {
+export function RowAction({ name_id, to, label, new_tab }: IRowAction) {
   const id = useId();
   return (
     <Link
       to={to}
+      {...(new_tab && NEW_TAB)}
       aria-labelledby={`${id} ${name_id}`}
       className={label === "View" ? "link" : "btn btn-secondary"}
     >

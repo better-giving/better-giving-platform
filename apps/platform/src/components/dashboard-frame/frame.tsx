@@ -18,6 +18,8 @@ import { save_rail } from "./rail";
 
 interface IDashboardFrame {
   linkGroups: LinkGroup[];
+  /** what waits behind a link, by that link's `to`, and where it waits */
+  counts?: Record<string, { count: number; to: string }>;
   /** the pattern each link's relative `to` hangs off, e.g. `/admin/:id/` */
   rootRoute: string;
   account: { name: string; email?: string; org?: string };
@@ -38,6 +40,7 @@ interface IDashboardFrame {
  *  contracts and cannot be lifted into a component. */
 export function DashboardFrame({
   linkGroups,
+  counts,
   rootRoute,
   account,
   rail,
@@ -74,7 +77,8 @@ export function DashboardFrame({
           title: g.title,
           items: g.links.map((l) => ({
             label: l.title,
-            to: l.to,
+            to: counts?.[l.to]?.to ?? l.to,
+            count: counts?.[l.to]?.count,
             icon: <l.icon.fn style={{ inlineSize: "1em", blockSize: "1em" }} />,
             current: active?.link === l,
           })),
