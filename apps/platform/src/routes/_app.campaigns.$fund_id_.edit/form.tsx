@@ -210,7 +210,7 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
                     classes={{
                       // a cell of the Increments subgrid: the "Amount" column header is
                       // the visible label
-                      container: "grid grid-rows-subgrid row-span-2",
+                      container: "grid grid-rows-subgrid row-span-2 *:contents",
                       label: "sr-only",
                       input: "h-full font-medium",
                     }}

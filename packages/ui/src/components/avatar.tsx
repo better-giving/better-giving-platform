@@ -1,29 +1,33 @@
 import { UserRound } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
-type Size = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
+type Size = "xs" | "sm" | "md" | "lg" | "lg-plus" | "xl" | "2xl";
 /** the sizes that draw initials, a glyph, a hairline and take a control form */
 type Roomy = Exclude<Size, "xs">;
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
- *  source text. each size also sets --avatar-size, which a group reads for
- *  the quarter each avatar overlaps the one before it, and --avatar-ring-w,
- *  the width of the ring it draws there. */
+ *  source text. each size also sets what a group reads: --avatar-overlap, how
+ *  far each avatar sits over the one before it, and --avatar-ring-w, the width
+ *  of the ring it draws there. two letters need more room than `sm` has, so a
+ *  group overlaps it by an eighth, not a quarter, and draws them at 10px. */
 const size_class: Record<Size, string> = {
-  xs: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*3.5)] [--avatar-ring-w:1.5px]",
-  sm: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*6)] [--avatar-ring-w:2px] text-xs",
-  md: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*8)] [--avatar-ring-w:2px] text-xs",
-  lg: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*10)] [--avatar-ring-w:2px] text-sm",
-  xl: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*16)] [--avatar-ring-w:2px] text-xl",
+  xs: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*3.5)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:1.5px]",
+  sm: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*6)] [--avatar-overlap:calc(var(--avatar-size)*0.125)] [--avatar-ring-w:2px] text-xs in-data-avatar-group:text-2xs",
+  md: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*8)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:2px] text-xs",
+  lg: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*10)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:2px] text-sm",
+  "lg-plus":
+    "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*12)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:2px] text-base",
+  xl: "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*16)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:2px] text-xl",
   "2xl":
-    "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*24)] [--avatar-ring-w:2px] text-3xl",
+    "size-(--avatar-size) [--avatar-size:calc(var(--spacing)*24)] [--avatar-overlap:calc(var(--avatar-size)*0.25)] [--avatar-ring-w:2px] text-3xl",
 };
-/** the square tile: the control corner up to 40px, the card corner above */
+/** the square tile: the control corner up to 48px, the card corner above */
 const square_class: Record<Size, string> = {
   xs: "rounded",
   sm: "rounded",
   md: "rounded",
   lg: "rounded",
+  "lg-plus": "rounded",
   xl: "rounded-card",
   "2xl": "rounded-card",
 };
@@ -41,7 +45,14 @@ const xs_ink = "bg-gray-1 text-accent-12";
 const interactive =
   "cursor-pointer transition-colors duration-fast hover:not-aria-expanded:bg-secondary-hover active:bg-secondary-active aria-expanded:bg-secondary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] after:absolute after:inset-[min(0px,calc((100%-var(--ds-hit-target))/2))]";
 const image =
-  "absolute inset-0 size-full rounded-[inherit] object-cover data-[logo]:bg-inherit data-[logo]:object-contain";
+  "absolute size-full rounded-[inherit] object-cover data-[logo]:bg-inherit data-[logo]:object-contain";
+/** on a tile with a hairline the image lies over it with a clear edge of its
+ *  own, so its corner is the tile's inner one whatever radius the tile has;
+ *  without the edge a sliver of fill shows in each corner. the auto margin
+ *  centers it: at a fractional pixel ratio the browser draws a 1px edge thinner
+ *  than 1px, and a box sized in px would cover the hairline */
+const framed_image =
+  "box-content -inset-px m-auto border border-transparent bg-clip-padding";
 
 type Look = {
   /** the person or organization; its initials are the fallback. without one
@@ -123,7 +134,7 @@ export function Avatar(props: Props) {
           src={drawn_src}
           alt=""
           data-logo={is_logo || undefined}
-          className={image}
+          className={`${image} ${is_logo && !is_xs ? framed_image : "inset-0"}`}
           onError={() => set_failed(drawn_src)}
           // an image that failed before hydration fired its error unheard
           ref={(el) => {
@@ -261,9 +272,10 @@ const ring_on = {
   card: "[--avatar-ring-on:var(--card)]",
 };
 
-/** a stack of avatars, each overlapping the one before it by a quarter, a
- *  ring of the surface between them, and an overflow chip at the end. under
- *  forced colors, which drop shadows, each avatar gets a hairline outline. */
+/** a stack of avatars, each overlapping the one before it, a ring of the
+ *  surface between them, and an overflow chip at the end. initials and glyphs
+ *  center in the part the next avatar leaves uncovered. under forced colors,
+ *  which drop shadows, each avatar gets a hairline outline. */
 export function AvatarGroup({
   more = 0,
   size = "md",
@@ -277,7 +289,8 @@ export function AvatarGroup({
     <span
       role={hidden ? undefined : "group"}
       {...rest}
-      className={`inline-flex items-center-safe align-middle ${on ? ring_on[on] : ""} *:ring-(length:--avatar-ring-w) *:ring-[color:var(--avatar-ring-on,var(--background))] *:not-first:-ms-[calc(var(--avatar-size)*0.25)] forced-colors:*:outline-1 forced-colors:*:outline-[CanvasText] ${classes}`}
+      data-avatar-group
+      className={`inline-flex items-center-safe align-middle ${on ? ring_on[on] : ""} *:ring-(length:--avatar-ring-w) *:ring-[color:var(--avatar-ring-on,var(--background))] *:not-first:-ms-(--avatar-overlap) [&>:not(:last-child)>:not(img)]:me-[calc(var(--avatar-overlap)+var(--avatar-ring-w))] forced-colors:*:outline-1 forced-colors:*:outline-[CanvasText] ${classes}`}
     >
       {children}
       {more > 0 && (

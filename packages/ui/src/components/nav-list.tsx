@@ -516,7 +516,7 @@ const is_rtl = (link: Element) =>
   getComputedStyle(link.parentElement ?? link).direction === "rtl";
 
 /** the row's name in the floating shell, 8px past the rail's edge: the label,
- *  and its count after a middle dot. the link is the trigger itself, so it
+ *  and its count, a gap between them. the link is the trigger itself, so it
  *  keeps its own name; the tip only shows it. */
 function Tip({ item, children }: { item: NavLink; children: ReactElement }) {
   const counted = (item.count ?? 0) > 0;
@@ -569,7 +569,15 @@ function Tip({ item, children }: { item: NavLink; children: ReactElement }) {
           <Tooltip.Content
             className={`${popup_anim} ${popup_shell} text-sm whitespace-nowrap`}
           >
-            {counted ? `${item.label} · ${item.count}` : item.label}
+            {item.label}
+            {counted && (
+              <>
+                {" "}
+                <span className="ms-1 text-gray-11 tabular-nums">
+                  {item.count}
+                </span>
+              </>
+            )}
           </Tooltip.Content>
         </Tooltip.Positioner>
       </Portal>

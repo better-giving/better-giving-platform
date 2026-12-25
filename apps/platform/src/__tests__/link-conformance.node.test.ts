@@ -2,11 +2,12 @@ import { describe, expect, test } from "vitest";
 import { sources_of } from "./conformance/walk";
 
 /**
- * the names sweep for the link primitive. `link` is ink, hover ink and focus,
- * spelled once in packages/ui/src/styles/utilities.css; before it existed the
- * treatment was spelled per site, six ways across 139 of them, and every
- * spelling was on-system — so nothing but this sweep separates a link from a
- * seventh way of writing one.
+ * the names sweep for the link primitive. `link` is ink, hover ink, the hover
+ * and focus underline and the focus ring, spelled once in
+ * packages/ui/src/styles/utilities.css; before it existed the treatment was
+ * spelled per site, six ways across 139 of them, and every spelling was
+ * on-system — so nothing but this sweep separates a link from a seventh way of
+ * writing one.
  *
  * hence the `node` vitest project: the rest of the suite runs in browser mode,
  * which has no `node:fs`.
@@ -104,6 +105,23 @@ const hover_spellings = (text: string) =>
     .map((m) => m[1])
     .filter((v, i, a) => a.indexOf(v) === i);
 
+/** every class value that holds `link`, on any element: a button wears it too. */
+const link_values = (text: string) =>
+  [...text.matchAll(/\bclass(?:Name|es)?=(?=["'{])/g)].flatMap((m) => {
+    const body = class_text(text.slice(m.index));
+    if (!tokens(body).includes("link")) return [];
+    return [{ n: text.slice(0, m.index).split("\n").length, body }];
+  });
+
+/** the underline utilities written beside `link`, under any variant. */
+const underlines_beside_link = (text: string) => {
+  const all = tokens(text);
+  if (!all.includes("link")) return [];
+  return all.filter((c) =>
+    /^!?(?:(?:no-)?underline!?$|underline-offset-|decoration-)/.test(bare(c))
+  );
+};
+
 /** a link that paints a surface of its own — a menu row, a tile, a tab. its
  *  ink shift is one part of a treatment that also moves a fill or an edge, so
  *  it is not the text link this recipe is for, and `link`'s brand ink at rest
@@ -160,7 +178,7 @@ const recipe =
   utilities?.text.match(/@utility link \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
 
 describe("the link recipe", () => {
-  test("carries ink, hover ink and focus, and nothing else", () => {
+  test("carries ink, hover ink, the hover and focus underline and the focus ring, and nothing else", () => {
     // not size, not weight, not spacing, not display: those are the caller's,
     // the same split the type roles keep by holding no colour. a display or a
     // font-weight baked in here is a decision every one of the 139 call sites
@@ -176,7 +194,10 @@ describe("the link recipe", () => {
     );
     expect(decls).toEqual([
       "color: var(--link)",
+      "text-underline-offset: 2px",
       "color: var(--link-hover)",
+      "text-decoration-line: underline",
+      "text-decoration-line: underline",
       "outline: 2px solid var(--ring)",
       "outline-offset: 2px",
     ]);
@@ -232,7 +253,7 @@ describe("the link recipe", () => {
   });
 });
 
-describe("a link does not hand-spell its own hover", () => {
+describe("a link does not hand-spell its own hover or underline", () => {
   test("the classifier separates a text link from a row and a button", () => {
     // the shapes the sweep has to tell apart, as the tree writes them.
     const cases: [string, boolean][] = [
@@ -290,6 +311,47 @@ describe("a link does not hand-spell its own hover", () => {
           ? [`${x.file}:${n} hover:${bad.join(" hover:")}`]
           : [];
       })
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  test("the underline reader takes every form a class is written in", () => {
+    const cases: [string, string[]][] = [
+      ['<a className="link underline">', ["underline"]],
+      ['<button type="button" className="underline link">', ["underline"]],
+      [
+        '<ExtLink classes="link decoration-1 underline-offset-4">',
+        ["decoration-1", "underline-offset-4"],
+      ],
+      ['<Link className="link hover:no-underline">', ["hover:no-underline"]],
+      [
+        `<Link\n  className={\`link \${\n    on ? "underline" : ""\n  }\`}\n>`,
+        ["underline"],
+      ],
+      ['const link_cls = "link underline";', ["underline"]],
+      // `link` alone, and an underline on what is not one
+      ['<a className="link font-medium">', []],
+      ['<span className="underline">', []],
+    ];
+    const got = cases.map(([src]) => [
+      src,
+      [...link_values(src), ...link_consts(src)].flatMap(({ body }) =>
+        underlines_beside_link(class_text(body))
+      ),
+    ]);
+    expect(got).toEqual(cases);
+  });
+
+  test("nothing writes an underline beside `link`", () => {
+    // `link` draws its own on hover and keyboard focus. a class written beside
+    // it draws one at rest, restyles it, or takes the hover's away.
+    const offenders = sources.flatMap((x) =>
+      [...link_values(x.text), ...link_consts(x.text)].flatMap(
+        ({ n, body }) => {
+          const bad = underlines_beside_link(class_text(body));
+          return bad.length ? [`${x.file}:${n} ${bad.join(" ")}`] : [];
+        }
+      )
     );
     expect(offenders).toEqual([]);
   });

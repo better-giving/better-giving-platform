@@ -25,10 +25,7 @@ export function AlreadyRegistered({ name, onClose }: Props) {
       <p className="text-gray-11 text-pretty mt-3">
         {name} already has an account on Better Giving. Ask an existing admin to
         invite you, or email{" "}
-        <a
-          href={`mailto:${EMAILS.support}`}
-          className="text-gray-12 font-bold underline"
-        >
+        <a href={`mailto:${EMAILS.support}`} className="link font-bold">
           {EMAILS.support}
         </a>{" "}
         for help getting access.

@@ -504,7 +504,8 @@ function CampaignForm({
               classes={{
                 // a cell of the Increments subgrid: the "Amount" column header
                 // is the visible label
-                container: "grid w-24 grid-rows-subgrid row-span-2 sm:w-28",
+                container:
+                  "grid w-24 grid-rows-subgrid row-span-2 *:contents sm:w-28",
                 label: "sr-only",
                 input: "h-full font-medium",
               }}

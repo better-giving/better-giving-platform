@@ -141,7 +141,7 @@ export default function Page({
           <p className="mt-4 text-sm/relaxed text-gray-11 text-pretty">
             Sourced from each platform's public pricing and product pages. Last
             verified {long_date_of(verified)}. Spot an error?{" "}
-            <a href={`mailto:${EMAILS.support}`} className="link underline">
+            <a href={`mailto:${EMAILS.support}`} className="link">
               Tell us
             </a>{" "}
             and we fix it within 48 hours.
