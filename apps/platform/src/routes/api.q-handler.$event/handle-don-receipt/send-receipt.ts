@@ -25,5 +25,6 @@ export const send_receipt = async (d: IDonation) => {
 
   const { node, subject } = donation_receipt.template(x);
   const res = await send_email_or_throw({ node, subject, to: [d.from_email] });
-  console.info("sent receipt:", res.id, x);
+  // ids only: the receipt can hold the donor's private gift link
+  console.info("sent receipt:", res.id, d.id);
 };

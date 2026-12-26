@@ -93,6 +93,8 @@ vi.mock("$/kit/queue", () => ({ enqueue, schedule }));
 
 // --- imports (after mocks) ---
 
+import { render } from "react-email";
+import { handle_don_receipt } from "#/routes/api.q-handler.$event/handle-don-receipt";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action, loader } from "./api";
 
@@ -1647,6 +1649,22 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
       ]);
     }
   );
+
+  test("a settled pledge's receipt opens the gift's page on the nonprofit's own site", async () => {
+    const pledge_id = await seed_pledge("stock");
+    const gift_url = "https://freegan.better.giving/gift/tok_1";
+    await test_db.current!.db.update(partner_payments).set({ gift_url });
+    await settle({ from: "stocks", pledge_id, received_on: "2026-11-30" });
+
+    await handle_don_receipt(enqueued("don-sttl-receipt")[0]!.payload);
+
+    expect(send_email_or_throw).toHaveBeenCalledTimes(1);
+    const { node, to } = send_email_or_throw.mock.calls[0]![0];
+    expect(to).toEqual(["donor@test.com"]);
+    const html = await render(node);
+    expect(html).toContain(`href="${gift_url}"`);
+    expect(html).not.toContain(`/donations/${pledge_id}`);
+  });
 
   test("a second settlement of the same pledge is refused and adds nothing", async () => {
     const pledge_id = await seed_pledge("stock");

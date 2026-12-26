@@ -859,8 +859,15 @@
     {
       "idx": 122,
       "version": "7",
-      "when": 1798273977636,
-      "tag": "0122_partner_pledges",
+      "when": 1798273484848,
+      "tag": "0122_partner_gift_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798275210377,
+      "tag": "0123_partner_pledges",
       "breakpoints": true
     }
   ]

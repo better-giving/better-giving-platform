@@ -55,6 +55,8 @@ const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { hosted_sites } = await import("$/pg/schema/hosted-sites");
+const { partner_gift_url } = await import("$/pg/queries/partner-payment");
 const { mint_key } = await import("$/partner/keys");
 const { action } = await import("./payments");
 const { action: told_action } = await import("./payments.$id.told");
@@ -320,6 +322,48 @@ describe("POST /payments, a pledge", () => {
       expect(res.status).toBe(422);
       expect(await res.json()).toMatchObject({ code: "unsupported" });
       expect(await db().select().from(donations)).toHaveLength(0);
+    }
+  );
+});
+
+describe("POST /payments, a pledge's gift_url", () => {
+  const GIFT_URL = "https://river.better.giving/gift/tok_1";
+  const seed_with_site = async () => {
+    const { npo, key } = await seed();
+    await db()
+      .insert(hosted_sites)
+      .values({ npo_id: npo.id, label: "river", state: "live" });
+    return key;
+  };
+
+  test.each(["stock", "ira_qcd"] as const)(
+    "a %s pledge keeps the gift's page on the nonprofit's own site, and never answers it",
+    async (method) => {
+      const key = await seed_with_site();
+
+      const res = await post(key, BODY[method]({ gift_url: GIFT_URL }));
+
+      expect(res.status).toBe(200);
+      const made = await res.text();
+      expect(await partner_gift_url(JSON.parse(made).id)).toBe(GIFT_URL);
+      expect(made).not.toContain("tok_1");
+    }
+  );
+
+  test.each(["stock", "ira_qcd"] as const)(
+    "a %s pledge with a page on another host is refused, and pledges nothing",
+    async (method) => {
+      const key = await seed_with_site();
+
+      const res = await post(
+        key,
+        BODY[method]({ gift_url: "https://evil.example.com/gift/tok_1" })
+      );
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).errors).toMatchObject([{ path: "gift_url" }]);
+      expect(await db().select().from(donations)).toHaveLength(0);
+      expect(await db().select().from(partner_payments)).toHaveLength(0);
     }
   );
 });

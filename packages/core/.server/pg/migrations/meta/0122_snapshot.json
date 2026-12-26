@@ -1,5 +1,5 @@
 {
-  "id": "8edf4ea1-885f-4c2a-a364-2e252ea4dbec",
+  "id": "5c1696d0-d902-48ed-bd54-af6a58b31337",
   "prevId": "1c2529bf-c9ba-45ea-8e90-5cb36870ce9e",
   "version": "7",
   "dialect": "postgresql",
@@ -7585,12 +7585,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "told_at": {
-          "name": "told_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": false
-        },
         "recurring_id": {
           "name": "recurring_id",
           "type": "text",
@@ -7612,6 +7606,12 @@
         "contribution_row": {
           "name": "contribution_row",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gift_url": {
+          "name": "gift_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -7739,7 +7739,7 @@
       "checkConstraints": {
         "partner_payments_method_check": {
           "name": "partner_payments_method_check",
-          "value": "\"partner_payments\".\"method\" in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd')"
+          "value": "\"partner_payments\".\"method\" in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto')"
         },
         "partner_payments_currency_upper_check": {
           "name": "partner_payments_currency_upper_check",

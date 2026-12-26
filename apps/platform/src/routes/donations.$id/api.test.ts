@@ -1,3 +1,4 @@
+import { createFormData } from "remix-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 
@@ -8,6 +9,7 @@ const m = vi.hoisted(() => ({
   match_event_get: vi.fn(),
   get_session: vi.fn(),
   cookie_parse: vi.fn(),
+  partner_gift_url: vi.fn(),
 }));
 
 vi.mock("$/pg/db", () => ({
@@ -25,6 +27,9 @@ vi.mock("$/pg/queries/match", () => ({
 vi.mock("$/pg/queries/donation-message", () => ({
   donation_message_put: vi.fn(),
 }));
+vi.mock("$/pg/queries/partner-payment", () => ({
+  partner_gift_url: m.partner_gift_url,
+}));
 vi.mock("$/pg/queries/user", () => ({ npo_admins: vi.fn() }));
 vi.mock("$/email", () => ({ send_email: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
@@ -40,7 +45,9 @@ vi.mock("#/.server/auth", async () => ({
 // --- imports (after mocks hoisted) ---
 
 import { to_auth } from "#/.server/auth";
+import { donation_update } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
+import { open_match_event } from "$/pg/queries/match";
 import { action, loader } from "./api";
 
 const DON_ID = "don-001";
@@ -120,8 +127,11 @@ const call = (id = DON_ID) =>
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   vi.mocked(to_auth).mockClear();
+  vi.mocked(donation_update).mockClear();
+  vi.mocked(open_match_event).mockClear();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
+  m.partner_gift_url.mockResolvedValue(null);
   m.cookie_parse.mockResolvedValue(null);
   m.get_session.mockResolvedValue({ user: undefined });
 });
@@ -299,5 +309,68 @@ describe("donation thank-you action", () => {
       expect.anything(),
       expect.objectContaining({ amount: 250 })
     );
+  });
+});
+
+describe("a gift with its page on the nonprofit's own site", () => {
+  const SITE = "https://hope.better.giving";
+  const GIFT_URL = `${SITE}/gift/tok_1`;
+
+  beforeEach(() => {
+    m.partner_gift_url.mockResolvedValue(GIFT_URL);
+  });
+
+  it("sends the signed-in donor to it", async () => {
+    m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+
+    const res = await call().catch((e: Response) => e);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(GIFT_URL);
+  });
+
+  it.each([
+    ["an anonymous visitor", undefined],
+    ["a signed-in user who is not the donor", { email: "other@test.com" }],
+  ])("gives %s the site's address and nothing of the link", async (_, user) => {
+    m.get_session.mockResolvedValue({ user });
+
+    const d = await call();
+
+    expect(d).toMatchObject({ is_donor: false, site_url: SITE });
+    expect(JSON.stringify(d)).not.toContain("tok_1");
+    for (const k of Object.keys(DONOR_PRIVATE)) expect(d).not.toHaveProperty(k);
+  });
+
+  it.each([
+    { type: "public_msg", msg: "hello" },
+    { type: "private_msg", msg: "hello" },
+    { type: "tribute", full_name: "Grandma" },
+    { type: "employer", company_name: "Acme" },
+    { type: "filed" },
+  ])("refuses the donor's own $type write", async (fields) => {
+    m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+    m.donation_get.mockResolvedValue({
+      ...don,
+      tribute: undefined,
+      from_company_name: undefined,
+      from_public_msg_to_npo: undefined,
+      from_private_msg_to_npo: undefined,
+    });
+
+    await expect(
+      (action as any)({
+        ...doc_args(
+          new Request(`https://app.test/donations/${DON_ID}`, {
+            method: "POST",
+            body: createFormData(fields),
+          })
+        ),
+        params: { id: DON_ID },
+        context: {},
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(donation_update).not.toHaveBeenCalled();
+    expect(open_match_event).not.toHaveBeenCalled();
   });
 });

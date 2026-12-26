@@ -262,6 +262,10 @@ export const partner_payments = pgTable(
     // from before this column: `attribution.contribution_offered` holds the
     // same answer there, and is what settlement reads
     contribution_row: boolean("contribution_row"),
+    // the donor's private page for this payment on the nonprofit's own site,
+    // when the site sent one. whoever holds it can open the gift, so it goes
+    // only to the gift's own donor, never into an answer, an event or a log
+    gift_url: text("gift_url"),
     // `donation_id` once the payment is recorded, null before. an unrecorded
     // claim holds an id minted ahead of its donation row, which a foreign key
     // on `donation_id` itself would refuse; this column holds the key to the

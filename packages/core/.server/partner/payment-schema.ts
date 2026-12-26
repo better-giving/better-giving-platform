@@ -53,6 +53,16 @@ const shares = v.pipe(
   )
 );
 
+/** the donor's page for a gift on the nonprofit's own site. `create_gift`
+ * checks that the host is that site's */
+const gift_url = v.pipe(
+  $req,
+  v.regex(
+    /^https:\/\/[a-z0-9.-]+\/gift\/[A-Za-z0-9_-]+$/,
+    "Must be https://<the site's address>/gift/<token>."
+  )
+);
+
 /** `POST /payments`, as the contract names it. a field the contract doesn't
  * name is ignored: additions stay inside v1 */
 export const payment_request = v.object({
@@ -98,6 +108,7 @@ export const payment_request = v.object({
   ),
   custodian: v.optional(mail_text),
   reference: v.optional(mail_text),
+  gift_url: v.optional(gift_url),
 });
 
 export type PaymentRequest = v.InferOutput<typeof payment_request>;

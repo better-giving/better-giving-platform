@@ -74,6 +74,9 @@ export const hosted_sites = pgTable(
     // the first time the site was ready. unlike `ready_at` it is never cleared,
     // so a later repair takes nobody's admin away
     opened_at: timestamptz("opened_at"),
+    // when the nonprofit's old donation forms were handed to the site's.
+    // nothing reads or writes it yet
+    forms_moved_at: timestamptz("forms_moved_at"),
     // claimed just before the welcome email is sent, so it is sent once;
     // cleared again if that send fails, whatever the site's state
     welcomed_at: timestamptz("welcomed_at"),
