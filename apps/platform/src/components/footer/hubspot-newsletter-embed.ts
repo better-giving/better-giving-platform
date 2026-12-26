@@ -46,6 +46,8 @@ declare global {
     hbspt?: {
       forms?: HubspotFormsApi;
     };
+    /** calls waiting for HubSpot's tracking script, which runs them when it starts */
+    _hsq?: unknown;
   }
 }
 
@@ -513,6 +515,21 @@ function set_form_submitting(
 }
 
 /**
+ * HubSpot's form reads the cookies of HubSpot's tracking script and sends them
+ * with a sign-up. Removes them, whichever level of the domain holds them.
+ */
+function clear_hubspot_tracking_cookies() {
+  const labels = window.location.hostname.split(".");
+  const domains = labels.map((_, i) => `; domain=${labels.slice(i).join(".")}`);
+  for (const name of ["hubspotutk", "__hstc", "__hssc", "__hssrc"]) {
+    for (const domain of ["", ...domains]) {
+      // oxlint-disable-next-line unicorn/no-document-cookie -- cookieStore is missing in older browsers
+      document.cookie = `${name}=; max-age=0; path=/${domain}`;
+    }
+  }
+}
+
+/**
  * Mounts the live HubSpot newsletter form inside a dedicated child node of
  * `container` and returns a cleanup function that detaches it and prevents
  * stale callbacks or duplicate embeds across modal toggles and route changes.
@@ -520,7 +537,12 @@ function set_form_submitting(
 export function mount_hubspot_newsletter_form(
   container: HTMLElement,
   callbacks: HubspotMountCallbacks,
-  opts?: { load_timeout_ms?: number; submit_timeout_ms?: number }
+  opts?: {
+    load_timeout_ms?: number;
+    submit_timeout_ms?: number;
+    /** keeps the sign-up apart from what HubSpot tracked on other pages */
+    untracked?: boolean;
+  }
 ): () => void {
   const load_timeout_ms = opts?.load_timeout_ms ?? DEFAULT_LOAD_TIMEOUT_MS;
   const submit_timeout_ms =
@@ -571,6 +593,7 @@ export function mount_hubspot_newsletter_form(
     .then((forms) => {
       if (disposed) return;
       try {
+        if (opts?.untracked) clear_hubspot_tracking_cookies();
         instance = forms.create({
           region: HUBSPOT_NEWSLETTER.region,
           portalId: HUBSPOT_NEWSLETTER.portal_id,
@@ -701,6 +724,9 @@ export function mount_hubspot_newsletter_form(
       .querySelector<HTMLStyleElement>(`style[${STYLE_ATTR}="${target_id}"]`)
       ?.remove();
     target.remove();
+    // the form queued its views and clicks here, for a tracking script that
+    // starts on a later page
+    if (opts?.untracked) delete window._hsq;
   };
 }
 

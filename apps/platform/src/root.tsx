@@ -6,6 +6,7 @@ import { metas } from "#/helpers/seo";
 import { use_route_focus } from "#/hooks/use-route-focus";
 import type { Route } from "./+types/root";
 import laira from "./assets/images/flying-character.webp";
+import { open_donation_page } from "./use-consent";
 import tailwind from "./index.css?url";
 
 export const links: LinksFunction = () => [
@@ -18,6 +19,10 @@ export const links: LinksFunction = () => [
 ];
 
 export const meta: MetaFunction = () => metas({});
+
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
+  open_donation_page,
+];
 
 export { action } from "./root-action";
 export { Layout } from "./root-layout";
