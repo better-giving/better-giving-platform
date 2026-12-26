@@ -35,10 +35,9 @@ test("the older widget keeps its pasted heading over the site's main form", asyn
   await expect
     .element(screen.getByRole("heading", { name: "Give today" }))
     .toBeVisible();
-  const frame = screen
-    .getByTitle("Donate to Harbor Nonprofit")
-    .element() as HTMLIFrameElement;
-  const src = new URL(frame.src);
+  const frame = screen.getByTitle("Donate to Harbor Nonprofit");
+  await expect.element(frame).toBeInTheDocument();
+  const src = new URL((frame.element() as HTMLIFrameElement).src);
   expect(src.origin + src.pathname).toBe("https://harbor.invalid/forms/main");
   expect(src.searchParams.get("embed")).toBe("20");
 });

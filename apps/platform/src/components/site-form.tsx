@@ -77,6 +77,9 @@ export function SiteForm({ url, embed_id, name, host_origin }: ISiteForm) {
     };
     window.addEventListener("message", on_message);
 
+    // `form-embed.js` leaves its frame at the browser's 150px until told
+    if (framed) to_host({ type: "resize", height: START_HEIGHT });
+
     // loaded only once this page listens: the form says its height as it draws
     site.searchParams.set("parent_origin", window.location.origin);
     site.searchParams.set("embed", embed_id);

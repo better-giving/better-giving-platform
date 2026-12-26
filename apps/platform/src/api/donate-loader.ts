@@ -52,7 +52,8 @@ const donate_data = async (
       ? await npo_program_get(pid)
       : undefined;
 
-  // a gift to a program stays on Platform: the site has no program to credit
+  // a program gift on the donate page stays on Platform: the site has no
+  // program to credit
   if (to_site && !program) {
     // a failed lookup serves the page, as the org loader does
     let site = null;

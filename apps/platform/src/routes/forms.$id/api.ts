@@ -18,7 +18,8 @@ export interface IRecipient {
   donor_address_required?: boolean;
 }
 
-// the anonymous, cdn-cached payload: only what the donation widget renders
+// the anonymous payload, cdn-cached unless it names a hosted site's form: only
+// what the donation widget renders
 type FormPublic = Pick<
   FormRow,
   | "id"

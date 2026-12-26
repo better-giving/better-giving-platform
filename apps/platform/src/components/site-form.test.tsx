@@ -33,11 +33,13 @@ const mount = async (site = "https://whales.invalid") => {
         data: { form_id: "old-1", ...data },
       })
     );
+  // the starting height, sent before the site says anything
+  to_host.mockClear();
   return { frame, says, to_host };
 };
 
 describe("the hosted site's form on an old embed address", () => {
-  test("tells the site who frames it, and which embed it is", async () => {
+  test("tells the site who frames it and which embed it is, and lets it take Apple Pay and Google Pay", async () => {
     const { frame } = await mount();
 
     const sp = new URL(frame.src).searchParams;
@@ -52,6 +54,13 @@ describe("the hosted site's form on an old embed address", () => {
     says({ type: "resize", height: 731 });
 
     await vi.waitFor(() => expect(frame.offsetHeight).toBe(731));
+    // the placeholder is gone, so a donor's click reaches the form
+    await vi.waitFor(() => {
+      const r = frame.getBoundingClientRect();
+      expect(
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      ).toBe(frame);
+    });
     expect(to_host).toHaveBeenCalledExactlyOnceWith(
       { type: "resize", height: 731, form_id: "old-1" },
       HOST
