@@ -6,7 +6,7 @@ import { report_error } from "@/errors/report";
 import { resp, search } from "@/helpers/https";
 import type { IProgram } from "@/npo";
 import { program_id } from "@/npo/schema";
-import { hosted_site_of } from "$/hosting/public";
+import { hosted_site_of, site_form_of } from "$/hosting/public";
 import { db } from "$/pg/db";
 import {
   type INpoPublic,
@@ -25,6 +25,8 @@ export interface DonateData {
   base_url: string;
   /** the `:id` segment the visitor used — numeric id or org slug */
   arrived: string;
+  /** the address of the hosted site's main form, for the widget to show */
+  site_form?: string;
 }
 
 const donate_data = async (
@@ -50,7 +52,8 @@ const donate_data = async (
       ? await npo_program_get(pid)
       : undefined;
 
-  // a gift to a program stays on Platform: the site has no program to credit
+  // a program gift on the donate page stays on Platform: the redirect goes to
+  // the site's home page and would drop the program
   if (to_site && !program) {
     // a failed lookup serves the page, as the org loader does
     let site = null;
@@ -77,9 +80,14 @@ const donate_data = async (
     user,
     base_url: url.origin,
     arrived: params.id ?? String(id),
+    site_form: to_site
+      ? undefined
+      : ((await site_form_of(db, id, null)) ?? undefined),
   } satisfies DonateData);
 };
 
+/** the widget's: it sits in a frame on the nonprofit's website, so it is never
+ * redirected, and shows the site's main form when `site_form_of` gives one */
 export const loader = (args: LoaderFunctionArgs) => donate_data(args, false);
 
 /** `loader`, but a nonprofit with a hosted, ready site sends the donor there */
