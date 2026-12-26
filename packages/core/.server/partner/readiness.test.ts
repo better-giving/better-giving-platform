@@ -172,6 +172,8 @@ const RAIL_METHOD: Record<Rail, DonateMethodId> = {
   venmo: "stripe",
   daf: "daf",
   crypto: "crypto",
+  stock: "stocks",
+  ira_qcd: "ira_qcd",
 };
 const RAIL_NAMES = Object.keys(RAIL_METHOD) as Rail[];
 
@@ -232,6 +234,8 @@ describe("readiness", () => {
       ach: [],
       daf: [],
       crypto: [],
+      stock: [],
+      ira_qcd: [],
     });
     expect(r.coins).toEqual(
       accepted_coins().map((c) => ({ ...c, memo_required: false }))
@@ -269,6 +273,8 @@ describe("readiness", () => {
       // chariot grants whole dollars, so checkout tops the total up to one
       daf: { percent: fee_terms.daf.rate, fixed_minor: 0, round_up_minor: 100 },
       crypto: { percent: fee_terms.crypto.rate, fixed_minor: 0 },
+      stock: { percent: 0, fixed_minor: 0 },
+      ira_qcd: { percent: 0, fixed_minor: 0 },
     });
     expect(r.charges_enabled).toBe(true);
   });
@@ -302,7 +308,7 @@ describe("readiness", () => {
     const r = await read(npo_id);
 
     expect(new Set(Object.values(RAIL_METHOD))).toEqual(
-      new Set(all_method_ids.filter((m) => m !== "stocks" && m !== "ira_qcd"))
+      new Set(all_method_ids)
     );
     for (const rail of RAIL_NAMES) {
       expect(r.rails[rail], rail).toEqual({ state: "active", offered: true });
@@ -318,6 +324,8 @@ describe("readiness", () => {
       venmo: [],
       daf: [],
       crypto: [],
+      stock: [],
+      ira_qcd: [],
     });
   });
 
@@ -384,6 +392,16 @@ describe("readiness", () => {
     expect(r.rails.card).toEqual({ state: "unrequested", offered: false });
     expect(r.charges_enabled).toBe(false);
     expect(Object.values(r.intervals).flat()).toEqual([]);
+  });
+
+  test("stock and ira gifts alone are offered, and charge no donor online", async () => {
+    const npo_id = await seed_tenant({ donate_methods: ["stocks", "ira_qcd"] });
+
+    const r = await read(npo_id);
+
+    expect(r.rails.stock).toEqual({ state: "active", offered: true });
+    expect(r.rails.ira_qcd).toEqual({ state: "active", offered: true });
+    expect(r.charges_enabled).toBe(false);
   });
 
   test("without paypal's client id, paypal and venmo are inactive and its client is not served", async () => {
@@ -517,7 +535,14 @@ describe("readiness", () => {
 });
 
 const STRIPE_RAILS = ["card", "ach", "apple_pay", "google_pay"] as const;
-const OTHER_RAILS = ["paypal", "venmo", "daf", "crypto"] as const;
+const OTHER_RAILS = [
+  "paypal",
+  "venmo",
+  "daf",
+  "crypto",
+  "stock",
+  "ira_qcd",
+] as const;
 
 describe("rails on the connected stripe account", () => {
   const states_of = async (over: Parameters<typeof seed_npo>[1]) => {

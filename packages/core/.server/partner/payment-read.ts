@@ -9,6 +9,7 @@ import { dists } from "../pg/schema/dist";
 import { donation_settlements, donations } from "../pg/schema/donation";
 import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
 import { allocation_row } from "./dashboard/rows";
+import { is_pledge_method } from "./payment-schema";
 
 /** `n` in its shortest round-trip digits as a plain decimal string, never in
  * exponent form. not `toFixed`: past a double's precision it prints binary
@@ -102,6 +103,7 @@ export async function payment_of(
       coin: donations.currency,
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       settled_on: donation_settlements.date,
+      given_on: donations.created_at,
       updated_at: donations.updated_at,
       dist_status: dists.status,
       net: dists.net,
@@ -173,8 +175,14 @@ export async function payment_of(
     fee: null,
     net_usd: row.net === null ? null : decimal_str(row.net),
     fees_usd: dist ? fees_of(row) : null,
-    // the settlement's date stays put when a refund changes the payment
-    occurred_at: new Date(row.settled_on ?? row.updated_at).toISOString(),
+    // the settlement's date stays put when a refund changes the payment. staff
+    // record a pledge after it arrives, so a pledge takes its donation's date,
+    // which is the day it arrived
+    occurred_at: new Date(
+      row.settled_on && is_pledge_method(row.method)
+        ? row.given_on
+        : (row.settled_on ?? row.updated_at)
+    ).toISOString(),
     ...(arrival && { arrival }),
     ...split_of(row.status, dist),
   };

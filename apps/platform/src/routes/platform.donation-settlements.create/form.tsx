@@ -33,6 +33,7 @@ import {
   type INpoOpt,
   is_bank_method,
   type TBankStep,
+  takes_pledge,
   type TFrom,
   type TReceiptTo,
 } from "./types";
@@ -40,6 +41,10 @@ import {
 /** a match that names a gift takes its recipient from that gift, fund or npo alike */
 const gift_decides = (o: { from: string; for_donation_id?: string }) =>
   o.from === "match" && !!o.for_donation_id?.trim();
+
+/** a pledge names its own nonprofit and donor */
+const pledge_decides = (o: { from: TFrom; pledge_id?: string }) =>
+  takes_pledge(o.from) && !!o.pledge_id?.trim();
 
 const email_rule = v.pipe(v.string(), v.email());
 
@@ -69,12 +74,24 @@ const legacy_fields = {
   net: v.pipe(v.string(), v.nonEmpty("Enter a valid amount")),
   reference: v.pipe(v.string(), v.nonEmpty("Enter a reference ID")),
   for_donation_id: v.optional(v.string(), ""),
+  pledge_id: v.optional(v.string(), ""),
 };
 
 const legacy_schema = v.object({ ...legacy_fields, npo: npo_opt });
 const legacy_schema_gift_decides = v.object({
   ...legacy_fields,
   npo: v.optional(npo_opt),
+});
+const legacy_schema_pledge = v.object({
+  ...legacy_schema_gift_decides.entries,
+  received_on: v.pipe(
+    v.string(),
+    v.nonEmpty("Enter the date the gift was received."),
+    v.check(
+      (day) => day <= local_today_iso(),
+      "Date can't be later than today."
+    )
+  ),
 });
 
 /**
@@ -86,7 +103,11 @@ const resolver: Resolver<IFormValues> = (values, ctx, opts) => {
     return { values, errors: {} };
   }
   return valibotResolver(
-    gift_decides(values) ? legacy_schema_gift_decides : legacy_schema
+    pledge_decides(values)
+      ? legacy_schema_pledge
+      : gift_decides(values)
+        ? legacy_schema_gift_decides
+        : legacy_schema
   )(values, ctx, opts);
 };
 
@@ -96,6 +117,8 @@ const sub_line = (text: string) => (
 
 interface IFormProps {
   defaults: IFormValues;
+  /** a stock or IRA pledge was made, so the form can take one */
+  has_pledges: boolean;
   initial_step?: TBankStep;
   focus_reference?: boolean;
   on_reference_focused?: () => void;
@@ -109,6 +132,7 @@ interface IFormProps {
 
 export function SettleForm({
   defaults,
+  has_pledges,
   initial_step = "bank",
   focus_reference = false,
   on_reference_focused,
@@ -147,7 +171,10 @@ export function SettleForm({
   const receipt_to = useWatch({ control, name: "receipt_to" });
   const for_donation_id = useWatch({ control, name: "for_donation_id" });
 
+  const pledge_id = useWatch({ control, name: "pledge_id" });
+
   const bank = is_bank_method(from);
+  const from_pledge = pledge_decides({ from, pledge_id });
   const from_gift = gift_decides({ from, for_donation_id });
 
   const [bank_step, set_bank_step] = useState<TBankStep>(initial_step);
@@ -335,7 +362,7 @@ export function SettleForm({
             <div>
               <NpoSelector
                 label="Nonprofit"
-                required={!from_gift}
+                required={!from_gift && !from_pledge}
                 value={npo_field.value}
                 on_change={npo_field.onChange}
               />
@@ -343,6 +370,11 @@ export function SettleForm({
                 <p className="text-gray-11 text-sm mt-1">
                   Optional — the donation below decides where this goes. A gift
                   to a fund is settled across the fund&apos;s nonprofits.
+                </p>
+              )}
+              {from_pledge && (
+                <p className="text-gray-11 text-sm mt-1">
+                  The pledge below decides the nonprofit and the donor.
                 </p>
               )}
               {legacy_errors.npo && (
@@ -411,6 +443,30 @@ export function SettleForm({
                 placeholder="e.g. 7c3f9a2e-..."
                 classes={{ input: "w-full" }}
                 error={legacy_errors.for_donation_id?.message}
+              />
+            )}
+
+            {has_pledges && takes_pledge(from) && (
+              <Field
+                {...register("pledge_id")}
+                label="Pledge donation ID"
+                sub={sub_line(
+                  "For a stock or IRA gift pledged on a nonprofit's own site: the Donation ID in the email that said it was coming, or on its row in Donations under the Awaiting funds status. Leave empty for any other gift."
+                )}
+                placeholder="e.g. 7c3f9a2e-..."
+                classes={{ input: "w-full" }}
+              />
+            )}
+
+            {from_pledge && (
+              <DateField
+                name="received_on"
+                label="Date received"
+                sub="The donor is emailed a tax receipt with this date. Balances use today."
+                required
+                value={received_on_field.value}
+                onChange={received_on_field.onChange}
+                error={legacy_errors.received_on?.message}
               />
             )}
 

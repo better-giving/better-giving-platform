@@ -71,6 +71,15 @@ describe("donation receipt mail", () => {
     expect(text).not.toContain("the full amount you paid");
   });
 
+  test("an ira gift's receipt makes no deduction claim", async () => {
+    const text = await receipt_text("ira_qcd");
+
+    expect(text).toContain(
+      "No goods or services are provided to you in exchange for your gift."
+    );
+    expect(text).not.toContain("the full amount you paid");
+  });
+
   test.each(["stripe:card", "cheque", "ach", "wire"])(
     "a %s receipt keeps the full-amount deduction line and no gift type",
     async (via) => {

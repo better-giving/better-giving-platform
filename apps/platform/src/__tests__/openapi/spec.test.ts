@@ -1078,6 +1078,8 @@ describe("fee_rules against the checkout's fee", () => {
     if (rail === "crypto") {
       return min_fee_allowance(usd, fee_terms.crypto.rate) * 100;
     }
+    // a stock or ira gift's checkout has no fee to cover
+    if (rail === "stock" || rail === "ira_qcd") return 0;
     const terms = {
       card: fee_terms.stripe,
       apple_pay: fee_terms.stripe,
@@ -1125,7 +1127,7 @@ describe("fee_rules against the checkout's fee", () => {
     expect(documented_fee(rules.ach, 100_000)).toBe(500);
   });
 
-  test("the rule's rounding fields: cents on stripe's rails, whole dollars on daf, none on paypal, venmo and crypto", async () => {
+  test("the rule's rounding fields: cents on stripe's rails, whole dollars on daf, none on the others", async () => {
     const rules = await rule_of();
     // the daf's 100 is tied to checkout's whole_dollar_amounts by the formula
     // test above and the worked gifts below
@@ -1142,6 +1144,8 @@ describe("fee_rules against the checkout's fee", () => {
       venmo: undefined,
       daf: 100,
       crypto: undefined,
+      stock: undefined,
+      ira_qcd: undefined,
     });
   });
 

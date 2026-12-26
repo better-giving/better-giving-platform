@@ -40,6 +40,8 @@ export const RAILS = [
   "venmo",
   "daf",
   "crypto",
+  "stock",
+  "ira_qcd",
 ] as const;
 export type Rail = (typeof RAILS)[number];
 
@@ -76,6 +78,8 @@ interface IRail {
   /** a nonprofit's connected stripe account, when it has one, can hold the
    * rail back (`connect_status`); paypal, daf and crypto have no such account */
   connected_account?: true;
+  /** the donor sends it through their broker or custodian: nothing is charged */
+  pledge?: true;
 }
 
 const has_stripe = () => !!stripe_pk;
@@ -88,6 +92,13 @@ const card_like: IRail = {
   round_up_minor: 1,
   recurring: true,
   connected_account: true,
+};
+
+const pledged: Omit<IRail, "method"> = {
+  configured: () => true,
+  fee: { rate: 0 },
+  recurring: false,
+  pledge: true,
 };
 
 // in apps/platform/src/components/donation, paypal and venmo mount inside the
@@ -130,6 +141,8 @@ const RAIL: Record<Rail, IRail> = {
     fee: fee_terms.crypto,
     recurring: false,
   },
+  stock: { ...pledged, method: "stocks" },
+  ira_qcd: { ...pledged, method: "ira_qcd" },
 };
 
 const INTERVAL: Partial<Record<TFrequency, Interval>> = {
@@ -249,7 +262,7 @@ function body_of(
     return { state: s, offered: s === "active" };
   });
   return {
-    charges_enabled: Object.values(rails).some((r) => r.offered),
+    charges_enabled: RAILS.some((x) => rails[x].offered && !RAIL[x].pledge),
     currencies: [usd_option.code],
     sponsor: {
       legal_name: LEGAL_NAME,

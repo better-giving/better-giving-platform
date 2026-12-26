@@ -38,6 +38,8 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
   is_securities?: boolean;
+  /** is a gift from the donor's IRA, whose receipt makes no deduction claim */
+  is_ira_qcd?: boolean;
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
@@ -203,7 +205,7 @@ function Jsx(d: IData) {
         {LEGAL_NAME} ({APP_NAME}) is a US 501(c)(3) tax-exempt nonprofit with
         EIN {EIN}, {ADDRESS}.
         {d.tax_receipt_id &&
-          (d.is_securities
+          (d.is_securities || d.is_ira_qcd
             ? " No goods or services are provided to you in exchange for your gift."
             : " No goods or services are provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes.")}
         {n_grants > 0 &&

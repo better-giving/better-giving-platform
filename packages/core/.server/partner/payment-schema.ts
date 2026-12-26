@@ -10,14 +10,48 @@ export const METHODS = [
   "venmo",
   "daf",
   "crypto",
+  "stock",
+  "ira_qcd",
 ] as const;
 export type Method = (typeof METHODS)[number];
+
+/** the methods a donor sends through their own broker or IRA custodian: no
+ * processor charges them, and staff record what arrives */
+export const PLEDGE_METHODS = [
+  "stock",
+  "ira_qcd",
+] as const satisfies readonly Method[];
+export type PledgeMethod = (typeof PLEDGE_METHODS)[number];
+
+export const is_pledge_method = (method: string): method is PledgeMethod =>
+  (PLEDGE_METHODS as readonly string[]).includes(method);
 
 const minor = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
 const named = v.object({ id: $req, name: $ });
 
 const origin = v.pipe($req, v.url());
+
+/** a name or code staff read in a mail: never a link, so no `:` or `@`, and no
+ * `word.tld`, which a mail client turns into one ("T. Rowe" keeps its space).
+ * an accent is a letter, or a mark (`\p{M}`) typed after one */
+const mail_text = v.pipe(
+  $req,
+  v.maxLength(100),
+  v.regex(
+    /^(?!.*[\p{L}\p{M}\d-]\.\p{L}{2,})[\p{L}\p{M}\d &'‘’.,()*/-]+$/u,
+    "Use letters, numbers, spaces and & ' . , ( ) * / - only, and no web address"
+  )
+);
+
+/** a count of shares, as decimal text */
+const shares = v.pipe(
+  v.string(),
+  v.regex(
+    /^(?=.*[1-9])\d{1,8}(\.\d{1,6})?$/,
+    "Must be over 0, with up to 8 digits before the point and 6 after"
+  )
+);
 
 /** the donor's page for a gift on the nonprofit's own site. `create_gift`
  * checks that the host is that site's */
@@ -65,6 +99,21 @@ export const payment_request = v.object({
   campaign: v.optional(named),
   program: v.optional(named),
   authorized_session_id: v.optional($req),
+  stock: v.optional(
+    v.object({
+      ticker: v.pipe(
+        v.string(),
+        v.regex(
+          /^[A-Za-z0-9.-]{1,10}$/,
+          "Must be 1 to 10 letters, digits, dots or hyphens."
+        )
+      ),
+      shares,
+      contribution_shares: v.optional(shares),
+    })
+  ),
+  custodian: v.optional(mail_text),
+  reference: v.optional(mail_text),
   gift_url: v.optional(gift_url),
 });
 

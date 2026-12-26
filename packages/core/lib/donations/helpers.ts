@@ -117,6 +117,7 @@ export const via_name = (via: string): string => {
   // token itself is what `match_funnel` filters on and means nothing outside pg.
   if (via === "match") return "Employer match";
   if (via === "stocks") return "Stocks";
+  if (via === "ira_qcd") return "IRA / QCD";
   if (via === "unknown") return "Unknown";
   if (via.startsWith("stripe")) {
     const [_, method] = via.split(":");
