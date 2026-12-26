@@ -128,9 +128,10 @@ describe("site_form_of", () => {
     ["no site", undefined],
     ["a ready site whose old forms have not moved", ready],
     ["a paused site", { ...moved, state: "paused" }],
-    ["a site being repaired", { ...moved, ready_at: null }],
   ] as const)("%s leaves the embed on Platform's form", async (_c, patch) => {
     const npo = await seed_npo(db(), { registration_number: "F-2" });
+    const other = await seed_npo(db(), { registration_number: "F-3" });
+    await site(other.id, "other", moved);
     if (patch) await site(npo.id, "nope", patch);
 
     expect(

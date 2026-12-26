@@ -407,8 +407,8 @@ describe("which loader each donate route takes", () => {
     expect(page.loader).toBe(site_loader);
   });
 
-  // a redirect would load the hosted site inside the nonprofit's iframe
-  it("the embedded widget takes the one that stays on Platform", async () => {
+  // a redirect would show the site's home page in the nonprofit's iframe
+  it("the embedded widget takes the one that never redirects", async () => {
     const widget = await import("#/routes/donate-widget.$id/route");
 
     expect(widget.loader).toBe(loader);

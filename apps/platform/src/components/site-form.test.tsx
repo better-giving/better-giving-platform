@@ -4,14 +4,14 @@ import { SiteForm } from "./site-form";
 
 const HOST = "https://charity.example";
 
-const mount = async () => {
+const mount = async (site = "https://whales.invalid") => {
   // the runner's page frames this one, as a nonprofit's website would
   const to_host = vi
     .spyOn(window.parent, "postMessage")
     .mockImplementation(() => {});
   const screen = await render(
     <SiteForm
-      url={`${window.location.origin}/forms/frm_a`}
+      url={`${site}/forms/frm_a`}
       embed_id="old-1"
       name="Whales"
       host_origin={HOST}
@@ -24,7 +24,7 @@ const mount = async () => {
     data: object,
     from: { source: Window | null; origin: string } = {
       source: frame.contentWindow,
-      origin: window.location.origin,
+      origin: site,
     }
   ) =>
     window.dispatchEvent(
@@ -58,8 +58,9 @@ describe("the hosted site's form on an old embed address", () => {
     );
   });
 
-  test("asks the nonprofit's page to go to the page after giving, and answers the site when it does", async () => {
-    const { frame, says, to_host } = await mount();
+  test("asks the nonprofit's page to go to the thank-you page, and answers the site when it does", async () => {
+    // the browser lets a test watch only a frame of its own origin
+    const { frame, says, to_host } = await mount(window.location.origin);
     const to_site = vi
       .spyOn(frame.contentWindow!, "postMessage")
       .mockImplementation(() => {});
@@ -80,11 +81,11 @@ describe("the hosted site's form on an old embed address", () => {
     );
   });
 
-  test("drops a message from any page but the site's form", async () => {
+  test("drops a redirect from any page but the site's form", async () => {
     const { frame, says, to_host } = await mount();
     const redirect = { type: "redirect", redirect_url: "https://evil.example" };
 
-    says(redirect, { source: window, origin: window.location.origin });
+    says(redirect, { source: window, origin: "https://whales.invalid" });
     says(redirect, {
       source: frame.contentWindow,
       origin: "https://evil.example",

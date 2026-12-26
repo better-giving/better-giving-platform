@@ -74,11 +74,11 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
     base_url: url.origin,
   };
 
-  // a form that is off stays off, and a fund's form has no one site to go to
+  // a form that is off stays off
   const site_form =
-    form.status !== "inactive" && form.recipient_npo_id
-      ? await site_form_of(db, form.recipient_npo_id, form.site_form_id)
-      : null;
+    form.status === "inactive"
+      ? null
+      : await site_form_of(db, x.id, form.site_form_id);
   if (!site_form) return d;
 
   // never cached: a site that is paused or failed must stop getting donors at once

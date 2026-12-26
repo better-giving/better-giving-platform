@@ -86,7 +86,7 @@ const donate_data = async (
 };
 
 /** the widget's: it sits in a frame on the nonprofit's website, so it is never
- * redirected, and shows the site's main form once the old forms have moved */
+ * redirected, and shows the site's main form when `site_form_of` gives one */
 export const loader = (args: LoaderFunctionArgs) => donate_data(args, false);
 
 /** `loader`, but a nonprofit with a hosted, ready site sends the donor there */

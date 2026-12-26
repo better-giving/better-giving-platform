@@ -1,3 +1,4 @@
+import { ContentLoader } from "@better-giving/ui";
 import { useEffect, useRef, useState } from "react";
 import { post_target } from "./donation/common/parent-origin";
 import { ACK_TYPE } from "./donation/common/redirect";
@@ -8,7 +9,8 @@ const START_HEIGHT = 524;
 interface ISiteForm {
   /** the address of the form on the nonprofit's hosted site */
   url: string;
-  /** the id in the pasted embed code, named by every message both ways */
+  /** the old form's id, or the nonprofit's for the widget; every message both
+   * ways names it */
   embed_id: string;
   /** the nonprofit's name */
   name: string;
@@ -19,17 +21,18 @@ interface ISiteForm {
 /**
  * the hosted site's form, on an address nonprofits pasted into their websites.
  *
- * framed here, not redirected to: `allow="payment"` in the pasted code covers
- * this page's origin alone, so apple pay and google pay are lost on a redirect
- * to the site's, and kept when this page passes the permission on.
+ * framed here, not redirected to: `allow="payment"` on the frame around this
+ * page covers this page's origin alone, so apple pay and google pay are lost on
+ * a redirect to the site's, and kept when this page passes the permission on.
  *
  * the site's form talks to this page as it would to `form-embed.js`, and this
- * page passes its height and its page after giving on to the nonprofit's page.
+ * page passes its height and thank-you page address to the nonprofit's page.
  */
 export function SiteForm({ url, embed_id, name, host_origin }: ISiteForm) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, set_src] = useState<string>();
   const [height, set_height] = useState(START_HEIGHT);
+  const [drawn, set_drawn] = useState(false);
 
   useEffect(() => {
     const site = new URL(url);
@@ -59,6 +62,7 @@ export function SiteForm({ url, embed_id, name, host_origin }: ISiteForm) {
 
       if (type === "resize") {
         set_height(e.data.height);
+        set_drawn(true);
         if (framed) to_host({ type, height: e.data.height });
       }
       if (type === "redirect") {
@@ -83,7 +87,7 @@ export function SiteForm({ url, embed_id, name, host_origin }: ISiteForm) {
 
   return (
     // no ground on a nonprofit's page (src/index.css)
-    <div className="w-full" data-surfaces="embed" style={{ height }}>
+    <div className="relative w-full" data-surfaces="embed" style={{ height }}>
       {src && (
         <iframe
           ref={frame}
@@ -91,8 +95,10 @@ export function SiteForm({ url, embed_id, name, host_origin }: ISiteForm) {
           title={`Donate to ${name}`}
           allow="payment; clipboard-write"
           className="block size-full border-0"
+          onLoad={() => set_drawn(true)}
         />
       )}
+      {!drawn && <ContentLoader className="absolute inset-0" />}
     </div>
   );
 }
