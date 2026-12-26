@@ -379,6 +379,8 @@ describe("settlement create — an employer's match arrives", () => {
 
     expect(send_email).toHaveBeenCalledTimes(1);
     expect(send_email.mock.calls[0]![0].to).toEqual(["donor@test.com"]);
+    const html = await render(send_email.mock.calls[0]![0].node);
+    expect(html).toContain(`/donations/${gift}"`);
   });
 
   test("links the donor to their gift on the nonprofit's own site when it was made there", async () => {

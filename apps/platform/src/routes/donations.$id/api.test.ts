@@ -340,7 +340,8 @@ describe("a gift with its page on the nonprofit's own site", () => {
 
   it("refuses the donor's own write", async () => {
     m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
-    // no public message yet: one already written is refused on any gift
+    // no public message yet: with one already there, the action writes
+    // nothing on any gift
     m.donation_get.mockResolvedValue({
       ...don,
       from_public_msg_to_npo: undefined,
