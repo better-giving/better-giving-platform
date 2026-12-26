@@ -159,9 +159,8 @@ export async function handle_intent_failed(
     recipient_name: order.to_name,
     // `??` would let a blank or space-led name through as an empty greeting
     donor_first_name: order.from_name?.trim().split(/\s+/)[0] || "Donor",
-    error_message: `Payment Intent ID ${data.object.id} failed due to: ${
-      err?.message ?? "Stripe error"
-    }`,
+    reason: err?.message ?? "Our payment processor gave no reason.",
+    reference: data.object.id,
   };
   const { node, subject } = email.template(x);
 

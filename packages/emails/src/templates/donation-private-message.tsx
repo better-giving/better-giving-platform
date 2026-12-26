@@ -1,8 +1,12 @@
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
-import { Hr } from "../components/hr";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
+import { TitledMessage } from "../components/quoted-message";
+import { UtcDate } from "../components/utc-date";
 import { APP_NAME, EMAILS } from "../constants";
 import { format_amount } from "../helpers";
 import type { IDonation, IDonor } from "../types";
@@ -16,35 +20,22 @@ function Jsx(d: IData) {
   return (
     <PublicLayout type="donation">
       <Text>
-        {d.from.full_name} has sent {d.to_name} a private message thru{" "}
-        {format_amount(d.amount)} donation via {APP_NAME}.
+        {d.from.full_name} has sent {d.to_name} a private message with a
+        donation via {APP_NAME}.
       </Text>
 
-      <Text style={{ fontSize: 12, color: flat_colors.gray_11, marginTop: 10 }}>
-        Transaction ID: {d.id} • {d.date}
-      </Text>
+      <KeyValues>
+        <KeyValue label="Amount" value={<Amount {...d.amount} />} />
+        <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
+        <KeyValue
+          label="Transaction date"
+          value={<UtcDate>{d.date}</UtcDate>}
+        />
+      </KeyValues>
 
-      <Hr />
-
-      <h2 style={{ fontSize: 14, marginBottom: 0 }}>
-        Message from {d.from.first_name}
-      </h2>
-      <Text
-        style={{
-          marginTop: 4,
-          padding: "12px",
-          backgroundColor: flat_colors.secondary,
-          // tinted surface carries its own ink; inheritance loses in clients
-          // that force their own text color onto an explicit background
-          color: flat_colors.gray_12,
-          borderLeft: `3px solid ${flat_colors.primary}`,
-          fontStyle: "italic",
-        }}
-      >
+      <TitledMessage title={`Message from ${d.from.first_name}`}>
         {d.message}
-      </Text>
-
-      <Hr />
+      </TitledMessage>
 
       <Text
         style={{

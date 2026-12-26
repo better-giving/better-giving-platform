@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import type { ReactElement } from "react";
+import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -15,7 +17,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const enqueue_mock = vi.hoisted(() => vi.fn());
 const send_alert_mock = vi.hoisted(() => vi.fn());
 const send_email_mock = vi.hoisted(() =>
-  vi.fn(async () => ({ data: { id: "email-1" } }))
+  vi.fn(async (_m: { node: ReactElement }) => ({ data: { id: "email-1" } }))
 );
 /** usd per unit, keyed by lowercase nowpayments code; a missing code rejects.
  * `zzzusd` has a rate but no entry in `@better-giving/crypto`'s token map */
@@ -1102,6 +1104,11 @@ describe("nowpayments ipn settlement", () => {
     expect(second.status).toBe(200);
     expect((await donation_get(ORDER_ID))!.status).toBe("failed");
     expect(send_email_mock).toHaveBeenCalledOnce();
+    const [mail] = send_email_mock.mock.calls[0]!;
+    const text = await render(mail.node, { plainText: true });
+    expect(text).toContain("less than the minimum we can process.");
+    expect(text).toContain("Paid: 0.0001 ETH");
+    expect(text).toContain("Minimum: 0.001 ETH");
   });
 
   it.each([
