@@ -4,8 +4,21 @@ import { useEffect, useRef } from "react";
 import { href, useFetcher } from "react-router";
 import type { IReg } from "@/reg";
 import { steps } from "@/reg/routes";
-import { all_signed, is_fs_type, open_docs } from "@/reg/schema";
+import { all_signed, is_fs_type, open_docs, sign_docs } from "@/reg/schema";
 import type { submit_action } from "./submit-action";
+
+const doc_names = { w9: "W-9", fsa: "agreement" };
+
+/** in review with nothing open to sign: names the document already signed and
+ * the one still to come */
+const in_review_text = (reg: IReg) => {
+  const docs = sign_docs(reg);
+  const signed = docs.find((d) => d.signed_url);
+  const next = docs.find((d) => !d.signed_url);
+  return signed && next
+    ? `We have your signed ${doc_names[signed.doc]}. We'll email you when your ${doc_names[next.doc]} is ready to sign.`
+    : "We're reviewing your application. We'll email you when there's a document to sign.";
+};
 
 type Props = {
   reg: IReg;
@@ -97,7 +110,7 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
       ? "Your application has been submitted for review"
       : all_signed(reg)
         ? "Everything is signed. Your application is with us for final approval."
-        : "We're reviewing your application. We'll email you when there's a document to sign.";
+        : in_review_text(reg);
     return (
       <div
         className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}

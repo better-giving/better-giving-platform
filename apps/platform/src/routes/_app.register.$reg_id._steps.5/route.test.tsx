@@ -147,6 +147,26 @@ describe("step 5 summary", () => {
       await cleanup();
     }
 
+    // one signed and the other not sent yet
+    for (const [reg, text] of [
+      [
+        { ...in_review, w9_sent_at: at, o_w9_doc_eid: "w9" },
+        "We have your signed W-9. We'll email you when your agreement is ready to sign.",
+      ],
+      [
+        {
+          ...in_review,
+          fsa_released_at: at,
+          o_fsa_signed_doc_url: "https://s/signed",
+        },
+        "We have your signed agreement. We'll email you when your W-9 is ready to sign.",
+      ],
+    ] as const) {
+      const partly = await render_summary(reg);
+      await expect.element(partly.getByText(text)).toBeVisible();
+      await cleanup();
+    }
+
     const done = await render_summary({
       ...w9_signed,
       o_fsa_signed_doc_url: "https://s/signed",
