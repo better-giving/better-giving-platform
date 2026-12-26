@@ -190,9 +190,10 @@ describe("cloudflare.config.ts stages", () => {
     for (const w of [prod, staging]) {
       expect(w.compatibilityDate).toBe("2026-12-01");
     }
-    expect(crons_of(prod)).toEqual(schedules.sort());
-    expect(crons_of(prod)).toEqual(Object.keys(HANDOFF).sort());
-    expect(crons_of(staging)).toEqual([...schedules, PARTNER_CRON].sort());
+    expect(Object.keys(HANDOFF).sort()).toEqual([...schedules].sort());
+    for (const w of [prod, staging]) {
+      expect(crons_of(w)).toEqual([...schedules, PARTNER_CRON].sort());
+    }
   });
 
   // @cloudflare/vite-plugin puts every file cloudflare.config.ts imports into
@@ -310,8 +311,10 @@ describe("cloudflare.config.ts stages", () => {
       "HUBSPOT_OPTIONAL",
       "NOWPAYMENTS_SIMULATE",
       "SLACK_OPTIONAL",
+      "STAFF_SUBJECT_PREFIX",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
+      "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",
       "OWED_DEDUCTIONS",
       "REQUIRED_KEYS",

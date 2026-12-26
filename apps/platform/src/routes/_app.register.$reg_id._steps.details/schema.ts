@@ -1,23 +1,20 @@
-import type { FileSpec } from "@better-giving/ui";
-import { fileOutput } from "@better-giving/ui/helpers";
 import * as v from "valibot";
+import { type IUploadSpec, upload_value } from "#/components/upload/types";
 import { MAX_BUDGET_USD, responsible_individual } from "@/reg/schema";
 
-export const file_spec: FileSpec = {
-  mbLimit: 4,
-  mimeTypes: ["image/jpeg", "image/png", "application/pdf", "image/webp"],
+export const file_spec: IUploadSpec = {
+  types: ["application/pdf", "image/png", "image/jpeg", "image/webp"],
+  max_size: 4e6,
 };
-
-export const document_hint = `PDF, JPG, PNG or WEBP, up to ${file_spec.mbLimit} MB.`;
 
 export const MAX_PEOPLE = 10;
 
 /** path a: the state it is incorporated in and three documents */
 export const documents_fv = v.object({
   o_incorporation_state: v.pipe(v.string("required"), v.nonEmpty("required")),
-  o_articles_of_incorporation: fileOutput({ required: true }),
-  o_good_standing_cert: fileOutput({ required: true }),
-  o_ein_letter: fileOutput({ required: true }),
+  o_articles_of_incorporation: upload_value({ required: true }),
+  o_good_standing_cert: upload_value({ required: true }),
+  o_ein_letter: upload_value({ required: true }),
 });
 export interface IDocumentsFv extends v.InferOutput<typeof documents_fv> {}
 
@@ -28,7 +25,7 @@ export type TPayoutHolder = (typeof payout_holders)[number];
 
 export const person_fv = v.object({
   ...responsible_individual.entries,
-  id_doc: fileOutput({ required: true }),
+  id_doc: upload_value({ required: true }),
 });
 export interface IPersonFv extends v.InferOutput<typeof person_fv> {}
 
@@ -50,7 +47,7 @@ export const project_fv = v.pipe(
       v.maxLength(MAX_PEOPLE, `Add at most ${MAX_PEOPLE} people.`)
     ),
     budget_mode: v.picklist(budget_modes, "required"),
-    budget_doc: fileOutput(),
+    budget_doc: upload_value(),
     budget_amount: v.string(),
     budget_costs: v.pipe(
       v.string(),

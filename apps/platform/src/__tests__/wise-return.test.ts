@@ -1247,7 +1247,7 @@ describe("poll_wise_returns", () => {
     const sent_alerts = send_alert.mock.calls.map(([a]) => a);
     expect(sent_alerts.map((a) => a.title)).toEqual([
       `Wise transfer returned for npo:${npo.id}`,
-      `Returned payouts re-sent for npo:${npo.id}`,
+      `Returned payouts pending again for npo:${npo.id}`,
     ]);
     for (const a of sent_alerts) {
       expect(a.body).toMatch(/back on the Manual wires page to wire/);
@@ -1278,7 +1278,9 @@ describe("poll_wise_returns", () => {
     expect(await npo_cash(npo.id)).toBe(500);
     const notice = send_alert.mock.calls
       .map(([a]) => a)
-      .find((a) => a.title === `Returned payouts re-sent for npo:${npo.id}`);
+      .find(
+        (a) => a.title === `Returned payouts pending again for npo:${npo.id}`
+      );
     expect(notice).toMatchObject({
       type: "NOTICE",
       fields: [{ name: "payout_ids", value: "p-1" }],

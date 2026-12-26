@@ -120,50 +120,30 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
         <Group title="Media">
           <Fieldset disabled={media.busy} busy={false} className="contents">
             <Videos {...media.videos} />
-            <div className="grid gap-2">
-              <label htmlFor="fund-banner" className="label">
-                Banner
-              </label>
-              <ImgEditor
-                id="fund-banner"
-                ref={media.banner.ref}
-                disabled={media.busy}
-                value={media.banner.value}
-                on_change={(v) => {
-                  media.banner.onChange(v);
-                  media.trigger("banner");
-                }}
-                on_undo={(e) => {
-                  e.stopPropagation();
-                  media.resetField("banner");
-                }}
-                spec={img_spec([4, 1])}
-                classes={{ dropzone: "w-full aspect-4/1" }}
-                error={media.errors.banner?.message}
-              />
-            </div>
-            <div className="grid gap-2 max-w-80">
-              <label htmlFor="fund-logo" className="label">
-                Logo
-              </label>
-              <ImgEditor
-                id="fund-logo"
-                ref={media.logo.ref}
-                disabled={media.busy}
-                value={media.logo.value}
-                on_change={(v) => {
-                  media.logo.onChange(v);
-                  media.trigger("logo");
-                }}
-                on_undo={(e) => {
-                  e.stopPropagation();
-                  media.resetField("logo");
-                }}
-                spec={img_spec([1, 1])}
-                classes={{ dropzone: "w-full aspect-square" }}
-                error={media.errors.logo?.message}
-              />
-            </div>
+            <ImgEditor
+              ref={media.banner.ref}
+              label="Banner"
+              required
+              add="Add banner"
+              spec={img_spec([4, 1])}
+              value={media.banner.value}
+              saved={fund.banner}
+              on_change={media.banner.onChange}
+              disabled={media.busy}
+              error={media.errors.banner?.message}
+            />
+            <ImgEditor
+              ref={media.logo.ref}
+              label="Logo"
+              required
+              add="Add logo"
+              spec={img_spec([1, 1])}
+              value={media.logo.value}
+              saved={fund.logo}
+              on_change={media.logo.onChange}
+              disabled={media.busy}
+              error={media.errors.logo?.message}
+            />
           </Fieldset>
           <SaveButton
             section="media"

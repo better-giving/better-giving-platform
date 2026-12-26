@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import { push_events } from "../partner/events";
+import { emit_reversal_event } from "../partner/payment-events";
 import { db } from "../pg/db";
 import {
   dispute_close,
@@ -14,7 +15,7 @@ import { type IOwed, owed_for_donation, owed_total } from "../pg/queries/owed";
 import { take_undo, takes_of } from "../pg/queries/take";
 import { donation_disputes } from "../pg/schema/dispute";
 import { dists } from "../pg/schema/dist";
-import { emit_dispute_close, emit_share_event } from "./partner-events";
+import { emit_dispute_close } from "./partner-events";
 import { load_reversible, type Rail, type Unreversible } from "./reverse";
 import {
   fraction_of,
@@ -147,7 +148,7 @@ export async function dispute_opened(
     ];
     const owed_written = rows.some((o) => owed_total(o) > (was.get(o.id) ?? 0));
     if (take) {
-      events = await emit_share_event(tx, {
+      events = await emit_reversal_event(tx, {
         donation_id: don.id,
         type: "payment.disputed",
         kind: "dispute_opened",

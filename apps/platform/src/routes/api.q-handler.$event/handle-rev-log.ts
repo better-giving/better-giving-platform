@@ -1,8 +1,8 @@
 import { tip_notif } from "emails";
-import { emails } from "@/constants/common";
 import { to_amount } from "@/helpers/email";
 import type { ITipReceivedPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
+import { to_staff } from "$/staff-mail";
 
 // emitter already filters for tip-only — no guards needed here
 export async function handle_tip_received(data: ITipReceivedPayload) {
@@ -21,8 +21,7 @@ export async function handle_tip_received(data: ITipReceivedPayload) {
 
   const res = await send_email_or_throw({
     node,
-    subject,
-    to: Object.values(emails),
+    ...to_staff("activity", subject),
   });
   console.info("sent tip notif email:", res);
 }

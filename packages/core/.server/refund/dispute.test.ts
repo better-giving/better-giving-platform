@@ -1713,6 +1713,12 @@ describe("partner events of a dispute", () => {
         "payment.refunded",
         "payment.dispute_closed",
       ]);
+      expect(evs[1]!.data.amount).toEqual({
+        gift: 90 * own,
+        gift_fee_cover: 5 * own,
+        contribution: 4 * own,
+        contribution_fee_cover: own,
+      });
       expect(evs[2]).toMatchObject({
         ref: `du_${id}`,
         data: { kind: "nothing_moved", reason: "accepted" },
@@ -1722,6 +1728,43 @@ describe("partner events of a dispute", () => {
       });
     }
   );
+
+  test("a dispute of the full charge after a $40 refund takes the $60 left, opened and lost", async () => {
+    const { id, npo_id } = await partner_gift();
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: 40, of: 100 },
+      source_ref: "re_1",
+      alert_from: "charge-refunded",
+      notice: { id: "evt_re_1", lines: [] },
+    });
+    await dispute_opened(opened_after(id));
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: { taken: 100, of: 100 },
+      dispute_id: `du_${id}`,
+      source_ref: `du_${id}`,
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost", lines: [] },
+    });
+
+    const rest = {
+      gift: 5400,
+      gift_fee_cover: 300,
+      contribution: 240,
+      contribution_fee_cover: 60,
+    };
+    const [, opened, lost] = await events(npo_id);
+    expect(opened!.data).toMatchObject({
+      kind: "dispute_opened",
+      amount: rest,
+    });
+    expect(lost!.data).toMatchObject({ kind: "dispute_lost", amount: rest });
+  });
 
   test("an accepted claim on a gift reversed before its open tells the site nothing", async () => {
     const { id, npo_id } = await partner_gift();

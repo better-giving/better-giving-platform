@@ -12,6 +12,9 @@ const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
 const stripe_env = vi.hoisted(() => ({ connect_routing: true }));
 const v2_account = vi.hoisted(() => vi.fn());
+const site = vi.hoisted(() => ({
+  row: null as { from_application: boolean } | null,
+}));
 
 vi.mock("$/email", () => ({ send_email, send_email_or_throw: vi.fn() }));
 vi.mock("@/errors/report", () => ({ report_error }));
@@ -25,6 +28,8 @@ vi.mock("$/kit/wise", () => ({ wise: { v2_account } }));
 vi.mock("#/.server/auth/auth", () => ({ auth: {} }));
 vi.mock("#/.server/auth/resume-link", () => ({ mint_resume_link: vi.fn() }));
 vi.mock("$/pg/queries/registration", () => ({ reg_get: vi.fn() }));
+vi.mock("$/pg/db", () => ({ db: {} }));
+vi.mock("$/hosting/registry", () => ({ get_site: async () => site.row }));
 vi.mock("./hubspot", () => ({
   create_deal: vi.fn(),
   update_or_create_company: vi.fn(async () => ({ id: "c" })),
@@ -53,6 +58,7 @@ const sent = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   stripe_env.connect_routing = true;
+  site.row = null;
 });
 
 /** a 501(c)(3) through contact, org and identity, with no bank: only a stripe
@@ -180,6 +186,23 @@ describe("registration status mails", () => {
     expect(text).toMatch(
       /You can see the Better Giving page for Rainforest Fund here/
     );
+  });
+
+  // the site's welcome email is its acceptance email, sent once it is ready
+  test("an approval that came with a hosted site mails nothing", async () => {
+    site.row = { from_application: true };
+
+    await handle_reg_updated(reg({ status: "03", status_approved_npo_id: 42 }));
+
+    expect(send_email).not.toHaveBeenCalled();
+  });
+
+  test("an approval whose site staff made later still mails", async () => {
+    site.row = { from_application: false };
+
+    await handle_reg_updated(reg({ status: "03", status_approved_npo_id: 42 }));
+
+    expect(send_email).toHaveBeenCalledOnce();
   });
 
   test("an approval with no nonprofit id carries no profile link and is reported", async () => {

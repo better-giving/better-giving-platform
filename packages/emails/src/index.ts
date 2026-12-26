@@ -3,6 +3,7 @@ export { APP_NAME } from "./constants";
 export * as admin_endow_admin_new from "./templates/admin-endow-admin-new";
 // auth
 // banking
+export * as bank_request_confirm from "./templates/bank-request-confirm";
 export * as banking from "./templates/banking";
 export * as cognito_admin_create_user from "./templates/cognito-admin-create-user";
 // cognito

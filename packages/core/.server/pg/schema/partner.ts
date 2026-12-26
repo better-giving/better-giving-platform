@@ -157,14 +157,35 @@ export interface IPartnerProviderState {
   deposit?: IPartnerDeposit & { via_extra: string; usdpu: number };
 }
 
+/** a gift the donor sends through their broker or IRA custodian, as they
+ * pledged it: `reference` is what they quote there */
+export type IPartnerPledge =
+  | {
+      method: "stock";
+      reference: string;
+      ticker: string;
+      /** decimal strings. `shares` is the whole transfer, the contribution's
+       * part included */
+      shares: string;
+      contribution_shares?: string;
+    }
+  | {
+      method: "ira_qcd";
+      reference: string;
+      /** the whole distribution, in usd cents */
+      amount_minor: number;
+      custodian?: string;
+    };
+
 /** the answer to `POST /payments`, kept to replay */
 export interface IPartnerPaymentAnswer {
   id: string;
   client: {
-    provider: "stripe" | "paypal" | "chariot" | "crypto";
+    provider: "stripe" | "paypal" | "chariot" | "crypto" | "pledge";
     token: string;
   };
   deposit?: IPartnerDeposit;
+  pledge?: IPartnerPledge;
   /** `POST /recurring`'s answer, whose `id` is the recurring gift's */
   customer_id?: string;
   state?: "pending";
@@ -193,8 +214,9 @@ export const partner_payments = pgTable(
       .notNull()
       .references(() => npos.id, { onDelete: "cascade" }),
     gift_id: text("gift_id").notNull(),
-    // hash of the method, currency, four parts, donor email and (for a DAF)
-    // authorization: what a repeat must match
+    // hash of the method, currency, four parts, donor email, what the method
+    // adds (a DAF's authorization, a stock's shares) and a recurring gift's
+    // interval and donor page: what a repeat must match
     fingerprint: text("fingerprint").notNull(),
     method: text("method").notNull(),
     currency: text("currency").notNull(),
@@ -224,6 +246,9 @@ export const partner_payments = pgTable(
     superseded_at: timestamptz("superseded_at"),
     // a crypto payment's settled deposit, written with its settle
     arrival: jsonb("arrival").$type<IPartnerArrival>(),
+    // when the donor of a pledge said their broker or custodian was asked to
+    // send it: staff are mailed once, by the request that stamps it
+    told_at: timestamptz("told_at"),
     // the recurring gift this row is the plan of, or one collection of
     recurring_id: text("recurring_id"),
     // the request's `Idempotency-Key`, when it sent one: kept for good, one
@@ -237,6 +262,10 @@ export const partner_payments = pgTable(
     // from before this column: `attribution.contribution_offered` holds the
     // same answer there, and is what settlement reads
     contribution_row: boolean("contribution_row"),
+    // the donor's private page for this payment on the nonprofit's own site,
+    // when the site sent one. whoever holds it can open the gift, so it goes
+    // only to the gift's own donor, never into an answer, an event or a log
+    gift_url: text("gift_url"),
     // `donation_id` once the payment is recorded, null before. an unrecorded
     // claim holds an id minted ahead of its donation row, which a foreign key
     // on `donation_id` itself would refuse; this column holds the key to the
@@ -251,7 +280,7 @@ export const partner_payments = pgTable(
     primaryKey({ columns: [t.npo_id, t.gift_id] }),
     check(
       "partner_payments_method_check",
-      sql`${t.method} in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto')`
+      sql`${t.method} in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd')`
     ),
     check(
       "partner_payments_currency_upper_check",

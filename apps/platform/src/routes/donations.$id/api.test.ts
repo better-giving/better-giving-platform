@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   match_event_get: vi.fn(),
   get_session: vi.fn(),
   cookie_parse: vi.fn(),
+  partner_gift_url: vi.fn(),
 }));
 
 vi.mock("$/pg/db", () => ({
@@ -25,6 +26,9 @@ vi.mock("$/pg/queries/match", () => ({
 vi.mock("$/pg/queries/donation-message", () => ({
   donation_message_put: vi.fn(),
 }));
+vi.mock("$/pg/queries/partner-payment", () => ({
+  partner_gift_url: m.partner_gift_url,
+}));
 vi.mock("$/pg/queries/user", () => ({ npo_admins: vi.fn() }));
 vi.mock("$/email", () => ({ send_email: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
@@ -40,6 +44,7 @@ vi.mock("#/.server/auth", async () => ({
 // --- imports (after mocks hoisted) ---
 
 import { to_auth } from "#/.server/auth";
+import { donation_update } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import { action, loader } from "./api";
 
@@ -120,8 +125,10 @@ const call = (id = DON_ID) =>
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   vi.mocked(to_auth).mockClear();
+  vi.mocked(donation_update).mockClear();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
+  m.partner_gift_url.mockResolvedValue(null);
   m.cookie_parse.mockResolvedValue(null);
   m.get_session.mockResolvedValue({ user: undefined });
 });
@@ -244,23 +251,23 @@ describe("donation thank-you loader", () => {
   });
 });
 
-describe("donation thank-you action", () => {
-  const post = (id = DON_ID) => {
-    const form = new FormData();
-    form.set("type", "public_msg");
-    form.set("msg", "hello");
-    return (action as any)({
-      ...doc_args(
-        new Request(`https://app.test/donations/${id}`, {
-          method: "POST",
-          body: form,
-        })
-      ),
-      params: { id },
-      context: {},
-    });
-  };
+const post = (id = DON_ID) => {
+  const form = new FormData();
+  form.set("type", "public_msg");
+  form.set("msg", "hello");
+  return (action as any)({
+    ...doc_args(
+      new Request(`https://app.test/donations/${id}`, {
+        method: "POST",
+        body: form,
+      })
+    ),
+    params: { id },
+    context: {},
+  });
+};
 
+describe("donation thank-you action", () => {
   it("sends an anonymous visitor to sign in", async () => {
     await post();
 
@@ -299,5 +306,48 @@ describe("donation thank-you action", () => {
       expect.anything(),
       expect.objectContaining({ amount: 250 })
     );
+  });
+});
+
+describe("a gift with its page on the nonprofit's own site", () => {
+  const SITE = "https://hope.better.giving";
+  const GIFT_URL = `${SITE}/gift/tok_1`;
+
+  beforeEach(() => {
+    m.partner_gift_url.mockResolvedValue(GIFT_URL);
+  });
+
+  it("sends the signed-in donor to it", async () => {
+    m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+
+    const res = await call().catch((e: Response) => e);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(GIFT_URL);
+  });
+
+  it.each([
+    ["an anonymous visitor", undefined],
+    ["a signed-in user who is not the donor", { email: "other@test.com" }],
+  ])("gives %s the site's address and nothing of the link", async (_, user) => {
+    m.get_session.mockResolvedValue({ user });
+
+    const d = await call();
+
+    expect(d).toMatchObject({ is_donor: false, site_url: SITE });
+    expect(JSON.stringify(d)).not.toContain("tok_1");
+  });
+
+  it("refuses the donor's own write", async () => {
+    m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+    // no public message yet: with one already there, the action writes
+    // nothing on any gift
+    m.donation_get.mockResolvedValue({
+      ...don,
+      from_public_msg_to_npo: undefined,
+    });
+
+    await expect(post()).rejects.toMatchObject({ status: 403 });
+    expect(donation_update).not.toHaveBeenCalled();
   });
 });

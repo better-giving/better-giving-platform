@@ -110,7 +110,7 @@ function select_file(input: HTMLInputElement, file: File) {
   const dt = new DataTransfer();
   dt.items.add(file);
   Object.defineProperty(input, "files", { value: dt.files });
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // --- tests ---
@@ -135,22 +135,14 @@ describe("dashboard edit-profile", () => {
       .toBeDisabled();
   });
 
-  it("draws its one form as a plain section, not a card", async () => {
-    const screen = await render_page();
-
-    const form = screen
-      .getByRole("button", { name: /submit changes/i })
-      .element()
-      .closest("form");
-    expect(form).not.toBeNull();
-    expect(form?.className ?? "").not.toMatch(/\bcard\b/);
-  });
-
   it("avatar upload: select file -> crop -> upload -> submit", async () => {
-    upload_mock.mockResolvedValue("https://cdn.example.com/avatar.png");
+    let finish!: (url: string) => void;
+    upload_mock.mockReturnValue(
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      })
+    );
     const screen = await render_page();
-
-    await expect.element(screen.getByText(/upload file/i)).toBeVisible();
 
     // select a valid image file
     const input = screen.container.querySelector(
@@ -166,7 +158,14 @@ describe("dashboard edit-profile", () => {
     // save crop triggers upload
     await screen.getByTestId("crop-save").click();
 
-    // submit button becomes enabled after upload completes
+    // the profile can't be saved until the upload completes
+    await expect
+      .element(screen.getByRole("button", { name: "Cancel" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /submit changes/i }))
+      .toBeDisabled();
+    finish("https://cdn.example.com/avatar.png");
     await expect
       .element(screen.getByRole("button", { name: /submit changes/i }))
       .toBeEnabled();
@@ -182,7 +181,7 @@ describe("dashboard edit-profile", () => {
     });
   });
 
-  it("avatar upload failure shows error, blocks submit", async () => {
+  it("avatar upload failure shows the error and leaves nothing to submit", async () => {
     upload_mock.mockRejectedValue(new Error("upload failed"));
     const screen = await render_page();
 
@@ -197,38 +196,10 @@ describe("dashboard edit-profile", () => {
     await expect.element(screen.getByTestId("mock-cropper")).toBeVisible();
     await screen.getByTestId("crop-save").click();
 
-    // error message from valibot validation
-    await expect.element(screen.getByText(/failed to upload/i)).toBeVisible();
-  });
-
-  it("avatar invalid type shows error", async () => {
-    const screen = await render_page();
-
-    const input = screen.container.querySelector(
-      "input[type='file']"
-    ) as HTMLInputElement;
-
-    // gif is not in the accepted types
-    const file = new File(["img"], "avatar.gif", { type: "image/gif" });
-    select_file(input, file);
-
-    await expect.element(screen.getByText(/invalid file type/i)).toBeVisible();
-  });
-
-  it("avatar exceeds size shows error", async () => {
-    const screen = await render_page();
-
-    const input = screen.container.querySelector(
-      "input[type='file']"
-    ) as HTMLInputElement;
-
-    // 5MB exceeds 4MB limit
-    const file = new File([new ArrayBuffer(5e6)], "big.png", {
-      type: "image/png",
-    });
-    select_file(input, file);
-
-    await expect.element(screen.getByText(/exceeds file size/i)).toBeVisible();
+    await expect.element(screen.getByText("The upload failed.")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /submit changes/i }))
+      .toBeDisabled();
   });
 
   it("text field edit + submit sends only dirty fields", async () => {

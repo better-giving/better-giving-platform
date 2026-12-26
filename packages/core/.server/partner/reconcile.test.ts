@@ -31,9 +31,8 @@ const { npos } = await import("../pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_payout_settled } =
+const { emit_payment_event, emit_payout_settled, emit_reversal_event } =
   await import("./payment-events");
-const { emit_share_event } = await import("../refund/partner-events");
 const { availability_recover, reconcile_events } = await import("./reconcile");
 const { refresh_availability } = await import("./deliver");
 
@@ -376,7 +375,7 @@ describe("refunds and disputes a failed write lost", () => {
       chargeback_ref: "cb_1",
     });
   const told_opened = (id: string) =>
-    emit_share_event(db(), {
+    emit_reversal_event(db(), {
       donation_id: id,
       type: "payment.disputed",
       kind: "dispute_opened",
@@ -722,15 +721,21 @@ describe("availability a failed write lost", () => {
     const { npo_id } = await seed();
     await refresh_availability(db());
     expect(await types(npo_id)).toEqual(["availability.changed"]);
+    const [first] = await events_of(t.db, npo_id);
+    expect(first!.data).not.toHaveProperty("currency_options");
     // the write for this revision is lost
     await t.db.delete(partner_events);
 
     await refresh_availability(db());
     await refresh_availability(db());
 
-    expect(await events_of(t.db, npo_id)).toMatchObject([
-      { type: "availability.changed", data: { revision: 1 } },
-    ]);
+    const written = await events_of(t.db, npo_id);
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({
+      type: "availability.changed",
+      data: first!.data,
+    });
+    expect(written[0]!.data).not.toHaveProperty("currency_options");
   });
 
   test("a revision that has its event writes none", async () => {
@@ -1142,6 +1147,40 @@ describe("payment_ids of a payout.settled", () => {
     const [ev] = await events_of(t.db, mine.npo_id);
     // the other tenant's donation is not named
     expect(ev!.data.payment_ids).toEqual([mine.id]);
+  });
+
+  test("a gift in yen is paid out in usd: the payout names the payment and states no other currency for its amount", async () => {
+    const { npo_id, id } = await seed("settled");
+    await t.db
+      .update(partner_payments)
+      .set({ currency: "JPY" })
+      .where(eq(partner_payments.donation_id, id));
+    await t.db
+      .update(donations)
+      .set({ currency: "JPY", upusd: 161.87489999 })
+      .where(eq(donations.id, id));
+    await t.db.insert(dists).values({
+      id: "dist-yen",
+      donation_id: id,
+      status: "settled",
+      date_created: "2026-11-01T00:00:00.000Z",
+      amount_denom: "USD",
+    } as never);
+
+    await emit_payout_settled(db(), {
+      npo_id,
+      payout_id: "tr_yen",
+      amount_usd: 58.02,
+      settled_at: "2026-11-10T00:00:00.000Z",
+      sources: ["dist-yen"],
+    });
+
+    const [ev] = await events_of(t.db, npo_id);
+    expect(ev!.data).toMatchObject({
+      amount: 5802,
+      currency: "USD",
+      payment_ids: [id],
+    });
   });
 });
 

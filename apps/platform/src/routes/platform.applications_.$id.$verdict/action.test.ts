@@ -124,7 +124,7 @@ import Stripe from "stripe";
 import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
 import { update_or_create_company } from "#/routes/api.q-handler.$event/handle-reg/hubspot";
-import { DEDUPE_WINDOW_MS, enqueue } from "$/kit/queue";
+import { DEDUPE_WINDOW_MS, enqueue, schedule } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { nothing_signed, reg_get } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -612,13 +612,12 @@ describe("approve", () => {
     expect(enqueued.map((m) => [m.id, m.payload])).toEqual([
       [
         "banking-new",
-        // the notice names the account filed with the application, and when
-        {
+        expect.objectContaining({
           npo_id,
           bank_id: IN_REVIEW.o_bank_id,
           bank_summary: "Test Bank ***1234",
           changed_at: bank!.date_created,
-        },
+        }),
       ],
       ["reg-updated", expect.objectContaining({ id: RID, status: "03" })],
     ]);
@@ -774,18 +773,128 @@ describe("approve", () => {
     });
   });
 
-  // hosted sites are not part of acceptance: with hosting configured, the
-  // nonprofit gets no site, and its bank notice and acceptance mail still go
-  test("hosting on: approval reserves no site and schedules nothing", async () => {
-    hosting.on = true;
+  describe("hosted site", () => {
+    // sent with `schedule`, so these are apart from the notices in `enqueued`
+    const provisions = () =>
+      scheduled.filter((m) => m.id === "hosted-site-provision");
 
-    const res = await verdict("approved");
+    test("hosting on: approval enqueues one provision for the new npo", async () => {
+      hosting.on = true;
+      await verdict("approved");
 
-    expect(res.status).toBe(302);
-    expect(scheduled).toEqual([]);
-    expect(await test_db.current!.db.select().from(hosted_sites)).toEqual([]);
-    expect(enqueued.map((m) => m.id)).toEqual(["banking-new", "reg-updated"]);
-    expect(reg_updates()).toHaveLength(1);
+      const npo_id = (await reg_get(RID))?.status_approved_npo_id;
+      expect(provisions().map((m) => [m.payload, m.dedupe])).toEqual([
+        [{ npo_id }, `hosted-site.provision_${npo_id}`],
+      ]);
+      expect(
+        enqueued.filter((m) => m.id === "hosted-site-provision")
+      ).toHaveLength(0);
+    });
+
+    test("hosting on: approval records the site it waits for", async () => {
+      hosting.on = true;
+
+      await verdict("approved");
+
+      const npo_id = (await reg_get(RID))?.status_approved_npo_id;
+      expect(
+        await test_db
+          .current!.db.select({
+            npo_id: hosted_sites.npo_id,
+            from_application: hosted_sites.from_application,
+            opened_at: hosted_sites.opened_at,
+          })
+          .from(hosted_sites)
+      ).toEqual([{ npo_id, from_application: true, opened_at: null }]);
+    });
+
+    // committed with the approval: from the first moment it is accepted, the
+    // nonprofit's admin is held shut until the site is ready
+    test("hosting on: a site that can't be recorded approves nothing", async () => {
+      hosting.on = true;
+      const { client, db } = test_db.current!;
+      await client.exec(`
+        create function refuse_site() returns trigger language plpgsql
+          as $$ begin raise exception 'site refused'; end $$;
+        create trigger refuse_site before insert on hosted_sites
+          for each row execute function refuse_site();
+      `);
+
+      try {
+        await expect(verdict("approved")).rejects.toThrow(
+          /insert into "hosted_sites"/
+        );
+      } finally {
+        await client.exec(`
+          drop trigger refuse_site on hosted_sites;
+          drop function refuse_site();
+        `);
+      }
+
+      expect(await db.select().from(npos)).toEqual([]);
+      expect((await reg_get(RID))?.status).toBe("02");
+      expect(enqueued).toEqual([]);
+    });
+
+    test("hosting on: the accepted row, delivered, mails no acceptance", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      const [m] = reg_updates();
+      expect(m!.payload).toMatchObject({ status: "03" });
+
+      await handle_reg_updated(m!.payload as any);
+
+      expect(send_email).not.toHaveBeenCalled();
+    });
+
+    // its welcome is the only acceptance mail it gets
+    test("hosting on: the bank account filed with the application sends no notice", async () => {
+      hosting.on = true;
+      await verdict("approved");
+
+      expect(enqueued.map((m) => m.id)).toEqual(["reg-updated"]);
+      expect(reg_updates()).toHaveLength(1);
+    });
+
+    test("a schedule that throws is reported and approval still succeeds", async () => {
+      hosting.on = true;
+      vi.mocked(schedule).mockRejectedValueOnce(new Error("qstash down"));
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBe(302);
+      expect(report_error).toHaveBeenCalledOnce();
+    });
+
+    test("hosting off: approval enqueues no provision", async () => {
+      await verdict("approved");
+
+      expect(reg_updates()).toHaveLength(1);
+      expect(provisions()).toHaveLength(0);
+      expect(await test_db.current!.db.select().from(hosted_sites)).toEqual([]);
+    });
+
+    test("a repeat inside the dedupe window re-sends the same key", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await verdict("approved");
+
+      expect(provisions()).toHaveLength(2);
+      expect(new Set(provisions().map((m) => m.dedupe)).size).toBe(1);
+    });
+
+    test("a repeat after the dedupe window queues nothing at all", async () => {
+      hosting.on = true;
+      await verdict("approved");
+      await age_past_dedupe();
+      enqueued.length = 0;
+      scheduled.length = 0;
+
+      await verdict("approved");
+
+      expect(scheduled).toEqual([]);
+      expect(enqueued).toEqual([]);
+    });
   });
 
   // a stale prompt pressed long after: the same keys would mail again

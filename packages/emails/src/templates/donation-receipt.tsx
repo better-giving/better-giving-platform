@@ -28,6 +28,9 @@ export interface IReceiptLine {
 export interface IData extends Omit<IDonation, "program_name"> {
   /** the sending environment's origin, no trailing slash; every app link is built on it */
   base_url: string;
+  /** the gift's page on the nonprofit's own site; a private link, for the donor
+   * only. without one, the receipt links to the gift's page on `base_url` */
+  gift_url?: string;
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
@@ -35,6 +38,8 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
   is_securities?: boolean;
+  /** is a gift from the donor's IRA, whose receipt makes no deduction claim */
+  is_ira_qcd?: boolean;
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
@@ -93,7 +98,10 @@ function Jsx(d: IData) {
         match only happens if the employee files a short form with them. If
         yours has a matching program, everything that form asks for — our legal
         name, EIN and address, and this donation's details — is on your{" "}
-        <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
+        <Link href={d.gift_url ?? `${d.base_url}/donations/${d.id}`}>
+          donation page
+        </Link>
+        .
       </Text>
       <Text>
         Thank you once again for your incredible support. We look forward to
@@ -197,7 +205,7 @@ function Jsx(d: IData) {
         {LEGAL_NAME} ({APP_NAME}) is a US 501(c)(3) tax-exempt nonprofit with
         EIN {EIN}, {ADDRESS}.
         {d.tax_receipt_id &&
-          (d.is_securities
+          (d.is_securities || d.is_ira_qcd
             ? " No goods or services are provided to you in exchange for your gift."
             : " No goods or services are provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes.")}
         {n_grants > 0 &&

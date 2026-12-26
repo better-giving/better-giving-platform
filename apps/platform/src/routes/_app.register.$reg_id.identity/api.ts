@@ -12,9 +12,9 @@ import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import type { Route } from "./+types/route";
 
-/* answers to a draft grant, like the contact step does. the identity summary
- * offers "Change" to a lead whose address is not proven yet, and a link that
- * lands them on /signup is the one correction they cannot make. */
+/* answers to a draft grant, like the contact step does. the facts below
+ * the card offer "Change" to a lead whose address is not proven yet, and a link
+ * that lands them on /signup is the one correction they cannot make. */
 export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const ru = await reg_user(request, true);
   if (!ru) return to_auth(url);

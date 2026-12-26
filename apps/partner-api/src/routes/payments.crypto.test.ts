@@ -215,6 +215,14 @@ describe("POST /payments, crypto", () => {
     const answer = await res.json();
     expect(answer).toEqual({
       id: expect.stringMatching(UUID),
+      // the dollars asked, whatever the coin's own rate
+      amount_usd: {
+        gift: 500,
+        gift_fee_cover: 10,
+        contribution: 80,
+        contribution_fee_cover: 10,
+      },
+      usd_per_unit: "1",
       client: { provider: "crypto", token: answer.id },
       deposit: {
         address: "bc1q-deposit",
