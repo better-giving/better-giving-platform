@@ -1,7 +1,7 @@
 import { Collapsible } from "@ark-ui/react/collapsible";
-import { Image } from "@better-giving/ui";
+import { ExtLink, Image } from "@better-giving/ui";
 import { CheckCircle2Icon, ChevronDownIcon, StarIcon } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { href, Link, NavLink } from "react-router";
 import laira_celebrating from "#/assets/laira/laira-celebrating-hd.webp";
 import laira_gift from "#/assets/laira/laira-gift.webp";
@@ -18,8 +18,17 @@ export { action, loader } from "./api";
 
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   if (!d) return [];
+  const title = `Donation to ${d.to_name}`;
+  if (d.site_url) {
+    return metas({
+      title,
+      image: laira_gift,
+      description: `I just donated to ${d.to_name}!`,
+      url: d.site_url,
+    });
+  }
   return metas({
-    title: `Donation to ${d.to_name}`,
+    title,
     image: laira_gift,
     description: `I just donated to ${d.to_name} on Better Giving! ${d && d.to_type === "fund" ? "My gift to this campaign helps raise funds for causes they love. Why don't you donate as well?" : "They can choose to use my gift today, or save and invest it for sustainable growth"}. When you give today, you give forever.`,
     url: d.donate_url,
@@ -28,8 +37,11 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
 
 export { ErrorBoundary } from "#/components/error";
 
-export default function Page({ loaderData: data }: Route.ComponentProps) {
-  const widget_version = data.source === "bg-widget";
+interface IThanks {
+  children: ReactNode;
+}
+
+function Thanks({ children }: IThanks) {
   const confetti_fired = useRef(false);
 
   return (
@@ -47,6 +59,32 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
       <h3 className="text-xl sm:text-2xl mb-2 text-center leading-relaxed text-balance">
         Your generosity knows no bounds! Thank you for making a difference!
       </h3>
+      {children}
+    </div>
+  );
+}
+
+export default function Page({ loaderData: data }: Route.ComponentProps) {
+  const widget_version = data.source === "bg-widget";
+
+  if (data.site_url) {
+    return (
+      <Thanks>
+        <p className="mt-4 text-center text-balance">
+          This gift to {data.to_name} was made on{" "}
+          <ExtLink href={data.site_url} className="link">
+            {new URL(data.site_url).host}
+          </ExtLink>
+        </p>
+        <p className="mt-2 text-sm text-gray-11 text-center text-balance">
+          If it's yours, open it from the link in your receipt email.
+        </p>
+      </Thanks>
+    );
+  }
+
+  return (
+    <Thanks>
       <p className="mb-4 font-bold text-sm mt-8 text-primary text-center">
         Make your donation even more impactful
       </p>
@@ -219,6 +257,6 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
           Browse nonprofits
         </Link>
       )}
-    </div>
+    </Thanks>
   );
 }

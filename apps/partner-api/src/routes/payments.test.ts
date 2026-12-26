@@ -71,11 +71,13 @@ const { programs } = await import("$/pg/schema/program");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
+const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
 const { events_of } = await import("$/__tests__/fixtures/partner");
 const { DONOR_IP_QUOTA, fingerprint_of } = await import("../partner/payments");
 const { partner_donation_of_grant } = await import("$/partner/grant-donation");
+const { partner_gift_url } = await import("$/pg/queries/partner-payment");
 const { donation_get } = await import("$/pg/queries/donation");
 const { action } = await import("./payments");
 const { loader: read } = await import("./payments.$id");
@@ -1015,6 +1017,24 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await db().select().from(partner_payments))[0]!.gift_id).toBe(
       "g-1"
     );
+  });
+
+  test("a takeover by a new gift takes that gift's page, not the first one's", async () => {
+    const { key, mine } = await seed();
+    await db().insert(hosted_sites).values({ npo_id: mine.id, label: "hope" });
+    create_grant.mockRejectedValueOnce(new Error("lost the reply"));
+    const page = (token: string) => `https://hope.better.giving/gift/${token}`;
+    await post(key.key, { ...daf("g-1", "wf_1"), gift_url: page("first") });
+    await stale("g-1");
+
+    const res = await post(key.key, {
+      ...daf("g-2", "wf_1"),
+      gift_url: page("second"),
+    });
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    expect(await partner_gift_url(id)).toBe(page("second"));
   });
 
   test("a takeover that flips the contribution choice is a conflict, and the row keeps its own", async () => {
@@ -2145,5 +2165,58 @@ describe("a stripe amount refusal", () => {
     );
 
     expect((await res.json()).minimum_minor).toBe(200);
+  });
+});
+
+describe("the gift's page on the nonprofit's own site", () => {
+  const GIFT_URL = "https://hope.better.giving/gift/7Qk3-mVx9Lr2NpA4";
+  const seed_site = (npo_id: number, label: string) =>
+    db().insert(hosted_sites).values({ npo_id, label });
+
+  test("is kept for the receipt, and no answer repeats it", async () => {
+    const { key, mine } = await seed();
+    await seed_site(mine.id, "hope");
+
+    const res = await post(key.key, body({ gift_url: GIFT_URL }));
+
+    expect(res.status).toBe(200);
+    const made = await res.text();
+    const { id } = JSON.parse(made);
+    expect(await partner_gift_url(id)).toBe(GIFT_URL);
+    expect(made).not.toContain("7Qk3");
+    expect(await (await get(key.key, id)).text()).not.toContain("7Qk3");
+  });
+
+  test.each([
+    ["another nonprofit's site", "https://faith.better.giving/gift/tok_1"],
+    ["any other host", "https://hope.better.giving.evil.example/gift/tok_1"],
+    ["plain http", "http://hope.better.giving/gift/tok_1"],
+    ["a login in front", "https://hope.better.giving@evil.example/gift/tok_1"],
+    ["another path", "https://hope.better.giving/login/tok_1"],
+    ["a query", "https://hope.better.giving/gift/tok_1?next=x"],
+  ])("%s is refused, and the gift_id stays free", async (_, gift_url) => {
+    const { key, mine, theirs } = await seed();
+    await seed_site(mine.id, "hope");
+    await seed_site(theirs.id, "faith");
+
+    const res = await post(key.key, body({ gift_url }));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).errors).toEqual([
+      { path: "gift_url", message: expect.any(String) },
+    ]);
+    expect(pi_create).not.toHaveBeenCalled();
+    expect((await post(key.key, body({ gift_url: GIFT_URL }))).status).toBe(
+      200
+    );
+  });
+
+  test("is refused for a nonprofit with no hosted site", async () => {
+    const { key } = await seed();
+
+    const res = await post(key.key, body({ gift_url: GIFT_URL }));
+
+    expect(res.status).toBe(400);
+    expect(await donation_rows()).toHaveLength(0);
   });
 });

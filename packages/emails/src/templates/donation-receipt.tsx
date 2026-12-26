@@ -28,6 +28,9 @@ export interface IReceiptLine {
 export interface IData extends Omit<IDonation, "program_name"> {
   /** the sending environment's origin, no trailing slash; every app link is built on it */
   base_url: string;
+  /** the gift's page on the nonprofit's own site; a private link, for the donor
+   * only. without one, the receipt links to the gift's page on `base_url` */
+  gift_url?: string;
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
@@ -93,7 +96,10 @@ function Jsx(d: IData) {
         match only happens if the employee files a short form with them. If
         yours has a matching program, everything that form asks for — our legal
         name, EIN and address, and this donation's details — is on your{" "}
-        <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
+        <Link href={d.gift_url ?? `${d.base_url}/donations/${d.id}`}>
+          donation page
+        </Link>
+        .
       </Text>
       <Text>
         Thank you once again for your incredible support. We look forward to

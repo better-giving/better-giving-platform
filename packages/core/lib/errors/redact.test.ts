@@ -57,6 +57,10 @@ describe("redact", () => {
         `https://hope.better.giving/photo/${TOKEN}`,
         "https://hope.better.giving/photo/[redacted]",
       ],
+      [
+        `Location: https://hope.better.giving/gift/${TOKEN}?payment=don-1`,
+        "Location: https://hope.better.giving/gift/[redacted]?payment=don-1",
+      ],
       // a source path or asset url is not a credential
       [
         "at x (/app/src/components/photo/avatar.tsx:12:3)",
