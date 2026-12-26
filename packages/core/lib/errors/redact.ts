@@ -1,4 +1,5 @@
-// photo upload (`/photo-upload?token=<token>`) and password reset
+// photo upload (`/photo-upload?token=<token>`), bank request confirm
+// (`/bank-confirm?token=<token>`) and password reset
 // (`/login/reset?...&token=<token>`) urls carry live credentials, so no log
 // line or error report of ours may carry them. legacy path forms
 // (`/photo-upload/<token>`, `https://<site>/photo/<token>`,
@@ -9,7 +10,7 @@ const PATH_TOKEN =
   /(\/photo-upload\/(?!_\.data(?=[?#\s"'<>\\]|$))|\/api\/auth\/reset-password\/|https?:\/\/[^/\s"'<>]+\/photo\/)[^/?#\s"'<>\\]+/gi;
 
 const TOKEN_QUERY_URL =
-  /(\/(?:photo-upload|login\/reset)(?:\/(?:_\.data)?|\.data)?\?)([^#\s"'<>\\]+)/gi;
+  /(\/(?:photo-upload|bank-confirm|login\/reset)(?:\/(?:_\.data)?|\.data)?\?)([^#\s"'<>\\]+)/gi;
 
 const is_token_param = (name: string): boolean => {
   try {

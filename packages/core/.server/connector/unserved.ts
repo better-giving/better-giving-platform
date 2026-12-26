@@ -39,7 +39,7 @@ export async function answer_unserved(
   if (HOSTED_SITE_PATHS.some((p) => p.test(pathname))) {
     return problem(422, "invalid", {
       detail:
-        "This action belongs to nonprofits with their own site. This nonprofit's pages are edited with the block actions (get_block_catalog, update_campaign_blocks, update_donation_page_blocks).",
+        "This action belongs to nonprofits with their own site. This nonprofit's campaign pages are edited with the block actions (get_block_catalog, update_campaign_blocks). No action edits its donation page.",
     });
   }
   return unknown;

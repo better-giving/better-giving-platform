@@ -181,7 +181,7 @@ async function resend_after_return(npo_id: number) {
     if (res.status !== "resent") return;
     await alert({
       type: "NOTICE",
-      title: `Returned payouts re-sent for npo:${npo_id}`,
+      title: `Returned payouts pending again for npo:${npo_id}`,
       body: res.manual_wire
         ? `the npo is paid by manual wire: ${MANUAL_WIRE_REPENDED} (found on the poll that retries a re-send that did not land, or right after the return)`
         : "the npo's account that grants pay was approved or made default after the returned transfer was sent: these payouts are pending again and go out with the next grants run (found on the poll that retries a re-send that did not land, or right after the return)",

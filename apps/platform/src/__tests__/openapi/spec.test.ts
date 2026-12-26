@@ -860,6 +860,23 @@ const schema_errors = (schema: Json, value: unknown, at = "$"): string[] => {
   return errs;
 };
 
+describe("hello body against the published schema", () => {
+  test("a real body validates, a hosted site's actions included", async () => {
+    const { loader } = await route_module("connector.v1.hello");
+    const res = await call(loader!, "get", "/connector/v1/hello");
+    const body = await res.json();
+    const ok = op_of("hello").responses?.["200"] as {
+      content: Record<string, { schema: Json }>;
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.actions).toContain("record_donation");
+    expect(schema_errors(ok.content["application/json"].schema, body)).toEqual(
+      []
+    );
+  });
+});
+
 describe("wallet host rows against the published schema", () => {
   test("a put's answer and readiness' wallet_hosts validate, and an unknown wallet status is refused", async () => {
     const { put_wallet_hosts } = await import("$/partner/wallet-hosts");
