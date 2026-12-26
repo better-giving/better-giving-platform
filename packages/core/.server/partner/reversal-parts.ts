@@ -33,9 +33,9 @@ const part_wise = (f: (k: keyof IPartnerAmount) => number): IPartnerAmount => ({
 const less = (a: IPartnerAmount, b: IPartnerAmount) =>
   part_wise((k) => Math.max(0, a[k] - b[k]));
 
-/** `total` minor units out of what is `left` of the payment `whole`. each part
- * leaves in usd what it leaves in its own currency, at the gift's own rate, so
- * the one that empties the first empties the second */
+/** `total` minor units out of what is `left` of the payment `whole`. a part
+ * keeps the same fraction in usd as in its own currency, so one emptied there
+ * is emptied in usd too */
 function take(whole: IParts, left: IParts, total: number): IParts {
   const amount = restate_amount(left.amount, total);
   const kept = less(left.amount, amount);
@@ -52,8 +52,8 @@ function take(whole: IParts, left: IParts, total: number): IParts {
   };
 }
 
-/** the parts of each reversal of the payment a site was told, under its id, as
- * its newest event states them */
+/** by its id, the parts of each reversal of the payment the site was told of,
+ * as its newest event states them */
 async function told_parts(
   tx: DbOrTx,
   npo_id: number,
@@ -78,20 +78,20 @@ async function told_parts(
   return told;
 }
 
-/** the ids a take's events can be under: a chargeback on record before its
- * dispute was filed is told under the dispute's id */
+/** the ids a take's events can be under: a dispute's are told under the
+ * dispute's own id, whatever ref its take has */
 const refs_of = (t: ITake): string[] =>
   t.dispute_id ? [t.dispute_id, t.ref] : [t.ref];
 
-/** what is left of the payment, and of the whole charge, after `takes` */
+/** what `takes` leave of the payment, and the share of the charge they took */
 function after(whole: IParts, takes: ITake[], told: Map<string, IParts>) {
   const size = whole_of(whole.amount);
   let left = whole;
   let share = 0;
   for (const t of takes) {
     const ref = refs_of(t).find((x) => told.has(x));
-    // one never told takes its own parts when it is. past the time a lost event
-    // is rebuilt its event may have been pruned: it was told its share
+    // a take never told is counted by its own event, still to come. one older
+    // than `REBUILD_MS` may have had its event pruned, so its share is counted
     if (!ref && Date.now() - new Date(t.created_at).getTime() < REBUILD_MS) {
       continue;
     }
@@ -110,16 +110,20 @@ function after(whole: IParts, takes: ITake[], told: Map<string, IParts>) {
 /**
  * the parts of `whole` a reversal of `share` of the charge takes, out of what
  * the refunds and disputes the site was told of, and that still count, have
- * left. the one that brings the shares to the whole charge takes all that is
- * left, so the payment ends at zero in both currencies.
+ * left. the one that brings the shares to the whole charge, or past it, takes
+ * all that is left, so the payment ends at zero in both currencies.
  *
- * shares can pass the whole charge: a claim's refund lands while its dispute is
- * still open, and that dispute's close gives its own parts back, so an open
- * dispute is then left out. one still past it takes its share of the whole.
+ * shares pass the whole charge in two ways. a processor sizes one as the whole
+ * after an earlier refund: paypal marks a capture refunded in full by its last
+ * partial refund, and a donor can dispute a full charge that was partly
+ * refunded. or a refund lands beside an open dispute of another size, whose
+ * take it doesn't undo (`claim_paid`). open disputes are then left out, so the
+ * refund isn't short by parts a dispute's close can give back.
  *
  * a reversal already told keeps its parts while its size is the same, and one
  * that is `undone` (a refund that failed, a dispute won) gives back exactly
- * what it was told to take
+ * what it was told to take. once that event is pruned, what it took is worked
+ * out again from the ones that still count
  */
 export async function reversal_parts(
   tx: DbOrTx,
@@ -143,18 +147,19 @@ export async function reversal_parts(
   if (own && r.undone) return own;
 
   const size = whole_of(r.whole.amount);
+  const with_own = (share: number) => Math.round(size * (share + r.share));
   const is_open = (t: ITake) => t.kind === "dispute" && !t.chargeback_ref;
-  const { left, share } = [others, others.filter((t) => !is_open(t)), []]
-    .map((takes) => after(r.whole, takes, told))
-    .find((x) => Math.round(size * (x.share + r.share)) <= size) ?? {
-    left: r.whole,
-    share: 0,
-  };
+  let { left, share } = after(r.whole, others, told);
+  if (with_own(share) > size) {
+    ({ left, share } = after(
+      r.whole,
+      others.filter((t) => !is_open(t)),
+      told
+    ));
+  }
   const rest = whole_of(left.amount);
   const total =
-    Math.round(size * (share + r.share)) === size
-      ? rest
-      : Math.min(rest, Math.round(size * r.share));
+    with_own(share) >= size ? rest : Math.min(rest, Math.round(size * r.share));
   return own && whole_of(own.amount) === total
     ? own
     : take(r.whole, left, total);

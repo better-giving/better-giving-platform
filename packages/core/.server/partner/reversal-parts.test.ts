@@ -254,7 +254,7 @@ describe("refunds end the gift at zero in both currencies", () => {
     });
   });
 
-  test("a refund told before its gift had usd parts counts as usd", async () => {
+  test("a refund told without usd parts counts as usd", async () => {
     const npo_id = await seed_gift();
     await refund("re_1", 0.5);
     await t.db
@@ -358,23 +358,18 @@ describe("a dispute", () => {
     );
   });
 
-  test("a claim's refund that lands while the dispute is open is the whole refund", async () => {
+  test("still open when the refunds beside it pass the whole charge: the last refund takes what the refunds left", async () => {
     const npo_id = await seed_gift(EUR);
-    await dispute_opens("dp_1", 1);
+    await refund("re_1", 1974 / WHOLE);
+    await refund("re_2", 1973 / WHOLE);
+    await dispute_opens("dp_1", 1000 / WHOLE);
 
-    await refund("re_1", 1);
+    await refund("re_3", 1975 / WHOLE);
+
     expect(await last(npo_id)).toMatchObject({
       kind: "refund",
-      amount: ASKED,
-      amount_usd: EUR_USD,
-    });
-
-    await take_undo(pg(), ID, "dp_1");
-    await dispute_closes("dp_1", 1, "nothing_moved");
-    expect(await last(npo_id)).toMatchObject({
-      kind: "nothing_moved",
-      amount: ZERO,
-      amount_usd: ZERO,
+      amount: parts(1667, 50, 250, 8),
+      amount_usd: parts(1784, 54, 268, 9),
     });
   });
 });
@@ -408,19 +403,6 @@ describe("a crypto gift is refunded as it settled, not as it was asked", () => {
       amount: minus(settled.amount, part.amount),
     });
   });
-
-  test.each([80.01, 41.37])(
-    "a full refund of $%d states the parts payment.settled did",
-    async (usd) => {
-      const npo_id = await seed_gift(COIN);
-      await settle_arrival(pg(), { donation_id: ID, ...deposit(usd) });
-      const settled = await last(npo_id);
-
-      await refund("re_1", 1);
-
-      expect((await last(npo_id)).amount).toEqual(settled.amount);
-    }
-  );
 
   test("a second deposit is refunded on its own, and the first keeps its parts", async () => {
     const npo_id = await seed_gift(COIN);

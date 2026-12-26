@@ -486,6 +486,36 @@ beforeEach(async () => {
 });
 
 describe("PAYMENT.CAPTURE.COMPLETED", () => {
+  it("settles a capture in yen at the dollars paypal exchanged it for", async () => {
+    await seed_donation({
+      currency: "JPY",
+      upusd: 150,
+      amount: { base: 10_000, tip: 0, fee_allowance: 0 },
+    });
+    const yen = (value: string) => ({ value, currency_code: "JPY" });
+
+    await deliver_capture({
+      ...capture_copy(),
+      amount: yen("10000"),
+      seller_receivable_breakdown: {
+        gross_amount: yen("10000"),
+        paypal_fee: yen("490"),
+        net_amount: yen("9510"),
+        receivable_amount: { value: "63.40", currency_code: "USD" },
+        exchange_rate: {
+          value: "0.0066666667",
+          source_currency: "JPY",
+          target_currency: "USD",
+        },
+      },
+    });
+
+    const { settlement } = (await donation_get(ORDER_ID))!;
+    expect(settlement!.currency).toBe("USD");
+    expect(settlement!.net).toBeCloseTo(63.4, 4);
+    expect(settlement!.fee).toBeCloseTo(3.2667, 4);
+  });
+
   it("settles one capture once when two deliveries race", async () => {
     await seed_donation();
 
@@ -2114,6 +2144,60 @@ describe("refunds and reversals", () => {
       expect((await donation_get(ORDER_ID))?.status).toBe("refunded_loss");
     });
 
+    it.each(["capture", "sale"] as const)(
+      "tells a partner site the $60 that completes a %s, not the whole gift again",
+      async (charge) => {
+        await grant_paid(charge);
+        await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+        const refund = (id: string, value: string, total: string) =>
+          charge === "capture"
+            ? refund_ev(id, value, total)
+            : {
+                ...sale_refund_ev(),
+                id: `WH-${id}`,
+                resource: {
+                  ...sale_refund_ev().resource,
+                  id,
+                  amount: { total: value, currency: "USD" },
+                },
+              };
+        const charge_is = (whole: boolean) => {
+          paypal_capture_is(whole ? "REFUNDED" : "PARTIALLY_REFUNDED");
+          get_sale_mock.mockResolvedValue({
+            ...sale_copy(),
+            state: whole ? "refunded" : "partially_refunded",
+          });
+        };
+
+        charge_is(false);
+        await deliver(refund("REF-40", "40.00", "40.00"));
+        charge_is(true);
+        await deliver(refund("REF-60", "60.00", "100.00"));
+
+        const events = await events_of(db(), npo_id);
+        expect(events.map((e) => [e.type, e.data.amount])).toEqual([
+          [
+            "payment.refunded",
+            {
+              gift: 3600,
+              gift_fee_cover: 200,
+              contribution: 160,
+              contribution_fee_cover: 40,
+            },
+          ],
+          [
+            "payment.refunded",
+            {
+              gift: 5400,
+              gift_fee_cover: 300,
+              contribution: 240,
+              contribution_fee_cover: 60,
+            },
+          ],
+        ]);
+      }
+    );
+
     it("records a redelivered partial refund once, its notice under one key", async () => {
       await grant_paid();
       paypal_capture_is("PARTIALLY_REFUNDED");
@@ -2685,7 +2769,19 @@ describe("subscription lifecycle", () => {
           contribution_fee_cover: 67,
         },
       });
-      expect((await donation_get(second.payment.id))!.upusd).toBe(150);
+      // settled at what paypal's own exchange came to
+      const charged = (await donation_get(second.payment.id))!;
+      expect(charged.upusd).toBe(150);
+      expect(charged.settlement).toMatchObject({ net: 63.4, currency: "USD" });
+      expect(charged.settlement!.fee).toBeCloseTo(3.2667, 4);
+      expect(enqueue_mock.mock.calls.at(-1)![0]).toMatchObject({
+        id: "don-sttl-dist",
+        payload: {
+          id: second.payment.id,
+          upusd: 150,
+          settlement: { net: 63.4 },
+        },
+      });
     });
 
     it("a collection charged more than the plan is told to the site at what was charged", async () => {

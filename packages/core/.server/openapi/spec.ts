@@ -917,7 +917,7 @@ const PARTNER_READINESS = {
     currency_options: {
       type: "array",
       description:
-        "How a donation is made in each of `currencies`, in the same order. The rates are for what a donor is shown before the gift: the one that counts is stored with the gift and answered as its `usd_per_unit`. A new rate, decimal, limit or method here doesn't change `revision` and isn't in `availability.changed`: read `GET /readiness` when you need them.",
+        "How a donation is made in each of `currencies`, in the same order. The rates are for what a donor is shown before the gift: the one that counts is stored with the gift and answered as its `usd_per_unit`. A change to a rate, `decimals`, a limit or the methods here doesn't change `revision` and isn't in `availability.changed`: read `GET /readiness` when you need them.",
       items: {
         type: "object",
         required: ["code", "decimals", "usd_per_unit", "methods"],
@@ -927,13 +927,13 @@ const PARTNER_READINESS = {
             type: "integer",
             minimum: 0,
             description:
-              "How many decimals a minor unit of this currency stands for in every amount this API takes or answers: 2 in USD, 0 in JPY. It can differ from ISO 4217 (TWD is 0 here).",
+              "How many decimals the minor unit of this currency stands for in gifts, refunds and disputes: 2 in USD, 0 in JPY. It can differ from ISO 4217 (TWD is 0 here), which a payout's `arrived_amount` follows.",
           },
           usd_per_unit: USD_PER_UNIT,
           methods: {
             type: "object",
             description:
-              "Keyed by method: a method that isn't here does not take this currency. It says nothing of whether the nonprofit offers the method, which is `rails[method].offered`. Amounts are in this currency's minor units, and a limit that isn't known is left out. The payment provider can still refuse an amount within them.",
+              "Keyed by method: a method that isn't here does not take this currency. It says nothing of whether the nonprofit offers the method, which is `rails[method].offered`. Amounts are in this currency's minor units. A limit that isn't known, or doesn't exist, is left out. Each crypto coin has its own minimum, checked when the payment is made. A total over the largest is 422 `above_maximum`. The payment provider can still refuse an amount within them.",
             additionalProperties: CURRENCY_LIMITS,
             properties: Object.fromEntries(
               RAILS.map((r) => [r, CURRENCY_LIMITS])
@@ -1003,9 +1003,9 @@ const PARTNER_READINESS = {
       properties: {
         percent: { type: "number", minimum: 0, maximum: 1 },
         fixed_minor: minor(
-          "USD cents. For a gift in another currency, turn it into that currency at its `usd_per_unit`."
+          "USD cents. For a gift in another currency, convert it at that currency's `usd_per_unit`."
         ),
-        cap_minor: minor("USD cents, turned as `fixed_minor` is."),
+        cap_minor: minor("USD cents, converted the way `fixed_minor` is."),
         round_up_minor: minor(
           "Minor units of the gift's currency the total rounds up to a multiple of: 1 on card, ACH and wallets, 100 on a DAF, which is in USD (a DAF grants whole dollars)."
         ),
@@ -2484,7 +2484,7 @@ const ASKED_IN_USD = {
   amount_usd: {
     ...PARTNER_AMOUNT,
     description:
-      "The request's `amount` in USD cents, at `usd_per_unit`, with the rounding on `gift`. A replay answers the same figures.",
+      "The request's `amount` in USD cents, at `usd_per_unit`, with the rounding on `gift`. A replay answers the same figures, except on a pledge that has arrived: that one answers what was received, as `GET /payments/{id}` does.",
   },
   usd_per_unit: {
     ...USD_PER_UNIT,
@@ -2532,7 +2532,7 @@ const PARTNER_PAYMENT = {
       pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
       examples: ["94.9875"],
       description:
-        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. On a payment in another currency it comes from the dollars the payment provider exchanged the payment for, so it can't be worked out from `amount_usd`, which is at `usd_per_unit`. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
     },
     fees_usd: {
       type: ["object", "null"],
@@ -2654,13 +2654,13 @@ const PARTNER_REVERSAL = {
     amount: {
       ...PARTNER_AMOUNT,
       description:
-        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund that brings them to the whole takes all that is left, so the four parts end at zero. A `refund_failed` or `dispute_won` states exactly the parts its refund or dispute took.",
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When a refund and a dispute still open would together pass the whole payment, the refund's parts are worked out without the dispute's. A `refund_failed` or `dispute_won` states exactly the parts its refund or dispute took.",
     },
     currency: { type: "string" },
     amount_usd: {
       ...PARTNER_AMOUNT,
       description:
-        "The same parts in USD cents, at the payment's own rate. They end at zero with `amount`. An older event's `data` can lack it.",
+        "The same parts in USD cents, at the payment's own rate. When nothing is left of a part in `currency`, nothing is left of it in USD. An older event's `data` can lack it.",
     },
     occurred_at: {
       type: "string",
@@ -4824,7 +4824,7 @@ const CONNECTOR_PROBLEM = {
 const PARTNER_PROBLEM = {
   type: "object",
   description:
-    "RFC 9457 problem details, in the connector's shape. `minimum_minor`, in the request's currency, comes with `below_minimum` when the platform minimum applied, `count` and `limit` with `endpoint_limit`.",
+    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum` when the platform minimum applied, in the request's currency, or in USD when the request names none; `count` and `limit` with `endpoint_limit`.",
   required: ["code", "status", "error"],
   properties: {
     code: { type: "string", enum: [...PARTNER_PROBLEM_CODES] },

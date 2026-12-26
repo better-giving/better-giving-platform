@@ -34,7 +34,7 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 import { partner_tenants } from "../pg/schema/partner";
 import { gift_currencies, type ICurrency } from "./currencies";
-import { emit_event, push_events } from "./events";
+import { emit_event, push_events, revised_part } from "./events";
 import { min_gift_minor, to_minor, usd_rate } from "./money";
 import { decimal_str } from "./payment-read";
 import { type IWalletHostRow, list_wallet_hosts } from "./wallet-hosts";
@@ -69,8 +69,8 @@ interface IFeeRule {
   round_up_minor?: number;
 }
 
-/** what a method takes a gift in one currency between, in its minor units. a
- * limit nobody states is left out */
+/** a method's limits on a gift in one currency, in that currency's minor units.
+ * a limit nobody states is left out */
 interface ICurrencyLimits {
   /** of the gift part */
   min_gift_minor?: number;
@@ -93,7 +93,7 @@ interface IRail {
   round_up_minor?: number;
   /** checkout offers it at the frequencies the nonprofit picked */
   recurring: boolean;
-  /** what it takes a gift in. absent where checkout gives it usd only */
+  /** whether it takes a gift in the currency. absent where it takes usd only */
   takes?: (currency: string) => boolean;
   /** the smallest gift, in usd. absent where the nonprofit's checkout has none
    * (a pledge) or each coin has its own */
@@ -133,7 +133,7 @@ const card_like: IRail = {
   recurring: true,
   takes: () => true,
   min_usd: MIN_DONATION_USD,
-  // an american express card stops at nine digits: stripe refuses that charge
+  // stripe refuses an american express charge past nine digits
   max: stripe_max(12),
   connected_account: true,
 };
@@ -385,18 +385,6 @@ const stable_json = (x: unknown): string =>
         )
       : v
   );
-
-/** the part of a served body a revision covers, which its event carries. the
- * currencies' terms are left out: the rates in them are the same for every
- * nonprofit and move several times a day. `currencies` still names each code */
-export const revised_part = <T extends object>(
-  body: T
-): Omit<T, "currency_options"> => {
-  const { currency_options: _, ...rest } = body as T & {
-    currency_options?: unknown;
-  };
-  return rest;
-};
 
 /** the hash of the part a revision covers, the revision itself left out */
 export const fingerprint_of = (body: ReturnType<typeof body_of>): string =>

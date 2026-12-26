@@ -213,9 +213,10 @@ export interface IReversalArgs {
 }
 
 /** a reversal event for a partner donation, last in the caller's transaction:
- * the payment's four parts as it was told settled, or the ones `share` of the
- * charge takes (`reversal_parts`). a reversal that takes none of the gift or
- * its fee cover moves nothing on the site, and says so */
+ * the payment's four parts as it settled, or the ones `share` of the charge
+ * takes (`reversal_parts`). a reversal that takes none of the gift or its fee
+ * cover moves nothing on the site, and says so. a donation that is not a
+ * partner's writes nothing, and it never throws */
 export async function emit_reversal_event(
   tx: DbOrTx,
   a: IReversalArgs

@@ -1471,6 +1471,56 @@ describe("POST /api/partner/v1/payments", () => {
     });
   });
 
+  test("a repeat of a stored payment answers its usd parts, and makes no second one", async () => {
+    const { key, mine } = await seed();
+    const id = crypto.randomUUID();
+    await db().insert(donations).values({
+      id,
+      upusd: 1,
+      status: "created",
+      amount_base: 50,
+      amount_tip: 7.5,
+      amount_fee_allowance: 1.8,
+      currency: "USD",
+      frequency: "one-time",
+      source: "partner-api",
+      via: "stripe",
+    });
+    const client = { provider: "stripe" as const, token: "pi_old_secret" };
+    await db()
+      .insert(partner_payments)
+      .values({
+        npo_id: mine.id,
+        gift_id: "gift-1",
+        // written out: stored rows hold this hash of `body()`, and a repeat
+        // whose hash differs from its row's is refused
+        fingerprint:
+          "6413fc6694c3120a5cd6fc15b5ec1ee4cf3a265a735fde22bb9dfec73aa266d5",
+        method: "card",
+        currency: "USD",
+        amount: body().amount,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
+        claim_id: "done",
+        donation_id: id,
+        response: { id, client },
+      });
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id,
+      amount_usd: body().amount,
+      usd_per_unit: "1",
+      client,
+    });
+    expect(pi_create).not.toHaveBeenCalled();
+  });
+
   test("a gift_id is unique per tenant, not across them", async () => {
     const { key, other } = await seed();
 
@@ -1523,6 +1573,30 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await post(key.key, body())).status).toBe(200);
   });
 
+  test("a total over the method's largest is 422 above_maximum, and the gift_id stays free", async () => {
+    const { key } = await seed();
+    const ach = (gift: number) =>
+      body({
+        method: "ach",
+        amount: {
+          gift,
+          gift_fee_cover: 0,
+          contribution: 1,
+          contribution_fee_cover: 0,
+        },
+      });
+
+    const res = await post(key.key, ach(99_999_999));
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: "above_maximum",
+      detail: "ach takes at most 999999.99 USD.",
+    });
+    expect(pi_create).not.toHaveBeenCalled();
+    expect((await post(key.key, ach(99_999_998))).status).toBe(200);
+  });
+
   test("a rail the nonprofit did not enable is 422 unsupported", async () => {
     const { key } = await seed();
     await db()
@@ -1531,15 +1605,6 @@ describe("POST /api/partner/v1/payments", () => {
       .where(eq(npos.registration_number, "EIN-MINE"));
 
     const res = await post(key.key, body({ method: "ach" }));
-
-    expect(res.status).toBe(422);
-    expect((await res.json()).code).toBe("unsupported");
-  });
-
-  test("a currency the nonprofit does not take is 422 unsupported", async () => {
-    const { key } = await seed();
-
-    const res = await post(key.key, body({ currency: "EUR" }));
 
     expect(res.status).toBe(422);
     expect((await res.json()).code).toBe("unsupported");

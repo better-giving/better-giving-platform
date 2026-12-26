@@ -24,7 +24,7 @@ import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import { emit_dispute_close } from "../refund/partner-events";
-import { emit_event, push_events, REBUILD_MS } from "./events";
+import { emit_event, push_events, REBUILD_MS, revised_part } from "./events";
 import {
   emit_payment_event,
   emit_payout_returned,
@@ -32,7 +32,6 @@ import {
   emit_reversal_event,
 } from "./payment-events";
 import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
-import { revised_part } from "./readiness";
 
 /** rows of each kind read per run */
 export const BATCH = 100;

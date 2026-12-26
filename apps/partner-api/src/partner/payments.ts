@@ -21,7 +21,7 @@ import type { Ctx, IntentResult } from "$/donation-intents/types";
 import { to_fn } from "$/donation-recipient";
 import { site_host } from "$/hosting/label";
 import { paypal } from "$/kit/paypal";
-import { push_events } from "$/partner/events";
+import { push_events, whole_of } from "$/partner/events";
 import { min_gift_minor, to_major } from "$/partner/money";
 import { emit_payment_event } from "$/partner/payment-events";
 import { asked_in_usd, payment_of, SUPERSEDED } from "$/partner/payment-read";
@@ -238,9 +238,9 @@ async function order_voided(
 }
 
 /** a kept answer holds a deposit's network by its code alone, a pledge without
- * where to send it, and neither the gift's parts in usd nor its rate, which
- * its donation row fixes: all are added on every send, so a replay carries
- * them too */
+ * where to send it, and neither the gift's parts in usd nor its rate: all are
+ * added on every send, so a replay carries them too. the rate is the donation
+ * row's. the parts are the payment row's, which a pledge's arrival restates */
 const send = async (
   db: Db,
   npo_id: number,
@@ -697,9 +697,17 @@ async function create_gift(
       detail: `${req.currency} is not accepted.`,
     });
   }
-  if (!terms.methods[method]) {
+  const limits = terms.methods[method];
+  if (!limits) {
     return problem("unsupported", {
       detail: `${method} does not take ${req.currency}.`,
+    });
+  }
+  const largest =
+    (plan && limits.max_recurring_total_minor) ?? limits.max_total_minor;
+  if (largest !== undefined && whole_of(req.amount) > largest) {
+    return problem("above_maximum", {
+      detail: `${method} takes at most ${to_major(largest, req.currency)} ${req.currency}${plan ? " at a time on a recurring gift" : ""}.`,
     });
   }
   if (!ready.rails[method].offered) {

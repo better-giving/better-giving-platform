@@ -19,6 +19,7 @@ import {
   donations,
 } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
+import { rev_logs } from "$/pg/schema/revenue";
 import { subscriptions } from "$/pg/schema/subscription";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -370,31 +371,31 @@ describe("handle_intent_succeeded - rebill redelivery", () => {
   });
 });
 
-describe("handle_intent_succeeded - a rebill is recorded at what it charged", () => {
-  /** settles one renewal through to its dist and receipt */
-  async function renew(charged: number, currency = "usd") {
-    const db = test_db.current!.db;
-    const { id } = await handle_intent_succeeded(
-      intent("pi_rebill", charged, currency) as any
-    );
-    const [row] = await db.select().from(donations).where(eq(donations.id, id));
-    const [dist_msg, receipt_msg] = enqueue.mock.calls[0] as any[];
-    await seed_nav_log(db, "2025-12-01T00:00:00.000Z");
-    await settle_donation(db as any, dist_msg.payload);
-    const [dist] = await db.select().from(dists);
-    const receipt = await build_receipt(receipt_msg.payload, {
-      first_name: "Ada",
-      full_name: "Ada Lovelace",
-      address: "",
-    });
-    const recorded: IAmount = {
-      base: row!.amount_base,
-      tip: row!.amount_tip,
-      fee_allowance: row!.amount_fee_allowance,
-    };
-    return { recorded, dist: dist!, receipt };
-  }
+/** settles one renewal through to its dist and receipt */
+async function renew(charged: number, currency = "usd") {
+  const db = test_db.current!.db;
+  const { id } = await handle_intent_succeeded(
+    intent("pi_rebill", charged, currency) as any
+  );
+  const [row] = await db.select().from(donations).where(eq(donations.id, id));
+  const [dist_msg, receipt_msg] = enqueue.mock.calls[0] as any[];
+  await seed_nav_log(db, "2025-12-01T00:00:00.000Z");
+  await settle_donation(db as any, dist_msg.payload);
+  const [dist] = await db.select().from(dists);
+  const receipt = await build_receipt(receipt_msg.payload, {
+    first_name: "Ada",
+    full_name: "Ada Lovelace",
+    address: "",
+  });
+  const recorded: IAmount = {
+    base: row!.amount_base,
+    tip: row!.amount_tip,
+    fee_allowance: row!.amount_fee_allowance,
+  };
+  return { id, recorded, dist: dist!, receipt };
+}
 
+describe("handle_intent_succeeded - a rebill is recorded at what it charged", () => {
   // some subscriptions bill their order's total in whole units, without the cents
   test("a covered fee: the gift and receipt total the charge, and the nonprofit is credited the charged gift", async () => {
     await seed_settled_order({
@@ -877,21 +878,66 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     });
     await test_db.current!.db.update(partner_payments).set({ currency: "EUR" });
 
-    const { id } = await handle_intent_succeeded(
-      intent("pi_rebill", 10_000, "eur") as any
-    );
+    // 100 euro, in the dollars stripe exchanged it for
+    stripe.paymentIntents.retrieve.mockResolvedValue({
+      latest_charge: {
+        created: CHARGE_AT,
+        balance_transaction: { net: 10_299, fee: 339 },
+      },
+    });
+
+    const { id, dist } = await renew(10_000, "eur");
 
     const rows = await all_donations();
     expect(rows.find((r) => r.id === id)!.upusd).toBe(0.94);
     expect(rows.find((r) => r.id === ORDER_ID)!.upusd).toBe(0.93423);
-    const [ev] = await events_of(test_db.current!.db, npo_id);
-    expect(ev!.data.payment).toMatchObject({
+    expect(await settlements_for("pi_rebill")).toMatchObject([
+      { net: 102.99, fee: 3.39, currency: "USD" },
+    ]);
+    // 90 of the 100 euro, at 0.94 to the dollar
+    expect(dist.amount_usd).toBeCloseTo(90 / 0.94, 4);
+    const [tip] = await test_db
+      .current!.db.select()
+      .from(rev_logs)
+      .where(eq(rev_logs.type, "tip"));
+    expect(tip!.type_tip!.input_usd).toBeCloseTo(4 / 0.94, 4);
+    // what stripe exchanged it for, less the contribution and the part of the
+    // fee cover its fee didn't use
+    expect(dist.net).toBeCloseTo(95.742, 3);
+    expect(dist.fee_processing).toBeCloseTo(3.051, 3);
+    expect(tip!.gross).toBeCloseTo(4.2552, 3);
+
+    const events = await events_of(test_db.current!.db, npo_id);
+    const [charged, updated] = events.map(
+      (e) => (e.data.payment ?? e.data) as any
+    );
+    expect(events.map((e) => e.type)).toEqual([
+      "recurring.charged",
+      "payment.updated",
+    ]);
+    expect(charged).toMatchObject({
       id,
       currency: "EUR",
-      amount: { gift: 9000, contribution: 400 },
+      amount: {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      },
       usd_per_unit: "1.06382978723404",
-      amount_usd: { gift: 9574, contribution: 426 },
+      amount_usd: {
+        gift: 9574,
+        gift_fee_cover: 532,
+        contribution: 426,
+        contribution_fee_cover: 106,
+      },
     });
+    expect(updated).toMatchObject({
+      id,
+      usd_per_unit: "1.06382978723404",
+      amount_usd: charged.amount_usd,
+    });
+    expect(Number(updated.net_usd)).toBeCloseTo(dist.net!, 6);
   });
 
   test("a rebill with no rate to read settles at the order's", async () => {

@@ -53,7 +53,8 @@ export function usd_of(
   };
 }
 
-/** `usd_of` a payment as its site asked for it; null when it has no donation */
+/** `usd_of` the parts on the payment's own row: what its site asked for, or
+ * what a pledge arrived as. null when it has no donation */
 export async function asked_in_usd(
   db: DbOrTx,
   npo_id: number,

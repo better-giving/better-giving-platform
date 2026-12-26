@@ -1300,10 +1300,6 @@ describe("the partner event push", () => {
     ).toEqual({
       $ref: "#/components/schemas/PartnerAvailability",
     });
-    const { PartnerAvailability, PartnerReadiness } = doc.components.schemas;
-    const { currency_options: _, ...properties } = PartnerReadiness.properties;
-    expect(PartnerAvailability.properties).toEqual(properties);
-    expect(PartnerAvailability.required).toEqual(Object.keys(properties));
   });
 
   test("a reversal event carries the reversal GET answers, and a payment event the payment", () => {

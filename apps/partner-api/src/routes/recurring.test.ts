@@ -217,7 +217,12 @@ describe("POST /api/partner/v1/recurring", () => {
       started_at: expect.any(String),
       client: { provider: "stripe", token: "seti_1_secret_x" },
     });
-    expect(si_create).toHaveBeenCalledOnce();
+    // cards only: nothing else may confirm a gift made by card
+    expect(si_create).toHaveBeenCalledExactlyOnceWith({
+      customer: "cus_1",
+      metadata: { order_id: expect.any(String) },
+      payment_method_types: ["card"],
+    });
     const [order] = await db().select().from(donations);
     expect(order!.frequency).toBe("monthly");
 
@@ -237,7 +242,8 @@ describe("POST /api/partner/v1/recurring", () => {
     });
   });
 
-  test("a gift in yen answers its first charge in usd, and reads back in yen", async () => {
+  /** offers gifts in yen for the rest of the test */
+  const offer_yen = async () => {
     onTestFinished(async () => {
       upusd.mockImplementation(async () => 1);
       await db().delete(config);
@@ -249,6 +255,10 @@ describe("POST /api/partner/v1/recurring", () => {
       .insert(currency_rates)
       .values({ base_currency: "USD", rates: { USD: 1, JPY } });
     upusd.mockResolvedValue(JPY);
+  };
+
+  test("a gift in yen answers its first charge in usd, and reads back in yen", async () => {
+    await offer_yen();
     const { key } = await seed();
     const sent = body({ currency: "JPY" });
 
@@ -270,6 +280,25 @@ describe("POST /api/partner/v1/recurring", () => {
       amount: body().amount,
       currency: "JPY",
     });
+  });
+
+  test("a yen gift over what paypal bills at a time is 422 above_maximum, and makes nothing", async () => {
+    await offer_yen();
+    const { key } = await seed();
+    const amount = { ...body().amount, gift: 100_000, gift_fee_cover: 0 };
+
+    const res = await post(
+      key.key,
+      body({ method: "paypal", currency: "JPY", amount })
+    );
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: "above_maximum",
+      detail: "paypal takes at most 99999 JPY at a time on a recurring gift.",
+    });
+    expect(create_subscription).not.toHaveBeenCalled();
+    expect(await db().select().from(donations)).toEqual([]);
   });
 
   test("the same gift_id again answers the same gift and sets up no second subscription", async () => {
