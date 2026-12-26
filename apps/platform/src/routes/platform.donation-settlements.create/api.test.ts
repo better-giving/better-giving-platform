@@ -30,6 +30,14 @@ import { funds } from "$/pg/schema/fund";
 import { donation_match_events } from "$/pg/schema/match";
 import { nav_holders, nav_log_positions, nav_logs } from "$/pg/schema/nav";
 import { npos } from "$/pg/schema/npo";
+import {
+  type IPartnerAmount,
+  type IPartnerPledge,
+  partner_events,
+  partner_payments,
+  partner_tenants,
+  partner_webhook_endpoints,
+} from "$/pg/schema/partner";
 import { payouts } from "$/pg/schema/payout";
 import { rev_logs } from "$/pg/schema/revenue";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -80,7 +88,8 @@ vi.mock("@/errors/report", () => ({ report_error }));
 // the route has to be shown doing is handing the msgs over at all — the queue's
 // own behaviour is not under test here.
 const enqueue = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
-vi.mock("$/kit/queue", () => ({ enqueue }));
+const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
+vi.mock("$/kit/queue", () => ({ enqueue, schedule }));
 
 // --- imports (after mocks) ---
 
@@ -106,6 +115,9 @@ beforeEach(async () => {
   enqueue.mockReset();
   enqueue.mockImplementation(async () => {});
   const db = test_db.current!.db;
+  await db.delete(partner_events);
+  await db.delete(partner_payments);
+  await db.delete(partner_tenants);
   await db.delete(donation_match_events);
   await db.delete(payouts);
   await db.delete(bal_txs);
@@ -281,6 +293,8 @@ type Fields = {
   net?: string;
   reference?: string;
   for_donation_id?: string;
+  /** the pledge the money settles, with the day it came in */
+  pledge_id?: string;
   /** a bank gift's; default to today and no receipt, dropped when null */
   received_on?: string | null;
   receipt_to?: string | null;
@@ -312,6 +326,10 @@ function settle(f: Fields) {
     const today = new Date().toISOString().slice(0, 10);
     if (f.received_on !== null) body.set("received_on", f.received_on ?? today);
     if (f.receipt_to !== null) body.set("receipt_to", f.receipt_to ?? "none");
+  }
+  if (f.pledge_id) {
+    body.set("pledge_id", f.pledge_id);
+    if (f.received_on) body.set("received_on", f.received_on);
   }
   if (f.key !== null) body.set("idempotency_key", f.key ?? crypto.randomUUID());
   const url = "http://localhost/platform/donation-settlements/create";
@@ -1463,5 +1481,219 @@ describe("settlement create — fees on a manual settlement", () => {
         during: "settlement receipt fallback",
       })
     );
+  });
+});
+
+describe("settlement create — a stock or IRA pledge arrives", () => {
+  const NO_PARTS: IPartnerAmount = {
+    gift: 0,
+    gift_fee_cover: 0,
+    contribution: 0,
+    contribution_fee_cover: 0,
+  };
+  const PLEDGES = {
+    stock: {
+      via: "stocks",
+      amount: NO_PARTS,
+      pledge: {
+        method: "stock",
+        reference: "Freegan",
+        ticker: "ACME",
+        shares: "10",
+        contribution_shares: "1",
+      } satisfies IPartnerPledge,
+    },
+    ira_qcd: {
+      via: "ira_qcd",
+      amount: { ...NO_PARTS, gift: 90_000, contribution: 10_000 },
+      pledge: {
+        method: "ira_qcd",
+        reference: "Freegan",
+        amount_minor: 100_000,
+      } satisfies IPartnerPledge,
+    },
+  };
+
+  /** a pledge made on the nonprofit's own site: nine parts gift, one part
+   * contribution */
+  async function seed_pledge(method: keyof typeof PLEDGES) {
+    const { via, amount, pledge } = PLEDGES[method];
+    const db = test_db.current!.db;
+    const id = `pledge-${method}`;
+    await db.insert(donations).values({
+      id,
+      upusd: 1,
+      status: "intent",
+      amount_base: amount.gift / 100,
+      amount_tip: amount.contribution / 100,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "partner-api",
+      via,
+      via_extra: "Freegan",
+    });
+    await db.insert(donation_recipients).values({
+      donation_id: id,
+      npo_id,
+      name: "Freegan Food Foundation",
+      type: "npo",
+    });
+    await db.insert(donation_donors).values({
+      donation_id: id,
+      email: "donor@test.com",
+      name: "Ada Lovelace",
+    });
+    await db.insert(partner_tenants).values({ npo_id, event_secret: "sealed" });
+    await db.insert(partner_webhook_endpoints).values({
+      npo_id,
+      url: "https://giving.example.org/hook",
+      event_types: ["payment.settled", "payment.updated"],
+      state: "enabled",
+      secret_sealed: "sealed",
+    });
+    await db.insert(partner_payments).values({
+      npo_id,
+      gift_id: `gift-${method}`,
+      fingerprint: "f",
+      method,
+      currency: "USD",
+      amount,
+      contribution_row: true,
+      attribution: {
+        contribution_offered: true,
+        deployment_origin: "https://giving.example.org",
+        form: { id: "form-1", name: "Give" },
+      },
+      donation_id: id,
+      response: { id, client: { provider: "pledge", token: id }, pledge },
+    });
+    return id;
+  }
+
+  const site_events = () =>
+    test_db
+      .current!.db.select({
+        type: partner_events.type,
+        data: partner_events.data,
+      })
+      .from(partner_events)
+      .orderBy(partner_events.seq);
+
+  test.each([
+    ["stock", "stocks", "1234.50", { gift: 111_105, contribution: 12_345 }],
+    ["ira_qcd", "cheque", "1000", { gift: 90_000, contribution: 10_000 }],
+  ] as const)(
+    "a %s pledge settles for what came in, split as pledged: the site is told and the donor gets one receipt",
+    async (method, from, net, parts) => {
+      const pledge_id = await seed_pledge(method);
+      const input = {
+        from,
+        pledge_id,
+        net,
+        received_on: "2026-11-30",
+        reference: "Arrived #1",
+        key: crypto.randomUUID(),
+      };
+
+      expect(await settle(input)).toEqual({ ok: true });
+      expect(await settle(input)).toEqual({ ok: true, replayed: true });
+
+      const [don, ...others] = await dons();
+      expect(others).toEqual([]);
+      expect(don).toMatchObject({
+        id: pledge_id,
+        status: "settled",
+        via: PLEDGES[method].via,
+        via_extra: "Arrived #1",
+        created_at: expect.stringMatching(/^2026-11-30/),
+        amount_base: parts.gift / 100,
+        amount_tip: parts.contribution / 100,
+      });
+      // the nonprofit is credited its part, and the contribution is revenue
+      expect(await dist_rows()).toMatchObject([
+        { to_id: npo_id, net: parts.gift / 100 },
+      ]);
+      expect(await test_db.current!.db.select().from(rev_logs)).toMatchObject([
+        { type: "tip", gross: parts.contribution / 100 },
+      ]);
+
+      const amount = { ...NO_PARTS, ...parts };
+      const told = await site_events();
+      expect(told.map((e) => e.type)).toEqual([
+        "payment.settled",
+        "payment.updated",
+      ]);
+      expect(told[0]!.data).toMatchObject({
+        id: pledge_id,
+        amount,
+        occurred_at: expect.stringMatching(/^2026-11-30/),
+      });
+      expect(schedule).toHaveBeenCalled();
+
+      expect(enqueued("don-sttl-receipt")).toMatchObject([
+        {
+          payload: {
+            id: pledge_id,
+            created_at: expect.stringMatching(/^2026-11-30/),
+            amount: {
+              base: parts.gift / 100,
+              tip: parts.contribution / 100,
+              fee_allowance: 0,
+            },
+            from_email: "donor@test.com",
+          },
+        },
+      ]);
+    }
+  );
+
+  test("a second settlement of the same pledge is refused and adds nothing", async () => {
+    const pledge_id = await seed_pledge("stock");
+    const input = { from: "stocks", pledge_id, received_on: "2026-11-30" };
+    await settle(input);
+
+    const res = await settle({ ...input, net: "75" });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.stringContaining("already recorded"),
+    });
+    expect(await dist_rows()).toHaveLength(1);
+    expect(enqueued("don-sttl-receipt")).toHaveLength(1);
+  });
+
+  test("an id that is no pledge, or another nonprofit's, is refused before and after the preview", async () => {
+    const gift = await seed_gift();
+    const pledge_id = await seed_pledge("stock");
+    const cases = [
+      { pledge_id: gift, npo_id: String(npo_id) },
+      { pledge_id, npo_id: String(other_npo_id) },
+      { pledge_id: "nothing-here", npo_id: String(npo_id) },
+    ];
+
+    for (const c of cases) {
+      const input = { ...c, from: "stocks", net: "50" };
+      const { preview: shown, error } = await preview(input);
+      expect(shown).toBeNull();
+      expect(error).toContain(c.pledge_id);
+      expect(await settle({ ...input, received_on: "2026-11-30" })).toEqual({
+        ok: false,
+        error,
+      });
+    }
+    expect(await dist_rows()).toHaveLength(0);
+  });
+
+  test("the preview names the pledge's donor, and its nonprofit when none is picked", async () => {
+    const pledge_id = await seed_pledge("ira_qcd");
+
+    const res = await preview({ from: "cheque", net: "1000", pledge_id });
+
+    expect(res).toMatchObject({
+      preview: { npo_name: "Freegan Food Foundation" },
+      error: null,
+      donor: { name: "Ada Lovelace", email: "donor@test.com" },
+    });
   });
 });

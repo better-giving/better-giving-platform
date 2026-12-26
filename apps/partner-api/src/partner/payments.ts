@@ -24,12 +24,15 @@ import { paypal } from "$/kit/paypal";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
 import { payment_of, SUPERSEDED } from "$/partner/payment-read";
-import type {
-  Interval,
-  Method,
-  PaymentRequest,
-  RecurringRequest,
+import {
+  type Interval,
+  is_pledge_method,
+  type Method,
+  type PaymentRequest,
+  type PledgeMethod,
+  type RecurringRequest,
 } from "$/partner/payment-schema";
+import { PLEDGE_VIA, transfer_of } from "$/partner/pledge";
 import {
   below_minimum,
   problem,
@@ -40,7 +43,8 @@ import { readiness } from "$/partner/readiness";
 import type { Db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { campaign_accepts, campaign_by_id } from "$/pg/queries/campaign";
-import { donation_tribute_upsert } from "$/pg/queries/donation";
+import { donation_put, donation_tribute_upsert } from "$/pg/queries/donation";
+import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_program_get } from "$/pg/queries/program";
 import { donations } from "$/pg/schema/donation";
 import {
@@ -52,6 +56,7 @@ import {
   partner_recurring,
 } from "$/pg/schema/partner";
 import { crypto_create } from "./crypto";
+import { pledge_refusal, to_pledge } from "./pledge";
 
 /** per donor address (or email, when the site sends none), so one donor
  * can't spend a site's whole key quota */
@@ -60,9 +65,13 @@ export const DONOR_IP_QUOTA: Quota = { max: 20, window_s: 60 };
 /** a claim with no session after this long belongs to a request that died */
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 
+/** the methods whose session a checkout rail makes: crypto makes its deposit in
+ * `./crypto`, and a pledge has no session */
+type SessionMethod = Exclude<Method, "crypto" | PledgeMethod>;
+
 /** the checkout rail each method rides: wallets are card payments, venmo is
- * paypal's, a DAF gift rides chariot. crypto makes its deposit in `./crypto` */
-const VIA: Record<Exclude<Method, "crypto">, Ctx["via"]> = {
+ * paypal's, a DAF gift rides chariot */
+const VIA: Record<SessionMethod, Ctx["via"]> = {
   card: "card",
   apple_pay: "card",
   google_pay: "card",
@@ -90,8 +99,16 @@ export const fingerprint_of = (r: PaymentRequest, plan?: Plan): string =>
       // a repeat names the same donor, and the same authorization on a DAF
       r.donor.email.toLowerCase(),
       r.method === "daf" ? r.authorized_session_id : null,
-      // last, and only on crypto, so every other method's hash is unchanged
+      // a method's own, and only on it, so every other method's hash is unchanged
       ...(r.method === "crypto" ? [r.coin ?? null] : []),
+      ...(r.method === "stock"
+        ? [
+            r.stock?.ticker ?? null,
+            r.stock?.shares ?? null,
+            r.stock?.contribution_shares ?? null,
+          ]
+        : []),
+      ...(r.method === "ira_qcd" ? [r.custodian ?? null] : []),
       // a recurring gift's own, so a payment and a recurring gift under one
       // gift id never match
       ...(plan ? ["recurring", plan.interval, plan.donor_page_url] : []),
@@ -149,11 +166,11 @@ const refusal_response = (r: Refusal): Response => {
 };
 
 const answer_of = (
-  method: Method,
+  via: Ctx["via"],
   result: IntentResult
 ): IPartnerPaymentAnswer => {
   const b = result.body;
-  switch (VIA[method as Exclude<Method, "crypto">]) {
+  switch (via) {
     case "chariot":
       return {
         id: result.don_id,
@@ -206,15 +223,17 @@ async function order_voided(
   return order !== null && order.status === "VOIDED";
 }
 
-/** a kept answer holds a deposit's network by its code alone: the name is added
- * on every send, so a replay carries it too */
-const send = ({ deposit, ...answer }: IPartnerPaymentAnswer) =>
+/** a kept answer holds a deposit's network by its code alone, and a pledge
+ * without where to send it: both are added on every send, so a replay carries
+ * them too */
+const send = ({ deposit, pledge, ...answer }: IPartnerPaymentAnswer) =>
   resp.json(
     {
       ...answer,
       ...(deposit && {
         deposit: { ...deposit, network_name: chains[deposit.network].name },
       }),
+      ...(pledge && { transfer: transfer_of(pledge) }),
     },
     200,
     { "cache-control": "no-store" }
@@ -551,6 +570,11 @@ export function idempotency_key_of(request: Request): string | null | Response {
   return key;
 }
 
+const not_accepting = () =>
+  problem("unsupported", {
+    detail: "This nonprofit isn't accepting donations right now.",
+  });
+
 const key_conflict = () =>
   problem("idempotency_conflict", {
     detail:
@@ -677,6 +701,12 @@ async function create_gift(
       ],
     });
   }
+  if (is_pledge_method(method)) {
+    return create_pledge(db, npo_id, { ...req, method }, fingerprint, {
+      key: claim_key,
+      held: held?.attribution,
+    });
+  }
   if (method === "daf" && !req.authorized_session_id) {
     return problem("invalid_request", {
       errors: [
@@ -706,11 +736,7 @@ async function create_gift(
   if (wrong_currency) return refusal_response(wrong_currency);
 
   const to = await to_fn(npo_id, { open_at: new Date() });
-  if (!to) {
-    return problem("unsupported", {
-      detail: "This nonprofit isn't accepting donations right now.",
-    });
-  }
+  if (!to) return not_accepting();
 
   // the campaign and program the donation row carries, so settlement credits
   // them. resolved before any claim, so a refusal leaves the gift id free. a
@@ -881,7 +907,7 @@ async function create_gift(
       await release(db, npo_id, req.gift_id, hold.claim_id, hold.donation_id);
       return refusal_response(made);
     }
-    answer = answer_of(method, made);
+    answer = answer_of(via, made);
   }
 
   // the tribute notice goes out with the receipt, from the donation's tribute
@@ -974,6 +1000,85 @@ async function create_gift(
   return send(answer);
 }
 
+/** a pledge's donation and its answer, in one write: no processor is asked, so
+ * nothing is left half made */
+async function create_pledge(
+  db: Db,
+  npo_id: number,
+  req: PaymentRequest & { method: PledgeMethod },
+  fingerprint: string,
+  gift: {
+    /** the `Idempotency-Key` to claim under */
+    key: string | null;
+    /** what a claim that never answered was made with */
+    held: IPartnerAttribution | undefined;
+  }
+): Promise<Response> {
+  const refusal = pledge_refusal(req);
+  if (refusal) return problem("invalid_request", { errors: [refusal] });
+  const to = await to_fn(npo_id);
+  if (!to) return not_accepting();
+  const credit = await credit_of(
+    npo_id,
+    req,
+    !!gift.held && gift.held.campaign?.id === req.campaign?.id
+  );
+  if (credit instanceof Response) return credit;
+
+  const claimed = await claim(db, npo_id, req, fingerprint, gift.key);
+  if (claimed.kind === "replay") return send(claimed.answer);
+  if (claimed.kind === "refused") return claimed.response;
+
+  const id = claimed.donation_id ?? crypto.randomUUID();
+  const pledge = to_pledge(
+    req,
+    (credit.campaign_id && req.campaign?.name) || to.to_name
+  );
+  const answer: IPartnerPaymentAnswer = {
+    id,
+    client: { provider: "pledge", token: id },
+    pledge,
+  };
+  const mine = and(
+    eq(partner_payments.npo_id, npo_id),
+    eq(partner_payments.gift_id, req.gift_id),
+    eq(partner_payments.claim_id, claimed.claim_id)
+  );
+  const now = new Date().toISOString();
+  const recorded = await db.transaction(async (tx) => {
+    const [held] = await tx
+      .select({ gift_id: partner_payments.gift_id })
+      .from(partner_payments)
+      .where(mine)
+      .for("update");
+    if (!held) return false;
+    await donation_put(tx, {
+      id,
+      status: "intent",
+      via: PLEDGE_VIA[req.method],
+      via_extra: pledge.reference,
+      upusd: 1,
+      created_at: now,
+      updated_at: now,
+      amount: to_checkout_amount(req.amount),
+      currency: req.currency,
+      source: "partner-api",
+      frequency: "one-time",
+      ...to,
+      ...to_from({ ...req.donor, email: req.donor.email.toLowerCase() }),
+      ...credit,
+    });
+    if (req.tribute) await write_tribute(tx, id, req.tribute);
+    await tx
+      .update(partner_payments)
+      .set({ donation_id: id, response: answer })
+      .where(mine);
+    return true;
+  });
+  if (!recorded) return still_being_made();
+  return send(answer);
+}
+
 /** the campaign and program a request names, as the donation row holds them,
  * judged as checkout judges them: a campaign or program of another nonprofit
  * is dropped and the gift goes through unattributed, a campaign of this one
@@ -1024,7 +1129,7 @@ const to_ctx_tribute = (
 });
 
 async function write_tribute(
-  db: Db,
+  db: DbOrTx,
   donation_id: string,
   tribute: NonNullable<PaymentRequest["tribute"]>
 ) {

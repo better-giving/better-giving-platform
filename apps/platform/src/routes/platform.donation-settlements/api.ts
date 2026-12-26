@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "$/pg/db";
 import { decode_date_cursor, encode_date_cursor } from "$/pg/queries/helpers";
 import {
@@ -41,7 +41,16 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
     )
     .where(
       and(
-        inArray(donations.via, ["cheque", "daf", "stocks", "ach", "wire"]),
+        inArray(donations.via, [
+          "cheque",
+          "daf",
+          "stocks",
+          "ira_qcd",
+          "ach",
+          "wire",
+        ]),
+        // a pledge is listed once its money is recorded
+        ne(donations.status, "intent"),
         decoded ? sql`${donations.created_at} < ${decoded}` : undefined
       )
     )

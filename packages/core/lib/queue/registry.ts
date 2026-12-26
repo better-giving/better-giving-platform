@@ -153,6 +153,11 @@ export interface IPaypalOrderCapturePayload {
 /** how long the fallback capture holds before its first attempt */
 export const PAYPAL_CAPTURE_DELAY_S = 5 * 60;
 
+/** the pledge's donation; the handler reads everything else at send time */
+export interface IPledgeToldPayload {
+  id: string;
+}
+
 export interface IRegCreatedPayload {
   id: string;
   r_id: string;
@@ -292,6 +297,7 @@ export type Payloads = {
   "owed-notice": IOwedNoticePayload;
   "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
+  "pledge-told": IPledgeToldPayload;
   "reg-created": IRegCreatedPayload;
   "reg-doc-sent": IRegDocSentPayload;
   "reg-updated": IReg;
@@ -364,6 +370,7 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "owed-notice": (p) => `owed.notice_${p.id}`,
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
+  "pledge-told": (p) => `pledge.told_${p.id}`,
   "reg-created": (p) => `reg.created_${p.id}`,
   // one per send: a document sent again is its own mail
   "reg-doc-sent": (p) =>
@@ -447,6 +454,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // notice still unsent past its lease is enqueued again by the owed-notices
   // cron, so these retries only have to cover a failed send
   "owed-notice": { retries: 3 },
+  "pledge-told": { retries: 3 },
   // only the welcome mail; registration's update side is `reg-updated`.
   "reg-created": { retries: 3 },
   "reg-doc-sent": { retries: 3 },

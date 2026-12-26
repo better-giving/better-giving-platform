@@ -4,11 +4,16 @@ import { PlatformLayout } from "../components/platform-layout";
 interface IStocksDetails {
   ticker: string;
   shares: string;
-  amount: string;
+  /** the part of `shares` that is the contribution to Better Giving */
+  contribution_shares?: string;
+  /** left out when the gift was pledged in shares alone */
+  amount?: string;
 }
 
 interface IIraQcdDetails {
   amount: string;
+  /** the part of `amount` that is the contribution to Better Giving */
+  contribution?: string;
   custodian?: string;
 }
 
@@ -17,6 +22,11 @@ export interface IData {
   recipient_name: string;
   recipient_url: string;
   donor_email: string;
+  donor_name?: string;
+  /** the gift's donation, which staff settle it on */
+  donation_id?: string;
+  /** what the donor quotes to their broker or custodian */
+  reference?: string;
   details: IStocksDetails | IIraQcdDetails;
   campaign_name?: string;
   campaign_url?: string;
@@ -36,6 +46,8 @@ function Jsx(d: IData) {
         label="Type"
         value={d.type === "stocks" ? "Stock Donation" : "IRA/QCD Donation"}
       />
+      {d.donation_id && <KeyValue label="Donation ID" value={d.donation_id} />}
+      {d.reference && <KeyValue label="Reference" value={d.reference} />}
       <KeyValue label="Recipient" value={d.recipient_name} />
       <KeyValue label="Recipient URL" value={d.recipient_url} />
       {d.campaign_name && <KeyValue label="Campaign" value={d.campaign_name} />}
@@ -46,16 +58,31 @@ function Jsx(d: IData) {
         <>
           <KeyValue label="Ticker" value={d.details.ticker} />
           <KeyValue label="Shares" value={d.details.shares} />
-          <KeyValue label="Amount" value={`$${d.details.amount}`} />
+          {d.details.contribution_shares && (
+            <KeyValue
+              label="Contribution (shares)"
+              value={d.details.contribution_shares}
+            />
+          )}
+          {d.details.amount && (
+            <KeyValue label="Amount" value={`$${d.details.amount}`} />
+          )}
         </>
       ) : (
         <>
           <KeyValue label="Amount" value={`$${d.details.amount}`} />
+          {d.details.contribution && (
+            <KeyValue
+              label="Contribution"
+              value={`$${d.details.contribution}`}
+            />
+          )}
           {d.details.custodian && (
             <KeyValue label="Custodian" value={d.details.custodian} />
           )}
         </>
       )}
+      {d.donor_name && <KeyValue label="Donor name" value={d.donor_name} />}
       <KeyValue label="Donor" value={d.donor_email} />
     </PlatformLayout>
   );

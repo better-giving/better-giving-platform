@@ -90,6 +90,7 @@ function setup(opts?: {
   duplicate_first_ref?: boolean;
   preview_error?: string;
   preview_data?: ISettlementPreview;
+  preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
 }) {
   const keys: string[] = [];
@@ -129,6 +130,7 @@ function setup(opts?: {
                 preview: active_preview,
                 previews: [active_preview],
                 error: null,
+                donor: opts?.preview_donor,
               };
             }
             return { preview: null, previews: [], error: null };
@@ -196,14 +198,16 @@ async function fill_bank_date(
   screen: Screen,
   month: string,
   day: string,
-  year: string
+  year: string,
+  /** the number inputs ahead of the date */
+  before = 0
 ) {
   const segments = screen.getByRole("spinbutton");
-  await segments.nth(2).click();
+  await segments.nth(before + 2).click();
   await userEvent.keyboard(year);
-  await segments.nth(0).click();
+  await segments.nth(before).click();
   await userEvent.keyboard(month);
-  await segments.nth(1).click();
+  await segments.nth(before + 1).click();
   await userEvent.keyboard(day);
   await userEvent.tab();
 }
@@ -320,6 +324,49 @@ describe("settlement create — source-specific fields", () => {
     await expect
       .element(screen.getByLabelText("Reference / Grant ID"))
       .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
+  });
+
+  test("a pledge needs no nonprofit, asks for the day it was received, and confirms against its own donor", async () => {
+    const { Stub, posted, preview_params } = setup({
+      fail_first_500: false,
+      preview_donor: { name: "Ada Lovelace", email: "ada@example.org" },
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await expect
+      .element(screen.getByRole("heading", { name: "New settlement" }))
+      .toBeVisible();
+    await choose_method(screen, "Stocks");
+    await expect
+      .element(screen.getByText("Date received"))
+      .not.toBeInTheDocument();
+    await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("ACME 10 shares");
+
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText("Enter the date the gift was received."))
+      .toBeVisible();
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    await expect.element(screen.getByText("ada@example.org")).toBeVisible();
+    expect(preview_params.at(-1)).toMatchObject({
+      net: "1234.50",
+      pledge_id: "pledge-1",
+    });
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted).toMatchObject([
+      { from: "stocks", pledge_id: "pledge-1", received_on: "2026-11-30" },
+    ]);
   });
 });
 

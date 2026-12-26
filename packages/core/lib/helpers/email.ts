@@ -172,6 +172,7 @@ export const to_receipt = (
     is_bg,
     is_fund: d.to_type === "fund",
     is_securities: d.via === "stocks",
+    is_ira_qcd: d.via === "ira_qcd",
     bank_transfer: bank_transfer_name(d.via),
     tax_receipt_id: ctx.tax_receipt_id,
     from: ctx.from,

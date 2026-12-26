@@ -13,7 +13,12 @@ import {
 } from "./bank-amounts";
 import { SettleForm } from "./form";
 import { Preview } from "./preview";
-import { type IFormValues, is_bank_method, type TBankStep } from "./types";
+import {
+  type IFormValues,
+  is_bank_method,
+  type TBankStep,
+  takes_pledge,
+} from "./types";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
@@ -33,7 +38,11 @@ const defaults: IFormValues = {
   receipt_to: "",
   reference: "",
   for_donation_id: "",
+  pledge_id: "",
 };
+
+const pledge_of = (form: IFormValues) =>
+  takes_pledge(form.from) ? form.pledge_id.trim() : "";
 
 /** exactly what the confirm posts, less the key — so the key can be found by it */
 const confirm_body = (form: IFormValues): Record<string, string> => {
@@ -54,6 +63,7 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
       for_donation_id: "",
     };
   }
+  const pledge_id = pledge_of(form);
   return {
     from: form.from,
     npo_id: form.npo?.id.toString() ?? "",
@@ -62,6 +72,7 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
     net: form.net,
     reference: form.reference,
     for_donation_id: form.for_donation_id,
+    ...(pledge_id && { pledge_id, received_on: form.received_on }),
   };
 };
 type IConfirmBody = ReturnType<typeof confirm_body>;
@@ -186,6 +197,8 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
         next_form.from === "match" ? next_form.for_donation_id.trim() : "";
       params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
+      const pledge_id = pledge_of(next_form);
+      if (pledge_id) params.set("pledge_id", pledge_id);
     }
     awaiting_preview.current = true;
     preview_fetcher.load(`?${params}`);
@@ -246,6 +259,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
     return (
       <Preview
         form={form}
+        pledge_donor={preview_fetcher.data?.donor}
         previews={previews}
         submitting={submitting}
         error={

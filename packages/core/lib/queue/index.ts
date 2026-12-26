@@ -14,6 +14,7 @@ export {
   type ILockTxCreatedPayload,
   type IOwedNoticePayload,
   type IPaypalOrderCapturePayload,
+  type IPledgeToldPayload,
   type IRegCreatedPayload,
   type IRegDocSentPayload,
   type ISubCancelFailedEmailPayload,
