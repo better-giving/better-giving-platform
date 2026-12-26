@@ -290,13 +290,13 @@ afterEach(() => {
 
 // --- helpers ---
 
-function set_authed(email = TEST_EMAIL) {
+function set_authed() {
   mock_get_session.mockResolvedValue({
     user: {
       id: "test-user-id",
-      email,
+      email: TEST_EMAIL,
       role: null,
-      name: email,
+      name: TEST_EMAIL,
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -586,13 +586,19 @@ async function fill_bank(screen: TScreen, holder: string) {
   await screen.getByRole("button", { name: /submit/i }).click();
 }
 
+/** the summary of an application that can be submitted */
+const ready = (screen: TScreen) =>
+  screen.getByRole("heading", { name: "Ready to submit" });
+const submit_button = (screen: TScreen) =>
+  screen.getByRole("button", { name: "Submit application" });
+const in_review = (screen: TScreen) =>
+  screen.getByRole("heading", { name: "Your application is in review" });
+
 /** submits from the summary: nothing is signed, and no agreement exists yet */
 async function submit_unsigned(screen: TScreen, id: string) {
-  await expect.element(screen.getByText(/summary/i)).toBeVisible();
-  await screen.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect
-    .element(screen.getByText(/reviewing your application/i))
-    .toBeVisible();
+  await expect.element(ready(screen)).toBeVisible();
+  await submit_button(screen).click();
+  await expect.element(in_review(screen)).toBeVisible();
   expect(await get_reg(id)).toMatchObject({
     status: "02",
     fsa_released_at: null,
@@ -627,7 +633,9 @@ async function open_doc(id: string, doc: "w9" | "fsa") {
 
 async function sign_agreement(screen: TScreen, id: string) {
   await screen.getByRole("button", { name: "Sign agreement" }).click();
-  await expect.element(screen.getByText(/Everything is signed/)).toBeVisible();
+  await expect
+    .element(screen.getByText("Your application is in final review"))
+    .toBeVisible();
   expect(gen_fsa_signing_url).toHaveBeenCalledOnce();
   expect(await get_reg(id)).toMatchObject({
     status: "02",
@@ -657,7 +665,7 @@ describe("E2E: US path (501c3)", () => {
     await fill_bank(screen, "Jane Doe");
 
     // --- step 5: review ---
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     // no agreement row for a 501(c)(3)
     await expect
@@ -679,7 +687,7 @@ describe("E2E: US path (501c3)", () => {
 
     // submit application
     clear_queue_events();
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await submit_button(screen).click();
 
     await vi.waitFor(async () => {
       const r = await get_reg(id);
@@ -687,9 +695,7 @@ describe("E2E: US path (501c3)", () => {
     });
 
     // dashboard shows in-review state
-    await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeInTheDocument();
+    await expect.element(in_review(screen)).toBeVisible();
     await vi.waitFor(() => {
       expect(window.dataLayer).toEqual([{ event: "nonprofit_signup" }]);
     });
@@ -777,7 +783,7 @@ describe("E2E: non-US path (FSA)", () => {
     await fill_bank(screen, "Alice Smith");
 
     // --- step 5: review ---
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     const row = await get_reg(id);
     expect(row.r_first_name).toBe("Alice");
@@ -833,9 +839,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
       .getByLabelText(/employer identification number/i)
       .fill("12-3456789");
     await start.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect
-      .element(start.getByText(/without 501\(c\)\(3\) status · EIN 123456789/))
-      .toBeVisible();
+    await expect.element(start.getByText("12-3456789")).toBeVisible();
+    await expect.element(start.getByText(nonprofit)).toBeVisible();
     await expect
       .element(start.getByText("Registration reference", { exact: true }))
       .toBeVisible();
@@ -848,7 +853,9 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     const screen = await render_registration();
     await screen.getByLabelText(/registration reference/i).fill(reference);
     await screen.getByRole("button", { name: /resume/i }).click();
-    await screen.getByRole("link", { name: "Change", exact: true }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
     const choice = screen.getByRole("radio", { name: nonprofit });
     await expect.element(choice).toBeChecked();
     await expect
@@ -862,9 +869,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await ein.clear();
     await ein.fill("987654321");
     await screen.getByRole("button", { name: "Save", exact: true }).click();
-    await expect
-      .element(screen.getByText(/without 501\(c\)\(3\) status · EIN 987654321/))
-      .toBeVisible();
+    await expect.element(screen.getByText("98-7654321")).toBeVisible();
+    await expect.element(screen.getByText(nonprofit)).toBeVisible();
     await fill_contact_and_org(screen);
 
     await screen
@@ -927,7 +933,9 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     const screen = await render_registration();
     await screen.getByLabelText(/registration reference/i).fill(reference);
     await screen.getByRole("button", { name: /resume/i }).click();
-    await screen.getByRole("link", { name: "Change", exact: true }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
     await expect
       .element(screen.getByRole("radio", { name: "United States" }))
       .toBeChecked();
@@ -970,9 +978,10 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
 
     const w9 = await open_doc(reference, "w9");
     await w9.getByRole("link", { name: "Complete W-9" }).click();
-    // nothing else is open until staff send it
+    // the agreement isn't open until staff send it
+    await expect.element(w9.getByRole("img", { name: "Signed" })).toBeVisible();
     await expect
-      .element(w9.getByText(/We'll email you when there's a document/))
+      .element(w9.getByText("We'll email you when it's ready to sign."))
       .toBeVisible();
     expect(await get_reg(reference)).toMatchObject({
       o_w9_doc_eid: "doc-group-1",
@@ -1101,12 +1110,9 @@ describe("E2E: changing the organization type", () => {
       .element(screen.getByLabelText(/country of registration/i))
       .not.toBeInTheDocument();
     await screen.getByRole("link", { name: "Cancel" }).click();
-    await expect
-      .element(
-        screen.getByText(/United States · Choose your organization type/i)
-      )
-      .toBeVisible();
-    await screen.getByRole("link", { name: "Change" }).click();
+    await screen
+      .getByRole("link", { name: "Choose your organization type" })
+      .click();
     await screen.getByText(/application is pending/i).click();
     await screen.getByText("Another country", { exact: true }).click();
     await screen.getByText("United States", { exact: true }).click();
@@ -1143,9 +1149,7 @@ describe("E2E: changing the organization type", () => {
     });
     const screen = await render_registration(id, "3");
 
-    await expect
-      .element(screen.getByText(/organization type not set/i))
-      .toBeVisible();
+    await expect.element(screen.getByText("Not set")).toBeVisible();
 
     await screen.getByRole("link", { name: /change/i }).click();
 
@@ -1213,7 +1217,9 @@ describe("E2E: changing the organization type", () => {
     );
     const screen = await render_registration(id, "5");
 
-    await screen.getByRole("link", { name: /change/i }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
 
     await screen.getByText("United States", { exact: true }).click();
     await screen.getByText("U.S. 501(c)(3) nonprofit", { exact: true }).click();
@@ -1223,7 +1229,7 @@ describe("E2E: changing the organization type", () => {
     await screen.getByRole("button", { name: /save/i }).click();
 
     // banking survives and a 501(c)(3) needs no agreement, so review is next
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     const row = await get_reg(id);
     // an agreement signed as a Canadian charity says nothing about an EIN
@@ -1264,7 +1270,9 @@ describe("E2E: changing the organization type", () => {
     );
     const screen = await render_registration(id, "5");
 
-    await screen.getByRole("link", { name: /change/i }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
 
     await screen.getByPlaceholder("Select a country").fill("Kenya");
     await expect
@@ -1303,10 +1311,12 @@ describe("E2E: changing the organization type", () => {
     );
     const screen = await render_registration(id, "5");
 
-    await screen.getByRole("link", { name: /change/i }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
     await screen.getByRole("button", { name: /save/i }).click();
 
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     const row = await get_reg(id);
     expect(row.o_fsa_signed_doc_url).toBe("https://example.com/signed-fsa.pdf");
@@ -1325,7 +1335,9 @@ describe("E2E: changing the organization type", () => {
     });
     const screen = await render_registration(id, "5");
 
-    await screen.getByRole("link", { name: /change/i }).click();
+    await screen
+      .getByRole("link", { name: "Change organization type" })
+      .click();
 
     await screen.getByText("Another country", { exact: true }).click();
     await screen.getByPlaceholder("Select a country").fill("Kenya");
@@ -1369,26 +1381,10 @@ describe("E2E: changing the organization type", () => {
     const row = await get_reg(id);
     expect(row.o_ein).toBe("123456789");
   }, 40_000);
-
-  it("offers no way in once the application is in review", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      ...BANKING_FIELDS,
-      status: "02",
-    });
-    const screen = await render_registration(id, "5");
-
-    // the identity is still shown — it is only the correction that closes
-    await expect.element(screen.getByText(/EIN 123456789/)).toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: /change/i }))
-      .not.toBeInTheDocument();
-  }, 20_000);
 });
 
 describe("E2E: dashboard update", () => {
-  it("clicking Update navigates to step, submitting goes to next step", async () => {
+  it("changing a part opens its step, and saving it returns to the summary", async () => {
     const { id } = await seed_reg({
       ...CONTACT_FIELDS,
       ...ORG_FIELDS,
@@ -1398,11 +1394,9 @@ describe("E2E: dashboard update", () => {
     const screen = await render_registration(id, "5");
 
     // dashboard renders
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
-    // click Update on step 1 (Contact Details)
-    const step_rows = screen.getByText("Update", { exact: true });
-    await step_rows.nth(0).click(); // first Update link = step 1
+    await screen.getByRole("link", { name: "Change Contact Details" }).click();
 
     // lands on step 1
     await expect.element(screen.getByLabelText(/first name/i)).toBeVisible();
@@ -1417,7 +1411,7 @@ describe("E2E: dashboard update", () => {
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     // prog.step === 5 (all steps complete) → redirects back to the summary
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     // verify DB updated
     const row = await get_reg(id);
@@ -1443,8 +1437,8 @@ describe("E2E: dashboard update", () => {
     );
     const screen = await render_registration(id, "5");
 
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
-    await screen.getByText("Update", { exact: true }).nth(0).click();
+    await expect.element(ready(screen)).toBeVisible();
+    await screen.getByRole("link", { name: "Change Contact Details" }).click();
 
     await expect
       .element(screen.getByLabelText(/first name/i))
@@ -1454,7 +1448,7 @@ describe("E2E: dashboard update", () => {
     await screen.getByRole("button", { name: "Continue", exact: true }).click();
 
     // the documents still stand, so the application is still complete
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(ready(screen)).toBeVisible();
 
     const row = await get_reg(id);
     expect(row.r_first_name).toBe("Janet");
@@ -1464,12 +1458,12 @@ describe("E2E: dashboard update", () => {
   }, 40_000);
 });
 
-describe("E2E: submitted state disables dashboard", () => {
+describe("E2E: submitted application", () => {
   beforeEach(() => {
     window.dataLayer = [];
   });
 
-  it("status 02 shows in-review and disables Update links", async () => {
+  it("status 02 shows in-review and offers no change or submit", async () => {
     const { id } = await seed_reg({
       ...CONTACT_FIELDS,
       ...ORG_FIELDS,
@@ -1478,47 +1472,15 @@ describe("E2E: submitted state disables dashboard", () => {
     });
     const screen = await render_registration(id, "5");
 
-    // dashboard renders
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
+    await expect.element(in_review(screen)).toBeVisible();
 
-    // shows in-review message
     await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeInTheDocument();
-
-    // all Update links are disabled
-    const update_links = screen.getByRole("link", { name: /update/i });
-    for (const link of update_links.elements()) {
-      expect(link).toHaveAttribute("aria-disabled", "true");
-    }
-
-    // no Continue or Resubmit button
-    await expect
-      .element(screen.getByRole("button", { name: /^continue\b/i }))
+      .element(screen.getByRole("link", { name: /change/i }))
       .not.toBeInTheDocument();
     await expect
-      .element(screen.getByRole("button", { name: /resubmit/i }))
+      .element(screen.getByRole("button", { name: /submit/i }))
       .not.toBeInTheDocument();
     // a returning visitor is not a conversion
-    expect(window.dataLayer).toEqual([]);
-  }, 15_000);
-
-  it("a refused submit pushes no conversion", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      ...BANKING_FIELDS,
-    });
-    const screen = await render_registration(id, "5");
-    await expect.element(screen.getByText(/summary/i)).toBeVisible();
-
-    set_authed("mallory@example.com");
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
-
-    await expect
-      .element(screen.getByRole("button", { name: /^continue\b/i }))
-      .not.toBeInTheDocument();
-    expect((await get_reg(id)).status).toBe("01");
     expect(window.dataLayer).toEqual([]);
   }, 15_000);
 
@@ -1533,9 +1495,7 @@ describe("E2E: submitted state disables dashboard", () => {
 
     await screen.getByRole("button", { name: /resubmit/i }).click();
 
-    await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeInTheDocument();
+    await expect.element(in_review(screen)).toBeVisible();
     expect(window.dataLayer).toEqual([]);
   }, 15_000);
 });

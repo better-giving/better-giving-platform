@@ -20,15 +20,27 @@ function Jsx({ doc, registrant_first_name, org_name, sign_url }: IData) {
     <PublicLayout type="registration">
       <Text>Hi {registrant_first_name},</Text>
       {doc === "w9" ? (
-        <Text>
-          To finish reviewing the application for {org}, we need a signed W-9,
-          the IRS tax form.
-        </Text>
+        <>
+          <Text>
+            To finish reviewing the application for {org}, we need a signed W-9,
+            the IRS tax form.
+          </Text>
+          <Text>
+            Grants can count as taxable income. The W-9 gives us the name and
+            tax number to report them to the IRS.
+          </Text>
+        </>
       ) : (
-        <Text>
-          To finish reviewing the application for {org}, we need your signed
-          fiscal sponsorship agreement.
-        </Text>
+        <>
+          <Text>
+            To finish reviewing the application for {org}, we need your signed
+            fiscal sponsorship agreement.
+          </Text>
+          <Text>
+            This makes Better Giving your sponsor. We receive tax-deductible
+            donations for your work and pay them to you as grants.
+          </Text>
+        </>
       )}
       <Button
         href={sign_url}

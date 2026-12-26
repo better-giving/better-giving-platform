@@ -296,8 +296,9 @@ describe("the card shell", () => {
 
   test("a card is not assembled by hand", () => {
     const exempt = [
-      // the registration layout: its inset is delegated to the two children
-      // that fill its grid, and pt-8 is the shell's own top rule
+      // the registration layout: from md the stepper card pads only its top and
+      // leaves the rest of its inset to the two children that fill its grid, and
+      // the summary card adds to the inset its groups carry
       "apps/platform/src/routes/_app.register.$reg_id._steps/route.tsx",
       // a testimonial whose pt-24 is clearance for the avatar overlapping its
       // top edge, not an inset

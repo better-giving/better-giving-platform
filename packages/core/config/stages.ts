@@ -258,6 +258,7 @@ const PRODUCTION_VARS = {
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
   AI_GATEWAY_ID: "better-giving-platform",
+  ANVIL_FSA_2026_TEMPLATE_ID: "tzKD466ncuqYRSZHOCLL",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
