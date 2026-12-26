@@ -5,9 +5,8 @@ import { redirectWithSuccess } from "#/.server/toast";
 import { routes } from "#/pages/admin/routes";
 import { new_bank as schema } from "@/banking/schema";
 import { resp } from "@/helpers/https";
-import { file_bank_application } from "$/banking/file-application";
+import { file_from_page } from "$/banking/file-application";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
-import { db } from "$/pg/db";
 
 /** deploy-skew stub: old client bundles still hold `hasLoader: true` for this
  * route and request `.data` on client navigation; returning `{ step: null }`
@@ -29,7 +28,7 @@ export const action: ActionFunction = async (args) => {
   const p = v.safeParse(schema, payload);
   if (p.issues) return resp.fail(400, p.issues[0].message);
   const x = p.output;
-  // `npo_admin_mdlwr` vouches for the url's npo only; the body's id is the client's say-so
+  // `admin_layout_mdlwr` vouches for the url's npo only; the body's id is the client's say-so
   const npo_id = args.context.get(admin_ctx);
   if (x.endowmentID !== npo_id)
     return resp.fail(
@@ -42,7 +41,7 @@ export const action: ActionFunction = async (args) => {
     return resp.fail(400, FOREIGN_DOC);
   }
 
-  const filed = await file_bank_application(db, npo_id, {
+  const filed = await file_from_page(npo_id, {
     wise_recipient_id: x.wiseRecipientID,
     bank_summary: x.bankSummary,
     bank_statement_url: statement,

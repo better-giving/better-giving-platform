@@ -17,11 +17,9 @@ function org_from(data: unknown): string | undefined {
   return typeof endow.name === "string" && endow.name ? endow.name : undefined;
 }
 
-function org_name(
-  matches: readonly (IMatch | undefined)[]
-): string | undefined {
+function layout_data(matches: readonly (IMatch | undefined)[]): unknown {
   const layout = matches.find((match) => match?.id === LAYOUT_ID);
-  return org_from(layout?.loaderData ?? layout?.data);
+  return layout?.loaderData ?? layout?.data;
 }
 
 export function admin_title(
@@ -35,5 +33,6 @@ export function admin_page_meta(
   page: string,
   matches: readonly (IMatch | undefined)[]
 ): MetaDescriptor[] {
-  return admin_title(page, org_name(matches));
+  const data = layout_data(matches);
+  return admin_title(page, org_from(data));
 }

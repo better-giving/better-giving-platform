@@ -92,14 +92,27 @@ export const action: ActionFunction = async ({ params, request }) => {
     if (prev?.status !== "under-review") {
       throw resp.status(409, "This application is no longer under review.");
     }
-    await enqueue(msg("banking-approved", { npo_id: x.npo_id }));
+    await enqueue(
+      msg("banking-approved", {
+        npo_id: x.npo_id,
+        bank_id: x.id,
+        bank_summary: x.bank_summary,
+      })
+    );
   } else {
     const prev = await bapp_update_status(bank_id.toString(), {
       status: fv.data.type,
       rejection_reason: fv.data.reason,
     });
     if (prev?.status === "under-review") {
-      await enqueue(msg("banking-rejected", { npo_id: x.npo_id }));
+      await enqueue(
+        msg("banking-rejected", {
+          npo_id: x.npo_id,
+          bank_id: x.id,
+          bank_summary: x.bank_summary,
+          rejection_reason: fv.data.reason,
+        })
+      );
     }
   }
   return redirectWithSuccess("../success", "Application updated");

@@ -58,6 +58,8 @@ describe("useConsent", () => {
   it.each([
     "/photo-upload?token=secret-photo-tok",
     "/Photo-Upload?token=secret-photo-tok",
+    "/bank-confirm?token=secret-bank-tok",
+    "/Bank-Confirm?token=secret-bank-tok",
     "/login/reset?type=set-password&token=secret-reset-tok",
     "/Login/Reset?type=set-password&token=secret-reset-tok",
   ])("never loads third-party consent scripts on %s", async (path) => {

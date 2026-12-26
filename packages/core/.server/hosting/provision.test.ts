@@ -597,13 +597,13 @@ describe("overlapping provisions", () => {
       throw new Error("process died");
     };
     await expect(run(hosting, npo.id)).rejects.toThrow("process died");
-    const dead = (await get_site(as_db(t.db), npo.id))!.platform_client_id;
+    const dead = (await get_site(as_db(t.db), npo.id))!.connector_key_sealed;
     hosting.put_tenant = real;
 
     // inside the lease the abandoned attempt still looks owned
     expect((await run(hosting, npo.id)).site.state).toBe("creating");
     expect(hosting.count("get_tenant")).toBe(2);
-    expect((await get_site(as_db(t.db), npo.id))!.platform_client_id).toBe(
+    expect((await get_site(as_db(t.db), npo.id))!.connector_key_sealed).toBe(
       dead
     );
 
@@ -611,7 +611,7 @@ describe("overlapping provisions", () => {
     const r = await run(hosting, npo.id);
 
     expect(r.site.state).toBe("live");
-    expect(r.site.platform_client_id).not.toBe(dead);
+    expect(r.site.connector_key_sealed).not.toBe(dead);
   });
 
   describe("a stale attempt answering after a replacement claimed the row", () => {
@@ -833,8 +833,8 @@ describe("a write during the signed test", () => {
 
     expect(replacement?.site.state).toBe("live");
     expect(r.ready).toBe(false);
-    expect(r.site.platform_client_id).toBe(
-      replacement?.site.platform_client_id
+    expect(r.site.connector_key_sealed).toBe(
+      replacement?.site.connector_key_sealed
     );
     expect(r.site.ready_at).toBeNull();
   });
@@ -851,7 +851,7 @@ describe("rerun", () => {
 
     expect(r.ready).toBe(true);
     expect(hosting.calls).toHaveLength(calls);
-    expect(r.site.platform_client_id).toBe(first.site.platform_client_id);
+    expect(r.site.connector_key_sealed).toBe(first.site.connector_key_sealed);
   });
 
   test("after a crash between claim and create ends with one tenant and matching credentials", async () => {
@@ -873,7 +873,7 @@ describe("rerun", () => {
 
     expect(r.site.state).toBe("live");
     expect(hosting.tenants.size).toBe(1);
-    expect(r.site.platform_client_id).not.toBe(mid?.platform_client_id);
+    expect(r.site.connector_key_sealed).not.toBe(mid?.connector_key_sealed);
     expect(unseal(r.site.connector_key_sealed!)).toBe(
       hosting.stored_connector_keys.get("hope-water")
     );
@@ -987,9 +987,6 @@ describe("rerun", () => {
     expect(unseal(r.site.connector_key_sealed!)).toBe(
       hosting.stored_connector_keys.get("hope-water")
     );
-    expect(r.site.platform_client_id).toBe(
-      hosting.stored_platform_clients.get("hope-water")!.client_id
-    );
     const [tenant_row] = await t.db
       .select()
       .from(partner_tenants)
@@ -1028,9 +1025,6 @@ describe("rerun", () => {
     const second_connector = hosting.stored_connector_keys.get("hope-water")!;
     expect(second_connector).not.toBe(first_connector);
     expect(unseal(resumed.site.connector_key_sealed!)).toBe(second_connector);
-    expect(resumed.site.platform_client_id).toBe(
-      hosting.stored_platform_clients.get("hope-water")!.client_id
-    );
   });
 
   test("a timed-out create that left hosting in creating waits inside the lease, then resumes past it with a replacement attempt key", async () => {
@@ -1046,7 +1040,7 @@ describe("rerun", () => {
     expect(hosting.tenants.get("hope-water")?.state).toBe("creating");
     const first_attempt_key = hosting.stored_attempt_keys.get("hope-water")!;
     const first_connector = hosting.stored_connector_keys.get("hope-water")!;
-    const first_client_id = first.site.platform_client_id!;
+    const first_key_sealed = first.site.connector_key_sealed!;
     const first_updated_at = first.site.updated_at;
 
     // inside the lease, a retry sees hosting's creating tenant without
@@ -1056,7 +1050,7 @@ describe("rerun", () => {
     expect(during_lease.site.state).toBe("creating");
     expect(during_lease.ready).toBe(false);
     expect(hosting.count("put_tenant")).toBe(1);
-    expect(during_lease.site.platform_client_id).toBe(first_client_id);
+    expect(during_lease.site.connector_key_sealed).toBe(first_key_sealed);
     expect(during_lease.site.updated_at).toBe(first_updated_at);
 
     // past the lease, a retry resumes via put_tenant with a new attempt key
@@ -1072,9 +1066,6 @@ describe("rerun", () => {
     const second_connector = hosting.stored_connector_keys.get("hope-water")!;
     expect(second_connector).not.toBe(first_connector);
     expect(unseal(resumed.site.connector_key_sealed!)).toBe(second_connector);
-    expect(resumed.site.platform_client_id).toBe(
-      hosting.stored_platform_clients.get("hope-water")!.client_id
-    );
   });
 
   test("a timed-out create whose hosting tenant became failed waits inside the lease, then resumes past it", async () => {
@@ -1091,7 +1082,7 @@ describe("rerun", () => {
     expect(first.site.state).toBe("creating");
     expect(first.site.last_error).toBe("hosting timed out");
     const first_attempt_key = hosting.stored_attempt_keys.get("hope-water")!;
-    const first_client_id = first.site.platform_client_id!;
+    const first_key_sealed = first.site.connector_key_sealed!;
 
     hosting.create_state = "live";
     hosting.create_error = null;
@@ -1099,7 +1090,7 @@ describe("rerun", () => {
     expect(during_lease.site.state).toBe("creating");
     expect(during_lease.ready).toBe(false);
     expect(hosting.count("put_tenant")).toBe(1);
-    expect(during_lease.site.platform_client_id).toBe(first_client_id);
+    expect(during_lease.site.connector_key_sealed).toBe(first_key_sealed);
 
     await age_attempt(npo.id);
     const resumed = await run(hosting, npo.id);
@@ -1298,11 +1289,11 @@ describe("failures", () => {
     const first = await run(hosting, npo.id);
     expect(first.site.state).toBe("creating");
     expect(first.site.last_error).toBe("hosting timed out");
-    const in_flight_client = first.site.platform_client_id;
+    const in_flight_key = first.site.connector_key_sealed;
 
     const retry = await run(hosting, npo.id);
     expect(retry.site.state).toBe("creating");
-    expect(retry.site.platform_client_id).toBe(in_flight_client);
+    expect(retry.site.connector_key_sealed).toBe(in_flight_key);
     expect(hosting.count("put_tenant")).toBe(1);
 
     // the tenant is live now, but the answer with its link was lost: inside
@@ -1380,8 +1371,8 @@ describe("failures", () => {
       // replaces it immediately instead of waiting another 120 s
       const after = await run(hosting, npo.id);
       expect(after.site.state).toBe("live");
-      expect(after.site.platform_client_id).not.toBe(
-        first.site.platform_client_id
+      expect(after.site.connector_key_sealed).not.toBe(
+        first.site.connector_key_sealed
       );
       expect(hosting.count("put_tenant")).toBe(1);
     } finally {
@@ -1602,7 +1593,7 @@ describe("label allocation", () => {
 });
 
 describe("secrets", () => {
-  test("no log line, error, result or stored row holds a connector key, client secret or join link", async () => {
+  test("no log line, error, result or stored row holds a connector key or join link", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.fail_next_on(
@@ -1620,13 +1611,10 @@ describe("secrets", () => {
     const r2 = await run(hosting, npo.id);
 
     const connector = hosting.stored_connector_keys.get("hope-water")!;
-    const client = hosting.stored_platform_clients.get("hope-water")!;
     expect(connector).toMatch(/^bgc_/);
-    expect(client.client_secret).toMatch(/^bgcs_/);
     const site = await get_site(as_db(t.db), npo.id);
     const seen = JSON.stringify([out, r1, r2, site]);
     expect(seen).not.toContain(connector);
-    expect(seen).not.toContain(client.client_secret);
     const [link] = hosting.join_links.get("hope-water")!.values();
     expect(link).toMatch(/^https:\/\/hope-water\.better\.giving\/join\?token=/);
     expect(seen).not.toContain(link);
@@ -2382,113 +2370,18 @@ describe("a live site without a connector key", () => {
   });
 });
 
-describe("platform client", () => {
-  const stored = async (npo_id: number) => {
-    const site = (await get_site(as_db(t.db), npo_id))!;
-    return {
-      id: site.platform_client_id,
-      secret: site.platform_client_secret_sealed
-        ? unseal(site.platform_client_secret_sealed)
-        : null,
-      sealed: site.platform_client_secret_sealed,
-    };
-  };
-
-  test("a new creation sends Platform's client and every member with money access", async () => {
+describe("a new creation", () => {
+  test("sends every member with money access", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
 
-    const r = await run(hosting, npo.id);
+    await run(hosting, npo.id);
 
-    const sent = hosting.stored_platform_clients.get("hope-water")!;
     const body = hosting.calls.find((c) => c.op === "put_tenant")!.body as {
-      platform_client: unknown;
       members: Array<{ email: string; money: boolean }>;
     };
-    expect(body.platform_client).toEqual(sent);
     expect(body.members.every((m) => m.money === true)).toBe(true);
     expect(body.members).toHaveLength(1);
-    // the row keeps the id and the secret sealed: not in the clear
-    const kept = await stored(npo.id);
-    expect(kept.id).toBe(sent.client_id);
-    expect(kept.secret).toBe(sent.client_secret);
-    expect(kept.sealed).not.toContain(sent.client_secret);
-    expect(JSON.stringify([out, r])).not.toContain(sent.client_secret);
-  });
-
-  test("a new attempt replaces the client", async () => {
-    const npo = await seed_site_npo("hope-water");
-    const hosting = new FakeHosting();
-    await run(hosting, npo.id);
-    const first = hosting.stored_platform_clients.get("hope-water")!;
-    await t.db
-      .update(hosted_sites)
-      .set({ connector_key_sealed: null })
-      .where(eq(hosted_sites.npo_id, npo.id));
-
-    await run(hosting, npo.id);
-
-    const second = hosting.stored_platform_clients.get("hope-water")!;
-    expect(second.client_id).not.toBe(first.client_id);
-    expect(second.client_secret).not.toBe(first.client_secret);
-    const kept = await stored(npo.id);
-    expect(kept.id).toBe(second.client_id);
-    expect(kept.secret).toBe(second.client_secret);
-  });
-
-  test("a repeat on a live site with credentials sends no client and keeps the one there", async () => {
-    const npo = await seed_site_npo("hope-water");
-    const hosting = new FakeHosting();
-    await run(hosting, npo.id);
-    const before = await stored(npo.id);
-    hosting.calls.length = 0;
-
-    await run(hosting, npo.id);
-
-    expect(hosting.count("put_tenant")).toBe(0);
-    expect((await stored(npo.id)).id).toBe(before.id);
-  });
-
-  test("a refused repair leaves the client the site works with", async () => {
-    const npo = await seed_site_npo("hope-water");
-    const hosting = new FakeHosting();
-    await run(hosting, npo.id);
-    const working = await stored(npo.id);
-    await t.db
-      .update(hosted_sites)
-      .set({ connector_key_sealed: null })
-      .where(eq(hosted_sites.npo_id, npo.id));
-    hosting.fail_next_on(
-      "put_tenant",
-      () =>
-        new HostingError({
-          status: 422,
-          retryable: false,
-          code: "nope",
-          message: "nope",
-        })
-    );
-
-    await run(hosting, npo.id);
-
-    expect((await stored(npo.id)).id).toBe(working.id);
-  });
-
-  test("a live site with no client gets one on a new attempt", async () => {
-    const npo = await seed_site_npo("hope-water");
-    const hosting = new FakeHosting();
-    await run(hosting, npo.id);
-    await t.db
-      .update(hosted_sites)
-      .set({ platform_client_id: null, platform_client_secret_sealed: null })
-      .where(eq(hosted_sites.npo_id, npo.id));
-
-    await run(hosting, npo.id);
-
-    expect(hosting.count("put_tenant")).toBe(2);
-    expect((await stored(npo.id)).id).toBe(
-      hosting.stored_platform_clients.get("hope-water")!.client_id
-    );
   });
 });
 

@@ -13,10 +13,10 @@ import type { Route } from "./+types/route";
 import { FAQ } from "./faq";
 import { OrgCard } from "./org-card";
 
-export { loader } from "#/api/donate-loader";
+export { site_loader as loader } from "#/api/donate-loader";
 
 const cached_loader = createClientLoaderCache<Route.ClientLoaderArgs>();
-/** a visit without a program always reaches the server rather than a cached page */
+/** a visit without a program always reaches the server: a nonprofit with a hosted site is redirected there, and a cached page would hide that */
 export const clientLoader = Object.assign(
   async (args: Route.ClientLoaderArgs) => {
     if (new URL(args.request.url).searchParams.has("programId")) {

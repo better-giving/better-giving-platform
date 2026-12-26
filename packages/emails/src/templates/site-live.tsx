@@ -5,6 +5,8 @@ import { APP_NAME } from "../constants";
 
 export interface IData {
   first_name: string;
+  /** the reader applied for this nonprofit, and this is their acceptance */
+  accepted?: boolean;
   npo_name: string;
   /** the site's address, no scheme: lantern-street.better.giving */
   site_host: string;
@@ -40,13 +42,25 @@ const moment_of = (iso: string) => {
 
 const item = { margin: "4px 0", lineHeight: "24px" } as const;
 
-function Jsx({ first_name, npo_name, site_host, email, join }: IData) {
+function Jsx({
+  first_name,
+  accepted,
+  npo_name,
+  site_host,
+  email,
+  join,
+}: IData) {
   const site = `https://${site_host}`;
   return (
     <PublicLayout
       reason={`You received this email because your organization's site is hosted by ${APP_NAME}.`}
     >
       <Text>Hi {first_name},</Text>
+      {accepted && (
+        <Text>
+          Good news: our team approved your application for {npo_name}.
+        </Text>
+      )}
       <Text>
         The {APP_NAME} site for {npo_name} is live at{" "}
         <Link href={site} style={{ whiteSpace: "nowrap" }}>
@@ -55,22 +69,20 @@ function Jsx({ first_name, npo_name, site_host, email, join }: IData) {
         .
       </Text>
       <Text style={{ marginBottom: 0, fontWeight: 600 }}>
-        Where things live
+        What your team does on your site
       </Text>
       <ul style={{ marginTop: 4, paddingLeft: 20, fontSize: 14 }}>
         <li style={item}>
-          <strong>On your site:</strong> your donation forms, fundraisers and
-          your page. Share the address with your donors. You also manage your
-          team there.
+          <strong>Raise money:</strong> your page, donation forms and
+          fundraisers. Share the site's address with your donors.
         </li>
         <li style={item}>
-          <strong>On better.giving:</strong> payouts, bank details, savings,
+          <strong>Manage money:</strong> payouts, bank details, savings,
           investments and referrals.
         </li>
         <li style={item}>
-          <strong>Signing in:</strong> your team signs in on your site. They
-          reach the better.giving pages from the site, or with “Sign in with
-          your hosted site” on better.giving.
+          <strong>Run your team:</strong> invite people. Everyone signs in on
+          your site.
         </li>
       </ul>
       {join ? (
@@ -91,5 +103,7 @@ function Jsx({ first_name, npo_name, site_host, email, join }: IData) {
 
 export const template = (data: IData) => ({
   node: <Jsx {...data} />,
-  subject: `${APP_NAME}: Your site is live`,
+  subject: data.accepted
+    ? `Good news: ${data.npo_name} is approved and your site is live`
+    : `${APP_NAME}: Your site is live`,
 });
