@@ -349,6 +349,8 @@ describe("handle_hosted_site_provision", () => {
 
     expect(await get_site(db(), npo_id)).toBeNull();
     expect(await test_db.current!.db.select().from(partner_keys)).toEqual([]);
+    // nobody is held waiting on a site, so there is nothing to tell staff
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   test("a nonprofit with no members is reported once, acked, and records nothing", async () => {
@@ -455,6 +457,10 @@ describe("the welcome email", () => {
     const links = hosting.join_links.get(site.label)!;
     const mails = send_email_or_throw.mock.calls.map((c) => c[0]);
     expect(mails.map((m) => m.to)).toEqual([[APPLICANT], ["ben@hope.test"]]);
+    expect(mails.map((m) => m.subject)).toEqual([
+      "Good news: Hope Water is approved and your site is live",
+      "Better Giving: Your site is live",
+    ]);
     // react's text markers dropped, so a sentence reads whole
     const [ada, ben] = (
       await Promise.all(mails.map((m) => render(m.node as never)))
@@ -462,6 +468,9 @@ describe("the welcome email", () => {
     expect(ada).toContain("Hi Ada,");
     expect(ada).toContain(`href="${links.get(APPLICANT)}"`);
     expect(ada).not.toContain(links.get("ben@hope.test"));
+    // only the applicant reads it as their acceptance
+    expect(ada).toContain("approved your application");
+    expect(ben).not.toContain("approved");
     expect(ben).toContain("Hi there,");
     expect(ben).toContain(`href="${links.get("ben@hope.test")}"`);
   });
@@ -683,7 +692,11 @@ describe("the welcome email", () => {
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
 
     expect(sent().map((m) => m.to)).toEqual([[BEN]]);
-    expect(await html_of(sent()[0]!)).toContain(`href="${links.get(BEN)}"`);
+    // the retry's only mail, and still not an acceptance
+    expect(sent()[0]!.subject).toBe("Better Giving: Your site is live");
+    const ben = await html_of(sent()[0]!);
+    expect(ben).not.toContain("approved your application");
+    expect(ben).toContain(`href="${links.get(BEN)}"`);
     expect(await held_of(npo_id)).toEqual([]);
   });
 
@@ -925,21 +938,25 @@ describe("the welcome email", () => {
     expect(site.ready_at).not.toBeNull();
     expect(site.welcomed_at).toBeNull();
     expect(send_email_or_throw).toHaveBeenCalledOnce();
-    const { node, to } = send_email_or_throw.mock.calls[0]![0];
+    const { node, subject, to } = send_email_or_throw.mock.calls[0]![0];
     expect(to).toEqual([`admin-${n}@hope.test`]);
+    expect(subject).toBe("Better Giving: Your site is live");
     const [link] = hosting.join_links.get(site.label)!.values();
-    expect(await render(node as never)).toContain(`href="${link}"`);
+    const html = await html_of({ node });
+    expect(html).not.toContain("approved your application");
+    expect(html).toContain(`href="${link}"`);
 
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, hosting);
     expect(send_email_or_throw).toHaveBeenCalledOnce();
   });
 
-  test("hosting off at delivery acks with nothing written, sent or reported", async () => {
+  // it would wait on a site nobody is building
+  test("hosting off at delivery is reported for a nonprofit held for its site", async () => {
     const npo_id = await accepted_npo();
 
     await handle_hosted_site_provision(db(), { npo_id }, NOT_LAST, null);
 
-    expect(report_error).not.toHaveBeenCalled();
+    expect(report_error).toHaveBeenCalledOnce();
     expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });

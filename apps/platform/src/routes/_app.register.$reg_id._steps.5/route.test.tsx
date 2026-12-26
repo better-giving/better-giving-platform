@@ -35,8 +35,8 @@ const stub = (action: () => unknown, reg: Record<string, unknown> = {}) =>
   ]);
 
 /** the summary's content width inside the wizard card at a 375 viewport:
- * 20px gutters, the card's 1px edges and its 24px inset each side */
-const SUMMARY_AT_375 = 375 - 2 * (20 + 1 + 24);
+ * 20px gutters, the card's 1px edges and its 16px inset each side */
+const SUMMARY_AT_375 = 375 - 2 * (20 + 1 + 16);
 const SLUG_30 = "harbor-light-food-bank-of-ohio";
 
 /** right edge of the widest line `el`'s text renders on */
@@ -99,6 +99,29 @@ describe("step 5 organization row", () => {
 });
 
 describe("step 5 summary", () => {
+  // the paragraph over the rows is for a rejected application to act on
+  test("only a rejected application is told how to send it again", async () => {
+    const at = (status: string) => {
+      const Stub = stub(vi.fn(), { status });
+      return render(<Stub initialEntries={[`/register/${RID}/5`]} />);
+    };
+    const rejected = await at("04");
+    await expect
+      .element(rejected.getByText(/If you are happy with the details/))
+      .toBeVisible();
+    await cleanup();
+
+    const in_review = await at("02");
+    await expect
+      .element(
+        in_review.getByText("Your application has been submitted for review")
+      )
+      .toBeVisible();
+    expect(
+      in_review.getByText(/If you are happy with the details/).query()
+    ).toBeNull();
+  });
+
   const render_summary = (reg: Record<string, unknown>) => {
     const Stub = stub(vi.fn(), reg);
     return render(<Stub initialEntries={[`/register/${RID}/5`]} />);

@@ -21,10 +21,12 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   return (
     <div className="grid">
       <h2 className="text-xl mb-2">Summary</h2>
-      <p className="text-sm mb-8">
-        {reg.status === "04" && //keep bottom margin
-          "If you are happy with the details you have submitted, click continue. If you wish to check, click update as required."}
-      </p>
+      {reg.status === "04" && (
+        <p className="text-sm mb-4">
+          If you are happy with the details you have submitted, click Resubmit.
+          To change a step, click Update beside it.
+        </p>
+      )}
 
       <Step num={1} disabled={is_steps_disabled} />
       <Step num={2} disabled={is_steps_disabled} slug={reg.o_slug} />
@@ -38,8 +40,8 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
       )}
       <Step num={4} disabled={is_steps_disabled} />
 
-      {refusal && <FormNotice classes="mt-6">{refusal}</FormNotice>}
-      <EndowmentStatus reg={reg} classes="mt-6" />
+      {refusal && <FormNotice classes="mt-4">{refusal}</FormNotice>}
+      <EndowmentStatus reg={reg} classes="mt-4" />
       {/** render prompts */}
       <Outlet />
     </div>
