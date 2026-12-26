@@ -9,8 +9,8 @@ import type { submit_action } from "./submit-action";
 
 const doc_names = { w9: "W-9", fsa: "agreement" };
 
-/** in review with nothing open to sign: names the document already signed and
- * the one still to come */
+/** in review with nothing open to sign: once one document is signed, names it
+ * and the one still to come */
 const in_review_text = (reg: IReg) => {
   const docs = sign_docs(reg);
   const signed = docs.find((d) => d.signed_url);
