@@ -19,7 +19,8 @@ export const items: Item[] = [
     title: "Is our money safe?",
     description: (
       <>
-        A: Card data is handled by Stripe (PCI SAQ A). <SavingsCoverage />
+        A: Card data is handled by Stripe, a PCI DSS Level 1 processor.{" "}
+        <SavingsCoverage />
       </>
     ),
   },
