@@ -76,6 +76,8 @@ export function DocumentsForm({ reg }: Props) {
         value={poi.value}
         on_change={poi.onChange}
         spec={file_spec}
+        // Continue moves to the next step, and an upload can't follow it there
+        disabled={is_submitting}
         error={errors.proof_of_identity?.message}
       />
 
@@ -96,6 +98,7 @@ export function DocumentsForm({ reg }: Props) {
         value={por.value}
         on_change={por.onChange}
         spec={file_spec}
+        disabled={is_submitting}
         error={errors.proof_of_reg?.message}
         classes="mt-10"
       />

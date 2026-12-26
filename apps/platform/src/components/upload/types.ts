@@ -13,6 +13,7 @@ export type UploadValue = "loading" | "failure" | (string & {});
 export const is_stored = (value: UploadValue | undefined): value is string =>
   !!value && value !== "loading" && value !== "failure";
 
+/** "loading" passes: the form holds its own save while a file uploads */
 export const upload_value = ({ required = false } = {}) =>
   pipe(required ? $req : string(), notValue("failure", UPLOAD_FAILED));
 

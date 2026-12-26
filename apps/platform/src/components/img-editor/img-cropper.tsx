@@ -47,6 +47,7 @@ export function ImgCropper({
 
   return (
     <Dialog.Root
+      aria-label="Crop image"
       open={open}
       onOpenChange={(e) => {
         // dismissed — no file, and `ask` answers undefined

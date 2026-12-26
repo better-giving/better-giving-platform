@@ -459,6 +459,9 @@ export function CampaignForm({
         saved={init.banner}
         clearable
         on_change={banner.onChange}
+        // a new campaign's save moves to another page, and an upload can't
+        // follow it there
+        disabled={fetcher.state !== "idle"}
         error={errors.banner?.message}
       />
       <ImgEditor
@@ -471,6 +474,7 @@ export function CampaignForm({
         saved={init.logo}
         clearable
         on_change={logo.onChange}
+        disabled={fetcher.state !== "idle"}
         error={errors.logo?.message}
       />
       <div>

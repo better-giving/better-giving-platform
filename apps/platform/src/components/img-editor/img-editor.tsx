@@ -27,8 +27,8 @@ function use_broken(src: string | undefined): boolean {
   return !!src && broken === src;
 }
 
-/** a picture field: a picked file is cropped to the field's shape, then
- * uploaded */
+/** a picture field: a picked file is cropped to the spec's `aspect`, when it
+ * has one, then uploaded */
 export function ImgEditor({
   ref,
   label,

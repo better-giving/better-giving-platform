@@ -374,7 +374,7 @@ function CampaignForm({
           {!live && (
             <button
               type="button"
-              className="link justify-self-start text-sm font-semibold"
+              className="link justify-self-start text-sm font-semibold aria-disabled:text-gray-11 aria-disabled:cursor-not-allowed"
               aria-disabled={held || undefined}
               onClick={change_npo}
             >
@@ -447,8 +447,8 @@ function CampaignForm({
           saved={saved.banner}
           clearable
           on_change={banner.onChange}
-          // only saving a stored draft stays on this page, and an upload can't
-          // follow the draft to another
+          // a first save, a send or a move can leave this page, and an upload
+          // can't follow it. saving a stored draft stays here
           disabled={busy && !(stored && intent === "save")}
           error={errors.banner}
           classes="max-w-104"

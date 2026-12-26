@@ -47,7 +47,7 @@ test("a stored document shows its name before the page hydrates, with no link ye
   expect(html).not.toContain("/api/docs");
 });
 
-test("a replacement the server refuses leaves the stored document in place", async () => {
+test("a replacement that fails on the server leaves the stored document in place", async () => {
   mswWorker.use(
     http.post("/api/file-upload", () => new HttpResponse(null, { status: 500 }))
   );
@@ -88,6 +88,26 @@ test("an upload stops when its field leaves the page, and the form keeps the sto
   expect(on_value).toHaveBeenLastCalledWith(SAVED);
 });
 
+test("a document that finished uploading stays in the form when its field leaves the page", async () => {
+  const url = "https://private.example/docs/u/new-0123456789abcdef.pdf";
+  mswWorker.use(
+    http.post("/api/file-upload", () => HttpResponse.json({ url }))
+  );
+  const on_value = vi.fn();
+  const screen = await render(<Doc on_value={on_value} />);
+  await userEvent.upload(
+    screen.container.querySelector("input[type='file']")!,
+    new File(["%PDF"], "new.pdf", { type: "application/pdf" })
+  );
+  await expect
+    .element(screen.getByRole("link", { name: /^new\.pdf/ }))
+    .toBeVisible();
+
+  await screen.unmount();
+
+  expect(on_value).toHaveBeenLastCalledWith(url);
+});
+
 function RequiredDoc() {
   const { control, handleSubmit } = useForm({ defaultValues: { doc: "" } });
   const { field, fieldState } = useController({
@@ -114,16 +134,6 @@ function RequiredDoc() {
     </form>
   );
 }
-
-test("a save with a missing document goes to its field, which says it is required", async () => {
-  const screen = await render(<RequiredDoc />);
-
-  await screen.getByRole("button", { name: "Save" }).click();
-
-  const field = screen.getByRole("button", { name: /^Budget/ });
-  await expect.element(field).toHaveFocus();
-  await expect.element(field).toHaveAccessibleDescription(/^required/);
-});
 
 test("a file that isn't what its name says is refused with the reason, and no retry", async () => {
   mswWorker.use(

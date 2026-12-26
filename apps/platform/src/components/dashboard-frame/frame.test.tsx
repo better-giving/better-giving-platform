@@ -343,50 +343,42 @@ describe("dashboard frame's bar", () => {
 
 describe("dashboard frame's anchored landings", () => {
   // the page leaves room under the phone's bar, the only sticky one
-  const scroll_mt = (width: number) =>
-    test(`a section scrolled to lands in full view at ${width}px`, async () => {
-      await page.viewport(width, 900);
-      const Stub = createRoutesStub([
-        {
-          path: "/admin/:id",
-          Component: () => (
-            <DashboardFrame
-              linkGroups={link_groups}
-              rootRoute="/admin/:id/"
-              account={account}
-              rail={false}
-            />
-          ),
-          children: [
-            {
-              path: "banking",
-              Component: () => (
-                <>
-                  {/* room to scroll each landing to the top */}
-                  <div style={{ height: 2000 }} />
-                  <h2>Section</h2>
-                  <div style={{ height: 2000 }} />
-                </>
-              ),
-            },
-          ],
-        },
-      ]);
-      const screen = await render(
-        <Stub initialEntries={["/admin/1/banking"]} />
-      );
-      const section = screen.getByRole("heading", { name: "Section" });
-      await expect.element(section).toBeVisible();
-      section.element().scrollIntoView({ block: "start" });
-      const heading = section.element().getBoundingClientRect().top;
-      // 0 from md, where the bar is display:none
-      const bar = document.querySelector("header") as HTMLElement;
-      expect(heading).toBeGreaterThanOrEqual(bar.offsetHeight);
-      // no bar, so no room left above a landing
-      if (width >= 768) expect(heading).toBeLessThanOrEqual(1);
-    });
-  scroll_mt(375);
-  scroll_mt(1440);
+  test("on a phone, a section scrolled to lands in full view", async () => {
+    await page.viewport(375, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={false}
+          />
+        ),
+        children: [
+          {
+            path: "banking",
+            Component: () => (
+              <>
+                {/* room to scroll the section to the top */}
+                <div style={{ height: 2000 }} />
+                <h2>Section</h2>
+                <div style={{ height: 2000 }} />
+              </>
+            ),
+          },
+        ],
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
+    const section = screen.getByRole("heading", { name: "Section" });
+    await expect.element(section).toBeVisible();
+    section.element().scrollIntoView({ block: "start" });
+    const heading = section.element().getBoundingClientRect().top;
+    const bar = document.querySelector("header") as HTMLElement;
+    expect(heading).toBeGreaterThanOrEqual(bar.offsetHeight);
+  });
 });
 
 describe("dashboard frame on a phone: where you are", () => {

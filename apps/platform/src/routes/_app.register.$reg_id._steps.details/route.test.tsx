@@ -416,10 +416,11 @@ describe("path b project step", () => {
     answer(resp.fail(409, "This application can't be changed now."));
     const refusal = screen.getByText("This application can't be changed now.");
     await expect.element(refusal).toBeVisible();
-    await vi.waitFor(() =>
-      expect(document.activeElement?.contains(refusal.element())).toBe(true)
-    );
-    expect(document.activeElement).not.toBe(document.body);
+    await vi.waitFor(() => {
+      // with nothing focused it is the body, which holds the refusal too
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.contains(refusal.element())).toBe(true);
+    });
     await expect.element(person).toBeChecked();
     await expect.element(holder).toHaveTextContent("Maria Lopez");
 

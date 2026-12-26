@@ -28,8 +28,7 @@ export interface IImgEditor {
   /** the picture the form was loaded with. Remove on a newer one goes back to
    * it */
   saved?: string;
-  /** the form can be saved with no picture, so Remove is offered on the saved
-   * one too */
+  /** offers Remove on the saved picture too, which leaves the field empty */
   clearable?: boolean;
   on_change: (value: UploadValue) => void;
   disabled?: boolean;
