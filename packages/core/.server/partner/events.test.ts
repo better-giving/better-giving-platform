@@ -22,7 +22,7 @@ const { partner_events, partner_keys, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { mint_key } = await import("./keys");
-const { emit_event, events_pull, push_events, reversal_get, split_amount } =
+const { emit_event, events_pull, push_events, reversal_get, restate_amount } =
   await import("./events");
 const { refresh_availability } = await import("./deliver");
 
@@ -355,7 +355,7 @@ describe("reversal_get", () => {
   });
 });
 
-describe("split_amount", () => {
+describe("restate_amount", () => {
   const parts = {
     gift: 1000,
     gift_fee_cover: 30,
@@ -364,16 +364,15 @@ describe("split_amount", () => {
   };
   const sum = (a: typeof parts) => Object.values(a).reduce((n, x) => n + x, 0);
 
-  test("the whole, or more, is every part", () => {
-    expect(split_amount(parts, 1185)).toEqual(parts);
-    expect(split_amount(parts, 5000)).toEqual(parts);
+  test("the whole is every part", () => {
+    expect(restate_amount(parts, 1185)).toEqual(parts);
   });
 
   test("a share is proportional and sums to the total", () => {
     for (const total of [1, 7, 100, 592, 1184]) {
-      expect(sum(split_amount(parts, total))).toBe(total);
+      expect(sum(restate_amount(parts, total))).toBe(total);
     }
-    expect(split_amount(parts, 592)).toEqual({
+    expect(restate_amount(parts, 592)).toEqual({
       gift: 500,
       gift_fee_cover: 15,
       contribution: 75,

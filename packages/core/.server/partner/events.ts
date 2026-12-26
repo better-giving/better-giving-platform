@@ -226,16 +226,6 @@ export async function reversal_get(
   return row?.data ?? null;
 }
 
-/** splits `total` minor units over the payment's four parts in proportion,
- * with the remainder going to the largest parts first. a total at or over the
- * whole is the whole */
-export function split_amount(
-  parts: IPartnerAmount,
-  total: number
-): IPartnerAmount {
-  return total >= whole_of(parts) ? { ...parts } : restate_amount(parts, total);
-}
-
 const PARTS = [
   "gift",
   "gift_fee_cover",
@@ -243,12 +233,12 @@ const PARTS = [
   "contribution_fee_cover",
 ] as const;
 
-const whole_of = (parts: IPartnerAmount) =>
+export const whole_of = (parts: IPartnerAmount) =>
   PARTS.reduce((n, k) => n + parts[k], 0);
 
 /** `total` minor units over the four parts in proportion, above the whole as
  * well as under it: what a crypto deposit's value, or what a pledge
- * brought in, restates them as */
+ * brought in, restates them as, and what a reversal takes of them */
 export function restate_amount(
   parts: IPartnerAmount,
   total: number
@@ -269,3 +259,15 @@ export function restate_amount(
   for (let i = 0; given < total; i++, given++) out[rem[i % 4][0]] += 1;
   return out;
 }
+
+/** the part of a readiness body its revision covers, which its event carries.
+ * the currencies' terms are left out: the rates in them are the same for every
+ * nonprofit and move several times a day. `currencies` still names each code */
+export const revised_part = <T extends object>(
+  body: T
+): Omit<T, "currency_options"> => {
+  const { currency_options: _, ...rest } = body as T & {
+    currency_options?: unknown;
+  };
+  return rest;
+};

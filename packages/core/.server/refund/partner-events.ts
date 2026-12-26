@@ -1,41 +1,14 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
-import { guarded } from "../partner/events";
-import {
-  emit_reversal_event,
-  type IReversalArgs,
-} from "../partner/payment-events";
+import { guarded, whole_of } from "../partner/events";
+import { emit_reversal_event } from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
-import type { ITake } from "../pg/queries/take";
-import { partner_events, partner_payments } from "../pg/schema/partner";
-
-/**
- * a reversal event for a partner gift, sized by `share`, its part of the
- * charge: the whole payment from 1 up. in the caller's transaction, last; a
- * gift that is not a partner's writes nothing. never throws
- */
-export async function emit_share_event(
-  tx: DbOrTx,
-  a: Omit<IReversalArgs, "amount_usd"> & { share: number }
-): Promise<IMsg[]> {
-  const { share, ...args } = a;
-  return guarded(tx, async (tx) => {
-    if (share >= 1) return await emit_reversal_event(tx, args);
-    const [p] = await tx
-      .select({ amount: partner_payments.amount })
-      .from(partner_payments)
-      .where(eq(partner_payments.donation_id, a.donation_id));
-    if (!p) return [];
-    const { gift, gift_fee_cover, contribution, contribution_fee_cover } =
-      p.amount;
-    const whole = gift + gift_fee_cover + contribution + contribution_fee_cover;
-    // the payment's own minor units, which `amount_usd` is read back into
-    return await emit_reversal_event(tx, {
-      ...args,
-      amount_usd: (whole * share) / 100,
-    });
-  });
-}
+import { type ITake, takes_of } from "../pg/queries/take";
+import {
+  type IPartnerAmount,
+  partner_events,
+  partner_payments,
+} from "../pg/schema/partner";
 
 /** the events of what `record_takes` just put on record, from the gift's
  * takes before and after: each refund new to the ledger its own
@@ -58,7 +31,7 @@ export async function emit_take_events(
       continue;
     }
     msgs.push(
-      ...(await emit_share_event(tx, {
+      ...(await emit_reversal_event(tx, {
         donation_id: e.donation_id,
         type: "payment.refunded",
         kind: "refund",
@@ -86,6 +59,76 @@ export async function emit_take_events(
   return msgs;
 }
 
+/** a refund that failed, once its take is undone. a dispute lost beside it was
+ * told only what the refund had left, so one that now takes more is told
+ * again */
+export async function emit_refund_failed(
+  tx: DbOrTx,
+  r: { donation_id: string; ref: string; share: number }
+): Promise<IMsg[]> {
+  return guarded(tx, async (tx) => {
+    const msgs = await emit_reversal_event(tx, {
+      donation_id: r.donation_id,
+      type: "payment.refund_failed",
+      kind: "refund_failed",
+      ref: r.ref,
+      share: r.share,
+    });
+    for (const t of await takes_of(tx, r.donation_id)) {
+      if (t.status !== "active" || !t.chargeback_ref) continue;
+      const id = t.dispute_id ?? t.ref;
+      const told = await close_told(tx, r.donation_id, id);
+      // a loss not told yet is told by its own close, sized without the refund.
+      // one whose close is past the 90 days events are kept isn't told again
+      if (!told) continue;
+      msgs.push(
+        ...(await emit_reversal_event(tx, {
+          donation_id: r.donation_id,
+          type: "payment.dispute_closed",
+          kind: "dispute_lost",
+          ref: id,
+          dedupe: `payment.dispute_closed:${id}:lost:${r.ref}`,
+          share: t.share,
+          occurred_at: told.occurred_at,
+          unless_total: whole_of(told.amount),
+        }))
+      );
+    }
+    return msgs;
+  });
+}
+
+/** what the dispute's newest close told the gift's site; null when none is
+ * on record */
+async function close_told(
+  tx: DbOrTx,
+  donation_id: string,
+  id: string
+): Promise<{ amount: IPartnerAmount; occurred_at: string } | null> {
+  const [row] = await tx
+    .select({ data: partner_events.data })
+    .from(partner_events)
+    .innerJoin(
+      partner_payments,
+      eq(partner_payments.npo_id, partner_events.npo_id)
+    )
+    .where(
+      and(
+        eq(partner_payments.donation_id, donation_id),
+        eq(partner_events.type, "payment.dispute_closed"),
+        eq(partner_events.ref, id)
+      )
+    )
+    .orderBy(desc(partner_events.seq))
+    .limit(1);
+  return row
+    ? {
+        amount: row.data.amount as IPartnerAmount,
+        occurred_at: row.data.occurred_at as string,
+      }
+    : null;
+}
+
 /** the close of a dispute as its record holds it: a win or a loss is that
  * kind, and a claim accepted (its refund carries the money) or an inquiry
  * closed moved nothing, which is told only to a site told the dispute
@@ -107,7 +150,7 @@ export async function emit_dispute_close(
         ? "dispute_lost"
         : "nothing_moved";
   const close = (tx: DbOrTx) =>
-    emit_share_event(tx, {
+    emit_reversal_event(tx, {
       donation_id: d.donation_id,
       type: "payment.dispute_closed",
       kind,

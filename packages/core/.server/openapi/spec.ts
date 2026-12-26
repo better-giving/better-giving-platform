@@ -859,14 +859,34 @@ const PARTNER_WALLET_HOST = {
   },
 };
 
+const USD_PER_UNIT = {
+  type: "string",
+  pattern: "^[0-9]+(?:[.][0-9]+)?$",
+  description:
+    "US dollars for one unit of the currency, as decimal text. `1` in USD.",
+  examples: ["1.07040022264325"],
+};
+
+const CURRENCY_LIMITS = {
+  type: "object",
+  properties: {
+    min_gift_minor: minor("The smallest `gift` part."),
+    max_total_minor: minor("The largest total of the four parts."),
+    max_recurring_total_minor: minor(
+      "The largest total of the four parts on a recurring gift."
+    ),
+  },
+};
+
 const PARTNER_READINESS = {
   type: "object",
   description:
-    "What the key's nonprofit can take right now. Money is integer minor units in USD; rates are fractions. Maps keyed by method (`rails`, `intervals`, `fee_rules`) and enums (a rail's `state`, `clients[].name`, `intervals`) grow without a new version: ignore a key or value you don't recognize, and treat a rail in an unknown state as not offered. `rails[method].offered` alone says whether a donor may use a method.",
+    "What the key's nonprofit can take right now. Money is integer minor units, in USD unless a field says otherwise; rates are fractions. Maps keyed by method (`rails`, `intervals`, `fee_rules`) and enums (a rail's `state`, `clients[].name`, `intervals`) grow without a new version: ignore a key or value you don't recognize, and treat a rail in an unknown state as not offered. `rails[method].offered` alone says whether a donor may use a method.",
   required: [
     "revision",
     "charges_enabled",
     "currencies",
+    "currency_options",
     "sponsor",
     "clients",
     "rails",
@@ -880,7 +900,8 @@ const PARTNER_READINESS = {
     revision: {
       type: "integer",
       minimum: 0,
-      description: "Rises whenever any other field of this body changes.",
+      description:
+        "Rises whenever any other field of readiness changes, except `currency_options`.",
     },
     charges_enabled: {
       type: "boolean",
@@ -890,7 +911,36 @@ const PARTNER_READINESS = {
     currencies: {
       type: "array",
       items: { type: "string", pattern: "^[A-Z]{3}$" },
-      description: "ISO 4217 codes a donation may be made in.",
+      description:
+        "ISO 4217 codes a donation may be made in. Which methods take each is in `currency_options` of `GET /readiness`.",
+    },
+    currency_options: {
+      type: "array",
+      description:
+        "How a donation is made in each of `currencies`, in the same order. The rates are for what a donor is shown before the gift: the one that counts is stored with the gift and answered as its `usd_per_unit`. A change to a rate, `decimals`, a limit or the methods here doesn't change `revision` and isn't in `availability.changed`: read `GET /readiness` when you need them.",
+      items: {
+        type: "object",
+        required: ["code", "decimals", "usd_per_unit", "methods"],
+        properties: {
+          code: { type: "string", pattern: "^[A-Z]{3}$" },
+          decimals: {
+            type: "integer",
+            minimum: 0,
+            description:
+              "How many decimals the minor unit of this currency stands for in gifts, refunds and disputes: 2 in USD, 0 in JPY. It can differ from ISO 4217 (TWD is 0 here), which a payout's `arrived_amount` follows.",
+          },
+          usd_per_unit: USD_PER_UNIT,
+          methods: {
+            type: "object",
+            description:
+              "Keyed by method: a method that isn't here does not take this currency. It says nothing of whether the nonprofit offers the method, which is `rails[method].offered`. Amounts are in this currency's minor units. A limit that isn't known, or doesn't exist, is left out. Each crypto coin has its own minimum, checked when the payment is made. A total over the largest is 422 `above_maximum`. The payment provider can still refuse an amount within them.",
+            additionalProperties: CURRENCY_LIMITS,
+            properties: Object.fromEntries(
+              RAILS.map((r) => [r, CURRENCY_LIMITS])
+            ),
+          },
+        },
+      },
     },
     sponsor: {
       type: "object",
@@ -948,14 +998,16 @@ const PARTNER_READINESS = {
     fee_rules: per_rail({
       type: "object",
       description:
-        "The processing fee a donor covering fees adds, so the fee is still covered once it is itself charged: (base × percent + fixed_minor) / (1 − percent), where base is the gift plus any contribution to Better Giving; then at most cap_minor. When round_up_minor is present, the total (gift + contribution + fee) rounds up to the next multiple of round_up_minor. The difference goes on the fee when the donor covers fees, otherwise on the contribution. With neither a fee nor a contribution, the total stays as entered. PayPal and Venmo have no round_up_minor: there the fee is truncated to the minor unit, so a fraction of a cent is dropped, never rounded up. For example percent 0.029 and fixed_minor 30 on a 10000-cent gift with no contribution: (290 + 30) / 0.971 ≈ 329.6, so 330 with round_up_minor 1, or 329 when truncated.",
+        "The processing fee a donor covering fees adds, so the fee is still covered once it is itself charged: (base × percent + fixed_minor) / (1 − percent), where base is the gift plus any contribution to Better Giving; then at most cap_minor. When round_up_minor is present, the total (gift + contribution + fee) rounds up to the next multiple of round_up_minor. The difference goes on the fee when the donor covers fees, otherwise on the contribution. With neither a fee nor a contribution, the total stays as entered. PayPal and Venmo have no round_up_minor: there the fee is truncated to the minor unit, so a fraction of one is dropped, never rounded up. For example percent 0.029 and fixed_minor 30 on a 10000-cent gift with no contribution: (290 + 30) / 0.971 ≈ 329.6, so 330 with round_up_minor 1, or 329 when truncated.",
       required: ["percent", "fixed_minor"],
       properties: {
         percent: { type: "number", minimum: 0, maximum: 1 },
-        fixed_minor: minor("USD cents."),
-        cap_minor: minor("USD cents."),
+        fixed_minor: minor(
+          "USD cents. For a gift in another currency, convert it at that currency's `usd_per_unit`."
+        ),
+        cap_minor: minor("USD cents, converted the way `fixed_minor` is."),
         round_up_minor: minor(
-          "USD cents the total rounds up to a multiple of: 1 on card, ACH and wallets, 100 on a DAF (a DAF grants whole dollars)."
+          "Minor units of the gift's currency the total rounds up to a multiple of: 1 on card, ACH and wallets, 100 on a DAF, which is in USD (a DAF grants whole dollars)."
         ),
       },
     }),
@@ -1004,6 +1056,19 @@ const PARTNER_READINESS = {
     },
   },
 };
+
+/** what `availability.changed` carries: readiness less the currencies' terms,
+ * which a revision doesn't cover (`revised_part`) */
+const PARTNER_AVAILABILITY = (() => {
+  const { currency_options: _, ...properties } = PARTNER_READINESS.properties;
+  return {
+    type: "object",
+    description:
+      "The body `GET /readiness` answers at this `revision`, without `currency_options`: read those there when you need them.",
+    required: PARTNER_READINESS.required.filter((x) => x in properties),
+    properties,
+  };
+})();
 
 const PARTNER_BALANCE = {
   type: "object",
@@ -2360,6 +2425,18 @@ const PARTNER_AMOUNT = {
   },
 };
 
+const PAYMENT_AMOUNT_USD = {
+  ...PARTNER_AMOUNT,
+  description:
+    "`amount` in USD cents, at `usd_per_unit`. The total is rounded to the cent, then every part but `gift`, which takes the rounding: the four parts add up to the total exactly. The same as `amount` on a payment in USD. An older event's `data` can lack it.",
+};
+
+const PAYMENT_USD_PER_UNIT = {
+  ...USD_PER_UNIT,
+  description:
+    "US dollars for one unit of `currency`, as decimal text: the rate stored when the payment was made, which never changes. Each collection of a recurring gift has its own. `1` in USD. An older event's `data` can lack it.",
+};
+
 /** what a pledge's answer tells the donor (`transfer_of` in
  * `$/partner/pledge.ts`) */
 const PARTNER_TRANSFER = {
@@ -2402,6 +2479,20 @@ const FEE_USD = {
   examples: ["1.5"],
 };
 
+/** the request's parts in usd, on the answer that makes the gift */
+const ASKED_IN_USD = {
+  amount_usd: {
+    ...PARTNER_AMOUNT,
+    description:
+      "The request's `amount` in USD cents, at `usd_per_unit`, with the rounding on `gift`. A replay answers the same figures, except on a pledge that has arrived: that one answers what was received, as `GET /payments/{id}` does.",
+  },
+  usd_per_unit: {
+    ...USD_PER_UNIT,
+    description:
+      "US dollars for one unit of the request's `currency`, as decimal text, stored with the gift. `1` in USD. On a recurring gift it is the first collection's: each later one has its own.",
+  },
+};
+
 const PARTNER_PAYMENT = {
   type: "object",
   required: [
@@ -2425,11 +2516,13 @@ const PARTNER_PAYMENT = {
       type: "string",
       enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
       description:
-        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`.",
+        "`refunded` is a payment that settled and was then taken back whole, by refunds, disputes or both; one refunded before it ever settled reads `failed`. It can still read `refunded` after a `refund_failed` or `dispute_won` undid that, so read what was taken back in the reversals, not here.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
     currency: { type: "string" },
+    amount_usd: PAYMENT_AMOUNT_USD,
+    usd_per_unit: PAYMENT_USD_PER_UNIT,
     fee: {
       type: ["integer", "null"],
       description: "Always null. Read `fees_usd`.",
@@ -2439,7 +2532,7 @@ const PARTNER_PAYMENT = {
       pattern: "^-?[0-9]+(?:[.][0-9]+)?$",
       examples: ["94.9875"],
       description:
-        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
+        "The nonprofit's share after fees, as a decimal string in US dollars whatever the payment's currency. On a payment in another currency it comes from the dollars the payment provider exchanged the payment for, so it can't be worked out from `amount_usd`, which is at `usd_per_unit`. It is not rounded to cents. To show each balance's amount as the nonprofit's Donations page on better.giving does, multiply this value by each `allocation` percentage, then truncate each result to two decimal places. A share sent to the nonprofit's own Stripe account (`stripe_payout`) has no split: truncate the whole value the same way. A refund or lost dispute does not by itself lower this value. Null until the payment settles and its share is distributed (`payment.updated` says when). An older event's `data` can lack it: read that as null.",
     },
     fees_usd: {
       type: ["object", "null"],
@@ -2556,15 +2649,24 @@ const PARTNER_REVERSAL = {
     gift_id: { type: "string" },
     kind: {
       type: "string",
-      description: `One of ${REVERSAL_KINDS.map((k) => `\`${k}\``).join(", ")}; \`nothing_moved\` when the reversal took none of the gift or its fee cover. Kinds grow within v1: ignore one you don't recognize.`,
+      description: `One of ${REVERSAL_KINDS.map((k) => `\`${k}\``).join(", ")}; \`nothing_moved\` when the reversal takes none of the gift or its fee cover. When it follows a \`dispute_opened\`, the dispute closed without taking the gift: its parts, usually all 0, replace the opening's. Kinds grow within v1: ignore one you don't recognize.`,
     },
-    amount: PARTNER_AMOUNT,
+    amount: {
+      ...PARTNER_AMOUNT,
+      description:
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. When a refund fails after a dispute was lost and the dispute now takes more, another `payment.dispute_closed` follows with a higher `seq` and the same reversal `id`, unless the dispute's last close is past the 90 days events are kept. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
+    },
     currency: { type: "string" },
+    amount_usd: {
+      ...PARTNER_AMOUNT,
+      description:
+        "The same parts in USD cents, at the payment's own rate. When nothing is left of a part in `currency`, nothing is left of it in USD. An older event's `data` can lack it.",
+    },
     occurred_at: {
       type: "string",
       format: "date-time",
       description:
-        "When the refund or dispute happened, or when it was recorded if the processor gave no date.",
+        "When the refund was made or failed, or the dispute opened or closed, as `kind` says. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
     },
     reason: { type: "string" },
     respond_by: { type: "string", format: "date-time" },
@@ -2826,6 +2928,11 @@ const PARTNER_RECURRING = {
     },
     interval: { type: "string", enum: [...INTERVALS] },
     amount: PARTNER_AMOUNT,
+    currency: {
+      type: "string",
+      description:
+        "The currency of `amount`, which every collection is charged in. An older event's `data` can lack it.",
+    },
     next_charge_at: { type: ["string", "null"], format: "date-time" },
     latest_payment_id: { type: ["string", "null"] },
     ended_at: { type: ["string", "null"], format: "date-time" },
@@ -2932,7 +3039,7 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
     data: ref("PartnerReversal"),
   },
   "payment.refund_failed": {
-    summary: "A refund failed and the money stayed",
+    summary: "A refund failed and no longer takes anything from the payment",
     data: ref("PartnerReversal"),
   },
   "payment.disputed": {
@@ -2940,7 +3047,8 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
     data: ref("PartnerReversal"),
   },
   "payment.dispute_closed": {
-    summary: "A dispute closed, won or lost",
+    summary:
+      "A dispute closed (won, lost, or with none of the gift taken), or a lost one now takes more",
     data: ref("PartnerReversal"),
   },
   "recurring.charged": {
@@ -2965,7 +3073,7 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
   },
   "availability.changed": {
     summary: "What the nonprofit can take changed",
-    data: ref("PartnerReadiness"),
+    data: ref("PartnerAvailability"),
   },
   "balance.credited": {
     summary: "Savings or the Sustainability Fund took in a gift or earnings",
@@ -3547,7 +3655,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock` and `ira_qcd`, below). The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock` and `ira_qcd` are pledges: the donor sends the gift through their own broker or IRA custodian, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; neither has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes there, the campaign's or nonprofit's name when absent. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it replaces a voided PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the receipt links to the gift's page on better.giving.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock` and `ira_qcd`, below). The four `amount` parts are integer minor units of `currency` (`decimals` in readiness `currency_options` says how many decimals that is) and are charged as sent, never repriced. A `method` that doesn't take the `currency` is 422 `unsupported`. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock` and `ira_qcd` are pledges: the donor sends the gift through their own broker or IRA custodian, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; neither has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes there, the campaign's or nonprofit's name when absent. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it replaces a voided PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the receipt links to the gift's page on better.giving.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {
@@ -3560,9 +3668,10 @@ const partner_ops = (): IOperation[] => [
         200: {
           ...ok("The payment, new or replayed.", {
             type: "object",
-            required: ["id", "client"],
+            required: ["id", "amount_usd", "usd_per_unit", "client"],
             properties: {
               id: { type: "string" },
+              ...ASKED_IN_USD,
               client: {
                 type: "object",
                 required: ["provider", "token"],
@@ -3698,9 +3807,18 @@ const partner_ops = (): IOperation[] => [
         200: {
           ...ok("The recurring gift, new or replayed.", {
             type: "object",
-            required: ["id", "customer_id", "state", "started_at", "client"],
+            required: [
+              "id",
+              "amount_usd",
+              "usd_per_unit",
+              "customer_id",
+              "state",
+              "started_at",
+              "client",
+            ],
             properties: {
               id: { type: "string" },
+              ...ASKED_IN_USD,
               customer_id: { type: "string" },
               state: { type: "string", enum: ["pending"] },
               started_at: { type: "string", format: "date-time" },
@@ -3958,7 +4076,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_reversal",
       summary: "Get a refund or dispute as Better Giving holds it",
       description:
-        "The reversal's newest state. A dispute keeps one id from its opening to its close. Another nonprofit's reversal is `not_found`.",
+        "The reversal's newest state. A dispute keeps one id from its opening on. Its close can state other parts than its opening did, and a later close can replace an earlier one, as when a lost dispute takes more because a refund failed. A PayPal chargeback reported before its dispute opens is sent under an id of its own, which isn't updated when the dispute's own events then state the same money. Another nonprofit's reversal is `not_found`, and so is one whose last event is past the 90 days events are kept.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
@@ -4707,7 +4825,7 @@ const CONNECTOR_PROBLEM = {
 const PARTNER_PROBLEM = {
   type: "object",
   description:
-    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum` when the platform minimum applied, `count` and `limit` with `endpoint_limit`.",
+    "RFC 9457 problem details, in the connector's shape. `minimum_minor` comes with `below_minimum` when the platform minimum applied, in the request's currency, or in USD when the request names none; `count` and `limit` with `endpoint_limit`.",
   required: ["code", "status", "error"],
   properties: {
     code: { type: "string", enum: [...PARTNER_PROBLEM_CODES] },
@@ -4933,6 +5051,7 @@ export function openapi_doc(origin: string) {
         ConnectorProblem: CONNECTOR_PROBLEM,
         PartnerProblem: PARTNER_PROBLEM,
         PartnerReadiness: PARTNER_READINESS,
+        PartnerAvailability: PARTNER_AVAILABILITY,
         PartnerBalance: PARTNER_BALANCE,
         PartnerBalanceEntry: PARTNER_BALANCE_ENTRY,
         PartnerBalanceMarked: PARTNER_BALANCE_MARKED,

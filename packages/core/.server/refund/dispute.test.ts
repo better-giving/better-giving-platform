@@ -1713,6 +1713,12 @@ describe("partner events of a dispute", () => {
         "payment.refunded",
         "payment.dispute_closed",
       ]);
+      expect(evs[1]!.data.amount).toEqual({
+        gift: 90 * own,
+        gift_fee_cover: 5 * own,
+        contribution: 4 * own,
+        contribution_fee_cover: own,
+      });
       expect(evs[2]).toMatchObject({
         ref: `du_${id}`,
         data: { kind: "nothing_moved", reason: "accepted" },
@@ -1722,6 +1728,62 @@ describe("partner events of a dispute", () => {
       });
     }
   );
+
+  test("a dispute of the full charge after a $40 refund takes the $60 left, opened and lost, and the full $100 once the refund fails", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40);
+
+    const rest = {
+      gift: 5400,
+      gift_fee_cover: 300,
+      contribution: 240,
+      contribution_fee_cover: 60,
+    };
+    const [, opened, lost] = await events(npo_id);
+    expect(opened!.data).toMatchObject({
+      kind: "dispute_opened",
+      amount: rest,
+    });
+    expect(lost!.data).toMatchObject({ kind: "dispute_lost", amount: rest });
+
+    const fail = () =>
+      refund_failed({ donation_id: id, rail: "stripe", refund_id: "re_1" });
+    await fail();
+    await fail();
+
+    const evs = await events(npo_id);
+    expect(evs.slice(3)).toMatchObject([
+      { type: "payment.refund_failed", ref: "re_1" },
+      {
+        type: "payment.dispute_closed",
+        ref: `du_${id}`,
+        data: {
+          kind: "dispute_lost",
+          occurred_at: lost!.data.occurred_at,
+          amount: {
+            gift: 9000,
+            gift_fee_cover: 500,
+            contribution: 400,
+            contribution_fee_cover: 100,
+          },
+        },
+      },
+    ]);
+  });
+
+  test("a $60 dispute lost beside a $40 refund isn't told again when the refund fails: it still takes $60", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40, 60);
+
+    await refund_failed({ donation_id: id, rail: "stripe", refund_id: "re_1" });
+
+    expect((await events(npo_id)).map((e) => e.type)).toEqual([
+      "payment.refunded",
+      "payment.disputed",
+      "payment.dispute_closed",
+      "payment.refund_failed",
+    ]);
+  });
 
   test("an accepted claim on a gift reversed before its open tells the site nothing", async () => {
     const { id, npo_id } = await partner_gift();
@@ -1792,6 +1854,82 @@ describe("partner events of a dispute", () => {
       "dispute_opened",
       "dispute_lost",
       "dispute_won",
+    ]);
+  });
+
+  /** a dispute over `own` of the gift's $100 is lost, after the refunds
+   * `refs` took `each` dollars apiece */
+  const lost_after = async (
+    id: string,
+    refs: string[],
+    each: number,
+    own = 100
+  ) => {
+    for (const ref of refs) {
+      await reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "refund",
+        share: { taken: each, of: 100 },
+        source_ref: ref,
+        alert_from: "charge-refunded",
+        notice: { id: `evt_${ref}`, lines: [] },
+      });
+    }
+    const opened = opened_after(id, 15, own);
+    await dispute_opened(opened);
+    // the close handler records the loss ahead of the reversal
+    await dispute_close(test_db.current!.db as unknown as DbOrTx, {
+      id: `du_${id}`,
+      donation_id: id,
+      status: "lost",
+      opened_at: opened.opened_at,
+      closed_at: opened.opened_at,
+    });
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: { taken: own, of: 100 },
+      dispute_id: `du_${id}`,
+      source_ref: `du_${id}`,
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost", lines: [] },
+    });
+  };
+  const fail = (id: string, ref: string) =>
+    refund_failed({ donation_id: id, rail: "stripe", refund_id: ref });
+
+  test("after a dispute is lost, each of two refunds that fail tells the loss again with the larger amount it now takes", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1", "re_2"], 20);
+
+    await fail(id, "re_1");
+    await fail(id, "re_2");
+
+    const lost = (await events(npo_id)).filter(
+      (e) => e.data.kind === "dispute_lost"
+    );
+    expect(lost.map((e) => e.data.amount)).toMatchObject([
+      { gift: 5400 },
+      { gift: 7200 },
+      { gift: 9000 },
+    ]);
+  });
+
+  test("a refund that fails after the lost dispute was won on appeal doesn't tell the loss again", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40);
+    await dispute_won(won_on(id));
+
+    await fail(id, "re_1");
+
+    expect((await events(npo_id)).map((e) => e.data.kind)).toEqual([
+      "refund",
+      "dispute_opened",
+      "dispute_lost",
+      "dispute_won",
+      "refund_failed",
     ]);
   });
 
@@ -1883,5 +2021,29 @@ describe("partner events of a dispute", () => {
     expect(won).toMatchObject({ status: "already_reversed", credited: true });
     expect(await owed_of(id)).toMatchObject([{ outstanding_usd: 0 }]);
     await expect_event_dropped(npo_id, ["dispute_opened", "dispute_lost"]);
+  });
+
+  test("a failed refund's credit beside a lost dispute stays committed when its event can't be written", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40, 60);
+    const [before] = await owed_of(id);
+    vi.clearAllMocks();
+
+    const res = await with_events_broken(test_db.current!.db, () =>
+      fail(id, "re_1")
+    );
+
+    expect(res.status).toBe("credited");
+    const [after] = await owed_of(id);
+    // 40% of the npo's $90 and its $3.20 card fee
+    expect(before!.outstanding_usd! - after!.outstanding_usd!).toBeCloseTo(
+      37.28,
+      2
+    );
+    await expect_event_dropped(npo_id, [
+      "refund",
+      "dispute_opened",
+      "dispute_lost",
+    ]);
   });
 });
