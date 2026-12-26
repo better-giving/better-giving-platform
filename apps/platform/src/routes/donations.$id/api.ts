@@ -4,7 +4,7 @@ import {
   donation_private_message as dpm,
   donation_tribute_notif as dtn,
 } from "emails";
-import { href } from "react-router";
+import { href, redirect } from "react-router";
 import { getValidatedFormData } from "remix-hook-form";
 import { get_session, to_auth } from "#/.server/auth";
 import {
@@ -31,6 +31,7 @@ import {
   match_event_get,
   open_match_event,
 } from "$/pg/queries/match";
+import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { npo_admins } from "$/pg/queries/user";
 import { to_staff } from "$/staff-mail";
 import type { Route } from "./+types/route";
@@ -107,6 +108,11 @@ export const loader = async ({ request, params, url }: Route.LoaderArgs) => {
 
   const { is_donor } = await donor_access(request, params.id, don);
 
+  // a private link: only the donor is sent there, and everyone else learns no
+  // more of it than the site's own address
+  const gift_url = await partner_gift_url(don.id);
+  if (gift_url && is_donor) throw redirect(gift_url);
+
   const base_url = url.origin;
   const donate_thanks_path = href("/donations/:id", { id: params.id });
   const donate_path =
@@ -137,6 +143,8 @@ export const loader = async ({ request, params, url }: Route.LoaderArgs) => {
     donate_url,
     donate_thanks_url,
     profile_url,
+    /** set for a gift that has its page on the nonprofit's own site */
+    site_url: gift_url ? new URL(gift_url).origin : undefined,
   };
 };
 
@@ -151,6 +159,9 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
   const don = await donation_get(params.id);
   if (!don) throw resp.status(404, "donation not found");
+  if (await partner_gift_url(don.id)) {
+    throw resp.status(403, "this gift's page is on the nonprofit's own site");
+  }
   // employer capture is not recipient-shaped — a fund donation reaches the same
   // nonprofits and is just as matchable, so it and the filing claim that
   // follows it are allowed here alongside the public message.

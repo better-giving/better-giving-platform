@@ -59,7 +59,7 @@ beforeEach(async () => {
 
 describe("a later collection of a partner's recurring gift", () => {
   test.each([true, false, null])(
-    "carries the plan's contribution row (%s), null included, to its own payment",
+    "carries the plan's contribution row (%s), null included, to its own payment, and no link when the site sent none",
     async (row) => {
       const npo = (await seed_npo(db(), { registration_number: "EIN-RC" }))!;
       await seed_partner_recurring(db(), {
@@ -92,12 +92,61 @@ describe("a later collection of a partner's recurring gift", () => {
       });
 
       const [charge] = await db()
-        .select({ row: partner_payments.contribution_row })
+        .select({
+          row: partner_payments.contribution_row,
+          gift_url: partner_payments.gift_url,
+        })
         .from(partner_payments)
         .where(eq(partner_payments.donation_id, "don-2"));
-      expect(charge).toEqual({ row });
+      expect(charge).toEqual({ row, gift_url: null });
     }
   );
+
+  test("links to the gift's page with its own payment id, and the event leaves the link out", async () => {
+    const npo = (await seed_npo(db(), { registration_number: "EIN-GU" }))!;
+    await seed_partner_recurring(db(), {
+      npo_id: npo.id,
+      donation_id: "don-1",
+    });
+    const gift_url = "https://hope.better.giving/gift/tok_1";
+    await db()
+      .update(partner_payments)
+      .set({ gift_url })
+      .where(eq(partner_payments.donation_id, "don-1"));
+    await db().insert(donations).values({
+      id: "don-2",
+      upusd: 1,
+      status: "settled",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "monthly",
+      source: "partner-api",
+      via: "stripe",
+    });
+
+    await recurring_charged(pg(), { order_id: "don-1", donation_id: "don-1" });
+    await recurring_charged(pg(), { order_id: "don-1", donation_id: "don-2" });
+
+    const links = await db()
+      .select({
+        id: partner_payments.donation_id,
+        url: partner_payments.gift_url,
+      })
+      .from(partner_payments)
+      .orderBy(partner_payments.donation_id);
+    const events = await events_of(db(), npo.id);
+    expect(events.map((e) => (e.data.payment as { id: string }).id)).toEqual([
+      "don-1",
+      "don-2",
+    ]);
+    expect(links).toEqual([
+      { id: "don-1", url: gift_url },
+      { id: "don-2", url: `${gift_url}?payment=don-2` },
+    ]);
+    expect(JSON.stringify(events)).not.toContain("tok_1");
+  });
 
   test("a replayed recurring.charged states the fees of its distributed share", async () => {
     const npo = (await seed_npo(db(), { registration_number: "EIN-RF" }))!;

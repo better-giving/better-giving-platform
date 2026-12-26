@@ -20,6 +20,7 @@ import {
 import { stripe_create } from "$/donation-intents/stripe";
 import type { Ctx, IntentResult } from "$/donation-intents/types";
 import { to_fn } from "$/donation-recipient";
+import { site_host } from "$/hosting/label";
 import { paypal } from "$/kit/paypal";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
@@ -43,6 +44,7 @@ import { campaign_accepts, campaign_by_id } from "$/pg/queries/campaign";
 import { donation_tribute_upsert } from "$/pg/queries/donation";
 import { npo_program_get } from "$/pg/queries/program";
 import { donations } from "$/pg/schema/donation";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import {
   type IPartnerAmount,
   type IPartnerAttribution,
@@ -286,6 +288,7 @@ async function claim(
         amount: req.amount,
         attribution,
         contribution_row: req.contribution_offered,
+        gift_url: req.gift_url,
         claim_id: crypto.randomUUID(),
         // minted here so a retry of a request that died finds its own
         // donation and processor objects
@@ -439,6 +442,7 @@ async function takeover_by_session(
         method: req.method,
         currency: req.currency,
         amount: req.amount,
+        gift_url: req.gift_url ?? null,
         claimed_at: sql`now()`,
         claim_id: crypto.randomUUID(),
       })
@@ -699,6 +703,17 @@ async function create_gift(
         detail: `${req.coin} is not accepted.`,
       });
     }
+  }
+
+  if (req.gift_url && !(await on_own_site(db, npo_id, req.gift_url))) {
+    return problem("invalid_request", {
+      errors: [
+        {
+          path: "gift_url",
+          message: "Must be on this nonprofit's own hosted site.",
+        },
+      ],
+    });
   }
 
   const via: Ctx["via"] = method === "crypto" ? "crypto" : VIA[method];
@@ -972,6 +987,20 @@ async function create_gift(
     return still_being_made();
   }
   return send(answer);
+}
+
+/** whether `gift_url` is on the nonprofit's own hosted site. the site's state is
+ * left out: one whose repair failed can still be taking gifts */
+async function on_own_site(
+  db: Db,
+  npo_id: number,
+  gift_url: string
+): Promise<boolean> {
+  const [site] = await db
+    .select({ label: hosted_sites.label })
+    .from(hosted_sites)
+    .where(eq(hosted_sites.npo_id, npo_id));
+  return !!site && new URL(gift_url).host === site_host(site.label);
 }
 
 /** the campaign and program a request names, as the donation row holds them,

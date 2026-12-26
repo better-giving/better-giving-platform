@@ -397,6 +397,10 @@ export async function recurring_charged(
           amount,
           attribution: plan.attribution,
           contribution_row: plan.contribution_row,
+          // the link is the same page for every collection of the gift, so it
+          // names this one by its payment id
+          gift_url:
+            plan.gift_url && `${plan.gift_url}?payment=${a.donation_id}`,
           donation_id: a.donation_id,
           recurring_id: rec.id,
           response: { id: a.donation_id, client: plan.response.client },

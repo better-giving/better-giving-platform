@@ -7,6 +7,7 @@ import {
   beforeEach,
   describe,
   expect,
+  onTestFinished,
   test,
   vi,
 } from "vitest";
@@ -21,6 +22,7 @@ import {
 } from "$/pg/schema/donation";
 import { funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
+import { partner_payments } from "$/pg/schema/partner";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -82,6 +84,7 @@ vi.mock("@/errors/report", () => ({ report_error }));
 // --- imports (after mocks) ---
 
 import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
+import { seed_partner } from "$/__tests__/fixtures/partner";
 import { claim_receipt_send, RECEIPT_LEASE_MS } from "$/pg/queries/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_don_fund_receipt, handle_don_receipt } from ".";
@@ -568,6 +571,23 @@ describe("send_receipt - a gift to a nonprofit", () => {
     return send_email_or_throw.mock.calls[0]![0].node
       .props as donation_receipt.IData;
   };
+
+  test("a gift made on the nonprofit's own site links there, and the link is not logged", async () => {
+    const db = test_db.current!.db;
+    const gift_url = "https://hope.better.giving/gift/tok_1";
+    await seed_partner(db, { npo_id, donation_id: DON_ID });
+    await db.update(partner_payments).set({ gift_url });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    onTestFinished(() => info.mockRestore());
+
+    await handle_don_receipt(don());
+
+    const html = await render(send_email_or_throw.mock.calls[0]![0].node);
+    expect(html).toContain(`href="${gift_url}"`);
+    expect(html).not.toContain(`/donations/${DON_ID}`);
+    expect(info).toHaveBeenCalled();
+    expect(JSON.stringify(info.mock.calls)).not.toContain("tok_1");
+  });
 
   test("a tipped gift is one receipt: the nonprofit and the tip", async () => {
     const db = test_db.current!.db;

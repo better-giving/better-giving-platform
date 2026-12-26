@@ -29,5 +29,6 @@ export const send_receipt = async (d: IDonation) => {
     node,
     ...to_donor(d.from_email, subject),
   });
-  console.info("sent receipt:", res.id, x);
+  // ids only: the receipt can hold the donor's private gift link
+  console.info("sent receipt:", res.id, d.id);
 };

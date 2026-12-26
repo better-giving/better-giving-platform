@@ -27,6 +27,9 @@ export interface IData {
   base_url: string;
   /** the donor's original gift — what the payment was recorded against */
   donation_id: string;
+  /** that gift's page on the nonprofit's own site, when it has one; a private
+   * link, for the donor only */
+  gift_url?: string;
   from: IDonor;
   /** what actually landed, and the only figure this mail can state */
   amount: IAmount;
@@ -74,7 +77,7 @@ function Jsx(d: IData) {
       <KeyValue
         label="Your donation"
         value={
-          <Link href={`${d.base_url}/donations/${d.donation_id}`}>
+          <Link href={d.gift_url ?? `${d.base_url}/donations/${d.donation_id}`}>
             view your donation
           </Link>
         }
