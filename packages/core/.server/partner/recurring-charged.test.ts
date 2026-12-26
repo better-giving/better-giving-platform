@@ -59,7 +59,7 @@ beforeEach(async () => {
 
 describe("a later collection of a partner's recurring gift", () => {
   test.each([true, false, null])(
-    "carries the plan's contribution row (%s), null included, to its own payment",
+    "carries the plan's contribution row (%s), null included, to its own payment, and no link when the site sent none",
     async (row) => {
       const npo = (await seed_npo(db(), { registration_number: "EIN-RC" }))!;
       await seed_partner_recurring(db(), {
@@ -92,10 +92,13 @@ describe("a later collection of a partner's recurring gift", () => {
       });
 
       const [charge] = await db()
-        .select({ row: partner_payments.contribution_row })
+        .select({
+          row: partner_payments.contribution_row,
+          gift_url: partner_payments.gift_url,
+        })
         .from(partner_payments)
         .where(eq(partner_payments.donation_id, "don-2"));
-      expect(charge).toEqual({ row });
+      expect(charge).toEqual({ row, gift_url: null });
     }
   );
 

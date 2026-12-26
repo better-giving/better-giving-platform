@@ -15,6 +15,7 @@ import { donation_get, donation_put } from "$/pg/queries/donation";
 import { claim_match_arrival, match_event_get } from "$/pg/queries/match";
 import { nav_ltd } from "$/pg/queries/nav";
 import { npo_get } from "$/pg/queries/npo";
+import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { DONATION_SETTLEMENTS_STTL_ID_IDX } from "$/pg/schema/donation";
 import type { MatchEvent } from "$/pg/schema/match";
 import type { ISettlementPreview } from "$/settlement/preview";
@@ -534,6 +535,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (for_id && !gift) {
     return { ok: false as const, error: not_found_msg(for_id) };
   }
+  // read before the money moves: a failed read after the commit would show the
+  // admin a failure for a settlement that worked
+  const gift_url = gift && (await partner_gift_url(gift.id));
 
   // the match follows the gift, not the form: an employer matches the donation
   // they were shown, so the beneficiary is the original's. a form that names a
@@ -717,7 +721,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   // the employer gets nothing at all — no receipt, no acknowledgement. they are
   // not the donor, we hold no address or consent for them, and the gift is not
   // theirs to deduct. that is deliberate; it is not an omission to fix.
-  if (matched && gift) await send_match_arrived(gift, money.net);
+  if (matched && gift) {
+    await send_match_arrived(gift, money.net, gift_url ?? undefined);
+  }
 
   /**
    * the same handover the queue path makes after settling a nonprofit: without

@@ -77,7 +77,8 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
           </ExtLink>
         </p>
         <p className="mt-2 text-sm text-gray-11 text-center text-balance">
-          If it's yours, open it from the link in your receipt email.
+          If it's yours, open it from the donation page link in your receipt
+          email.
         </p>
       </Thanks>
     );

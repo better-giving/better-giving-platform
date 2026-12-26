@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -11,6 +12,7 @@ import {
 import { to_row } from "#/routes/dashboard.donations._index/helpers";
 import { loader as history } from "#/routes/platform.donation-settlements/api";
 import { via_name } from "@/donations/helpers";
+import { seed_partner } from "$/__tests__/fixtures/partner";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { list_donations } from "$/connector/reads";
 import { db } from "$/pg/db";
@@ -30,6 +32,7 @@ import { funds } from "$/pg/schema/fund";
 import { donation_match_events } from "$/pg/schema/match";
 import { nav_holders, nav_log_positions, nav_logs } from "$/pg/schema/nav";
 import { npos } from "$/pg/schema/npo";
+import { partner_payments } from "$/pg/schema/partner";
 import { payouts } from "$/pg/schema/payout";
 import { rev_logs } from "$/pg/schema/revenue";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -114,6 +117,7 @@ beforeEach(async () => {
   await db.delete(donation_settlements);
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
+  await db.delete(partner_payments);
   await db.delete(donations);
   // funds sit between the recipient rows above and the npos/user rows below
   await db.delete(funds);
@@ -375,6 +379,20 @@ describe("settlement create — an employer's match arrives", () => {
 
     expect(send_email).toHaveBeenCalledTimes(1);
     expect(send_email.mock.calls[0]![0].to).toEqual(["donor@test.com"]);
+  });
+
+  test("links the donor to their gift on the nonprofit's own site when it was made there", async () => {
+    const gift = await seed_gift();
+    const gift_url = "https://hope.better.giving/gift/tok_1";
+    const db = test_db.current!.db;
+    await seed_partner(db, { npo_id, donation_id: gift });
+    await db.update(partner_payments).set({ gift_url });
+
+    await settle({ from: "match", for_donation_id: gift });
+
+    const html = await render(send_email.mock.calls[0]![0].node);
+    expect(html).toContain(`href="${gift_url}"`);
+    expect(html).not.toContain(`/donations/${gift}`);
   });
 });
 
