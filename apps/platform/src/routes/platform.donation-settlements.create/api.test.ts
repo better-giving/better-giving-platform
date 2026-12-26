@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -11,6 +12,7 @@ import {
 import { to_row } from "#/routes/dashboard.donations._index/helpers";
 import { loader as history } from "#/routes/platform.donation-settlements/api";
 import { via_name } from "@/donations/helpers";
+import { seed_partner } from "$/__tests__/fixtures/partner";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { list_donations } from "$/connector/reads";
 import { db } from "$/pg/db";
@@ -93,7 +95,6 @@ vi.mock("$/kit/queue", () => ({ enqueue, schedule }));
 
 // --- imports (after mocks) ---
 
-import { render } from "react-email";
 import { handle_don_receipt } from "#/routes/api.q-handler.$event/handle-don-receipt";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action, loader } from "./api";
@@ -128,6 +129,7 @@ beforeEach(async () => {
   await db.delete(donation_settlements);
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
+  await db.delete(partner_payments);
   await db.delete(donations);
   // funds sit between the recipient rows above and the npos/user rows below
   await db.delete(funds);
@@ -395,6 +397,20 @@ describe("settlement create — an employer's match arrives", () => {
 
     expect(send_email).toHaveBeenCalledTimes(1);
     expect(send_email.mock.calls[0]![0].to).toEqual(["donor@test.com"]);
+  });
+
+  test("links the donor to their gift on the nonprofit's own site when it was made there", async () => {
+    const gift = await seed_gift();
+    const gift_url = "https://hope.better.giving/gift/tok_1";
+    const db = test_db.current!.db;
+    await seed_partner(db, { npo_id, donation_id: gift });
+    await db.update(partner_payments).set({ gift_url });
+
+    await settle({ from: "match", for_donation_id: gift });
+
+    const html = await render(send_email.mock.calls[0]![0].node);
+    expect(html).toContain(`href="${gift_url}"`);
+    expect(html).not.toContain(`/donations/${gift}`);
   });
 });
 
@@ -710,7 +726,7 @@ describe("settlement preview — a load that resolves to nothing says why", () =
     const res = await preview({ net: "", npo_id: "" });
 
     // nothing was asked for, so there is nothing to complain about
-    expect(res).toEqual({ preview: null, previews: [], error: null });
+    expect(res).toMatchObject({ preview: null, previews: [], error: null });
   });
 
   test("a fund gift previews one destination per active member", async () => {
@@ -1717,6 +1733,23 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
       });
     }
     expect(await dist_rows()).toHaveLength(0);
+  });
+
+  test("the form asks for a pledge only while one waits to be settled", async () => {
+    const waiting = async () => (await preview({})).pledge_waiting;
+    // any other gift, unpaid ones too, is no pledge
+    const gift = await seed_gift();
+    await test_db
+      .current!.db.update(donations)
+      .set({ status: "intent" })
+      .where(eq(donations.id, gift));
+    expect(await waiting()).toBe(false);
+
+    const pledge_id = await seed_pledge("ira_qcd");
+    expect(await waiting()).toBe(true);
+
+    await settle({ from: "cheque", pledge_id, received_on: "2026-11-30" });
+    expect(await waiting()).toBe(false);
   });
 
   test("the preview names the pledge's donor, and its nonprofit when none is picked", async () => {

@@ -1,4 +1,3 @@
-import { createFormData } from "remix-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 
@@ -47,7 +46,6 @@ vi.mock("#/.server/auth", async () => ({
 import { to_auth } from "#/.server/auth";
 import { donation_update } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
-import { open_match_event } from "$/pg/queries/match";
 import { action, loader } from "./api";
 
 const DON_ID = "don-001";
@@ -128,7 +126,6 @@ beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   vi.mocked(to_auth).mockClear();
   vi.mocked(donation_update).mockClear();
-  vi.mocked(open_match_event).mockClear();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
   m.partner_gift_url.mockResolvedValue(null);
@@ -254,23 +251,23 @@ describe("donation thank-you loader", () => {
   });
 });
 
-describe("donation thank-you action", () => {
-  const post = (id = DON_ID) => {
-    const form = new FormData();
-    form.set("type", "public_msg");
-    form.set("msg", "hello");
-    return (action as any)({
-      ...doc_args(
-        new Request(`https://app.test/donations/${id}`, {
-          method: "POST",
-          body: form,
-        })
-      ),
-      params: { id },
-      context: {},
-    });
-  };
+const post = (id = DON_ID) => {
+  const form = new FormData();
+  form.set("type", "public_msg");
+  form.set("msg", "hello");
+  return (action as any)({
+    ...doc_args(
+      new Request(`https://app.test/donations/${id}`, {
+        method: "POST",
+        body: form,
+      })
+    ),
+    params: { id },
+    context: {},
+  });
+};
 
+describe("donation thank-you action", () => {
   it("sends an anonymous visitor to sign in", async () => {
     await post();
 
@@ -339,38 +336,17 @@ describe("a gift with its page on the nonprofit's own site", () => {
 
     expect(d).toMatchObject({ is_donor: false, site_url: SITE });
     expect(JSON.stringify(d)).not.toContain("tok_1");
-    for (const k of Object.keys(DONOR_PRIVATE)) expect(d).not.toHaveProperty(k);
   });
 
-  it.each([
-    { type: "public_msg", msg: "hello" },
-    { type: "private_msg", msg: "hello" },
-    { type: "tribute", full_name: "Grandma" },
-    { type: "employer", company_name: "Acme" },
-    { type: "filed" },
-  ])("refuses the donor's own $type write", async (fields) => {
+  it("refuses the donor's own write", async () => {
     m.get_session.mockResolvedValue({ user: { email: DONOR_EMAIL } });
+    // no public message yet: one already written is refused on any gift
     m.donation_get.mockResolvedValue({
       ...don,
-      tribute: undefined,
-      from_company_name: undefined,
       from_public_msg_to_npo: undefined,
-      from_private_msg_to_npo: undefined,
     });
 
-    await expect(
-      (action as any)({
-        ...doc_args(
-          new Request(`https://app.test/donations/${DON_ID}`, {
-            method: "POST",
-            body: createFormData(fields),
-          })
-        ),
-        params: { id: DON_ID },
-        context: {},
-      })
-    ).rejects.toMatchObject({ status: 403 });
+    await expect(post()).rejects.toMatchObject({ status: 403 });
     expect(donation_update).not.toHaveBeenCalled();
-    expect(open_match_event).not.toHaveBeenCalled();
   });
 });

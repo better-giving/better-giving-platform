@@ -1,5 +1,5 @@
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { BROKERAGE, emails } from "@/constants/common";
 import type { IDonation, IDonationSettled } from "@/donations";
 import type { IMsg } from "@/queue/types";
@@ -17,7 +17,7 @@ import {
 } from "../pg/schema/partner";
 import { restate_amount } from "./events";
 import { emit_payment_event } from "./payment-events";
-import type { PledgeMethod } from "./payment-schema";
+import { PLEDGE_METHODS, type PledgeMethod } from "./payment-schema";
 
 /** the donation `via` of each pledge method */
 export const PLEDGE_VIA: Record<PledgeMethod, string> = {
@@ -62,6 +62,22 @@ export async function pledge_get(
   return row?.response?.pledge
     ? { pledge: row.response.pledge, amount: row.amount }
     : null;
+}
+
+/** whether any pledge is still to be settled */
+export async function pledge_waiting(db: DbOrTx): Promise<boolean> {
+  const [row] = await db
+    .select({ id: donations.id })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        inArray(partner_payments.method, [...PLEDGE_METHODS]),
+        eq(donations.status, "intent")
+      )
+    )
+    .limit(1);
+  return !!row;
 }
 
 /** `usd` split between the gift and the contribution as the donor pledged

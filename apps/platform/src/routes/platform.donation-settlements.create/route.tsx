@@ -128,11 +128,12 @@ function release_key(body: IConfirmBody) {
 
 interface IContentProps {
   on_close: () => void;
+  pledge_waiting: boolean;
   submit_fetcher: ReturnType<typeof useFetcher<typeof action>>;
   submitting: boolean;
 }
 
-export default function Page(_: Route.ComponentProps) {
+export default function Page({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const submit_fetcher = useFetcher<typeof action>();
   const submitting = submit_fetcher.state !== "idle";
@@ -145,6 +146,7 @@ export default function Page(_: Route.ComponentProps) {
     <RouteModal size="lg" classes="bg-popover" busy={submitting}>
       <Content
         on_close={close}
+        pledge_waiting={!!loaderData.pledge_waiting}
         submit_fetcher={submit_fetcher}
         submitting={submitting}
       />
@@ -152,7 +154,12 @@ export default function Page(_: Route.ComponentProps) {
   );
 }
 
-function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
+function Content({
+  on_close,
+  pledge_waiting,
+  submit_fetcher,
+  submitting,
+}: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
   const [step, set_step] = useState<Step>("form");
@@ -310,6 +317,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
   return (
     <SettleForm
       defaults={form}
+      pledge_waiting={pledge_waiting}
       initial_step={bank_step}
       focus_reference={focus_reference}
       on_reference_focused={() => set_focus_reference(false)}

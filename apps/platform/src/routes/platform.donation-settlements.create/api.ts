@@ -14,6 +14,7 @@ import { push_events } from "$/partner/events";
 import {
   type IPledgeRow,
   pledge_get,
+  pledge_waiting,
   settle_pledge,
   settled_pledge,
 } from "$/partner/pledge";
@@ -23,6 +24,7 @@ import { donation_get, donation_put } from "$/pg/queries/donation";
 import { claim_match_arrival, match_event_get } from "$/pg/queries/match";
 import { nav_ltd } from "$/pg/queries/nav";
 import { npo_get } from "$/pg/queries/npo";
+import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { DONATION_SETTLEMENTS_STTL_ID_IDX } from "$/pg/schema/donation";
 import type { MatchEvent } from "$/pg/schema/match";
 import type { ISettlementPreview } from "$/settlement/preview";
@@ -404,6 +406,9 @@ interface ILoaded {
   error: string | null;
   /** a pledge's, who its receipt goes to */
   donor?: { name: string; email: string };
+  /** read as the dialog opens: the form asks for a pledge only while one is
+   * waiting to be settled */
+  pledge_waiting?: boolean;
 }
 
 export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
@@ -429,7 +434,12 @@ export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
     previews: [],
     error,
   });
-  if (typeof money === "string") return none(bank ? money : null);
+  if (typeof money === "string") {
+    return {
+      ...none(bank ? money : null),
+      pledge_waiting: await pledge_waiting(db),
+    };
+  }
 
   const now = new Date().toISOString();
 
@@ -609,6 +619,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (for_id && !gift) {
     return { ok: false as const, error: not_found_msg(for_id) };
   }
+  // read before the money moves: a failed read after the commit would show the
+  // admin a failure for a settlement that worked
+  const gift_url = gift && (await partner_gift_url(gift.id));
 
   // the match follows the gift, not the form: an employer matches the donation
   // they were shown, so the beneficiary is the original's. a form that names a
@@ -792,8 +805,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   } catch (err) {
     // the parent donation row is the transaction's first write and, but for a
     // pledge's, is keyed by the idempotency key, so a replay fails there and
-    // rolls back before any credit. reported as the success it already was: a refusal sends the admin
-    // back to preview again under a new key, which settles the money twice.
+    // rolls back before any credit. reported as the success it already was: a
+    // refusal sends the admin back to preview again under a new key, which
+    // settles the money twice.
     if (is_unique_violation(err, "donations_pkey")) {
       return { ok: true as const, replayed: true as const };
     }
@@ -830,7 +844,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   // the employer gets nothing at all — no receipt, no acknowledgement. they are
   // not the donor, we hold no address or consent for them, and the gift is not
   // theirs to deduct. that is deliberate; it is not an omission to fix.
-  if (matched && gift) await send_match_arrived(gift, money.net);
+  if (matched && gift) {
+    await send_match_arrived(gift, money.net, gift_url ?? undefined);
+  }
   await push_events(events);
 
   /**

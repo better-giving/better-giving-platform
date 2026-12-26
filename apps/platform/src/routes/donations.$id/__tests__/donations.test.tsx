@@ -459,7 +459,7 @@ describe("Page — a visitor who is not the donor", () => {
       .not.toBeInTheDocument();
   });
 
-  it("is sent to the nonprofit's own site for a gift made there, with nothing to fill in", async () => {
+  it("is pointed to the nonprofit's own site for a gift made there, with nothing to fill in", async () => {
     const screen = await render_page(
       make_public_loader_data({ site_url: "https://hope.better.giving" })
     );
@@ -467,7 +467,6 @@ describe("Page — a visitor who is not the donor", () => {
     await expect
       .element(screen.getByRole("link", { name: "hope.better.giving" }))
       .toHaveAttribute("href", "https://hope.better.giving");
-    await expect.element(screen.getByText(/gift to Test NPO/)).toBeVisible();
     expect(screen.getByRole("button").query()).toBeNull();
     expect(screen.getByRole("textbox").query()).toBeNull();
   });

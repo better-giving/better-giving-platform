@@ -15,10 +15,16 @@ import { base_url } from "$/env";
  * `gift` is the donor's *original* donation, not the employer's new row: the
  * recipient, the beneficiary and the link all come from the gift being matched.
  * `net` is what actually arrived, which is the only figure the mail states.
+ * `gift_url` is that gift's page on the nonprofit's own site, when it has one.
  */
-export async function send_match_arrived(gift: IDonation, net: number) {
+export async function send_match_arrived(
+  gift: IDonation,
+  net: number,
+  gift_url?: string
+) {
   const data: donation_match_arrived.IData = {
     donation_id: gift.id,
+    gift_url,
     // manual settlements are USD-only, so the usd value is the value
     amount: to_amount(net, net, "USD"),
     to_name: gift.to_name,

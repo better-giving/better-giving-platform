@@ -92,6 +92,8 @@ function setup(opts?: {
   preview_data?: ISettlementPreview;
   preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
+  /** a pledge is on record that staff haven't settled */
+  pledge_waiting?: boolean;
   /** what the confirm answers instead of recording */
   refusal?: string;
 }) {
@@ -140,7 +142,12 @@ function setup(opts?: {
                 donor: opts?.preview_donor,
               };
             }
-            return { preview: null, previews: [], error: null };
+            return {
+              preview: null,
+              previews: [],
+              error: null,
+              pledge_waiting: opts?.pledge_waiting ?? false,
+            };
           },
           action: async ({ request }) => {
             const fd = await request.formData();
@@ -336,9 +343,25 @@ describe("settlement create — source-specific fields", () => {
       .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
   });
 
+  test("with no pledge waiting, a cheque or a stock gift is asked for none", async () => {
+    const { Stub } = setup();
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    for (const method of ["Cheque", "Stocks"]) {
+      await choose_method(screen, method);
+      await expect
+        .element(screen.getByRole("combobox", { name: /^Method/ }))
+        .toHaveTextContent(method);
+      expect(screen.getByText(/pledge/i).query()).toBeNull();
+    }
+  });
+
   test("a pledge needs no nonprofit, asks for the day it was received, and confirms against its own donor", async () => {
     const { Stub, posted, preview_params } = setup({
       fail_first_500: false,
+      pledge_waiting: true,
       preview_donor: { name: "Ada Lovelace", email: "ada@example.org" },
     });
     const screen = await render(
@@ -389,7 +412,11 @@ describe("settlement create — source-specific fields", () => {
 
   test("a pledge someone else settled first says so, over what was being confirmed", async () => {
     const refusal = "Donation pledge-1 is already recorded.";
-    const { Stub } = setup({ fail_first_500: false, refusal });
+    const { Stub } = setup({
+      fail_first_500: false,
+      pledge_waiting: true,
+      refusal,
+    });
     const screen = await render(
       <Stub initialEntries={["/settlements/create"]} />
     );
