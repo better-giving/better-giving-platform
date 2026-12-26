@@ -1167,7 +1167,7 @@ const PARTNER_ASSISTANT_CONNECTIONS = {
           allowed_by: {
             type: "string",
             description:
-              "The name of the person who allowed the connection on better.giving; empty if they never gave one.",
+              "The name on the better.giving account of the person who allowed the connection; empty if the account has none.",
           },
           created_at: { type: "string", format: "date-time" },
           last_used_at: {
@@ -2457,7 +2457,7 @@ const assistant_problems = (...statuses: number[]) =>
   partner_problems_as(
     {
       ...PARTNER_STATUS_TEXT,
-      401: "The API key is missing, malformed or revoked, or isn't the key of the nonprofit's own hosted site (`key_invalid`).",
+      401: "The API key is missing, malformed or revoked, it isn't the key of the nonprofit's own hosted site, or Better Giving has that site marked as failed (`key_invalid`).",
     },
     ...statuses
   );
@@ -4021,7 +4021,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "list_assistant_connections",
       summary: "List the nonprofit's AI assistant connections",
       description:
-        "The connections to AI assistants, such as Claude or ChatGPT, that people of the nonprofit allowed on better.giving, newest first. One that has ended is not listed. Only the nonprofit's own hosted site may call this.",
+        "The connections to AI assistants, such as Claude or ChatGPT, that people of the nonprofit allowed on better.giving, newest first. One that has ended is not listed. One that goes unused for 90 days ends by itself. When the person who allowed one loses access to the nonprofit, it can stay listed, but its assistant's next request is refused and ends it. Only the nonprofit's own hosted site may call this.",
       security: [{ partnerKey: [] }],
       responses: {
         200: {
@@ -4043,7 +4043,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "end_assistant_connection",
       summary: "End an AI assistant's connection to the nonprofit",
       description:
-        "Ends one connection for good: the assistant's next request is refused, and to use it again a person has to allow a new connection on better.giving. An `id` that is unknown, already ended or another nonprofit's is 404 `not_found`. Only the nonprofit's own hosted site may call this.",
+        "Ends one connection for good: its assistant's next request is refused, and a person has to allow a new connection on better.giving to replace it. An `id` that is unknown, already ended or another nonprofit's is 404 `not_found`. Only the nonprofit's own hosted site may call this.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
