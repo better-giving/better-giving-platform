@@ -37,13 +37,10 @@ export const DEDUCTIBILITY_STATEMENT =
 export const logo_url = (path: string, custom = false) =>
   custom ? path : `https://nowpayments.io${path}`;
 
-// the personal inboxes are routing detail and stay here; `hi` is the brand's
-// contact point, so it comes from `@better-giving/brand` and can't drift from the
-// sender line on outgoing mail.
+// the contact address the site shows. `hi` comes from `@better-giving/brand`, so
+// it can't drift from the sender line on outgoing mail. mail to staff takes its
+// addresses from `staff_mail` in $/env instead.
 export const emails = {
-  tim: "tim@better.giving",
-  jms: "justin@better.giving",
-  chauncey: "chauncey@better.giving",
   hi: EMAILS.hi,
 };
 
@@ -51,8 +48,7 @@ export const GENERIC_ERROR_MESSAGE = `An unexpected error occurred and has been 
 
 /**
  * where a donated security is delivered. operational rather than brand, so it
- * stays here beside the inboxes rather than in `@better-giving/brand` with the
- * legal identity.
+ * stays here rather than in `@better-giving/brand` with the legal identity.
  *
  * the stock checkout states all three values three times over — the
  * instruction rows, the copy-to-clipboard string, the mailto body — and a

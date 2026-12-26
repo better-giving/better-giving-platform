@@ -1,10 +1,10 @@
 import { fnd_mgmt_lock_tx as email } from "emails";
-import { emails } from "@/constants/common";
 import { to_pretty_utc } from "@/helpers/date";
 import { rd } from "@/helpers/decimal";
 import type { ILockTxCreatedPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
 import { npo_get } from "$/pg/queries/npo";
+import { to_staff } from "$/staff-mail";
 
 // emitter already filters for lock account, non-dividend, non-refund
 export async function handle_lock_tx_created(data: ILockTxCreatedPayload) {
@@ -28,8 +28,7 @@ export async function handle_lock_tx_created(data: ILockTxCreatedPayload) {
 
   const res = await send_email_or_throw({
     node,
-    subject,
-    to: Object.values(emails),
+    ...to_staff("activity", subject),
   });
   console.info("sent lock tx email:", res);
 }

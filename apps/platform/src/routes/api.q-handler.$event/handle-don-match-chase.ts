@@ -11,6 +11,7 @@ import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { donation_get } from "$/pg/queries/donation";
 import { claim_match_chase, mark_match_send_failed } from "$/pg/queries/match";
+import { to_donor } from "$/staff-mail";
 
 /**
  * the one reminder to file, three days after the pack.
@@ -67,7 +68,7 @@ export async function handle_don_match_chase(p: IDonMatchChasePayload) {
     base_url,
   };
   const { node, subject } = donation_match_chase.template(data);
-  const res = await send_email({ node, subject, to: [don.from_email] });
+  const res = await send_email({ node, ...to_donor(don.from_email, subject) });
 
   // `send_email` never throws — a provider refusal comes back as `data: null`.
   // recorded rather than rethrown: `chased_at` is already burnt and the chase

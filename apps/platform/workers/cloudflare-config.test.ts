@@ -310,6 +310,7 @@ describe("cloudflare.config.ts stages", () => {
       "HUBSPOT_OPTIONAL",
       "NOWPAYMENTS_SIMULATE",
       "SLACK_OPTIONAL",
+      "STAFF_SUBJECT_PREFIX",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
       "COOKIE_CONSENT",
