@@ -29,6 +29,7 @@ import { handle_hosted_site_provision } from "./handle-hosted-site-provision";
 import { handle_invite } from "./handle-invite";
 import { handle_owed_notice } from "./handle-owed-notice";
 import { handle_paypal_order_capture } from "./handle-paypal-order";
+import { handle_pledge_told } from "./handle-pledge-told";
 import { handle_reg_created, handle_reg_updated } from "./handle-reg";
 import { handle_reg_doc_sent } from "./handle-reg/doc-sent";
 import { handle_tip_received } from "./handle-rev-log";
@@ -65,6 +66,7 @@ export const handlers: Handlers = {
   "owed-notice": (p) => handle_owed_notice(db, p),
   "partner-event": (p) => deliver_event(db, p.id),
   "paypal-order-capture": handle_paypal_order_capture,
+  "pledge-told": (p) => handle_pledge_told(db, p),
   "reg-created": handle_reg_created,
   "reg-doc-sent": handle_reg_doc_sent,
   "reg-updated": handle_reg_updated,

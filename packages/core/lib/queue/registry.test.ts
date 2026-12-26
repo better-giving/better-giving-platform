@@ -78,6 +78,7 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       { order_id: "O-1", don_id: "d6" },
       "paypal.order-capture_O-1",
     ],
+    ["pledge-told", { id: "x1" }, "pledge.told_x1"],
     [
       "lock-tx-created",
       { npo_id: 9, date_created: "2026-01-02T03:04:05Z" },
@@ -422,6 +423,11 @@ describe("msg() — delivery is wire-format too", () => {
           "delay_s": 300,
           "id": "paypal-order-capture",
           "retries": 5,
+        },
+        "pledge-told": {
+          "dedupe": "pledge.told_x1",
+          "id": "pledge-told",
+          "retries": 3,
         },
         "reg-created": {
           "dedupe": "reg.created_x1",

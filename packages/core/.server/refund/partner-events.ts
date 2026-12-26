@@ -1,41 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import { guarded } from "../partner/events";
-import {
-  emit_reversal_event,
-  type IReversalArgs,
-} from "../partner/payment-events";
+import { emit_reversal_event } from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
 import type { ITake } from "../pg/queries/take";
 import { partner_events, partner_payments } from "../pg/schema/partner";
-
-/**
- * a reversal event for a partner gift, sized by `share`, its part of the
- * charge: the whole payment from 1 up. in the caller's transaction, last; a
- * gift that is not a partner's writes nothing. never throws
- */
-export async function emit_share_event(
-  tx: DbOrTx,
-  a: Omit<IReversalArgs, "amount_usd"> & { share: number }
-): Promise<IMsg[]> {
-  const { share, ...args } = a;
-  return guarded(tx, async (tx) => {
-    if (share >= 1) return await emit_reversal_event(tx, args);
-    const [p] = await tx
-      .select({ amount: partner_payments.amount })
-      .from(partner_payments)
-      .where(eq(partner_payments.donation_id, a.donation_id));
-    if (!p) return [];
-    const { gift, gift_fee_cover, contribution, contribution_fee_cover } =
-      p.amount;
-    const whole = gift + gift_fee_cover + contribution + contribution_fee_cover;
-    // the payment's own minor units, which `amount_usd` is read back into
-    return await emit_reversal_event(tx, {
-      ...args,
-      amount_usd: (whole * share) / 100,
-    });
-  });
-}
 
 /** the events of what `record_takes` just put on record, from the gift's
  * takes before and after: each refund new to the ledger its own
@@ -58,7 +27,7 @@ export async function emit_take_events(
       continue;
     }
     msgs.push(
-      ...(await emit_share_event(tx, {
+      ...(await emit_reversal_event(tx, {
         donation_id: e.donation_id,
         type: "payment.refunded",
         kind: "refund",
@@ -107,7 +76,7 @@ export async function emit_dispute_close(
         ? "dispute_lost"
         : "nothing_moved";
   const close = (tx: DbOrTx) =>
-    emit_share_event(tx, {
+    emit_reversal_event(tx, {
       donation_id: d.donation_id,
       type: "payment.dispute_closed",
       kind,

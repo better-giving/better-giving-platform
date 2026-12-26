@@ -268,7 +268,7 @@ describe("starting a campaign", () => {
       const res = await post(npo.id, { intent, page: { ...complete, banner } });
       expect(res).toMatchObject({
         status: 400,
-        data: { errors: { banner: "failed to upload" } },
+        data: { errors: { banner: "The upload failed." } },
       });
     }
     expect(await rows()).toEqual([]);

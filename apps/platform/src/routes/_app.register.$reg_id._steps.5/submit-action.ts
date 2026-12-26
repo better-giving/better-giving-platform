@@ -66,7 +66,7 @@ export const submit_action = async ({
     if (exit) return redirect(exit);
     return resp.fail(
       409,
-      "This application has already been submitted or approved."
+      "This application changed while it was being submitted. Reload the page to see where it stands."
     );
   }
   if (in_dedupe_window(row.updated_at)) {
@@ -80,9 +80,10 @@ export const submit_action = async ({
   );
 };
 
-/** why `prog` can't submit, in the applicant's words once only step 4 is left */
+/** why `prog` can't submit, in the applicant's words */
 const not_ready = (prog: Progress, routing_on: boolean) => {
-  if (prog.step < 4) return "Registration not ready for submission";
+  if (prog.step < 4)
+    return "An earlier step isn't complete. Reload the page to finish it, then submit again.";
   if (!prog.stripe_eligible) {
     return "Stripe isn't available to this nonprofit, so it needs a bank account. Add one to submit.";
   }

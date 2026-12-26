@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { target } from "#/components/goal-selector";
-import { img_output } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 import { video } from "#/pages/funds/common/videos";
 import { donate_method, richtext_max } from "#/types/components";
 import { CAMPAIGN_TYPES, STORY_MAX_CHARS } from "@/campaign";
@@ -28,8 +28,8 @@ export const form_schema = v.object({
     }),
     richtext_max(STORY_MAX_CHARS)
   ),
-  banner: img_output(),
-  logo: img_output(),
+  banner: upload_value(),
+  logo: upload_value(),
   videos: v.array(video),
   ends_at: v.optional(v.union([v.literal(""), day])),
   target,

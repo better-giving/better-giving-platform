@@ -942,6 +942,24 @@ describe("readiness body against the published schema", () => {
     ).toEqual(['$.rails.card.state: "paused" not in enum']);
   });
 
+  test("the event a real body writes validates against the event's own schema", async () => {
+    const { revision } = await real_body();
+    const { db } = test_db.current!;
+    const [row] = await db
+      .select({ data: partner_events.data })
+      .from(partner_events)
+      .innerJoin(npos, eq(npos.id, partner_events.npo_id))
+      .where(eq(npos.registration_number, `EIN-B${bodies}`));
+
+    expect(row!.data).toMatchObject({ revision });
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerAvailability as Json,
+        row!.data
+      )
+    ).toEqual([]);
+  });
+
   test("the per-method maps are open, with every named method required, and the description says unknown keys and values are ignored", () => {
     const schema = doc.components.schemas.PartnerReadiness as unknown as {
       description: string;
@@ -1078,6 +1096,8 @@ describe("fee_rules against the checkout's fee", () => {
     if (rail === "crypto") {
       return min_fee_allowance(usd, fee_terms.crypto.rate) * 100;
     }
+    // a stock or ira gift's checkout has no fee to cover
+    if (rail === "stock" || rail === "ira_qcd") return 0;
     const terms = {
       card: fee_terms.stripe,
       apple_pay: fee_terms.stripe,
@@ -1125,7 +1145,7 @@ describe("fee_rules against the checkout's fee", () => {
     expect(documented_fee(rules.ach, 100_000)).toBe(500);
   });
 
-  test("the rule's rounding fields: cents on stripe's rails, whole dollars on daf, none on paypal, venmo and crypto", async () => {
+  test("the rule's rounding fields: cents on stripe's rails, whole dollars on daf, none on the others", async () => {
     const rules = await rule_of();
     // the daf's 100 is tied to checkout's whole_dollar_amounts by the formula
     // test above and the worked gifts below
@@ -1142,6 +1162,8 @@ describe("fee_rules against the checkout's fee", () => {
       venmo: undefined,
       daf: 100,
       crypto: undefined,
+      stock: undefined,
+      ira_qcd: undefined,
     });
   });
 
@@ -1271,12 +1293,12 @@ describe("the partner event push", () => {
     }
   });
 
-  test("availability.changed carries the readiness body", () => {
+  test("availability.changed carries the readiness body without the currencies' terms", () => {
     expect(
       webhook("availability.changed")!.requestBody.content["application/json"]
         .schema.properties.data
     ).toEqual({
-      $ref: "#/components/schemas/PartnerReadiness",
+      $ref: "#/components/schemas/PartnerAvailability",
     });
   });
 
@@ -1495,7 +1517,7 @@ describe("the partner event push", () => {
             type: "payment.refunded",
             kind: "refund",
             ref: "re_push",
-            amount_usd: 25,
+            share: 0.25,
             reason: "requested_by_customer",
           }),
       ],

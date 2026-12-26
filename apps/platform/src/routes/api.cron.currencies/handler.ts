@@ -1,4 +1,8 @@
+import { report_error } from "@/errors/report";
 import { openexchange } from "$/env";
+import { stripe } from "$/kit/stripe";
+import { save_stripe_currencies } from "$/partner/currencies";
+import { db } from "$/pg/db";
 import { currency_rates_put } from "$/pg/queries/country";
 
 export async function index() {
@@ -14,5 +18,15 @@ export async function index() {
 
   const put = await currency_rates_put("USD", other_rates);
   console.info(put);
+
+  // what hosted sites are offered. a failure is only reported: the rates are
+  // saved, the saved list stays, and the next tick tries again
+  try {
+    const { supported_payment_currencies } =
+      await stripe.countrySpecs.retrieve("US");
+    await save_stripe_currencies(db, supported_payment_currencies);
+  } catch (err) {
+    report_error(err, { where: "stripe currencies" });
+  }
   return { statusCode: 200 };
 }

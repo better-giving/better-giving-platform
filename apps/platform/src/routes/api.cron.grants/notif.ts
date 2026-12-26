@@ -1,6 +1,5 @@
 import type { grants_schedule } from "emails";
 import { grants_schedule as gs } from "emails";
-import { emails } from "@/constants/common";
 import { report_error } from "@/errors/report";
 import { group_by } from "@/helpers/array";
 import { send_email } from "$/email";
@@ -12,6 +11,7 @@ import { payout_total } from "$/payouts/transfer";
 import { db } from "$/pg/db";
 import { outstanding_for_npo } from "$/pg/queries/owed";
 import { pending_payouts } from "$/pg/queries/payout";
+import { to_staff } from "$/staff-mail";
 import { type GrantEligibility, grant_eligibility } from "./eligibility";
 
 function to_yymm(date: string) {
@@ -138,8 +138,7 @@ export async function index({ require_delivery = false } = {}) {
 
     const res = await send_email({
       node,
-      subject,
-      to: [emails.tim, emails.chauncey, emails.jms],
+      ...to_staff("grants", subject),
     });
 
     if (!res.data?.id || res.data.id === "skipped") {

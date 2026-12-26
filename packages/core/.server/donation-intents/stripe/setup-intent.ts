@@ -30,12 +30,15 @@ export async function setup_intent(
   order_id: string,
   customer_id: string,
   order_currency: string,
-  bank_only?: boolean
+  only?: "bank" | "card"
 ): Promise<string> {
   const c = order_currency.toLowerCase();
-  const billable: BankMethod[] = bank_only
-    ? ["us_bank_account"]
-    : recurring_bank_methods(c);
+  const billable: BankMethod[] =
+    only === "bank"
+      ? ["us_bank_account"]
+      : only === "card"
+        ? []
+        : recurring_bank_methods(c);
   const excluded = BANK_METHODS.filter((m) => !billable.includes(m));
 
   const { client_secret } = await stripe.setupIntents.create({
@@ -54,8 +57,8 @@ export async function setup_intent(
       },
     }),
     metadata: { order_id } satisfies IMetadata,
-    ...(bank_only
-      ? { payment_method_types: billable }
+    ...(only
+      ? { payment_method_types: only === "bank" ? billable : ["card"] }
       : {
           automatic_payment_methods: { enabled: true },
           // a setup intent carries no currency, so the dashboard's dynamic

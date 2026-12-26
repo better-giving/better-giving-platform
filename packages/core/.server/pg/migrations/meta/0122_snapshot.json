@@ -1,5 +1,5 @@
 {
-  "id": "374715ed-6499-44a2-b41f-107400dcebcf",
+  "id": "5c1696d0-d902-48ed-bd54-af6a58b31337",
   "prevId": "1c2529bf-c9ba-45ea-8e90-5cb36870ce9e",
   "version": "7",
   "dialect": "postgresql",
@@ -3738,12 +3738,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "site_form_id": {
-          "name": "site_form_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4471,12 +4465,6 @@
         },
         "opened_at": {
           "name": "opened_at",
-          "type": "timestamptz",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "forms_moved_at": {
-          "name": "forms_moved_at",
           "type": "timestamptz",
           "primaryKey": false,
           "notNull": false
@@ -7618,6 +7606,12 @@
         "contribution_row": {
           "name": "contribution_row",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gift_url": {
+          "name": "gift_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
