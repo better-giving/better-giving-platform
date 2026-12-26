@@ -110,6 +110,12 @@ describe("Facts", () => {
 
     await expect.element(screen.getByText(RID)).toBeVisible();
     const help = screen.getByRole("button", { name: "What is this?" });
+    // read out with the tip closed too
+    await expect
+      .element(help)
+      .toHaveAccessibleDescription(
+        "Enter this reference on the registration page to resume your application."
+      );
     // past Change
     await userEvent.tab();
     await userEvent.tab();

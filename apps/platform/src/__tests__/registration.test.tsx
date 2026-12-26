@@ -290,13 +290,13 @@ afterEach(() => {
 
 // --- helpers ---
 
-function set_authed(email = TEST_EMAIL) {
+function set_authed() {
   mock_get_session.mockResolvedValue({
     user: {
       id: "test-user-id",
-      email,
+      email: TEST_EMAIL,
       role: null,
-      name: email,
+      name: TEST_EMAIL,
       emailVerified: true,
       createdAt: new Date(),
       updatedAt: new Date(),

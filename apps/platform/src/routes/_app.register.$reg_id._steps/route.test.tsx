@@ -13,7 +13,7 @@ import Steps from "./route";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
-/** the summary's submit, whose answer never comes */
+/** the summary's submit */
 function Submit() {
   const fetcher = useFetcher({ key: "reg-sub" });
   return (
@@ -24,7 +24,11 @@ function Submit() {
   );
 }
 
-const render_wizard = (step = "2", reg: Partial<IReg> = {}) => {
+const render_wizard = (
+  step = "2",
+  reg: Partial<IReg> = {},
+  action: () => unknown = () => null
+) => {
   const Stub = createRoutesStub([
     {
       path: "/register",
@@ -52,11 +56,7 @@ const render_wizard = (step = "2", reg: Partial<IReg> = {}) => {
               children: [
                 { path: "2", Component: () => <p>step two</p> },
                 { path: "3", Component: () => <p>step three</p> },
-                {
-                  path: "5",
-                  Component: Submit,
-                  action: () => new Promise(() => {}),
-                },
+                { path: "5", Component: Submit, action },
               ],
             },
           ],
@@ -95,7 +95,14 @@ describe("registration stepper", () => {
 
 describe("registration facts", () => {
   test("the organization type can't be changed while the application is being submitted", async () => {
-    const screen = await render_wizard("5");
+    let release = () => {};
+    const action = vi.fn(
+      () =>
+        new Promise<null>((resolve) => {
+          release = () => resolve(null);
+        })
+    );
+    const screen = await render_wizard("5", {}, action);
     const change = screen.getByRole("link", {
       name: "Change organization type",
     });
@@ -105,7 +112,10 @@ describe("registration facts", () => {
 
     await expect.element(change).toHaveAttribute("aria-disabled", "true");
     (change.element() as HTMLElement).click();
-    await expect.element(screen.getByText("summary")).toBeVisible();
+    await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
+    release();
+    // still on the summary, where it opens again
+    await expect.element(change).toHaveAttribute("aria-disabled", "false");
   });
 
   test("the registration number is left to the form on the step that asks for it", async () => {
