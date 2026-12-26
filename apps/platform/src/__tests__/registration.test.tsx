@@ -761,9 +761,13 @@ describe("E2E: non-US path (FSA)", () => {
     await poi_input.fill(doc("passport.pdf"));
     const por_dropzone = dropzones.elements()[1];
     const por_input = page.elementLocator(por_dropzone).getByRole("textbox");
+    const next = screen.getByRole("button", { name: "Continue", exact: true });
+    // Continue waits for a document that is still uploading
+    await por_input.fill("loading");
+    await expect.element(next).toBeDisabled();
     await por_input.fill(doc("registration.pdf"));
 
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await next.click();
 
     // --- step 4: banking ---
     await expect

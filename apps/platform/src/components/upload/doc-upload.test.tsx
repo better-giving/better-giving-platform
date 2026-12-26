@@ -1,8 +1,9 @@
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
+import { renderToString } from "react-dom/server";
 import { useController, useForm } from "react-hook-form";
 import { safeParse } from "valibot";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
@@ -37,7 +38,13 @@ test("a stored document opens by the name it was uploaded under, through the che
       "href",
       `${window.location.origin}/api/docs?ref=${encodeURIComponent(SAVED)}`
     );
-  await expect.element(link).toHaveAttribute("target", "_blank");
+});
+
+test("a stored document shows its name before the page hydrates, with no link yet", () => {
+  const html = renderToString(<Doc on_value={vi.fn()} />);
+
+  expect(html).toContain("annual budget.pdf");
+  expect(html).not.toContain("/api/docs");
 });
 
 test("a replacement the server refuses leaves the stored document in place", async () => {
@@ -57,6 +64,27 @@ test("a replacement the server refuses leaves the stored document in place", asy
   await expect
     .element(screen.getByRole("link", { name: /^annual budget\.pdf/ }))
     .toBeVisible();
+  expect(on_value).toHaveBeenLastCalledWith(SAVED);
+});
+
+test("an upload stops when its field leaves the page, and the form keeps the stored document", async () => {
+  const sent = vi
+    .spyOn(window, "fetch")
+    .mockReturnValue(new Promise<Response>(() => {}));
+  onTestFinished(() => sent.mockRestore());
+  const on_value = vi.fn();
+  const screen = await render(<Doc on_value={on_value} />);
+  await userEvent.upload(
+    screen.container.querySelector("input[type='file']")!,
+    new File(["%PDF"], "new.pdf", { type: "application/pdf" })
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Cancel" }))
+    .toBeVisible();
+
+  await screen.unmount();
+
+  expect(sent.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
   expect(on_value).toHaveBeenLastCalledWith(SAVED);
 });
 

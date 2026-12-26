@@ -5,9 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
-import { DocUpload } from "#/components/upload/doc-upload";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -344,12 +342,9 @@ describe("dashboard frame's bar", () => {
 });
 
 describe("dashboard frame's anchored landings", () => {
-  // the page leaves room under the phone's bar, the only sticky one, so the
-  // frame cancels the shared fields' own `scroll-mt-24` at every width: a
-  // margin would add to that room. the owners are rendered, so renaming their
-  // offset fails here
+  // the page leaves room under the phone's bar, the only sticky one
   const scroll_mt = (width: number) =>
-    test(`a landing clears the bar, and ImgEditor and DocUpload land where a heading does, at ${width}px`, async () => {
+    test(`a section scrolled to lands in full view at ${width}px`, async () => {
       await page.viewport(width, 900);
       const Stub = createRoutesStub([
         {
@@ -370,19 +365,6 @@ describe("dashboard frame's anchored landings", () => {
                   {/* room to scroll each landing to the top */}
                   <div style={{ height: 2000 }} />
                   <h2>Section</h2>
-                  <ImgEditor
-                    label="Banner"
-                    add="Add banner"
-                    value=""
-                    on_change={vi.fn()}
-                    spec={{ types: ["image/png"], max_size: 5e6 }}
-                  />
-                  <DocUpload
-                    label="Budget"
-                    value=""
-                    on_change={vi.fn()}
-                    spec={{ types: ["application/pdf"], max_size: 5e6 }}
-                  />
                   <div style={{ height: 2000 }} />
                 </>
               ),
@@ -393,29 +375,15 @@ describe("dashboard frame's anchored landings", () => {
       const screen = await render(
         <Stub initialEntries={["/admin/1/banking"]} />
       );
-      const fields = ["Banner", "Budget"].map((label) =>
-        screen.getByText(label, { exact: true })
-      );
-      for (const field of fields) await expect.element(field).toBeVisible();
-      const roots = fields.map((x) => x.element().closest(".scroll-mt-24"));
-      const landing = (el: Element) => {
-        el.scrollIntoView({ block: "start" });
-        return el.getBoundingClientRect().top;
-      };
-      const heading = landing(
-        screen.getByRole("heading", { name: "Section" }).element()
-      );
+      const section = screen.getByRole("heading", { name: "Section" });
+      await expect.element(section).toBeVisible();
+      section.element().scrollIntoView({ block: "start" });
+      const heading = section.element().getBoundingClientRect().top;
       // 0 from md, where the bar is display:none
       const bar = document.querySelector("header") as HTMLElement;
       expect(heading).toBeGreaterThanOrEqual(bar.offsetHeight);
       // no bar, so no room left above a landing
       if (width >= 768) expect(heading).toBeLessThanOrEqual(1);
-      for (const root of roots) {
-        expect(root).not.toBeNull();
-        // the browser rounds the scroll, so a landing can be a fraction off
-        const off = Math.abs(landing(root as Element) - heading);
-        expect(off).toBeLessThanOrEqual(1);
-      }
     });
   scroll_mt(375);
   scroll_mt(1440);

@@ -962,7 +962,7 @@ const FLOWS = {
         timeout: 120_000,
       });
       await page.getByLabel("Name", { exact: true }).fill("Spring Drive");
-      await page.getByLabel("Address", { exact: true }).fill("spring-drive");
+      await page.getByLabel("Campaign link").fill("spring-drive");
       // The date field also mounts contenteditable segments (mm / dd / yyyy)
       // before the story editor finishes loading. Type into the story editor
       // itself, and wait until its counter matches: the editor commits to the
@@ -984,7 +984,7 @@ const FLOWS = {
         { timeout: T }
       );
       const picker = page.waitForEvent("filechooser", { timeout: T });
-      await page.getByRole("button", { name: "Hero", exact: true }).click();
+      await page.getByRole("button", { name: /^Hero/ }).click();
       await (await picker).setFiles(hero);
       await page.getByRole("button", { name: "Save cropped image" }).click();
       const upload = await uploaded;
@@ -1006,7 +1006,11 @@ const FLOWS = {
       await page.getByRole("button", { name: "Add suggested amount" }).click();
       await page.locator('input[type="number"]').first().fill("100");
       await shot("form");
-      await page.getByRole("button", { name: "Publish" }).click();
+      await page.getByRole("button", { name: "Publish", exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Publish", exact: true })
+        .click();
       try {
         await page.waitForURL(/\/admin\/\d+\/campaigns\/(?!new$)[^/]+$/, {
           timeout: 120_000,

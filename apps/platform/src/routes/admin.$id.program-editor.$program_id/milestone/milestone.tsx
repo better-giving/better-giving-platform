@@ -79,7 +79,9 @@ export function Milestone(props: Props) {
             value={media.value}
             saved={props.media ?? ""}
             on_change={media.onChange}
-            disabled={isSubmitting}
+            // the saved milestone resets the form, which would drop a picture
+            // sent while the save is out
+            disabled={isSubmitting || fetcher.state !== "idle"}
             error={errors.media?.message}
           />
           <Field

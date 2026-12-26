@@ -50,7 +50,9 @@ function Page({ loaderData: data }: Route.ComponentProps) {
           value={rhf.avatar_url.value}
           saved={data.db_user.avatar_url ?? ""}
           on_change={rhf.avatar_url.onChange}
-          disabled={fetcher.state === "submitting"}
+          // the saved profile resets the form, which would drop a photo sent
+          // while the save is out
+          disabled={fetcher.state !== "idle"}
           error={rhf.errors.avatar_url?.message}
         />
 

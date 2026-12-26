@@ -196,10 +196,13 @@ describe("ImgEditor", () => {
     expect(button(screen, "Crop Banner").query()).toBeNull();
   });
 
-  test("Crop starts over from the file as it was picked", async () => {
-    upload_mock.mockResolvedValue(NEW_URL);
+  test("Crop starts over from the file as it was picked, after a retry too", async () => {
+    upload_mock
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(NEW_URL);
     const screen = await render(<EditorForm />);
     await pick_and_crop(screen);
+    await button(screen, "Try again").click();
 
     await button(screen, "Crop Banner").click();
 
@@ -224,6 +227,9 @@ describe("ImgEditor", () => {
         await button(screen, "Close crop").click();
       } else await button(screen, "Save crop").click();
       if (exit === "cancelled upload") await button(screen, "Cancel").click();
+      if (exit === "failed upload") {
+        await expect.element(button(screen, "Try again")).toBeVisible();
+      }
 
       await button(screen, "Crop Banner").click();
       await expect
@@ -360,12 +366,13 @@ describe("ImgEditor", () => {
     expect(await saved_image(screen, on_save)).toBe("");
   });
 
-  test("a form that is saving disables Replace and Remove, and takes Try again away", async () => {
+  test("a form that is saving disables Replace and Remove", async () => {
     const held = await render(<EditorForm saved={PIXEL} clearable disabled />);
     await expect.element(button(held, "Replace Banner")).toBeDisabled();
     await expect.element(button(held, "Remove Banner")).toBeDisabled();
-    await held.unmount();
+  });
 
+  test("a form that is saving takes Try again away", async () => {
     upload_mock.mockRejectedValue(new Error("offline"));
     const failed = await render(<EditorForm />);
     await pick_and_crop(failed);

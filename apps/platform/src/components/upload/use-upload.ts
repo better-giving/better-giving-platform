@@ -44,6 +44,14 @@ interface IFailure extends IOutgoing {
   retry: boolean;
 }
 
+/** an upload on its way */
+interface IFlight {
+  abort: AbortController;
+  /** what the field held before the upload */
+  before: string;
+  on_change: (value: UploadValue) => void;
+}
+
 /** the server read the file and found a different type inside than its name says */
 const is_mismatch = (err: unknown) =>
   err instanceof Response && err.status === 415;
@@ -75,7 +83,7 @@ export function use_upload({
    * doesn't replace it here, since the field goes back to this one */
   const [arrived, set_arrived] = useState<IOutgoing & { url: string }>();
   const [failed, set_failed] = useState<IFailure>();
-  const flight = useRef<{ abort: AbortController; before: string }>(null);
+  const flight = useRef<IFlight>(null);
 
   // the form changed the field mid-upload, such as on a reset: the file on its
   // way no longer belongs in it
@@ -86,10 +94,23 @@ export function use_upload({
     set_failed((x) => (x?.left === value ? x : undefined));
   }, [value]);
 
+  // a field that unmounts mid-upload stops the upload and gives the form back the
+  // file it held: a form that outlives the field would stay on "loading"
+  useEffect(
+    () => () => {
+      const left = flight.current;
+      if (!left) return;
+      flight.current = null;
+      left.abort.abort();
+      left.on_change(left.before);
+    },
+    []
+  );
+
   async function send(file: File, picked = file) {
     const abort = new AbortController();
     const before = is_stored(value) ? value : "";
-    flight.current = { abort, before };
+    flight.current = { abort, before, on_change };
     set_sending(file);
     set_failed(undefined);
     on_change("loading");

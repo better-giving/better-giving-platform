@@ -718,4 +718,50 @@ describe("RecipientDetailsForm", () => {
       .toBeInTheDocument();
     expect(uploads).not.toHaveBeenCalled();
   });
+
+  test("a missing bank statement takes focus and reads as required", async () => {
+    const { screen, on_submit } = await render_form(fields, 1, true);
+    await fill_all(screen);
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    const box = screen.getByRole("button", { name: /^Bank statement/ });
+    await expect.element(box).toHaveFocus();
+    await expect.element(box).toHaveAccessibleDescription(/^required/);
+    expect(on_submit).not.toHaveBeenCalled();
+  });
+
+  test("Continue waits for the bank statement's upload, then hands the stored file on", async () => {
+    const url = "https://private.example/docs/u/statement-0123456789abcdef.pdf";
+    let arrive!: () => void;
+    const upload = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    mswWorker.use(
+      http.post("/api/file-upload", async () => {
+        await upload;
+        return HttpResponse.json({ url });
+      }),
+      http.post("/api/wise/v1/accounts", () => HttpResponse.json({ id: 1 }))
+    );
+    const { screen, on_submit } = await render_form(fields, 1, true);
+    await fill_all(screen);
+    const next = screen.getByRole("button", { name: "Continue" });
+
+    await userEvent.upload(
+      screen.container.querySelector("input[type='file']")!,
+      new File(["%PDF"], "statement.pdf", { type: "application/pdf" })
+    );
+    await expect
+      .element(screen.getByRole("button", { name: "Cancel" }))
+      .toBeVisible();
+    await expect.element(next).toBeDisabled();
+    arrive();
+    await expect.element(next).toBeEnabled();
+    await next.click();
+
+    await vi.waitFor(() =>
+      expect(on_submit).toHaveBeenCalledExactlyOnceWith({ id: 1 }, url)
+    );
+  });
 });

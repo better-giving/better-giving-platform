@@ -53,7 +53,9 @@ export function ProgramInfo(props: IProgram) {
           value={image.value}
           saved={props.banner ?? ""}
           on_change={image.onChange}
-          disabled={isSubmitting}
+          // the saved program resets the form, which would drop a picture sent
+          // while the save is out
+          disabled={isSubmitting || is_loading}
           error={errors.image?.message}
         />
 

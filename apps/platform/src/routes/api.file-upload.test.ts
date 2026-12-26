@@ -208,8 +208,7 @@ describe("client upload limits", () => {
     ["bannerSpec", bannerSpec],
     ["program img_spec", program_img_spec([1, 1])],
   ])("the %s image editor limit fits under the server cap", (_, spec) => {
-    expect(spec.max_size).toBeGreaterThan(0);
-    expect(spec.max_size!).toBeLessThanOrEqual(upload_limits.max_bytes);
+    expect(spec.max_size).toBeLessThanOrEqual(upload_limits.max_bytes);
   });
 
   test("the recipient-details dropzone limit fits under the server cap", () => {

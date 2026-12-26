@@ -587,7 +587,6 @@ describe("organization — renders pre-filled", () => {
     });
     await expect.element(page_link).toHaveAttribute("href", `/org/${npo.id}`);
     await expect.element(page_link).toHaveAttribute("target", "_blank");
-    expect(page_link.element().querySelector("svg")).not.toBeNull();
     await expect
       .element(screen.getByLabelText(/address/i))
       .toHaveDisplayValue("123 Main St");

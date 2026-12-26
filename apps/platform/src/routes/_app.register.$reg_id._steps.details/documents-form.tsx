@@ -147,7 +147,8 @@ function DocField({ control, name, label, hint, disabled }: IDocField) {
       value={field.value}
       on_change={field.onChange}
       spec={file_spec}
-      // the field that is uploading stays enabled, so Cancel works
+      // held, an uploading field would look unavailable while its Cancel still
+      // works
       disabled={disabled && field.value !== "loading"}
       error={fieldState.error?.message}
       classes="mt-8"

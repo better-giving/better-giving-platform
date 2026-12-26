@@ -54,7 +54,10 @@ export function ImgCropper({
       }}
       lazyMount
       unmountOnExit
-      onExitComplete={on_closed}
+      onExitComplete={() => {
+        URL.revokeObjectURL(src);
+        on_closed();
+      }}
       finalFocusEl={() => (saved.current && focus_after_save?.()) || null}
     >
       <Portal>

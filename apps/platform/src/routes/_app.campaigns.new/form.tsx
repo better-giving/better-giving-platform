@@ -30,7 +30,6 @@ import { GoalSelector } from "#/components/goal-selector";
 import { ImgEditor, type ImgSpec } from "#/components/img-editor";
 import { MoneyField } from "#/components/money-field";
 import { RichText } from "#/components/rich-text";
-import { UPLOAD_FAILED } from "#/components/upload/types";
 import { use_hydrated } from "#/hooks/use-hydrated";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { Videos } from "#/pages/funds/common/videos";
@@ -255,7 +254,7 @@ function CampaignForm({
     if (answer.draft_id) {
       leaving.current = true;
       const carry: ICarried = {
-        values: getValues(),
+        values: settled(getValues()),
         errors,
         closed: answer.closed,
         limited: answer.limited,
@@ -325,14 +324,13 @@ function CampaignForm({
     const fv = getValues();
     const read = check_page(to_page(settled(fv), send), send);
     const found = read && "errors" in read ? read.errors : {};
-    if (fv.banner === "failure") found.banner = UPLOAD_FAILED;
     if (Object.keys(found).length > 0) return refuse({ errors: found });
     set_errors({});
     post(send ? "send" : "save", fv);
   };
 
   const change_npo = async () => {
-    if (busy) return;
+    if (held) return;
     const fv = settled(getValues());
     const read = check_page(to_page(fv, false), false);
     if (read && "page" in read) return post("move", fv);
@@ -377,7 +375,7 @@ function CampaignForm({
             <button
               type="button"
               className="link justify-self-start text-sm font-semibold"
-              aria-disabled={busy || undefined}
+              aria-disabled={held || undefined}
               onClick={change_npo}
             >
               Change nonprofit
@@ -449,7 +447,11 @@ function CampaignForm({
           saved={saved.banner}
           clearable
           on_change={banner.onChange}
+          // only saving a stored draft stays on this page, and an upload can't
+          // follow the draft to another
+          disabled={busy && !(stored && intent === "save")}
           error={errors.banner}
+          classes="max-w-104"
         />
       </div>
       <div>
