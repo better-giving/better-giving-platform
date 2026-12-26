@@ -67,6 +67,9 @@ beforeEach(async () => {
   await t.db.delete(npos);
 });
 
+const DAY = 24 * 60 * 60 * 1000;
+const days_ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
+
 let n = 0;
 const seed = async (status = "intent") => {
   n += 1;
@@ -351,8 +354,6 @@ describe("refunds and disputes a failed write lost", () => {
     ]);
   });
 
-  const DAY = 24 * 60 * 60 * 1000;
-  const days_ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
   const dispute = (
     id: string,
     p: Partial<typeof donation_disputes.$inferInsert>
@@ -807,8 +808,8 @@ describe("a change that commits between the read and the write", () => {
       id: "du_1",
       donation_id: id,
       status: "accepted",
-      opened_at: "2026-11-01T00:00:00.000Z",
-      closed_at: "2026-11-05T00:00:00.000Z",
+      opened_at: days_ago(20),
+      closed_at: days_ago(15),
       share: 1,
       fee_usd: 15,
     });
@@ -1062,8 +1063,8 @@ describe("a dispute opening after its close", () => {
       id: "du_1",
       donation_id: id,
       status: "won",
-      opened_at: "2026-11-01T00:00:00.000Z",
-      closed_at: "2026-11-05T00:00:00.000Z",
+      opened_at: days_ago(20),
+      closed_at: days_ago(15),
       share: 1,
       fee_usd: 15,
     });
