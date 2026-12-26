@@ -3,12 +3,17 @@ import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { chains, is_custom, tokens_list } from "@better-giving/crypto";
 import { eq, sql } from "drizzle-orm";
 import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
-import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
+import {
+  DEDUCTIBILITY_STATEMENT,
+  logo_url,
+  MIN_DONATION_USD,
+} from "@/constants/common";
 import {
   chariot_connect_id,
   paypal_client_id,
   stripe_pk,
 } from "@/constants/env";
+import { paypal_currencies } from "@/constants/paypal";
 import { PRIVACY_POLICY_PATH, TERMS_OF_USE_DONOR_PATH } from "@/constants/urls";
 import {
   all_method_ids,
@@ -16,9 +21,9 @@ import {
   freqs_shown,
   type IFeeTerms,
   tip_formats,
-  usd_option,
 } from "@/donations/form-terms";
-import { to_units } from "@/helpers/decimal";
+import { snap, to_units } from "@/helpers/decimal";
+import { currency_precision, from_stripe_amount } from "@/helpers/stripe";
 import type { IMsg } from "@/queue/types";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { connect_status, mirror_of } from "@/stripe-connect/readiness";
@@ -28,7 +33,10 @@ import { open_coins } from "../open-coins";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 import { partner_tenants } from "../pg/schema/partner";
+import { gift_currencies, type ICurrency } from "./currencies";
 import { emit_event, push_events } from "./events";
+import { min_gift_minor, to_minor, usd_rate } from "./money";
+import { decimal_str } from "./payment-read";
 import { type IWalletHostRow, list_wallet_hosts } from "./wallet-hosts";
 
 export const RAILS = [
@@ -61,6 +69,16 @@ interface IFeeRule {
   round_up_minor?: number;
 }
 
+/** what a method takes a gift in one currency between, in its minor units. a
+ * limit nobody states is left out */
+interface ICurrencyLimits {
+  /** of the gift part */
+  min_gift_minor?: number;
+  /** of the four parts together */
+  max_total_minor?: number;
+  max_recurring_total_minor?: number;
+}
+
 interface IRail {
   /** the checkout method whose tab offers it */
   method: DonateMethodId;
@@ -75,6 +93,15 @@ interface IRail {
   round_up_minor?: number;
   /** checkout offers it at the frequencies the nonprofit picked */
   recurring: boolean;
+  /** what it takes a gift in. absent where checkout gives it usd only */
+  takes?: (currency: string) => boolean;
+  /** the smallest gift, in usd. absent where the nonprofit's checkout has none
+   * (a pledge) or each coin has its own */
+  min_usd?: number;
+  /** the largest totals its processor charges. absent where none is stated */
+  max?: (
+    currency: string
+  ) => Pick<ICurrencyLimits, "max_total_minor" | "max_recurring_total_minor">;
   /** a nonprofit's connected stripe account, when it has one, can hold the
    * rail back (`connect_status`); paypal, daf and crypto have no such account */
   connected_account?: true;
@@ -85,12 +112,29 @@ interface IRail {
 const has_stripe = () => !!stripe_pk;
 const has_paypal = () => !!paypal_client_id;
 
+/** `major` in minor units, rounded down */
+const minor_under = (major: number, currency: string) =>
+  Math.floor(snap(major * 10 ** currency_precision(currency)));
+
+/** the largest amount of `digits` digits stripe takes, which it counts in its
+ * own smallest unit. https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts */
+const stripe_max = (digits: number) => (currency: string) => ({
+  max_total_minor: minor_under(
+    from_stripe_amount(10 ** digits - 1, currency),
+    currency
+  ),
+});
+
 const card_like: IRail = {
   method: "stripe",
   configured: has_stripe,
   fee: fee_terms.stripe,
   round_up_minor: 1,
   recurring: true,
+  takes: () => true,
+  min_usd: MIN_DONATION_USD,
+  // an american express card stops at nine digits: stripe refuses that charge
+  max: stripe_max(12),
   connected_account: true,
 };
 
@@ -114,6 +158,8 @@ const RAIL: Record<Rail, IRail> = {
     fee: fee_terms.stripe_bank,
     round_up_minor: 1,
     recurring: true,
+    min_usd: MIN_DONATION_USD,
+    max: stripe_max(8),
     connected_account: true,
   },
   paypal: {
@@ -121,12 +167,20 @@ const RAIL: Record<Rail, IRail> = {
     configured: has_paypal,
     fee: fee_terms.paypal,
     recurring: true,
+    takes: (currency) => currency in paypal_currencies,
+    min_usd: MIN_DONATION_USD,
+    // the plan's quantity is the total, and paypal takes under 100,000
+    // (`subscription_quantity`)
+    max: (currency) => ({
+      max_recurring_total_minor: to_minor(100_000, currency) - 1,
+    }),
   },
   venmo: {
     method: "stripe",
     configured: has_paypal,
     fee: fee_terms.paypal,
     recurring: false,
+    min_usd: MIN_DONATION_USD,
   },
   daf: {
     method: "daf",
@@ -134,6 +188,7 @@ const RAIL: Record<Rail, IRail> = {
     fee: fee_terms.daf,
     round_up_minor: 100,
     recurring: false,
+    min_usd: MIN_DONATION_USD,
   },
   crypto: {
     method: "crypto",
@@ -173,6 +228,31 @@ export interface IMemoFlags {
 /** a deposit memo is mandatory only where the coin has one and it isn't optional */
 export const memo_required_of = (t: IMemoFlags): boolean =>
   t.extra_id_exists === true && t.extra_id_optional !== true;
+
+/** how a gift can be made in the currency: the methods that take it, whether or
+ * not the nonprofit offers them, which its rails say */
+const currency_option = ({ code, upusd }: ICurrency) => ({
+  code,
+  decimals: currency_precision(code),
+  usd_per_unit: decimal_str(usd_rate(code, upusd)),
+  methods: Object.fromEntries(
+    RAILS.flatMap((rail): [Rail, ICurrencyLimits][] => {
+      const { takes, min_usd, max } = RAIL[rail];
+      if (code !== "USD" && !takes?.(code)) return [];
+      return [
+        [
+          rail,
+          {
+            ...(min_usd !== undefined && {
+              min_gift_minor: min_gift_minor(code, upusd, min_usd),
+            }),
+            ...max?.(code),
+          },
+        ],
+      ];
+    })
+  ) as Partial<Record<Rail, ICurrencyLimits>>,
+});
 
 type IsOpen = Awaited<ReturnType<typeof open_coins>>;
 
@@ -242,7 +322,8 @@ function account_state(npo: INpoCheckout): RailState {
 function body_of(
   npo: INpoCheckout,
   wallet_hosts: IWalletHostRow[],
-  is_open: IsOpen
+  is_open: IsOpen,
+  currencies: ICurrency[]
 ) {
   const methods = npo.donate_methods ?? all_method_ids;
   const recurring = (freqs_shown(npo.donate_frequencies ?? undefined) ?? [])
@@ -263,7 +344,8 @@ function body_of(
   });
   return {
     charges_enabled: RAILS.some((x) => rails[x].offered && !RAIL[x].pledge),
-    currencies: [usd_option.code],
+    currencies: currencies.map((c) => c.code),
+    currency_options: currencies.map(currency_option),
     sponsor: {
       legal_name: LEGAL_NAME,
       ein: EIN,
@@ -304,25 +386,40 @@ const stable_json = (x: unknown): string =>
       : v
   );
 
-/** the hash of a served body, revision left out */
+/** the part of a served body a revision covers, which its event carries. the
+ * currencies' terms are left out: the rates in them are the same for every
+ * nonprofit and move several times a day. `currencies` still names each code */
+export const revised_part = <T extends object>(
+  body: T
+): Omit<T, "currency_options"> => {
+  const { currency_options: _, ...rest } = body as T & {
+    currency_options?: unknown;
+  };
+  return rest;
+};
+
+/** the hash of the part a revision covers, the revision itself left out */
 export const fingerprint_of = (body: ReturnType<typeof body_of>): string =>
-  createHash("sha256").update(stable_json(body), "utf8").digest("hex");
+  createHash("sha256")
+    .update(stable_json(revised_part(body)), "utf8")
+    .digest("hex");
 
 const TENANT_PAIR = {
   revision: partner_tenants.revision,
   fingerprint: partner_tenants.fingerprint,
 };
 
-/** the nonprofit's checkout settings, its wallet rows and the open coins: what
- * a body is made of */
+/** the nonprofit's checkout settings, its wallet rows, the open coins and the
+ * currencies with their rates: what a body is made of */
 async function inputs_of(
   db: DbOrTx,
   npo_id: number
-): Promise<[INpoCheckout, IWalletHostRow[], IsOpen]> {
+): Promise<[INpoCheckout, IWalletHostRow[], IsOpen, ICurrency[]]> {
   return Promise.all([
     checkout_of(db, npo_id),
     list_wallet_hosts(db, npo_id),
     open_coins(db),
+    gift_currencies(db),
   ]);
 }
 
@@ -357,7 +454,9 @@ const no_tenant = (npo_id: number) =>
  * the tenant row's lock, with everything the body is made of re-read inside
  * it, so readiness calls for one tenant bump in turn and a higher revision
  * never carries an older body than a lower one. writers of those rows take no
- * such lock: a body is as fresh as the rows it read */
+ * such lock: a body is as fresh as the rows it read. `currency_options` is
+ * outside the pair (`revised_part`): it is current in every answer, and moves
+ * under the same revision */
 export async function readiness(
   db: DbOrTx,
   npo_id: number,
@@ -389,7 +488,8 @@ export async function readiness(
     const settled = body_of(
       await checkout_of(tx, npo_id),
       await list_wallet_hosts(tx, npo_id),
-      await open_coins(tx)
+      await open_coins(tx),
+      await gift_currencies(tx)
     );
     const fingerprint = fingerprint_of(settled);
     if (locked.fingerprint === fingerprint) {
@@ -410,7 +510,7 @@ export async function readiness(
       npo_id,
       type: "availability.changed",
       dedupe_key: `availability:${body.revision}`,
-      data: body,
+      data: revised_part(body),
     });
     return { body, msgs };
   });

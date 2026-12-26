@@ -7,8 +7,13 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { owed_on_gift, owed_open_on_gift } from "../pg/queries/owed";
 import { dists } from "../pg/schema/dist";
 import { donation_settlements, donations } from "../pg/schema/donation";
-import { type IPartnerArrival, partner_payments } from "../pg/schema/partner";
+import {
+  type IPartnerAmount,
+  type IPartnerArrival,
+  partner_payments,
+} from "../pg/schema/partner";
 import { allocation_row } from "./dashboard/rows";
+import { in_usd, usd_rate } from "./money";
 import { is_pledge_method } from "./payment-schema";
 
 /** `n` in its shortest round-trip digits as a plain decimal string, never in
@@ -33,6 +38,43 @@ export function decimal_str(n: number): string {
 
 /** a computed coin amount, snapped off float drift, as a plain decimal string */
 export const coin_str = (n: number): string => decimal_str(snap(n));
+
+/** a payment's parts in usd, and the rate they are taken at: the one stored
+ * with its donation, so neither changes afterwards */
+export function usd_of(
+  amount: IPartnerAmount,
+  currency: string,
+  upusd: number
+) {
+  const rate = usd_rate(currency, upusd);
+  return {
+    amount_usd: in_usd(amount, currency, rate),
+    usd_per_unit: decimal_str(rate),
+  };
+}
+
+/** `usd_of` a payment as its site asked for it; null when it has no donation */
+export async function asked_in_usd(
+  db: DbOrTx,
+  npo_id: number,
+  donation_id: string
+): Promise<ReturnType<typeof usd_of> | null> {
+  const [row] = await db
+    .select({
+      amount: partner_payments.amount,
+      currency: partner_payments.currency,
+      upusd: donations.upusd,
+    })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        eq(partner_payments.npo_id, npo_id),
+        eq(partner_payments.donation_id, donation_id)
+      )
+    );
+  return row ? usd_of(row.amount, row.currency, row.upusd) : null;
+}
 
 /** joins a replaced payment's gift id to its payment id in the renamed row */
 export const SUPERSEDED = "#superseded#";
@@ -84,11 +126,7 @@ const STATUS = {
  * theirs. `id` is the donation id, which every processor event names. kept
  * apart from `apps/partner-api/src/partner/payments.ts` so the events can read
  * a payment without loading every rail's client */
-export async function payment_of(
-  db: DbOrTx,
-  npo_id: number,
-  id: string
-): Promise<Record<string, unknown> | null> {
+export async function payment_of(db: DbOrTx, npo_id: number, id: string) {
   const [row] = await db
     .select({
       gift_id: partner_payments.gift_id,
@@ -100,6 +138,7 @@ export async function payment_of(
       recurring_id: partner_payments.recurring_id,
       status: donations.status,
       settled: ever_settled,
+      upusd: donations.upusd,
       coin: donations.currency,
       coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       settled_on: donation_settlements.date,
@@ -140,6 +179,7 @@ export async function payment_of(
       )
     );
   if (!row) return null;
+  const amount = row.arrival?.amount ?? row.amount;
   const paid = is_paid(row.status, row.settled);
   const arrival = arrival_of({ ...row, paid });
   // both are set on every dist, so null means the gift has none yet
@@ -170,8 +210,9 @@ export async function payment_of(
           ? "failed"
           : (STATUS[row.status as keyof typeof STATUS] ?? "pending"),
     method: row.method,
-    amount: row.arrival?.amount ?? row.amount,
+    amount,
     currency: row.currency,
+    ...usd_of(amount, row.currency, row.upusd),
     fee: null,
     net_usd: row.net === null ? null : decimal_str(row.net),
     fees_usd: dist ? fees_of(row) : null,

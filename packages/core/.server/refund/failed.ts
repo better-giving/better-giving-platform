@@ -3,6 +3,7 @@ import { type IDonation, is_reversed } from "@/donations";
 import { humanize } from "@/helpers/decimal";
 import type { IMsg } from "@/queue/types";
 import { push_events } from "../partner/events";
+import { emit_reversal_event } from "../partner/payment-events";
 import { db } from "../pg/db";
 import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
@@ -11,7 +12,6 @@ import { refund_failed_ref } from "../pg/queries/owed-refund";
 import { type ITake, take_add, take_undo, takes_of } from "../pg/queries/take";
 import { donations } from "../pg/schema/donation";
 import { loss_logs } from "../pg/schema/revenue";
-import { emit_share_event } from "./partner-events";
 import {
   fee_processing_usd,
   past_cut,
@@ -210,7 +210,7 @@ async function credit_failed(
         `$${humanize(back)} credited back to ${party_name(party, ds)}; outstanding now $${humanize(row.outstanding_usd ?? 0)}`
       );
     }
-    const events = await emit_share_event(tx, {
+    const events = await emit_reversal_event(tx, {
       donation_id: don.id,
       type: "payment.refund_failed",
       kind: "refund_failed",

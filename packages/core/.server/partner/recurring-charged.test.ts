@@ -102,6 +102,66 @@ describe("a later collection of a partner's recurring gift", () => {
     }
   );
 
+  test.each([
+    ["EUR", 0.93423, 0.94, 100, "1.06382978723404"],
+    ["JPY", 161.87489999, 150, 1, "0.00666666666666667"],
+    ["KWD", 0.30785, 0.31, 100, "3.2258064516129"],
+  ])(
+    "in %s it is told in its own minor units, at its own rate",
+    async (currency, first_rate, rate, per_unit, usd_per_unit) => {
+      const npo = (await seed_npo(db(), { registration_number: "EIN-CY" }))!;
+      await seed_partner_recurring(db(), {
+        npo_id: npo.id,
+        donation_id: "don-1",
+      });
+      await db().update(partner_payments).set({ currency });
+      await db().update(donations).set({ currency, upusd: first_rate });
+      await db()
+        .insert(donations)
+        .values({
+          id: "don-2",
+          upusd: rate,
+          status: "settled",
+          amount_base: 9000 / per_unit,
+          amount_tip: 400 / per_unit,
+          amount_fee_allowance: 600 / per_unit,
+          currency,
+          frequency: "monthly",
+          source: "partner-api",
+          via: "stripe",
+        });
+
+      await recurring_charged(pg(), {
+        order_id: "don-1",
+        donation_id: "don-1",
+      });
+      await recurring_charged(pg(), {
+        order_id: "don-1",
+        donation_id: "don-2",
+      });
+
+      const [first, second] = (await events_of(db(), npo.id)).map(
+        (e) => e.data.payment as Record<string, any>
+      );
+      expect(second).toMatchObject({
+        currency,
+        amount: {
+          gift: 9000,
+          gift_fee_cover: 500,
+          contribution: 400,
+          contribution_fee_cover: 100,
+        },
+        usd_per_unit,
+      });
+      expect(first!.amount).toEqual(second!.amount);
+      expect(first!.usd_per_unit).not.toBe(usd_per_unit);
+      const cents = Object.values(second!.amount_usd as object);
+      expect(cents.reduce((n, x) => n + x, 0)).toBe(
+        Math.round((10_000 / per_unit / rate) * 100)
+      );
+    }
+  );
+
   test("links to the gift's page with its own payment id, and the event leaves the link out", async () => {
     const npo = (await seed_npo(db(), { registration_number: "EIN-GU" }))!;
     await seed_partner_recurring(db(), {

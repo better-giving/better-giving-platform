@@ -5,6 +5,7 @@ import {
   beforeEach,
   describe,
   expect,
+  onTestFinished,
   test,
   vi,
 } from "vitest";
@@ -63,7 +64,8 @@ vi.mock("$/env", async (real) => {
     },
   };
 });
-vi.mock("$/unit-per-usd", () => ({ unit_per_usd: async () => 1 }));
+const upusd = vi.hoisted(() => vi.fn(async (_: string) => 1));
+vi.mock("$/unit-per-usd", () => ({ unit_per_usd: upusd }));
 vi.mock("$/donation-intents/stripe/customer-with-currency", () => ({
   customer_with_currency,
 }));
@@ -81,6 +83,8 @@ const {
   partner_tenants,
 } = await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { config, currency_rates } = await import("$/pg/schema/country");
+const { save_stripe_currencies } = await import("$/partner/currencies");
 const { mint_key } = await import("$/partner/keys");
 const { retry_stops } = await import("$/partner/recurring-stop");
 const { action } = await import("./recurring");
@@ -206,6 +210,8 @@ describe("POST /api/partner/v1/recurring", () => {
     const answer = await res.json();
     expect(answer).toEqual({
       id: expect.stringMatching(/^rec_/),
+      amount_usd: body().amount,
+      usd_per_unit: "1",
       customer_id: "cus_1",
       state: "pending",
       started_at: expect.any(String),
@@ -224,9 +230,45 @@ describe("POST /api/partner/v1/recurring", () => {
       state: "pending",
       interval: "monthly",
       amount: body().amount,
+      currency: "USD",
       next_charge_at: null,
       latest_payment_id: null,
       ended_at: null,
+    });
+  });
+
+  test("a gift in yen answers its first charge in usd, and reads back in yen", async () => {
+    onTestFinished(async () => {
+      upusd.mockImplementation(async () => 1);
+      await db().delete(config);
+      await db().delete(currency_rates);
+    });
+    const JPY = 161.87489999;
+    await save_stripe_currencies(db() as never, ["usd", "jpy"]);
+    await db()
+      .insert(currency_rates)
+      .values({ base_currency: "USD", rates: { USD: 1, JPY } });
+    upusd.mockResolvedValue(JPY);
+    const { key } = await seed();
+    const sent = body({ currency: "JPY" });
+
+    const answer = await (await post(key.key, sent)).json();
+
+    expect(answer).toMatchObject({
+      amount_usd: {
+        gift: 1235,
+        gift_fee_cover: 56,
+        contribution: 0,
+        contribution_fee_cover: 0,
+      },
+      usd_per_unit: "0.00617760999427197",
+    });
+    const [order] = await db().select().from(donations);
+    expect(order).toMatchObject({ currency: "JPY", amount_base: 2000 });
+    expect(await (await post(key.key, sent)).json()).toEqual(answer);
+    expect(await (await get(key.key, answer.id)).json()).toMatchObject({
+      amount: body().amount,
+      currency: "JPY",
     });
   });
 

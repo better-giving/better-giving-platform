@@ -226,16 +226,6 @@ export async function reversal_get(
   return row?.data ?? null;
 }
 
-/** splits `total` minor units over the payment's four parts in proportion,
- * with the remainder going to the largest parts first. a total at or over the
- * whole is the whole */
-export function split_amount(
-  parts: IPartnerAmount,
-  total: number
-): IPartnerAmount {
-  return total >= whole_of(parts) ? { ...parts } : restate_amount(parts, total);
-}
-
 const PARTS = [
   "gift",
   "gift_fee_cover",
@@ -243,7 +233,7 @@ const PARTS = [
   "contribution_fee_cover",
 ] as const;
 
-const whole_of = (parts: IPartnerAmount) =>
+export const whole_of = (parts: IPartnerAmount) =>
   PARTS.reduce((n, k) => n + parts[k], 0);
 
 /** `total` minor units over the four parts in proportion, above the whole as

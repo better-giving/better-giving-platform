@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { user } from "$/pg/schema/auth";
 import { campaign_members, campaigns } from "$/pg/schema/campaign";
+import { currency_rates } from "$/pg/schema/country";
 import { dists } from "$/pg/schema/dist";
 import {
   donation_donors,
@@ -69,6 +70,7 @@ import {
   seed_partner_recurring,
   with_events_broken,
 } from "$/__tests__/fixtures/partner";
+import { emit_reversal_event } from "$/partner/payment-events";
 import { reconcile_events } from "$/partner/reconcile";
 import {
   type IPartnerFailedAttempt,
@@ -77,7 +79,6 @@ import {
 } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { build_receipt } from "$/receipt";
-import { emit_share_event } from "$/refund/partner-events";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
 
@@ -116,6 +117,7 @@ beforeEach(async () => {
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
   await db.delete(partner_payments);
+  await db.delete(currency_rates);
   await db.delete(donations);
   await db.delete(subscriptions);
   await db.delete(campaign_members);
@@ -853,6 +855,72 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     });
   });
 
+  // the rate a month later, against 0.93423 on the order
+  const later_rate = () =>
+    test_db.current!.db.insert(currency_rates).values({
+      base_currency: "USD",
+      rates: { USD: 1, EUR: 0.94 },
+    });
+  const order_in_eur = () =>
+    seed_settled_order({
+      currency: "EUR",
+      upusd: 0.93423,
+      amount: { base: 90, tip: 4, fee_allowance: 6 },
+    });
+
+  test("a rebill in euro takes the rate of its own charge, and the order keeps its own", async () => {
+    await order_in_eur();
+    await later_rate();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+    await test_db.current!.db.update(partner_payments).set({ currency: "EUR" });
+
+    const { id } = await handle_intent_succeeded(
+      intent("pi_rebill", 10_000, "eur") as any
+    );
+
+    const rows = await all_donations();
+    expect(rows.find((r) => r.id === id)!.upusd).toBe(0.94);
+    expect(rows.find((r) => r.id === ORDER_ID)!.upusd).toBe(0.93423);
+    const [ev] = await events_of(test_db.current!.db, npo_id);
+    expect(ev!.data.payment).toMatchObject({
+      id,
+      currency: "EUR",
+      amount: { gift: 9000, contribution: 400 },
+      usd_per_unit: "1.06382978723404",
+      amount_usd: { gift: 9574, contribution: 426 },
+    });
+  });
+
+  test("a rebill with no rate to read settles at the order's", async () => {
+    await order_in_eur();
+    await seed_partner_recurring(test_db.current!.db, {
+      npo_id,
+      donation_id: ORDER_ID,
+    });
+
+    const { id } = await handle_intent_succeeded(
+      intent("pi_rebill", 10_000, "eur") as any
+    );
+
+    const rows = await all_donations();
+    expect(rows.find((r) => r.id === id)!.upusd).toBe(0.93423);
+  });
+
+  test("a rebill no partner site made keeps the order's rate", async () => {
+    await order_in_eur();
+    await later_rate();
+
+    const { id } = await handle_intent_succeeded(
+      intent("pi_rebill", 10_000, "eur") as any
+    );
+
+    const rows = await all_donations();
+    expect(rows.find((r) => r.id === id)!.upusd).toBe(0.93423);
+  });
+
   test("a failed collection writes recurring.failed per attempt, with its retry, and the gift keeps its state", async () => {
     await seed_settled_order();
     const rec_id = await seed_partner_recurring(test_db.current!.db, {
@@ -1205,7 +1273,7 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     }
 
     const refund_event = (donation_id: string) =>
-      emit_share_event(test_db.current!.db as never, {
+      emit_reversal_event(test_db.current!.db as never, {
         donation_id,
         type: "payment.refunded",
         kind: "refund",

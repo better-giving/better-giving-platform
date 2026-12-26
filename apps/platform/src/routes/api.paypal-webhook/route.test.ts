@@ -17,6 +17,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import type { DbOrTx } from "$/pg/queries/helpers";
@@ -129,6 +130,7 @@ const {
   donation_settlements,
   donations,
 } = await import("$/pg/schema/donation");
+const { currency_rates } = await import("$/pg/schema/country");
 const { npos } = await import("$/pg/schema/npo");
 const { user } = await import("$/pg/schema/auth");
 const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
@@ -2621,6 +2623,69 @@ describe("subscription lifecycle", () => {
         state: "active",
         latest_payment_id: second.payment.id,
       });
+    });
+
+    it("a collection in yen takes the rate of its own charge, and is told in yen", async () => {
+      await seed_donation({
+        frequency: "monthly",
+        amount: { base: 9000, tip: 400, fee_allowance: 600 },
+      });
+      await db()
+        .update(donations)
+        .set({ currency: "JPY", upusd: 161.87489999 })
+        .where(eq(donations.id, ORDER_ID));
+      await seed_rec();
+      await db().update(partner_payments).set({ currency: "JPY" });
+      await db()
+        .insert(currency_rates)
+        .values({ base_currency: "USD", rates: { USD: 1, JPY: 150 } });
+      onTestFinished(async () => {
+        await db().delete(currency_rates);
+      });
+      const yen = {
+        transaction_fee: { value: "490" },
+        amount: { total: "10000", currency: "JPY" },
+        receivable_amount: { value: "63.40", currency: "USD" },
+        exchange_rate: "0.0066666667",
+      };
+      get_sale_mock.mockResolvedValue({ ...sale_copy(), ...yen });
+      await deliver(sale_ev());
+      get_sale_mock.mockResolvedValue({
+        ...sale_copy(),
+        ...yen,
+        id: "sale-2",
+      });
+      await deliver({
+        ...sale_ev(),
+        id: "WH-SALE-2",
+        resource: { id: "sale-2", billing_agreement_id: SUBS_ID },
+      });
+
+      const [first, second] = (await events_of(db(), npo_id)).map(
+        (e) => e.data as any
+      );
+      const amount = {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      };
+      expect(first.payment).toMatchObject({
+        amount,
+        usd_per_unit: "0.00617760999427197",
+      });
+      expect(second.payment).toMatchObject({
+        amount,
+        currency: "JPY",
+        usd_per_unit: "0.00666666666666667",
+        amount_usd: {
+          gift: 6000,
+          gift_fee_cover: 333,
+          contribution: 267,
+          contribution_fee_cover: 67,
+        },
+      });
+      expect((await donation_get(second.payment.id))!.upusd).toBe(150);
     });
 
     it("a collection charged more than the plan is told to the site at what was charged", async () => {
