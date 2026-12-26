@@ -76,7 +76,8 @@ interface IForm extends Partial<IImgEditor> {
   on_save?: (image: string) => void;
 }
 
-/** the shape every caller has: the field in a form, with a text field below */
+/** the field in a form, as every caller has it, with a required text field added
+ * below */
 function EditorForm({
   saved = "",
   required = false,

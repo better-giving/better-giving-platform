@@ -1,5 +1,7 @@
 import type React from "react";
 
+/** the package's exported `ExtLink`: a bare anchor, styled by its caller. the
+ * registry's part of the same name, `ext-link.tsx`, draws its own cue */
 export function ExtLink({
   children,
   ...props

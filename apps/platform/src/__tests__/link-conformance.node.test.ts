@@ -140,8 +140,8 @@ const paints_surface = (text: string) =>
         /^border-/.test(c)
     );
 
-/** the registry's new-tab link: it writes `link`'s own classes out, since a copy
- *  can't count on the utility */
+/** the registry's new-tab link, never edited here: it writes `link`'s look out
+ *  in its own classes, the underline included */
 const REGISTRY_LINK = "packages/ui/src/components/ext-link.tsx";
 
 /**

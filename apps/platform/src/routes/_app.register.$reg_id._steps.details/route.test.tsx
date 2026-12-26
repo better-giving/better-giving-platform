@@ -357,14 +357,14 @@ describe("path b project step", () => {
       .toHaveTextContent("Maria Lopez");
 
     await screen.getByText("Upload a budget").click();
+    // the failed upload stays in the hidden field, and must not hold the save
+    vi.mocked(uploadFile).mockRejectedValueOnce(new Error("offline"));
     pick(
       screen.container,
       0,
-      new File(["notes"], "budget.txt", { type: "text/plain" })
+      new File(["pdf"], "budget.pdf", { type: "application/pdf" })
     );
-    await expect
-      .element(screen.getByText(/^budget\.txt is not a/))
-      .toBeVisible();
+    await expect.element(screen.getByText("The upload failed.")).toBeVisible();
     await screen.getByText("Enter a summary").click();
 
     await screen

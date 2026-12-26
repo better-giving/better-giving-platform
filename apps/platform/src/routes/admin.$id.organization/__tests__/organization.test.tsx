@@ -1574,7 +1574,7 @@ describe("organization — image fields", () => {
     await expect.element(save).toBeDisabled();
   });
 
-  it("a missing banner is invalid and described by its error once the form is sent", async () => {
+  it("a missing banner is invalid and described by its error once Save is pressed", async () => {
     const npo = await seed_npo({ image: "", logo: "", card_img: "" });
     const screen = await render_org(npo.id);
 
