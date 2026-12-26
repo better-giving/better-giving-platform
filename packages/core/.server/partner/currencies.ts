@@ -8,16 +8,12 @@ import { config } from "../pg/schema/country";
  * a site is offered the currencies better.giving's own form lists */
 const KEY = "stripe_currencies";
 
-/** saves the codes stripe charges now. throws, and leaves the saved list as it
- * is, when the read came back without usd */
+/** saves the codes stripe charges now */
 export async function save_stripe_currencies(
   db: DbOrTx,
   codes: string[]
 ): Promise<void> {
   const value = codes.map((c) => c.toUpperCase()).sort();
-  if (!value.includes("USD")) {
-    throw new Error("stripe's supported currencies have no usd");
-  }
   await db
     .insert(config)
     .values({ key: KEY, value })

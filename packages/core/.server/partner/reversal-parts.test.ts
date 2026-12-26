@@ -271,20 +271,21 @@ describe("refunds end the gift at zero in both currencies", () => {
     });
   });
 
-  test("a refund whose event was pruned still counts", async () => {
+  test("refunds whose events were pruned still count, each as it was told", async () => {
     const npo_id = await seed_gift(EUR);
-    await refund("re_1", 2000 / WHOLE);
-    const [first] = await told(npo_id);
+    await refund("re_1", 1974 / WHOLE);
+    await refund("re_2", 1973 / WHOLE);
+    const [first, second] = await told(npo_id);
     await t.db.delete(partner_events);
-    await t.db
-      .update(donation_takes)
-      .set({ created_at: sql`now() - interval '100 days'` });
+    await t.db.update(donation_takes).set({
+      created_at: sql`${donation_takes.created_at} - interval '100 days'`,
+    });
 
-    await refund("re_2", 3922 / WHOLE);
+    await refund("re_3", 1975 / WHOLE);
 
     expect(await last(npo_id)).toMatchObject({
-      amount: minus(ASKED, first!.amount),
-      amount_usd: minus(EUR_USD, first!.amount_usd),
+      amount: minus(minus(ASKED, first!.amount), second!.amount),
+      amount_usd: minus(minus(EUR_USD, first!.amount_usd), second!.amount_usd),
     });
   });
 
@@ -358,7 +359,7 @@ describe("a dispute", () => {
     );
   });
 
-  test("still open when the refunds beside it pass the whole charge: the last refund takes what the refunds left", async () => {
+  test("still open when it and the refunds pass the whole charge: the last refund takes what the refunds left", async () => {
     const npo_id = await seed_gift(EUR);
     await refund("re_1", 1974 / WHOLE);
     await refund("re_2", 1973 / WHOLE);

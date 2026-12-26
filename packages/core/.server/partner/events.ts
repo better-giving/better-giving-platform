@@ -260,8 +260,8 @@ export function restate_amount(
   return out;
 }
 
-/** the part of a readiness body its revision covers, which its event carries. the
- * currencies' terms are left out: the rates in them are the same for every
+/** the part of a readiness body its revision covers, which its event carries.
+ * the currencies' terms are left out: the rates in them are the same for every
  * nonprofit and move several times a day. `currencies` still names each code */
 export const revised_part = <T extends object>(
   body: T

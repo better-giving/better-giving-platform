@@ -78,8 +78,8 @@ async function told_parts(
   return told;
 }
 
-/** the ids a take's events can be under: a dispute's are told under the
- * dispute's own id, whatever ref its take has */
+/** the ids a take's events can be under. a chargeback told before its dispute
+ * was filed is under neither: the filing gives its take the dispute's id */
 const refs_of = (t: ITake): string[] =>
   t.dispute_id ? [t.dispute_id, t.ref] : [t.ref];
 
@@ -91,13 +91,18 @@ function after(whole: IParts, takes: ITake[], told: Map<string, IParts>) {
   for (const t of takes) {
     const ref = refs_of(t).find((x) => told.has(x));
     // a take never told is counted by its own event, still to come. one older
-    // than `REBUILD_MS` may have had its event pruned, so its share is counted
+    // than `REBUILD_MS` may have had its event pruned, so its parts are worked
+    // out again, from what the takes before it left
     if (!ref && Date.now() - new Date(t.created_at).getTime() < REBUILD_MS) {
       continue;
     }
     const gone = ref
       ? told.get(ref)!
-      : take(whole, whole, Math.round(size * t.share));
+      : take(
+          whole,
+          left,
+          Math.min(whole_of(left.amount), Math.round(size * t.share))
+        );
     left = {
       amount: less(left.amount, gone.amount),
       amount_usd: less(left.amount_usd, gone.amount_usd),

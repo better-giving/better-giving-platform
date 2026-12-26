@@ -1961,7 +1961,7 @@ export async function action({ request }: Route.ActionArgs) {
           transaction_fee,
           receivable_amount,
           amount: sale_amount,
-          exchange_rate: rate, // unit per usd
+          exchange_rate: rate, // usd per unit of the sale's currency
           state,
         } = sale;
         if (!state || !SETTLEABLE_SALE.has(state))

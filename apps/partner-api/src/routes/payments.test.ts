@@ -2383,18 +2383,22 @@ describe("a gift in another currency", () => {
     }
   );
 
-  test("paypal is asked for whole yen", async () => {
+  test("paypal is asked for whole yen, past what a monthly gift can be", async () => {
     const { key } = await seed();
 
     const res = await post(
       key.key,
-      body({ currency: "JPY", amount, method: "paypal" })
+      body({
+        currency: "JPY",
+        amount: { ...amount, gift: 100_000 },
+        method: "paypal",
+      })
     );
 
     expect(res.status).toBe(200);
     expect(
       create_order.mock.calls[0]![0].purchase_units[0].amount
-    ).toMatchObject({ currency_code: "JPY", value: "5922" });
+    ).toMatchObject({ currency_code: "JPY", value: "100922" });
   });
 
   test("below the minimum names it in the gift's currency, as readiness does", async () => {

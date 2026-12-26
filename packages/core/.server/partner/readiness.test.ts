@@ -1300,16 +1300,4 @@ describe("the currencies a gift can be made in", () => {
       "google_pay",
     ]);
   });
-
-  test("a list with no usd is refused, and the saved one stays", async () => {
-    const npo_id = await seed_tenant();
-    await save_stripe_currencies(as_db(t.db), ["usd", "eur"]);
-    await save_rates({ USD: 1, EUR: 0.93423 });
-
-    await expect(save_stripe_currencies(as_db(t.db), [])).rejects.toThrow(
-      "no usd"
-    );
-
-    expect((await read(npo_id)).currencies).toEqual(["USD", "EUR"]);
-  });
 });

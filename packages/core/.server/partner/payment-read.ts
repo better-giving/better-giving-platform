@@ -40,7 +40,7 @@ export function decimal_str(n: number): string {
 export const coin_str = (n: number): string => decimal_str(snap(n));
 
 /** a payment's parts in usd, and the rate they are taken at: the one stored
- * with its donation, so neither changes afterwards */
+ * with its donation, so a later rate changes neither */
 export function usd_of(
   amount: IPartnerAmount,
   currency: string,

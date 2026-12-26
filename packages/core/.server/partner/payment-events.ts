@@ -205,7 +205,7 @@ export interface IReversalArgs {
   /** names this change, so a repeated delivery of it writes nothing. defaults
    * to the type and ref */
   dedupe?: string;
-  /** its part of the charge; the whole payment when absent */
+  /** its part of the charge; the whole charge when absent */
   share?: number;
   occurred_at?: string;
   reason?: string;
@@ -213,10 +213,10 @@ export interface IReversalArgs {
 }
 
 /** a reversal event for a partner donation, last in the caller's transaction:
- * the payment's four parts as it settled, or the ones `share` of the charge
- * takes (`reversal_parts`). a reversal that takes none of the gift or its fee
- * cover moves nothing on the site, and says so. a donation that is not a
- * partner's writes nothing, and it never throws */
+ * what `share` of the charge takes of the payment as it settled
+ * (`reversal_parts`). a reversal that takes none of the gift or its fee cover
+ * moves nothing on the site, and says so. a donation that is not a partner's
+ * writes nothing, and it never throws */
 export async function emit_reversal_event(
   tx: DbOrTx,
   a: IReversalArgs

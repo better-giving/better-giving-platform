@@ -85,11 +85,12 @@ interface IRail {
   /** the platform credential checkout needs for it */
   configured: () => boolean;
   fee: IFeeTerms;
-  /** usd cents checkout rounds the gift total up to a multiple of: the cent
-   * on stripe's rails (`donation_amounts`), the whole dollar on daf
-   * (`whole_dollar_amounts`), both in common/amounts. the daf top-up lands on
-   * the fee allowance when the donor covers fees, else on the tip. absent
-   * where checkout doesn't round up: paypal truncates and crypto doesn't round */
+  /** minor units of the gift's currency checkout rounds its total up to a
+   * multiple of: one on stripe's rails (`donation_amounts`), the whole dollar
+   * on daf (`whole_dollar_amounts`), both in common/amounts. the daf top-up
+   * lands on the fee allowance when the donor covers fees, else on the tip.
+   * absent where checkout doesn't round up: paypal truncates and crypto
+   * doesn't round */
   round_up_minor?: number;
   /** checkout offers it at the frequencies the nonprofit picked */
   recurring: boolean;

@@ -998,7 +998,7 @@ const PARTNER_READINESS = {
     fee_rules: per_rail({
       type: "object",
       description:
-        "The processing fee a donor covering fees adds, so the fee is still covered once it is itself charged: (base × percent + fixed_minor) / (1 − percent), where base is the gift plus any contribution to Better Giving; then at most cap_minor. When round_up_minor is present, the total (gift + contribution + fee) rounds up to the next multiple of round_up_minor. The difference goes on the fee when the donor covers fees, otherwise on the contribution. With neither a fee nor a contribution, the total stays as entered. PayPal and Venmo have no round_up_minor: there the fee is truncated to the minor unit, so a fraction of a cent is dropped, never rounded up. For example percent 0.029 and fixed_minor 30 on a 10000-cent gift with no contribution: (290 + 30) / 0.971 ≈ 329.6, so 330 with round_up_minor 1, or 329 when truncated.",
+        "The processing fee a donor covering fees adds, so the fee is still covered once it is itself charged: (base × percent + fixed_minor) / (1 − percent), where base is the gift plus any contribution to Better Giving; then at most cap_minor. When round_up_minor is present, the total (gift + contribution + fee) rounds up to the next multiple of round_up_minor. The difference goes on the fee when the donor covers fees, otherwise on the contribution. With neither a fee nor a contribution, the total stays as entered. PayPal and Venmo have no round_up_minor: there the fee is truncated to the minor unit, so a fraction of one is dropped, never rounded up. For example percent 0.029 and fixed_minor 30 on a 10000-cent gift with no contribution: (290 + 30) / 0.971 ≈ 329.6, so 330 with round_up_minor 1, or 329 when truncated.",
       required: ["percent", "fixed_minor"],
       properties: {
         percent: { type: "number", minimum: 0, maximum: 1 },
@@ -2654,7 +2654,7 @@ const PARTNER_REVERSAL = {
     amount: {
       ...PARTNER_AMOUNT,
       description:
-        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When a refund and a dispute still open would together pass the whole payment, the refund's parts are worked out without the dispute's. A `refund_failed` or `dispute_won` states exactly the parts its refund or dispute took.",
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. A `refund_failed` or `dispute_won` gives back the parts it states: exactly the ones its refund or dispute took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
     },
     currency: { type: "string" },
     amount_usd: {
@@ -4075,7 +4075,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_reversal",
       summary: "Get a refund or dispute as Better Giving holds it",
       description:
-        "The reversal's newest state. A dispute keeps one id from its opening to its close. Another nonprofit's reversal is `not_found`.",
+        "The reversal's newest state. A dispute keeps one id from its opening to its close, and the close can state other parts than the opening did. Another nonprofit's reversal is `not_found`.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
