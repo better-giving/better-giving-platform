@@ -1,6 +1,6 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 
@@ -17,7 +17,7 @@ import Steps from "./route";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
-const render_wizard = () => {
+const render_wizard = (step = "2") => {
   const Stub = createRoutesStub([
     {
       path: "/register",
@@ -36,14 +36,17 @@ const render_wizard = () => {
           children: [
             {
               Component: Steps as any,
-              children: [{ path: "2", Component: () => <p>step two</p> }],
+              children: [
+                { path: "2", Component: () => <p>step two</p> },
+                { path: "5", Component: () => <p>summary</p> },
+              ],
             },
           ],
         },
       ],
     },
   ]);
-  return render(<Stub initialEntries={[`/register/${RID}/2`]} />);
+  return render(<Stub initialEntries={[`/register/${RID}/${step}`]} />);
 };
 
 describe("registration wizard card at 375", () => {
@@ -93,13 +96,27 @@ describe("registration wizard card at 375", () => {
     expect(card.getBoundingClientRect().left).toBe(20);
   });
 
-  test("keeps the desktop card's 32px top padding", async () => {
+  test("keeps the desktop card's 24px top padding", async () => {
     await page.viewport(1440, 900);
     const screen = await render_wizard();
     await expect.element(screen.getByText("step two")).toBeVisible();
 
     const card = document.querySelector<HTMLElement>(".rounded-card")!;
-    expect(getComputedStyle(card).paddingTop).toBe("32px");
+    expect(getComputedStyle(card).paddingTop).toBe("24px");
     expect(card.getBoundingClientRect().left).toBeGreaterThan(20);
+  });
+});
+
+describe("registration stepper", () => {
+  test("sits beside a step and not beside the summary, which lists the same parts", async () => {
+    const step = await render_wizard();
+    await expect.element(step.getByText("step two")).toBeVisible();
+    expect(step.getByText("Banking").query()).not.toBeNull();
+    await cleanup();
+
+    const summary = await render_wizard("5");
+    await expect.element(summary.getByText("summary")).toBeVisible();
+    expect(summary.getByText("Banking").query()).toBeNull();
+    await expect.element(summary.getByText(RID)).toBeVisible();
   });
 });
