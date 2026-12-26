@@ -1,4 +1,4 @@
-import { is_custom, tokens_list } from "@better-giving/crypto";
+import { chains, is_custom, tokens_list } from "@better-giving/crypto";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -20,6 +20,8 @@ import type { Rail } from "./readiness";
 // a revision bump writes `availability.changed` and pushes it
 const schedule = vi.hoisted(() => vi.fn(async (..._msgs: unknown[]) => {}));
 vi.mock("../kit/queue", () => ({ schedule }));
+const np_kit = vi.hoisted(() => ({ currencies: vi.fn() }));
+vi.mock("../kit/nowpayments", () => ({ np: np_kit }));
 
 // the publishable ids checkout reads, switchable per test
 const pub = vi.hoisted(() => ({
@@ -72,11 +74,13 @@ vi.mock("@/constants/urls", async (orig) => {
   };
 });
 
+const { config } = await import("../pg/schema/country");
 const { npos } = await import("../pg/schema/npo");
 const { user } = await import("../pg/schema/auth");
 const { partner_events, partner_keys, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
+const { refresh_open_coins } = await import("../open-coins");
 const { mint_key } = await import("./keys");
 const { fingerprint_of, readiness } = await import("./readiness");
 const env = await import("@/constants/env");
@@ -106,6 +110,7 @@ beforeEach(async () => {
   Object.assign(pub, real_pub);
   Object.assign(swap, { legal_name: undefined, privacy_path: undefined });
   nowpayments.api_key = real_np_key;
+  await t.db.delete(config);
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(npos);
@@ -191,6 +196,7 @@ const accepted_coins = () =>
       ticker: x.symbol,
       name: x.name,
       network: x.network,
+      network_name: chains[x.network].name,
       logo: is_custom(x.id) ? `${base_url}${x.logo}` : logo_url(x.logo),
     }));
 
@@ -919,6 +925,30 @@ describe("revision", () => {
       } finally {
         tokens_list.splice(tokens_list.indexOf(added), 1);
       }
+    });
+
+    test("a coin nowpayments switches off, which leaves the list; the same coins in another order change nothing", async () => {
+      const npo_id = await seed_tenant({ donate_methods: null });
+      const save = async (codes: string[]) => {
+        np_kit.currencies.mockResolvedValueOnce(codes);
+        await refresh_open_coins(as_db(t.db));
+      };
+      const open = tokens_list
+        .filter((x) => !is_custom(x.id))
+        .map((x) => x.code.toLowerCase());
+      await save(open);
+      expect((await read(npo_id)).coins.map((c) => c.coin)).toContain("DOGE");
+
+      await rises(npo_id, () => save(open.filter((x) => x !== "doge")));
+
+      const without = await read(npo_id);
+      expect(without.coins.map((c) => c.coin)).toEqual(
+        accepted_coins()
+          .map((c) => c.coin)
+          .filter((x) => x !== "DOGE")
+      );
+      await save(open.filter((x) => x !== "doge").reverse());
+      expect((await read(npo_id)).revision).toBe(without.revision);
     });
   });
 
