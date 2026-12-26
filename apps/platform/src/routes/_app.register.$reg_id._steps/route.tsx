@@ -30,11 +30,11 @@ export default function Layout() {
           <div className="px-2 py-6 md:px-4 md:pt-8 bg-card rounded-card border border-hairline">
             <Outlet context={user} />
           </div>
-          {/* starts at the card's text edge */}
+          {/* starts at the card's text edge: `mx-px` is its border */}
           <Facts
             reg={reg}
             locked={is_submitting}
-            classes="mt-6 px-[25px] md:px-[41px]"
+            classes="mt-6 mx-px px-6 md:px-10"
           />
         </div>
       </div>
@@ -55,11 +55,12 @@ export default function Layout() {
             <Outlet context={user} />
           </div>
         </div>
-        {/* starts at the card's text edge: from md, the stepper's dots */}
+        {/* starts at the card's text edge, the stepper's dots from md: `mx-px`
+            is the card's border */}
         <Facts
           reg={reg}
           asks_number={asks_number}
-          classes="mt-6 px-[17px] sm:px-[25px] md:pl-[49px] md:pr-8"
+          classes="mt-6 mx-px px-4 sm:px-6 md:pl-12 md:pr-8"
         />
       </div>
     </div>
