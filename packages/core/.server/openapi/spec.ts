@@ -2649,12 +2649,12 @@ const PARTNER_REVERSAL = {
     gift_id: { type: "string" },
     kind: {
       type: "string",
-      description: `One of ${REVERSAL_KINDS.map((k) => `\`${k}\``).join(", ")}; \`nothing_moved\` when the reversal took none of the gift or its fee cover. Kinds grow within v1: ignore one you don't recognize.`,
+      description: `One of ${REVERSAL_KINDS.map((k) => `\`${k}\``).join(", ")}; \`nothing_moved\` when the reversal takes none of the gift or its fee cover. When it follows a \`dispute_opened\`, the dispute closed without taking the gift: its parts, usually all 0, replace the opening's. Kinds grow within v1: ignore one you don't recognize.`,
     },
     amount: {
       ...PARTNER_AMOUNT,
       description:
-        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. A `refund_failed` or `dispute_won` gives back the parts it states: exactly the ones its refund or dispute took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
     },
     currency: { type: "string" },
     amount_usd: {
@@ -3047,7 +3047,7 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
     data: ref("PartnerReversal"),
   },
   "payment.dispute_closed": {
-    summary: "A dispute closed, won or lost",
+    summary: "A dispute closed: won, lost, or with none of the gift taken",
     data: ref("PartnerReversal"),
   },
   "recurring.charged": {
@@ -4075,7 +4075,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_reversal",
       summary: "Get a refund or dispute as Better Giving holds it",
       description:
-        "The reversal's newest state. A dispute keeps one id from its opening to its close, and the close can state other parts than the opening did. Another nonprofit's reversal is `not_found`.",
+        "The reversal's newest state. A dispute keeps one id from its opening to its close, and the close can state other parts than the opening did. Another nonprofit's reversal is `not_found`, and so is one whose last event is past the 90 days events are kept.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
