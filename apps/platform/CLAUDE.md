@@ -20,11 +20,11 @@ Paths here are relative to `apps/platform/`. Layers, path aliases and the databa
 
 ## Design system
 
-Ships as **`@better-giving/ui`** (`packages/ui/`) — the components, the style layer, and the pure helpers, reached only through the package's exports. Nothing under `src/components/` belongs to it; what is left there is app-specific (route chrome, `rich-text`, `img-editor`, `donation`, and the `DappLogo` in `components/image`).
+Ships as **`@better-giving/ui`** (`packages/ui/`) — the components, the style layer, and the pure helpers, reached only through the package's exports. Nothing under `src/components/` belongs to it; what is left there is app-specific (route chrome, `rich-text`, `img-editor`, `upload`, `donation`, and the `DappLogo` in `components/image`).
 
 - **entry points**: `@better-giving/ui` (the barrel), `@better-giving/ui/tooltip` and `/hover-card` (namespaced — both export `Arrow`/`Content`, and a flat barrel holds one of each), `/masks`, `/helpers` (pure TS and DOM helpers, listed in `packages/ui/src/helpers/index.ts` — no react import, ever), `/styles.css`.
 - `src/index.css` keeps only what is the app's: the `tailwindcss` import (the package must never issue its own), the `@source` registering `packages/ui/src` for content detection, the decorative marketing washes, the `#donation-container` embed-runtime overrides, and **the ground** — the page fill, painted once on `body`: `--background` (gray-1) on every page, app and marketing alike (see the surface-model bullet under UI).
-- **app reaches are injected, not imported.** `FileDropzone` takes `upload` and `report_error` as props — that is why the package carries no Sentry and no knowledge of our API routes.
+- **app reaches stay out of the package**, which carries no error reporter and no knowledge of our API routes. `FileDropzone` uploads nothing: a form's picture field is an `ImgEditor` and its document field a `DocUpload` (`components/upload`), and both send the file through `use_upload`. Their empty box states the types and the limit from the field's spec, so keep a hint for what the box doesn't say. The photo upload page (`components/photo-upload`) draws its own input, because its form also posts without JS.
 - **money formatting stayed here.** The system's `Amount` takes already-formatted strings; `src/components/money.tsx` (`Money`) owns the rounding and wraps it, because precision is a domain rule (`ru_amount` gives fiat its ISO-4217 minor units and crypto decimals from its usd magnitude). `@/helpers/decimal` is the app's.
 
 ## UI

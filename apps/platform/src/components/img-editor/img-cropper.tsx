@@ -10,6 +10,9 @@ export interface IImgCropperProps {
   rounded?: boolean;
   input: File;
   aspect: [number, number];
+  /** what takes focus after a save. a dismissal gives it back to the control
+   * that opened the cropper */
+  focus_after_save?: () => HTMLElement | null;
 }
 
 /** asked, never mounted directly — `await ask<File>(ImgCropper, { input, aspect })`. */
@@ -17,12 +20,14 @@ export function ImgCropper({
   input,
   aspect,
   rounded,
+  focus_after_save,
   open,
   resolve,
   on_closed,
 }: IImgCropperProps & AskProps<File>) {
   const [x, y] = aspect;
   const cropper_ref = useRef<ICropperHandle>(null);
+  const saved = useRef(false);
   const src = useMemo(() => URL.createObjectURL(input), [input]);
 
   async function handle_save() {
@@ -30,6 +35,7 @@ export function ImgCropper({
     // the canvas bytes are whatever we encoded. the name and type have to
     // say that too, or the upload sniff rejects the body.
     const cropped = blob ? file_from_crop(blob, input.name) : input;
+    saved.current = true;
     return resolve(cropped);
   }
 
@@ -49,6 +55,7 @@ export function ImgCropper({
       lazyMount
       unmountOnExit
       onExitComplete={on_closed}
+      finalFocusEl={() => (saved.current && focus_after_save?.()) || null}
     >
       <Portal>
         <Dialog.Backdrop className="fixed inset-0 bg-overlay z-scrim" />

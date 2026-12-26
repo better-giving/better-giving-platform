@@ -140,6 +140,10 @@ const paints_surface = (text: string) =>
         /^border-/.test(c)
     );
 
+/** the registry's new-tab link: it writes `link`'s own classes out, since a copy
+ *  can't count on the utility */
+const REGISTRY_LINK = "packages/ui/src/components/ext-link.tsx";
+
 /**
  * links whose ink is deliberately not the brand colour, by file and by the
  * spelling each keeps. semantic ink on a coloured ground, or a nav whose
@@ -155,6 +159,7 @@ const exempt: Record<string, string[]> = {
   // the registry's crumb trail inks a link's hover on its own (registry-owned,
   // `breadcrumb`), the hover step of the trail's gray-11 ink
   "packages/ui/src/components/breadcrumb.tsx": ["text-gray-12"],
+  [REGISTRY_LINK]: ["underline"],
   "apps/platform/src/components/chrome/announcement-banner.tsx": ["underline"],
   // the one pillar tile filled with --primary, in a row of tinted ones: its
   // link inherits that band's contrast ink, while the tile beside it takes
@@ -345,7 +350,8 @@ describe("a link does not hand-spell its own hover or underline", () => {
   test("nothing writes an underline beside `link`", () => {
     // `link` draws its own on hover and keyboard focus. a class written beside
     // it draws one at rest, restyles it, or takes the hover's away.
-    const offenders = sources.flatMap((x) =>
+    const written = sources.filter((x) => x.file !== REGISTRY_LINK);
+    const offenders = written.flatMap((x) =>
       [...link_values(x.text), ...link_consts(x.text)].flatMap(
         ({ n, body }) => {
           const bad = underlines_beside_link(class_text(body));

@@ -1,12 +1,5 @@
-import {
-  Actions,
-  FileDropzone,
-  Label,
-  LoadText,
-  Select,
-} from "@better-giving/ui";
+import { Actions, LoadText, Select } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import type { ReactNode } from "react";
 import {
   type Control,
   type SubmitHandler,
@@ -15,18 +8,11 @@ import {
   useWatch,
 } from "react-hook-form";
 import { NavLink, useNavigate } from "react-router";
+import { DocUpload } from "#/components/upload/doc-upload";
 import { states } from "#/constants/us-states";
-import { upload_document } from "#/helpers/upload-file";
-import { doc_href } from "@/docs";
-import { report_error } from "@/errors/report";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
-import {
-  document_hint,
-  documents_fv,
-  file_spec,
-  type IDocumentsFv,
-} from "./schema";
+import { documents_fv, file_spec, type IDocumentsFv } from "./schema";
 import { type IStepSubmit, StepNotice } from "./step-notice";
 
 interface IDocumentsForm extends IStepSubmit {
@@ -102,21 +88,21 @@ export function DocumentsForm({ reg, done, ...step }: IDocumentsForm) {
         control={control}
         name="o_articles_of_incorporation"
         label="Articles of incorporation"
-        sub="The filed copy, with the state's stamp."
+        hint="The filed copy, with the state's stamp."
         disabled={busy}
       />
       <DocField
         control={control}
         name="o_good_standing_cert"
         label="Certificate of good standing"
-        sub="A current one from the state office that registers corporations."
+        hint="A current one from the state office that registers corporations."
         disabled={busy}
       />
       <DocField
         control={control}
         name="o_ein_letter"
         label="IRS EIN confirmation letter"
-        sub="CP 575 or 147C."
+        hint="CP 575 or 147C."
         disabled={busy}
       />
 
@@ -146,35 +132,25 @@ interface IDocField {
   control: Control<IDocumentsFv>;
   name: Exclude<keyof IDocumentsFv, "o_incorporation_state">;
   label: string;
-  sub: ReactNode;
+  hint: string;
   disabled: boolean;
 }
 
-function DocField({ control, name, label, sub, disabled }: IDocField) {
+function DocField({ control, name, label, hint, disabled }: IDocField) {
   const { field, fieldState } = useController({ control, name });
   return (
-    <FileDropzone
+    <DocUpload
       ref={field.ref}
-      // the uploading dropzone itself stays enabled: it reports the upload as busy in place
-      disabled={disabled && field.value !== "loading"}
-      dropzone_name={label}
-      classes="mt-8"
-      label={
-        <>
-          <Label required className="mb-1">
-            {label}
-          </Label>
-          <p className="text-sm text-gray-11 mb-2">{sub}</p>
-        </>
-      }
+      label={label}
+      hint={hint}
+      required
       value={field.value}
-      onChange={field.onChange}
-      specs={file_spec}
-      document_hint={document_hint}
+      on_change={field.onChange}
+      spec={file_spec}
+      // the field that is uploading stays enabled, so Cancel works
+      disabled={disabled && field.value !== "loading"}
       error={fieldState.error?.message}
-      upload={upload_document}
-      view_href={doc_href}
-      report_error={report_error}
+      classes="mt-8"
     />
   );
 }

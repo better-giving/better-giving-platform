@@ -711,7 +711,7 @@ describe("RecipientDetailsForm", () => {
 
     await expect
       .element(
-        screen.getByText("Rejected statement.pdf: larger than 4 MB", {
+        screen.getByText("statement.pdf is just over the 4 MB limit.", {
           exact: true,
         })
       )

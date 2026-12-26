@@ -14,8 +14,6 @@ export function ProgramInfo(props: IProgram) {
     register,
     handleSubmit,
     formState: { isSubmitting, isDirty, errors, dirtyFields },
-    trigger,
-    resetField,
     control,
   } = useForm<FV>({
     values: {
@@ -47,26 +45,15 @@ export function ProgramInfo(props: IProgram) {
           required
           error={errors.title?.message}
         />
-        <Label htmlFor="program-banner" className="-mb-4">
-          Banner image of program
-        </Label>
         <ImgEditor
-          id="program-banner"
           ref={image.ref}
-          value={image.value}
-          on_change={(v) => {
-            image.onChange(v);
-            trigger("image");
-          }}
-          on_undo={(e) => {
-            e.stopPropagation();
-            resetField("image");
-          }}
+          label="Banner image of program"
+          add="Add banner"
           spec={img_spec([4, 1])}
-          classes={{
-            container: "mb-4",
-            dropzone: "w-full aspect-4/1 min-h-32",
-          }}
+          value={image.value}
+          saved={props.banner ?? ""}
+          on_change={image.onChange}
+          disabled={isSubmitting}
           error={errors.image?.message}
         />
 

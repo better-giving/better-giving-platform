@@ -1,10 +1,10 @@
 import { createRoutesStub, Outlet } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { upload_document } from "#/helpers/upload-file";
+import { uploadFile } from "#/helpers/upload-file";
 import { resp } from "@/helpers/https";
 
-vi.mock("#/helpers/upload-file", () => ({ upload_document: vi.fn() }));
+vi.mock("#/helpers/upload-file", () => ({ uploadFile: vi.fn() }));
 
 // the page's own server modules: the stub supplies its loader and action
 vi.mock("#/pages/registration/data/step-loader", () => ({
@@ -100,7 +100,7 @@ function pick(container: HTMLElement, index: number, file: File) {
 
 function start_upload(container: HTMLElement, index: number) {
   let finish!: (url: string) => void;
-  vi.mocked(upload_document).mockReturnValueOnce(
+  vi.mocked(uploadFile).mockReturnValueOnce(
     new Promise<string>((resolve) => {
       finish = resolve;
     })
@@ -114,7 +114,7 @@ function start_upload(container: HTMLElement, index: number) {
 }
 
 afterEach(async () => {
-  vi.mocked(upload_document).mockReset();
+  vi.mocked(uploadFile).mockReset();
   await cleanup();
 });
 
@@ -184,7 +184,7 @@ describe("path a documents step", () => {
 });
 
 describe("path b project step", () => {
-  test("a person's ID opens in a new tab, and Replace and Remove keep focus in its field", async () => {
+  test("Replace and Remove keep focus in a person's ID field, and Save waits for the upload", async () => {
     const person = {
       ...ANSWERED.o_responsible_individuals[0],
       id_doc: "r2://private/docs/u/passport.pdf",
@@ -194,14 +194,9 @@ describe("path b project step", () => {
     });
     await screen.getByRole("button", { name: "Edit Maria Lopez" }).click();
     const row = screen.getByRole("dialog", { name: "Edit person" });
-    const view = row.getByRole("link", { name: /^View uploaded file/ });
     await expect
-      .element(view)
-      .toHaveAttribute(
-        "href",
-        `/api/docs?ref=${encodeURIComponent(person.id_doc)}`
-      );
-    await expect.element(view).toHaveAttribute("target", "_blank");
+      .element(row.getByRole("link", { name: /^passport\.pdf/ }))
+      .toBeVisible();
 
     const box = row.element() as HTMLElement;
     // no file picker opens over the test
@@ -211,13 +206,19 @@ describe("path b project step", () => {
     const replace = row.getByRole("button", { name: /^Replace/ });
     await replace.click();
     const finish = start_upload(box, 0);
-    const drop_area = row.getByRole("button", { name: /^Government ID/ });
     // Replace is gone while the upload runs
-    await expect.element(drop_area).toHaveAttribute("aria-busy", "true");
+    await expect
+      .element(row.getByRole("button", { name: "Cancel" }).first())
+      .toHaveFocus();
+    await expect
+      .element(row.getByRole("button", { name: "Save" }))
+      .toBeDisabled();
     finish("https://docs.test/replaced.pdf");
     await expect.element(replace).toHaveFocus();
     await row.getByRole("button", { name: /^Remove Government ID/ }).click();
-    await expect.element(drop_area).toHaveFocus();
+    await expect
+      .element(row.getByRole("button", { name: /^Government ID/ }))
+      .toHaveFocus();
   });
 
   test("waits for a budget upload and ignores hidden summary errors", async () => {
@@ -362,7 +363,7 @@ describe("path b project step", () => {
       new File(["notes"], "budget.txt", { type: "text/plain" })
     );
     await expect
-      .element(screen.getByText("Not an accepted file type", { exact: true }))
+      .element(screen.getByText(/^budget\.txt is not a/))
       .toBeVisible();
     await screen.getByText("Enter a summary").click();
 

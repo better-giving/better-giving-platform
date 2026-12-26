@@ -1,0 +1,121 @@
+import { HttpResponse, http } from "msw";
+import { useState } from "react";
+import { useController, useForm } from "react-hook-form";
+import { safeParse } from "valibot";
+import { expect, test, vi } from "vitest";
+import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
+import { mswWorker } from "#/setup-tests-browser";
+import { DocUpload } from "./doc-upload";
+import { type UploadValue, upload_value } from "./types";
+
+const SAVED =
+  "https://private.example/docs/u/annual%20budget-0123456789abcdef.pdf";
+
+function Doc({ on_value }: { on_value: (value: UploadValue) => void }) {
+  const [value, set_value] = useState<UploadValue>(SAVED);
+  return (
+    <DocUpload
+      label="Budget"
+      value={value}
+      on_change={(next) => {
+        set_value(next);
+        on_value(next);
+      }}
+      spec={{ types: ["application/pdf"], max_size: 4e6 }}
+    />
+  );
+}
+
+test("a stored document opens by the name it was uploaded under, through the checked route", async () => {
+  const screen = await render(<Doc on_value={vi.fn()} />);
+
+  const link = screen.getByRole("link", { name: /^annual budget\.pdf/ });
+  await expect
+    .element(link)
+    .toHaveAttribute(
+      "href",
+      `${window.location.origin}/api/docs?ref=${encodeURIComponent(SAVED)}`
+    );
+  await expect.element(link).toHaveAttribute("target", "_blank");
+});
+
+test("a replacement the server refuses leaves the stored document in place", async () => {
+  mswWorker.use(
+    http.post("/api/file-upload", () => new HttpResponse(null, { status: 500 }))
+  );
+  const on_value = vi.fn();
+  const screen = await render(<Doc on_value={on_value} />);
+  const input = screen.container.querySelector("input[type='file']")!;
+
+  await userEvent.upload(
+    input,
+    new File(["%PDF"], "new.pdf", { type: "application/pdf" })
+  );
+
+  await expect.element(screen.getByText("The upload failed.")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: /^annual budget\.pdf/ }))
+    .toBeVisible();
+  expect(on_value).toHaveBeenLastCalledWith(SAVED);
+});
+
+function RequiredDoc() {
+  const { control, handleSubmit } = useForm({ defaultValues: { doc: "" } });
+  const { field, fieldState } = useController({
+    control,
+    name: "doc",
+    rules: {
+      validate: (v) =>
+        safeParse(upload_value({ required: true }), v).issues?.[0].message ??
+        true,
+    },
+  });
+  return (
+    <form onSubmit={handleSubmit(() => {})}>
+      <DocUpload
+        ref={field.ref}
+        label="Budget"
+        required
+        value={field.value}
+        on_change={field.onChange}
+        spec={{ types: ["application/pdf"], max_size: 4e6 }}
+        error={fieldState.error?.message}
+      />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+
+test("a save with a missing document goes to its field, which says it is required", async () => {
+  const screen = await render(<RequiredDoc />);
+
+  await screen.getByRole("button", { name: "Save" }).click();
+
+  const field = screen.getByRole("button", { name: /^Budget/ });
+  await expect.element(field).toHaveFocus();
+  await expect.element(field).toHaveAccessibleDescription(/^required/);
+});
+
+test("a file that isn't what its name says is refused with the reason, and no retry", async () => {
+  mswWorker.use(
+    http.post("/api/file-upload", () => new HttpResponse(null, { status: 415 }))
+  );
+  const screen = await render(<RequiredDoc />);
+
+  await userEvent.upload(
+    screen.container.querySelector("input[type='file']")!,
+    new File(["a picture"], "budget.pdf", { type: "application/pdf" })
+  );
+  const reason = screen.getByText(
+    "budget.pdf holds a different type of file than its name says."
+  );
+  await expect.element(reason).toBeVisible();
+  await screen.getByRole("button", { name: "Save" }).click();
+
+  await expect
+    .element(screen.getByRole("button", { name: /^Budget/ }))
+    .toHaveFocus();
+  await expect.element(reason).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" }).query()).toBeNull();
+});

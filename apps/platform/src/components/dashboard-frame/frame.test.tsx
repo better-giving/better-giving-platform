@@ -1,4 +1,3 @@
-import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -8,6 +7,7 @@ import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
+import { DocUpload } from "#/components/upload/doc-upload";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
 
@@ -349,7 +349,7 @@ describe("dashboard frame's anchored landings", () => {
   // margin would add to that room. the owners are rendered, so renaming their
   // offset fails here
   const scroll_mt = (width: number) =>
-    test(`a landing clears the bar, and ImgEditor and FileDropzone land where a heading does, at ${width}px`, async () => {
+    test(`a landing clears the bar, and ImgEditor and DocUpload land where a heading does, at ${width}px`, async () => {
       await page.viewport(width, 900);
       const Stub = createRoutesStub([
         {
@@ -371,22 +371,17 @@ describe("dashboard frame's anchored landings", () => {
                   <div style={{ height: 2000 }} />
                   <h2>Section</h2>
                   <ImgEditor
+                    label="Banner"
+                    add="Add banner"
                     value=""
                     on_change={vi.fn()}
-                    on_undo={vi.fn()}
-                    spec={{
-                      type: ["image/png"],
-                      aspect: [1, 1],
-                      max_size: 5e6,
-                    }}
+                    spec={{ types: ["image/png"], max_size: 5e6 }}
                   />
-                  <FileDropzone
-                    dropzone_name="Supporting document"
+                  <DocUpload
+                    label="Budget"
                     value=""
-                    onChange={vi.fn()}
-                    specs={{ mbLimit: 6, mimeTypes: ["application/pdf"] }}
-                    upload={vi.fn()}
-                    report_error={vi.fn()}
+                    on_change={vi.fn()}
+                    spec={{ types: ["application/pdf"], max_size: 5e6 }}
                   />
                   <div style={{ height: 2000 }} />
                 </>
@@ -398,13 +393,11 @@ describe("dashboard frame's anchored landings", () => {
       const screen = await render(
         <Stub initialEntries={["/admin/1/banking"]} />
       );
-      await expect.element(screen.getByText(/png/i).first()).toBeVisible();
-      await expect.element(screen.getByText(/pdf/i).first()).toBeVisible();
-      const roots = screen
-        .getByText(/Valid types are/)
-        .elements()
-        .map((el) => el.closest(".scroll-mt-24"));
-      expect(roots).toHaveLength(2);
+      const fields = ["Banner", "Budget"].map((label) =>
+        screen.getByText(label, { exact: true })
+      );
+      for (const field of fields) await expect.element(field).toBeVisible();
+      const roots = fields.map((x) => x.element().closest(".scroll-mt-24"));
       const landing = (el: Element) => {
         el.scrollIntoView({ block: "start" });
         return el.getBoundingClientRect().top;

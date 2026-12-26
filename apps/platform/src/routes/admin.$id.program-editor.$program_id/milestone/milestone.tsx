@@ -17,8 +17,6 @@ export function Milestone(props: Props) {
     handleSubmit,
     formState: { isDirty, isSubmitting, errors },
     control,
-    trigger,
-    resetField,
   } = useForm<FV>({
     values: {
       date: toYYYMMDD(new Date(props.date)),
@@ -73,26 +71,15 @@ export function Milestone(props: Props) {
             );
           })}
         >
-          <Label htmlFor={`milestone-${props.id}-media`} className="-mb-4">
-            Image of milestone
-          </Label>
           <ImgEditor
-            id={`milestone-${props.id}-media`}
             ref={media.ref}
-            value={media.value}
-            on_change={(v) => {
-              media.onChange(v);
-              trigger("media");
-            }}
-            on_undo={(e) => {
-              e.stopPropagation();
-              resetField("media");
-            }}
+            label="Image of milestone"
+            add="Add image"
             spec={img_spec([4, 1])}
-            classes={{
-              container: "mb-4",
-              dropzone: "w-full @md:aspect-4/1 h-36 @md:h-auto",
-            }}
+            value={media.value}
+            saved={props.media ?? ""}
+            on_change={media.onChange}
+            disabled={isSubmitting}
             error={errors.media?.message}
           />
           <Field

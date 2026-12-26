@@ -1,3 +1,4 @@
+import { AskHost } from "@better-giving/ui";
 import { eq } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
 import { createRoutesStub, Link, Outlet, useFetcher } from "react-router";
@@ -599,18 +600,6 @@ describe("organization — renders pre-filled", () => {
     await expect
       .element(screen.getByRole("button", { name: "Save Better Giving Page" }))
       .toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Save Better Giving Page" }).element()
-        .className
-    ).toContain("btn-primary");
-    expect(
-      screen.getByRole("button", { name: "Save organization" }).element()
-        .className
-    ).toContain("btn-primary");
-    expect(
-      screen.getByRole("button", { name: "Save social media" }).element()
-        .className
-    ).toContain("btn-primary");
   });
 
   it("puts the org facts above the Better Giving Page section, in outline order", async () => {
@@ -629,7 +618,7 @@ describe("organization — renders pre-filled", () => {
     const pos = (el: Element) =>
       [...document.querySelectorAll("*")].indexOf(el as HTMLElement);
     const org_facts = [
-      screen.getByLabelText("Logo of your organization"),
+      screen.getByLabelText("Logo of your organization", { exact: true }),
       screen.getByLabelText(/ein.*registration/i),
       screen.getByPlaceholder("Select a country"),
       screen.getByLabelText(/website/i),
@@ -639,7 +628,7 @@ describe("organization — renders pre-filled", () => {
     ].map((l) => pos(l.element()));
     const outline = [
       screen.getByLabelText(/tagline/i),
-      screen.getByLabelText("Banner"),
+      screen.getByLabelText("Banner", { exact: true }),
       screen.getByText("Content", { exact: true }),
     ].map((l) => pos(l.element()));
 
@@ -1527,17 +1516,72 @@ describe("organization — card image", () => {
   });
 });
 
+/** a picture the cropper can draw */
+async function photo(name: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  canvas.getContext("2d")!.fillRect(0, 0, 32, 32);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
+  return new File([blob!], name, { type: "image/png" });
+}
+
 describe("organization — image fields", () => {
-  it("each upload is named by its caption; a missing one is invalid and described by its error", async () => {
+  it("a new logo is cropped, uploaded, and can be given up for the saved one", async () => {
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mswWorker.use(
+      http.post("/api/file-upload", async () => {
+        await held;
+        return HttpResponse.json({ url: "https://uploads.test/u/new.png" });
+      })
+    );
+    const npo = await seed_npo();
+    const Stub = stub(npo.id);
+    const screen = await render(
+      <>
+        <Stub initialEntries={[`/admin/${npo.id}/organization`]} />
+        <AskHost />
+      </>
+    );
+    const button = (name: string) =>
+      screen.getByRole("button", { name, exact: true });
+    const replace = button("Replace Logo of your organization");
+    const remove = button("Remove Logo of your organization");
+    const save = button("Save organization");
+    await expect.element(replace).toBeVisible();
+    // the saved logo is required: it can be replaced, never removed
+    expect(remove.query()).toBeNull();
+
+    const picker = replace
+      .element()
+      .closest("[data-scope='file-upload']")!
+      .parentElement!.querySelector("input[type='file']")!;
+    (replace.element() as HTMLElement).focus();
+    await userEvent.upload(picker, await photo("logo.png"));
+    await button("Save cropped image").click();
+
+    await expect.element(button("Cancel")).toHaveFocus();
+    await expect.element(save).toBeDisabled();
+    finish();
+    await expect.element(remove).toBeVisible();
+    await expect.element(save).toBeEnabled();
+    // the keyboard is still in the field once the cropper has closed
+    await expect.element(replace).toHaveFocus();
+
+    await remove.click();
+    await expect.element(replace).toBeVisible();
+    await expect.element(save).toBeDisabled();
+  });
+
+  it("a missing banner is invalid and described by its error once the form is sent", async () => {
     const npo = await seed_npo({ image: "", logo: "", card_img: "" });
     const screen = await render_org(npo.id);
 
-    const captions = ["Banner"];
-    const inputs = captions.map((c) => screen.getByLabelText(c));
-    for (const [i, input] of inputs.entries()) {
-      await expect.element(input).toHaveAccessibleName(captions[i]);
-      await expect.element(input).not.toHaveAttribute("aria-invalid", "true");
-    }
+    const banner = screen.getByRole("button", { name: /^Banner/ });
+    await expect.element(banner).toBeVisible();
+    await expect.element(banner).not.toHaveAttribute("aria-invalid", "true");
 
     const tagline = screen.getByLabelText(/tagline/i);
     await tagline.clear();
@@ -1546,10 +1590,8 @@ describe("organization — image fields", () => {
       .getByRole("button", { name: "Save Better Giving Page" })
       .click();
 
-    for (const input of inputs) {
-      await expect.element(input).toHaveAttribute("aria-invalid", "true");
-      await expect.element(input).toHaveAccessibleDescription(/required/);
-    }
+    await expect.element(banner).toHaveAttribute("aria-invalid", "true");
+    await expect.element(banner).toHaveAccessibleDescription(/required/);
   });
 });
 

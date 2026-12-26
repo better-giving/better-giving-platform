@@ -194,7 +194,7 @@ describe("file upload", () => {
 
 describe("upload size limits", () => {
   test("the registration dropzones' limit fits under the server cap", () => {
-    expect(registration_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+    expect(registration_spec.max_size).toBeLessThanOrEqual(
       upload_limits.max_bytes
     );
   });
@@ -213,7 +213,7 @@ describe("client upload limits", () => {
   });
 
   test("the recipient-details dropzone limit fits under the server cap", () => {
-    expect(bank_statement_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+    expect(bank_statement_spec.max_size).toBeLessThanOrEqual(
       upload_limits.max_bytes
     );
   });

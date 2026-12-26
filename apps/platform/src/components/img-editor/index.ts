@@ -1,2 +1,2 @@
 export { ImgEditor } from "./img-editor";
-export * from "./types";
+export type { IImgEditor, ImgSpec } from "./types";

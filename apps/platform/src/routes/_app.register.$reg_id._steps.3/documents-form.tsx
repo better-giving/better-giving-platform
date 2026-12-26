@@ -1,20 +1,11 @@
-import {
-  Actions,
-  Field,
-  FileDropzone,
-  Form as Frm,
-  Label,
-  LoadText,
-} from "@better-giving/ui";
-import { fileOutput } from "@better-giving/ui/helpers";
+import { Actions, Field, Form as Frm, LoadText } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { type SubmitHandler, useController, useForm } from "react-hook-form";
 import { Link, useFetcher, useNavigate } from "react-router";
 import * as v from "valibot";
-import { upload_document } from "#/helpers/upload-file";
+import { DocUpload } from "#/components/upload/doc-upload";
+import { upload_value } from "#/components/upload/types";
 import { FormNotice } from "#/pages/@sections/form-notice";
-import { doc_href } from "@/docs";
-import { report_error } from "@/errors/report";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
 import { $req } from "@/schemas";
@@ -26,8 +17,8 @@ interface Props {
 
 const schema = v.object({
   o_registration_number: v.pipe($req, v.toLowerCase()),
-  proof_of_identity: fileOutput({ required: true }),
-  proof_of_reg: fileOutput({ required: true }),
+  proof_of_identity: upload_value({ required: true }),
+  proof_of_reg: upload_value({ required: true }),
 });
 
 interface FV extends v.InferOutput<typeof schema> {}
@@ -77,24 +68,15 @@ export function DocumentsForm({ reg }: Props) {
 
   return (
     <Frm className="w-full" onSubmit={handleSubmit(submit)}>
-      <h4 className="text-center sm:text-left">Government issued ID</h4>
-
-      <FileDropzone
+      <DocUpload
         ref={poi.ref}
-        dropzone_name="Government issued ID"
-        classes="mt-1"
-        label={
-          <Label required className="mb-2">
-            Please provide passport, driver's license, or ID card.
-          </Label>
-        }
+        label="Government issued ID"
+        hint="Passport, driver's license, or ID card."
+        required
         value={poi.value}
-        onChange={poi.onChange}
-        specs={file_spec}
+        on_change={poi.onChange}
+        spec={file_spec}
         error={errors.proof_of_identity?.message}
-        upload={upload_document}
-        view_href={doc_href}
-        report_error={report_error}
       />
 
       <Field
@@ -106,22 +88,16 @@ export function DocumentsForm({ reg }: Props) {
         error={errors.o_registration_number?.message}
       />
 
-      <FileDropzone
+      <DocUpload
         ref={por.ref}
-        dropzone_name="Proof of registration"
-        classes="mt-10"
-        label={
-          <Label className="mb-2" required>
-            Proof of registration as a 501(c)(3) nonprofit or equivalent
-          </Label>
-        }
+        label="Proof of registration"
+        hint="A document showing 501(c)(3) nonprofit status or equivalent."
+        required
         value={por.value}
-        onChange={por.onChange}
-        specs={file_spec}
+        on_change={por.onChange}
+        spec={file_spec}
         error={errors.proof_of_reg?.message}
-        upload={upload_document}
-        view_href={doc_href}
-        report_error={report_error}
+        classes="mt-10"
       />
 
       {refusal && <FormNotice classes="mt-6">{refusal}</FormNotice>}

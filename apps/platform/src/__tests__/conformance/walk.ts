@@ -34,12 +34,13 @@ function k(file: string, family: string, value: string) {
   return `${file} ${family}-${value}`;
 }
 
-/** registry-owned spellings in the frame files (packages/ui/bg-design.json,
- *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`, `input`), as
- *  `file token` pairs: the registry changes them by a release, so a sweep that
- *  disagrees with one reports a registry gap to the design-system PM and not
- *  drift here. a pair that stops being spelled is dead weight, so each sweep
- *  fails on an unused one. */
+/** registry-owned spellings in the copied files (packages/ui/bg-design.json,
+ *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`, `input`,
+ *  `file-dropzone`, `ext-link`, `progress`), as `file token` pairs: the
+ *  registry changes them by a release, so a sweep that disagrees with one
+ *  reports a registry gap to the design-system PM and not drift here. a pair
+ *  that stops being spelled is dead weight, so each sweep fails on an unused
+ *  one. */
 export const REGISTRY_SPELLINGS = {
   // the ladder has no 1.375 / 2.75 / 2.875 rung and the shell uses calc()
   spacing: [
@@ -53,11 +54,21 @@ export const REGISTRY_SPELLINGS = {
     k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
     // the search input's icon inset: 10px icon inset + 20px icon + 8px gap, 38px
     k("form/input.tsx", "ps", "9.5"),
+    // the dropzone's 2px drag edge takes 1px of its padding
+    k("file-dropzone.tsx", "px", "[calc(var(--spacing)*4-1px)]"),
+    k("file-dropzone.tsx", "px", "[calc(var(--spacing)*3-1px)]"),
+    k("file-dropzone.tsx", "py", "[calc(var(--spacing)*5-1px)]"),
+    k("file-dropzone.tsx", "py", "[calc(var(--spacing)*3-1px)]"),
+    k("file-dropzone.tsx", "py", "[calc(var(--spacing)*2-1px)]"),
+    // the new-tab icon scales with the text it follows
+    k("ext-link.tsx", "ms", "[.25em]"),
   ],
   // the sidebar's width transition names the house curve out loud
   motion: [k("app-shell.tsx", "ease", "in-out")],
   // the phone drawer is a full-height sheet on --card, not a popover
   surface: [k("app-shell.tsx", "shadow", "floating")],
+  // reduced motion swaps the progress fill for flat stripes
+  elevation: [k("progress.tsx", "shadow", "none")],
 };
 
 /** `file token` for a repo-relative path inside the registry's components */

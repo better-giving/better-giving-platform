@@ -983,7 +983,9 @@ const FLOWS = {
           r.request().method() === "POST",
         { timeout: T }
       );
-      await page.locator("#campaign-banner").setInputFiles(hero);
+      const picker = page.waitForEvent("filechooser", { timeout: T });
+      await page.getByRole("button", { name: "Hero", exact: true }).click();
+      await (await picker).setFiles(hero);
       await page.getByRole("button", { name: "Save cropped image" }).click();
       const upload = await uploaded;
       expect_ok(upload.status() === 200, `hero upload → ${upload.status()}`);
