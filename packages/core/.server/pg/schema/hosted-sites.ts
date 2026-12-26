@@ -56,9 +56,9 @@ export const hosted_sites = pgTable(
     // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
     // bearer Platform forwards a hosted nonprofit's connector requests with
     connector_key_sealed: text("connector_key_sealed"),
-    // Platform's client at the site's sign-in: its id, and the secret sealed
-    // like the connector key because Platform presents it at the site's token
-    // endpoint. a new attempt replaces both
+    // unused: nothing reads or writes them, and dropping them is a contract
+    // migration. Platform's client at the site's sign-in: its id, and the
+    // secret sealed like the connector key
     platform_client_id: text("platform_client_id"),
     platform_client_secret_sealed: text("platform_client_secret_sealed"),
     last_error: text("last_error"),
@@ -66,13 +66,13 @@ export const hosted_sites = pgTable(
     // set once the site's event endpoint passed its signed test
     ready_at: timestamptz("ready_at"),
     refreshed_at: timestamptz("refreshed_at"),
-    // true when accepting an application created the row. the nonprofit then
-    // has no admin, and its applicant sees the application in review, until
-    // `opened_at` is set; the welcome email is its acceptance email. false for
-    // a nonprofit that had its admin before it had a site
+    // true when accepting an application created the row: until `opened_at` is
+    // set, no member can open the nonprofit and its applicant sees the
+    // application in review, and the welcome email is its acceptance email.
+    // false for a nonprofit that was on Platform before it had a site
     from_application: boolean("from_application").notNull().default(false),
     // the first time the site was ready. unlike `ready_at` it is never cleared,
-    // so a later repair takes nobody's admin away
+    // so a later repair does not shut the nonprofit again
     opened_at: timestamptz("opened_at"),
     // when the nonprofit's old donation forms were handed to the site's.
     // nothing reads or writes it yet
@@ -134,11 +134,9 @@ export const hosted_photo_links = pgTable(
   ]
 );
 
-/** a person signed in through a hosted site, with no Better Giving account.
- * the cookie holds a random token; the row's id is its sha-256, so a copy of
- * the table is no way in. the session reaches only `npo_id`'s allow-listed
- * pages, and it is valid only while `expires_at` is ahead and the site's
- * member list still names the email with money access */
+/** unused: nothing reads or writes it. a row is a person signed in through a
+ * hosted site, with no Better Giving account: `id` is the sha-256 of their
+ * cookie's random token, so a copy of the table is no way in */
 export const site_sessions = pgTable(
   "site_sessions",
   {
@@ -153,15 +151,11 @@ export const site_sessions = pgTable(
   (t) => [index("site_sessions_npo_id_idx").on(t.npo_id)]
 );
 
-/** no longer read or written: a bank-detail change needs no emailed code. the
- * table goes in a later release than this one, since the deployment it replaces
- * still uses it.
- *
- * the emailed code a site session needed before a bank-detail change. one row
- * per code sent; the newest of a session is the current one. `code_hash` is a
- * hash of the row id and the code, so the table holds no code. `wrong_tries`
- * only ever counts up, and a row stops working at five. `verified_at` opens
- * the form, `spent_at` closes it again after the one change */
+/** unused: nothing reads or writes it. a row is a code emailed to a site session
+ * to allow one bank-detail change: `code_hash` is a hash of the row id and
+ * the code, so the table holds no code. `wrong_tries` counts failed entries,
+ * `verified_at` is when the code was entered correctly, and `spent_at` is when
+ * it was used for the change */
 export const site_bank_codes = pgTable(
   "site_bank_codes",
   {

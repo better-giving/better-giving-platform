@@ -557,6 +557,11 @@ describe("errors", () => {
     const connector = `bgc_${"B".repeat(43)}`;
     expect(scrub(`failed with ${connector}`)).toBe("failed with [redacted]");
   });
+
+  test("scrub redacts a client secret", () => {
+    const secret = `bgcs_${"C".repeat(43)}`;
+    expect(scrub(`rejected ${secret} here`)).toBe("rejected [redacted] here");
+  });
 });
 
 describe("hosting_client", () => {

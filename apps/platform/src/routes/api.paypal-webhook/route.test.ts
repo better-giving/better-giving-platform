@@ -2623,6 +2623,44 @@ describe("subscription lifecycle", () => {
       });
     });
 
+    it("a collection charged more than the plan is told to the site at what was charged", async () => {
+      await seed_donation({
+        frequency: "monthly",
+        amount: { base: 90, tip: 4, fee_allowance: 6 },
+      });
+      await seed_rec();
+      await deliver(sale_ev());
+      get_sale_mock.mockResolvedValue({
+        ...sale_copy(),
+        id: "sale-2",
+        amount: { total: "200", currency: "USD" },
+      });
+      await deliver({
+        ...sale_ev(),
+        id: "WH-SALE-2",
+        resource: { id: "sale-2", billing_agreement_id: SUBS_ID },
+      });
+
+      const [, second] = (await events_of(db(), npo_id)).map(
+        (e) => e.data as any
+      );
+      const { amount } = (await donation_get(second.payment.id))!;
+      expect(amount.base + amount.tip + amount.fee_allowance).toBe(200);
+      expect(second.payment.amount).toEqual({
+        gift: 18_000,
+        gift_fee_cover: 1_000,
+        contribution: 800,
+        contribution_fee_cover: 200,
+      });
+      // the gift itself still states its plan
+      expect(second.recurring.amount).toEqual({
+        gift: 9_000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      });
+    });
+
     it("a sale whose recurring.charged write is lost keeps its settle, answers an error, and the redelivery writes the event once", async () => {
       await seed_donation({ frequency: "monthly" });
       const rec_id = await seed_rec();

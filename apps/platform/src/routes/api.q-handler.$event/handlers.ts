@@ -7,6 +7,7 @@ import { db } from "$/pg/db";
 import { transfer_routed_dist } from "$/stripe-connect/transfer";
 import { handle_npo } from "../api.q-don-dist.$npo_id/npo";
 import { handle_lock_tx_created } from "./handle-bal-tx";
+import { handle_bank_request_confirm } from "./handle-bank-request";
 import {
   handle_banking_approved,
   handle_banking_deleted,
@@ -49,6 +50,7 @@ export const handlers: Handlers = {
   "banking-deleted": handle_banking_deleted,
   "banking-new": handle_banking_new_account,
   "banking-rejected": handle_banking_rejected,
+  "bank-request-confirm": handle_bank_request_confirm,
   "connect-transfer": transfer_routed_dist,
   "don-dist": (p) => handle_don_dist(db, p),
   "don-fund-receipt": handle_don_fund_receipt,

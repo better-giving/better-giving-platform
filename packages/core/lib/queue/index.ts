@@ -2,6 +2,7 @@ export {
   type Handlers,
   type IAttempt,
   type IBankingPayload,
+  type IBankRequestConfirmPayload,
   type IConnectTransferPayload,
   type IDonDistPayload,
   type IDonFundReceiptPayload,

@@ -12,7 +12,7 @@ import type { TConnectIneligibility } from "@/stripe-connect/eligibility";
 import type { TConnectStatus } from "@/stripe-connect/readiness";
 import type { TSentStanding, TUnsentKind } from "@/stripe-connect/sent";
 import type { V2RecipientAccount } from "@/wise";
-import { CONNECTOR_ACTIONS } from "../connector/actions";
+import { CONNECTOR_ACTIONS, HOSTED_SITE_ACTIONS } from "../connector/actions";
 import {
   BODY_KEYS,
   type BodyKey,
@@ -594,7 +594,7 @@ const connector_ops = (): IOperation[] => [
               type: "array",
               items: {
                 type: "string",
-                enum: [...CONNECTOR_ACTIONS],
+                enum: [...CONNECTOR_ACTIONS, ...HOSTED_SITE_ACTIONS],
               },
             },
           },
@@ -1060,7 +1060,8 @@ const PARTNER_BALANCE = {
     },
     manage_url: {
       type: "string",
-      description: "The nonprofit's payouts page on better.giving.",
+      description:
+        "The address of the nonprofit's payouts page on better.giving. Once the nonprofit's hosted site has opened, only Better Giving staff can open that page: anyone else signed in is sent to the site's home page.",
     },
   },
 };
@@ -3394,7 +3395,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_balance",
       summary: "Get the nonprofit's Better Giving balance and next payout",
       description:
-        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. Read-only: money moves only on better.giving, at `manage_url`.",
+        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. This call only reads: `POST /dashboard/transfers` and `POST /dashboard/withdrawals` move money.",
       security: [{ partnerKey: [] }],
       responses: {
         200: {
@@ -3412,7 +3413,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_members",
       summary: "Replace the people on the nonprofit's team",
-      description: `The site's whole list, each person with money: true if they may open the nonprofit's money pages on better.giving, false if they are only on the team. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email, a missing or non-boolean \`money\` or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
+      description: `The site's whole list, each person with money: true if they may use the \`/dashboard\` calls and get the nonprofit's donation and banking emails, false if they are only on the team. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email, a missing or non-boolean \`money\` or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,
@@ -3684,7 +3685,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_recurring",
       summary: "Create a recurring gift for the nonprofit's hosted site",
       description:
-        "`POST /payments`' body plus `interval` and `donor_page_url`, with its rules: the four parts are charged as sent on every collection, `gift_id` is unique per nonprofit and kept for good (the same request again answers the same gift and makes no second subscription; the same `gift_id` with a difference `POST /payments` refuses, with another `interval` or `donor_page_url`, or already used for a one-time payment, is a 409 `idempotency_conflict`), and the request is limited per `donor_ip`. The method must offer the interval in readiness `intervals`, else 422 `unsupported`. `token` is what the method's browser half confirms with: a Stripe SetupIntent's client secret, or the PayPal subscription id the donor approves. The gift is `pending` until its first collection, which is told as `recurring.charged`, never `payment.settled`. With a `gift_url`, the first collection's receipt links to it as sent, and each later receipt links to `<gift_url>?payment=<payment id>`, the `payment.id` its `recurring.charged` names.",
+        "`POST /payments`' body plus `interval` and `donor_page_url`, with its rules: the four parts are charged as sent on every collection (PayPal can add a failed collection's amount to the next one), `gift_id` is unique per nonprofit and kept for good (the same request again answers the same gift and makes no second subscription; the same `gift_id` with a difference `POST /payments` refuses, with another `interval` or `donor_page_url`, or already used for a one-time payment, is a 409 `idempotency_conflict`), and the request is limited per `donor_ip`. The `amount` of each payment after the gift's first says what was charged. The first payment always shows the parts as sent. The method must offer the interval in readiness `intervals`, else 422 `unsupported`. `token` is what the method's browser half confirms with: a Stripe SetupIntent's client secret, or the PayPal subscription id the donor approves. The gift is `pending` until its first collection, which is told as `recurring.charged`, never `payment.settled`. With a `gift_url`, the first collection's receipt links to it as sent, and each later receipt links to `<gift_url>?payment=<payment id>`, the `payment.id` its `recurring.charged` names.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {
@@ -4426,7 +4427,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "delete_dashboard_bank_method",
         summary: "Delete one of the nonprofit's filed bank accounts",
         description:
-          "Deletes the bank account by the banking page's rule: the default can't go while another approved account could take its place, which is 422 `unprocessable` whose `detail` is the page's message. Another nonprofit's account, or an id that is not one, is 404 `not_found`.",
+          "Deletes the bank account by the banking page's rule: the default can't go while another approved account could take its place, which is 422 `unprocessable` whose `detail` is the page's message. Every member with money access is emailed that the account was removed. Another nonprofit's account, or an id that is not one, is 404 `not_found`, and so is a repeated DELETE, which sends nothing.",
         parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
         responses: {
           200: dash_bank_ok(
@@ -4599,7 +4600,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "create_dashboard_bank_application",
         summary: "Ask to add a bank account",
         description:
-          "Creates the account at Wise from the details its requirements asked for, and stores a request for it with the uploaded statement. The request waits `awaiting_confirmation` for 72 hours and is listed in the banking body's `pending_applications`: nothing is filed for review and no money can go to it until it is confirmed. `Idempotency-Key` is required: the same key, body and member for 24 hours replays the first answer as a 200 with no second request, the same key with another body or from another member is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. Each refusal is 422 `unprocessable` and frees the key: a `document_id` that is not a statement this nonprofit uploaded; ten accounts already, counting open requests; an account already filed, here or by another nonprofit, or already waiting for confirmation; and Wise refusing the details, with `errors` naming each field as Wise does. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`. A Wise failure is 502 `provider_error`, and the key stays held for a minute.",
+          "Creates the account at Wise from the details its requirements asked for, and stores a request for it with the uploaded statement. The member is emailed a link to the page where they confirm it. Until then the request waits `awaiting_confirmation`, for 72 hours at most, and is listed in the banking body's `pending_applications`: nothing is filed for review and no money can go to it until it is confirmed. `Idempotency-Key` is required: the same key, body and member for 24 hours replays the first answer as a 200 with no second request, the same key with another body or from another member is 409 `idempotency_conflict`, and a retry while the first is still running is that 409 with `Retry-After`. Each refusal is 422 `unprocessable` and frees the key: a `document_id` that is not a statement this nonprofit uploaded; ten accounts already, counting open requests; an account already filed, here or by another nonprofit, or already waiting for confirmation; and Wise refusing the details, with `errors` naming each field as Wise does. A missing `Idempotency-Key`, a body that is not JSON, an unknown key, or a missing or malformed field is 400 `invalid_request`. A Wise failure is 502 `provider_error`, and the key stays held for a minute.",
         parameters: [MEMBER_HEADER_PARAM, idempotency_key(true)],
         requestBody: json_body({
           ...dash_recipient_schema,

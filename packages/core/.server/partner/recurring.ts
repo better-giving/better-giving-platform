@@ -13,7 +13,7 @@ import {
   partner_recurring,
 } from "../pg/schema/partner";
 import { subscriptions } from "../pg/schema/subscription";
-import { emit_event, push_events, REBUILD_MS } from "./events";
+import { emit_event, push_events, REBUILD_MS, restate_amount } from "./events";
 import { CHARGE, payment_of } from "./payment-read";
 import { problem } from "./problem";
 import { hold_stop, type IStop, try_stop } from "./recurring-stop";
@@ -364,6 +364,28 @@ export async function recurring_charged(
           )
         );
       if (!plan?.response) return none;
+      // paypal can add a failed collection's amount to the next one, so the
+      // payment states what its donation was charged, not the plan's amount
+      const [paid] = await tx
+        .select({
+          base: donations.amount_base,
+          tip: donations.amount_tip,
+          fee_allowance: donations.amount_fee_allowance,
+        })
+        .from(donations)
+        .where(eq(donations.id, a.donation_id));
+      if (!paid) return none;
+      // a partner's recurring gift is usd only
+      const minor = (usd: number) => Math.round(usd * 100);
+      const amount = {
+        // the donation holds both fee covers as one figure: split as the plan's
+        ...restate_amount(
+          { ...plan.amount, gift: 0, contribution: 0 },
+          minor(paid.fee_allowance)
+        ),
+        gift: minor(paid.base),
+        contribution: minor(paid.tip),
+      };
       await tx
         .insert(partner_payments)
         .values({
@@ -372,7 +394,7 @@ export async function recurring_charged(
           fingerprint: plan.fingerprint,
           method: plan.method,
           currency: plan.currency,
-          amount: plan.amount,
+          amount,
           attribution: plan.attribution,
           contribution_row: plan.contribution_row,
           // the link is the same page for every collection of the gift, so it

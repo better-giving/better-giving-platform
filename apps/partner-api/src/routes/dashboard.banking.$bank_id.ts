@@ -1,7 +1,9 @@
 import * as v from "valibot";
-import { report_degraded_null } from "@/errors/report";
+import { report_degraded_null, report_error } from "@/errors/report";
+import { msg } from "@/queue";
 import { $int_gte1 } from "@/schemas";
 import { DEFAULT_DELETE_REFUSED } from "$/banking/messages";
+import { enqueue } from "$/kit/queue";
 import { wise } from "$/kit/wise";
 import { account_row, method_row } from "$/partner/dashboard/rows";
 import { problem } from "$/partner/problem";
@@ -52,6 +54,19 @@ export const action = partner_route(
       return problem("unprocessable", { detail: DEFAULT_DELETE_REFUSED });
     }
     if (result === "not_found") return problem("not_found");
+    // reported, not answered: the account is gone, and a retried DELETE is a 404
+    try {
+      await enqueue(
+        msg("banking-deleted", {
+          npo_id: bapp.npo_id,
+          bank_id: bapp.id,
+          bank_summary: bapp.bank_summary,
+          changed_at: new Date().toISOString(),
+        })
+      );
+    } catch (err) {
+      report_error(err, { during: "banking deleted enqueue" });
+    }
     return no_store({ deleted: true });
   }
 );

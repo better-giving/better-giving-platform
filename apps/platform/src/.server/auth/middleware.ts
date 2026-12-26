@@ -1,11 +1,16 @@
-import { and, eq } from "drizzle-orm";
 import { createContext, type MiddlewareFunction, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { login_url } from "#/helpers/login-url";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
+import { steps } from "@/reg/routes";
+import { site_host } from "$/hosting/label";
 import { db } from "$/pg/db";
-import { user_npo_memberships } from "$/pg/schema/user";
+import {
+  held_application,
+  opened_site_label,
+  user_reaches_npo,
+} from "$/pg/queries/npo-access";
 import { auth } from "./auth";
 import { to_auth } from "./to-auth";
 
@@ -40,31 +45,32 @@ export const admin_mdlwr: MiddlewareFunction = async ({ context }, next) => {
 
 export const admin_ctx = createContext<number>();
 
-export const npo_admin_mdlwr: MiddlewareFunction = async (
-  { params, context },
-  next
-) => {
-  const user = context.get(user_ctx);
+/** the one check of the `admin.$id` layout. staff open every nonprofit's
+ * admin. for anyone else, a hosted nonprofit's admin is its own site once that
+ * site has opened, so any admin URL of it goes there. before then an account
+ * that reaches the nonprofit gets in, the applicant of a nonprofit held shut
+ * until its site is ready is sent to the application in review, and anyone
+ * else is refused */
+export const admin_layout_mdlwr: MiddlewareFunction = async (args, next) => {
+  const { request, context, params, url } = args;
   const p = safeParse($int_gte1, params.id);
   if (p.issues) throw resp.status(400, p.issues[0].message);
   const id = p.output;
 
-  if (user.role !== "admin") {
-    // check npo membership directly
-    const [membership] = await db
-      .select({ npo_id: user_npo_memberships.npo_id })
-      .from(user_npo_memberships)
-      .where(
-        and(
-          eq(user_npo_memberships.user_id, user.id),
-          eq(user_npo_memberships.npo_id, id)
-        )
-      )
-      .limit(1);
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) throw to_auth(url);
 
-    if (!membership) throw resp.status(403);
+  if (session.user.role !== "admin") {
+    const label = await opened_site_label(db, id);
+    if (label) throw redirect(`https://${site_host(label)}`);
+    if (!(await user_reaches_npo(db, session.user.id, id))) {
+      const reg_id = await held_application(db, id, session.user.email);
+      if (reg_id) throw redirect(`/register/${reg_id}/${steps.summary}`);
+      throw resp.status(403);
+    }
   }
 
+  context.set(user_ctx, session.user);
   context.set(admin_ctx, id);
   return next();
 };

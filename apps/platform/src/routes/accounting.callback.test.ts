@@ -25,7 +25,10 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { loader } = await import("./quickbooks.callback");
+const { loader } = await import("./accounting.callback");
+const { loader: old_loader } = await import("./quickbooks.callback");
+const { loader: launch } = await import("./accounting._index");
+const { loader: disconnected } = await import("./accounting.disconnected");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { seed_npo } = await import("$/__tests__/fixtures/funds");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
@@ -63,9 +66,13 @@ async function seed_site(
 }
 
 // the request's own host is never where the browser is sent
-const callback = (query: string) =>
-  loader({
-    request: new Request(`https://evil.example/quickbooks/callback${query}`, {
+const callback = (
+  query: string,
+  load = loader,
+  path = "/accounting/callback"
+) =>
+  load({
+    request: new Request(`https://evil.example${path}${query}`, {
       headers: { "x-forwarded-host": "evil.example" },
     }),
   } as any) as Promise<Response>;
@@ -73,7 +80,6 @@ const callback = (query: string) =>
 const expect_private = (res: Response) => {
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-  expect(res.headers.get("set-cookie")).toBeNull();
 };
 
 const expect_refused = async (res: Response, status: number) => {
@@ -81,10 +87,11 @@ const expect_refused = async (res: Response, status: number) => {
   expect(res.headers.get("location")).toBeNull();
   expect(res.headers.get("content-type")).toMatch(/^text\/html/);
   expect(await res.text()).toContain("QuickBooks wasn't connected");
+  expect(res.headers.get("set-cookie")).toBeNull();
   expect_private(res);
 };
 
-describe("GET /quickbooks/callback", () => {
+describe("GET /accounting/callback", () => {
   test("sends a live, ready site's return on to its own callback with the query unchanged", async () => {
     await seed_site("hope-house");
     const query =
@@ -146,5 +153,91 @@ describe("GET /quickbooks/callback", () => {
     await seed_site("hope-house", "live", false);
 
     await expect_refused(await callback("?code=c&state=hope-house.x"), 404);
+  });
+});
+
+describe("GET /quickbooks/callback", () => {
+  test("forwards the connection of a hosted site still sending the old address", async () => {
+    await seed_site("hope-house");
+    const query = "?code=AB11%2Fcd&state=hope-house.x&realmId=9341453";
+
+    const res = await callback(query, old_loader, "/quickbooks/callback");
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(
+      `https://hope-house.better.giving/quickbooks/callback${query}`
+    );
+  });
+});
+
+/** opens the app-wide address the way Intuit does, with the cookies the browser
+ * was given */
+const open = (cookie?: string) =>
+  launch({
+    request: new Request(
+      "https://better.giving/accounting?realmId=9341453",
+      cookie ? { headers: { cookie } } : undefined
+    ),
+  } as any) as Promise<Response>;
+
+const cookie_of = (res: Response) =>
+  res.headers.get("set-cookie")!.split(";")[0];
+
+describe("GET /accounting", () => {
+  test("sends a browser that connected QuickBooks to that site's QuickBooks page", async () => {
+    await seed_site("hope-house");
+    const connected = await callback("?code=c&state=hope-house.x&realmId=1");
+
+    const res = await open(cookie_of(connected));
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(
+      "https://hope-house.better.giving/admin/integrations/quickbooks"
+    );
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("keeps the site's cookie for Intuit's launch and reconnect, which would otherwise land on the login", async () => {
+    await seed_site("hope-house");
+
+    const res = await callback("?code=c&state=hope-house.x&realmId=1");
+
+    const attrs = res.headers.get("set-cookie")!.split("; ");
+    // /accounting is outside a path of /accounting/callback, and Strict is
+    // withheld on a navigation that starts at Intuit
+    expect(attrs).toContain("Path=/accounting");
+    expect(attrs).toContain("SameSite=Lax");
+  });
+
+  test("sends a browser that never connected QuickBooks to the login", async () => {
+    await seed_site("hope-house");
+
+    const res = await open();
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/login");
+  });
+
+  test("sends the browser to the login once its site is no longer live", async () => {
+    await seed_site("hope-house");
+    const connected = await callback("?code=c&state=hope-house.x&realmId=1");
+    await db().update(hosted_sites).set({ state: "paused" });
+
+    const res = await open(cookie_of(connected));
+
+    expect(res.headers.get("location")).toBe("/login");
+  });
+});
+
+describe("GET /accounting/disconnected", () => {
+  test("says QuickBooks is disconnected and links to the reconnect address", async () => {
+    const res = disconnected();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/html/);
+    const page = await res.text();
+    expect(page).toContain("QuickBooks is disconnected");
+    expect(page).toContain('href="/accounting"');
+    expect_private(res);
   });
 });
