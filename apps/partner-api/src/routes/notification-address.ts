@@ -4,10 +4,10 @@ import {
   HostingError,
   idempotency_key,
 } from "$/hosting/client";
-import { get_site } from "$/hosting/registry";
 import { problem, provider_error, rate_limited } from "$/partner/problem";
 import { db } from "$/pg/db";
-import { type IPartnerArgs, open_key, partner_route } from "../partner/gate";
+import { type IPartnerArgs, partner_route } from "../partner/gate";
+import { open_site } from "../partner/site-gate";
 
 // match hosting's isMailAddress; trim whitespace without changing the local part
 const address = v.strictObject({
@@ -27,17 +27,8 @@ export const loader = partner_route(async () => problem("not_found"));
 export const action = partner_route(
   async ({ request, context }: IPartnerArgs) => {
     if (request.method !== "PUT") return problem("not_found");
-    const live = await open_key(db, request, "list_write", context);
-    if (live instanceof Response) return live;
-    const site = await get_site(db, live.npo_id);
-    const is_binding = live.id === `binding:${live.npo_id}`;
-    if (
-      !site ||
-      site.state === "failed" ||
-      (!is_binding && site.partner_key_id !== live.id)
-    ) {
-      return problem("key_invalid");
-    }
+    const open = await open_site(db, request, "list_write", context);
+    if (open instanceof Response) return open;
 
     const body = v.safeParse(address, await request.json().catch(() => null));
     if (!body.success) return problem("unprocessable");
@@ -50,7 +41,7 @@ export const action = partner_route(
     if (!registry) return provider_error(503, undefined, 60);
     // hosting arbitrates versions, even on retries when an acknowledgement was lost
     try {
-      await registry.put_notification_address(site.label, body.output);
+      await registry.put_notification_address(open.site.label, body.output);
     } catch (error) {
       // never forward or report upstream details: they may contain the address
       if (error instanceof HostingError) {
