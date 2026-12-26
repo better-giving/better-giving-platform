@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { ActionFunction, LoaderFunction } from "react-router";
 import { report_error } from "@/errors/report";
 import { client_ip, limit_shared } from "$/auth/rate-limit";
+import { CONNECTOR_GUIDE } from "./agents/connector";
 import {
   AgentDonationError,
   create_quote,
@@ -69,7 +70,7 @@ const is_tool = (name: string): name is ToolName =>
   Object.hasOwn(run_tool, name);
 
 export const loader: LoaderFunction = () =>
-  new Response(GUIDE, {
+  new Response(`${GUIDE}\n${CONNECTOR_GUIDE}`, {
     headers: {
       "content-type": "text/markdown; charset=utf-8",
       "cache-control": "public, max-age=300",

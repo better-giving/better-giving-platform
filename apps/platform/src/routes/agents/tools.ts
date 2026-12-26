@@ -1,3 +1,5 @@
+import { CONNECTOR_DOCS_URL } from "./connector";
+
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MCP_SERVER_INFO = {
   name: "better-giving",
@@ -45,6 +47,10 @@ Every error carries a stable \`code\` and a human \`message\`.
 - A request the server could not act on gets a JSON-RPC \`error\` with the code in \`error.data.code\`: \`parse_error\`, \`invalid_request\`, \`method_not_found\`, \`method_not_allowed\` (HTTP 405), \`tool_not_found\` and \`invalid_params\` (both -32602), \`rate_limited\` (HTTP 429) and \`internal_error\`.
 
 Repeated \`donate\` calls with the same quote token and an open Checkout return that Checkout and do not create another charge. Quote tokens are signed: send them back unchanged.
+
+## Managing a nonprofit's own account
+
+This server is for donors. Someone who runs a nonprofit on Better Giving manages its account through a separate MCP server, the Better Giving Connector: ${CONNECTOR_DOCS_URL}.
 
 ## Other APIs
 

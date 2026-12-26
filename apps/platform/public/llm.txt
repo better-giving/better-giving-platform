@@ -11,7 +11,7 @@ AI agents can give on a donor's behalf. The donor pays on a Stripe-hosted checko
 - Endpoint: https://better.giving/agents/mcp (MCP, JSON-RPC 2.0 over HTTP POST)
 - [Agent guide](https://better.giving/agents): step-by-step donation flow, as markdown
 - [Agent skill](https://better.giving/agents/skill.md): the guide plus every tool's arguments and the endpoint
-- [Server card](https://better.giving/.well-known/mcp.json): name, protocol version, endpoint, and tool schemas as JSON
+- [Server card](https://better.giving/.well-known/mcp.json): name, protocol version, endpoint, and tool schemas as JSON; also lists the connector below
 
 Tools:
 
@@ -39,6 +39,55 @@ Example donor prompts:
 
 Nonprofit profile pages and campaign pages carry schema.org JSON-LD: each nonprofit is an NGO with a DonateAction, and each campaign is a Project that carries a DonateAction while it takes donations.
 
+## Better Giving Connector (MCP, for nonprofits)
+
+People who run a nonprofit on Better Giving can manage its account from Claude, ChatGPT or Gemini. This is a separate server from agent donations above: that one is for donors, and this one is for a nonprofit's own account.
+
+- Endpoint: https://app.connect.better.giving/mcp (MCP over Streamable HTTP, OAuth sign-in, no API key or local install)
+- [Setup guide](https://app.connect.better.giving/docs): how to connect, what it can do, and example requests
+- [Connect page](https://better.giving/ai-assistants): the steps for each app, to give to a person
+- [Support](https://app.connect.better.giving/support)
+- [Privacy](https://app.connect.better.giving/privacy)
+
+Who can use it: an admin of a nonprofit that already has a Better Giving account. A new nonprofit registers first at https://better.giving/register.
+
+If you are an assistant: sign-in works only from the Claude web, desktop, and mobile apps, ChatGPT, and custom apps in Gemini. From anywhere else, including a coding tool or an agent on the person's own computer, do not try to connect to the endpoint yourself. Give the person the steps below for the app they use.
+
+To connect in ChatGPT:
+
+1. Open [Better Giving in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14), or open Plugins and search for "Better Giving". Availability depends on the ChatGPT plan and workspace.
+2. Choose Install plugin if it is shown, then Connect.
+3. Log in at better.giving, choose your nonprofit, and choose Allow.
+
+To connect in Claude:
+
+1. Open https://claude.ai/customize/connectors, choose Add, then Add custom connector. On Team and Enterprise plans, an owner first adds it in Organization settings, under Connectors. Members then open https://claude.ai/customize/connectors and go to step 4.
+2. Enter https://app.connect.better.giving/mcp and choose Continue.
+3. Check that Sign-in method says OAuth, then choose Add.
+4. Choose Connect, log in at better.giving, choose your nonprofit, and choose Allow.
+
+To connect in Gemini:
+
+Google allows this only for personal Google accounts, not work or school ones, for people 18 or over in the US who use English and have History on. Add it on the Gemini website, on a computer or in a phone's browser, not in the Gemini app.
+
+1. Open https://gemini.google.com/customize/connectors?mcp_url=https%3A%2F%2Fapp.connect.better.giving%2Fmcp. If no box opens, go to Customize, then Connectors, choose + Custom, and enter https://app.connect.better.giving/mcp.
+2. Choose Next, tick the checkbox to accept, then choose Connect. Scroll down and choose Agree and continue.
+3. Log in at better.giving, choose your nonprofit, and choose Allow.
+4. Back in Gemini, choose Connect again.
+5. In a chat, type @Better and choose Better Giving.
+
+Gemini can start and publish a campaign too, and say how it is doing. It answers in text, with no campaign card or Publish button: to publish, the person says yes in the chat, then chooses Allow when Gemini asks.
+
+To check that it worked, in any of these apps, ask: "Show me my published campaigns."
+
+What it can do:
+
+- Read campaigns, the donation page, donation forms, donors, gifts, monthly gifts, and fundraising results
+- Create and edit campaigns, add photos to them, and publish or end one after the person says yes
+- Create, edit, and publish donation forms; a change donors would see on a live form also needs the person's yes
+
+Limits: it acts only on the one nonprofit account that was connected. It cannot charge a card, refund a gift, change a monthly gift, or pay out funds.
+
 ## API
 
 - [OpenAPI 3.1 document](https://better.giving/openapi.json): the public read API (`/api/npos`, `/api/currencies`, `/api/tickers`, `/api/tokens`, `/api/top-countries`) and the key-authenticated connector API (`/connector/v1/*`)
@@ -54,6 +103,7 @@ Errors from the public read endpoints, and from any `/api/` path that matches no
 - [Donation Forms](https://better.giving/donation-forms): customizable, embeddable donation form product page
 - [Fund Management](https://better.giving/fund-management): sustainability fund — savings and investment options
 - [Fiscal Sponsorship](https://better.giving/fiscal-sponsorship): how international NGOs access US tax-deductible donations
+- [Connect Claude, ChatGPT or Gemini](https://better.giving/ai-assistants): how an admin of a nonprofit connects an AI assistant to its Better Giving account
 - [About Us](https://better.giving/about-us): mission, team, and story
 - [Donation Calculator](https://better.giving/donation-calculator): estimate tax savings from donations
 

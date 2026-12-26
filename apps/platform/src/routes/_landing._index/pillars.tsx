@@ -1,5 +1,7 @@
 import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { href, Link } from "react-router";
+import { ClientLogo } from "#/routes/_landing.ai-assistants/logo";
 
 const pillars = [
   {
@@ -58,7 +60,7 @@ export function Pillars({ classes = "" }: IPillars) {
                 className="inline-flex items-center gap-1.5 font-bold text-sm link mt-auto pt-2"
               >
                 {p.cta}
-                <ArrowRight className="icon-md" />
+                <ArrowRight className="icon-sm" />
               </Link>
             </div>
           ))}
@@ -75,11 +77,53 @@ export function Pillars({ classes = "" }: IPillars) {
               className="inline-flex items-center gap-1.5 font-bold text-sm hover:underline mt-auto pt-2"
             >
               Read the code
-              <ArrowRight className="icon-md" />
+              <ArrowRight className="icon-sm" />
             </Link>
           </div>
+          <AssistantsCard />
         </div>
       </div>
     </section>
   );
+}
+
+/** spans the row on the columns of the cards above it. the inset on its second
+ *  and third parts is those cards' own padding, so the text lines up */
+function AssistantsCard() {
+  return (
+    <div className="card flex flex-col gap-2.5 md:col-span-full lg:grid lg:grid-cols-subgrid lg:gap-x-5">
+      <span className="text-xl font-bold">
+        Connect your account to{" "}
+        <Named>
+          <ClientLogo id="claude" /> Claude,
+        </Named>{" "}
+        <Named>
+          <ClientLogo id="chatgpt" /> ChatGPT
+        </Named>{" "}
+        <Named>
+          or <ClientLogo id="gemini" /> Gemini
+        </Named>
+      </span>
+      <p className="text-sm/relaxed text-pretty lg:max-w-74 lg:ps-6">
+        Ask how your campaigns are doing, or start a new one. For nonprofits
+        already on Better&nbsp;Giving.
+      </p>
+      <Link
+        to={href("/ai-assistants")}
+        className="link mt-auto inline-flex items-center gap-1.5 pt-2 text-sm font-bold lg:mt-0 lg:self-start lg:ps-6 lg:pt-0"
+      >
+        See how to connect
+        <ArrowRight className="icon-sm" />
+      </Link>
+    </div>
+  );
+}
+
+interface INamed {
+  children: ReactNode;
+}
+
+/** a logo and its name, never broken across two lines */
+function Named({ children }: INamed) {
+  return <span className="whitespace-nowrap">{children}</span>;
 }

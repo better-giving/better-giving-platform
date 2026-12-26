@@ -1,5 +1,7 @@
 import { Button } from "@better-giving/ui";
-import { useFetcher } from "react-router";
+import { href, Link, useFetcher } from "react-router";
+import { ClientLogo } from "#/routes/_landing.ai-assistants/logo";
+import { type ClientId, clients } from "./clients";
 
 export interface IConnectionRow {
   id: string;
@@ -69,10 +71,12 @@ function ConnectionRow(row: IConnectionRow) {
 
 export function Connections({ connections }: IConnections) {
   return (
-    <section className="card grid gap-6">
-      <h2 className="text-xl font-semibold">Claude & ChatGPT connections</h2>
+    <section className="card grid gap-4">
+      <h2 className="text-xl font-semibold">
+        Claude, ChatGPT & Gemini connections
+      </h2>
       {connections.length === 0 ? (
-        <p className="text-sm text-gray-11">No connections yet.</p>
+        <p className="-mt-2 text-sm text-gray-11">No connections yet.</p>
       ) : (
         <ul className="divide-y divide-hairline">
           {connections.map((row) => (
@@ -80,6 +84,30 @@ export function Connections({ connections }: IConnections) {
           ))}
         </ul>
       )}
+      <div className="flex flex-wrap gap-3">
+        <ConnectLink id="claude" />
+        <ConnectLink id="chatgpt" />
+        <ConnectLink id="gemini" />
+      </div>
     </section>
+  );
+}
+
+interface IConnectLink {
+  id: ClientId;
+}
+
+/** a full page load: the steps for one app show by `:target`, which the
+ *  router's own navigation doesn't set */
+function ConnectLink({ id }: IConnectLink) {
+  return (
+    <Link
+      reloadDocument
+      to={`${href("/ai-assistants")}#${id}`}
+      className="btn btn-secondary w-full sm:w-auto"
+    >
+      <ClientLogo id={id} />
+      Connect {clients[id].name}
+    </Link>
   );
 }

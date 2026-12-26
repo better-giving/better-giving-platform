@@ -28,11 +28,6 @@ describe("Connections", () => {
       },
     ]);
 
-    await expect
-      .element(
-        screen.getByRole("heading", { name: "Claude & ChatGPT connections" })
-      )
-      .toBeVisible();
     await expect.element(screen.getByText("bgk…4412")).toBeVisible();
     await expect.element(screen.getByText("Ada Lovelace")).toBeVisible();
     await expect
@@ -56,5 +51,17 @@ describe("Connections", () => {
     await expect
       .element(screen.getByRole("button", { name: /revoke/i }))
       .not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["Connect Claude", "/ai-assistants#claude"],
+    ["Connect ChatGPT", "/ai-assistants#chatgpt"],
+    ["Connect Gemini", "/ai-assistants#gemini"],
+  ])("%s opens that app's steps", async (name, to) => {
+    const screen = await render_list([]);
+
+    await expect
+      .element(screen.getByRole("link", { name }))
+      .toHaveAttribute("href", to);
   });
 });
