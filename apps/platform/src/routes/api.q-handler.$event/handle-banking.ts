@@ -24,16 +24,16 @@ async function release_returned(npo_id: number) {
     res.status === "resent"
       ? {
           type: "NOTICE" as const,
-          title: `Returned payouts re-sent for npo:${npo_id}`,
+          title: `Returned payouts pending again for npo:${npo_id}`,
           body: res.manual_wire
-            ? `a new bank account was approved, and the npo is paid by manual wire: ${MANUAL_WIRE_REPENDED}`
-            : "a new bank account was approved: these payouts whose transfer came back are pending again and go out with the next grants run",
+            ? `a bank account was approved or made default, and the npo is paid by manual wire: ${MANUAL_WIRE_REPENDED}`
+            : "a bank account was approved or made default: these payouts whose transfer came back are pending again and go out with the next grants run",
           fields: [{ name: "payout_ids", value: res.ids.join(", ") }],
         }
       : {
           type: "ERROR" as const,
           title: `Grants still held for npo:${npo_id}`,
-          body: `a bank account was approved or made default, but the npo's last transfer came back and its grants stay held: ${res.reason}. make the new account the npo's default to release them`,
+          body: `a bank account was approved or made default, but the npo's last transfer came back or bounced, and its grants stay held: ${res.reason}. if the recipient is not on record, a poll of Wise looks it up, and once found the hold lifts by itself, unless the transfer went to the current default account. for any other reason, make a different account the npo's default, one the transfer was not sent to`,
         };
   try {
     await aws_monitor.send_alert({ ...a, from: `wise-returns:${stage}` });

@@ -1041,7 +1041,8 @@ const PARTNER_BALANCE = {
     },
     manage_url: {
       type: "string",
-      description: "The nonprofit's payouts page on better.giving.",
+      description:
+        "The address of the nonprofit's payouts page on better.giving. Once the nonprofit's hosted site has opened, only Better Giving staff can open that page: anyone else signed in is sent to the site's home page.",
     },
   },
 };
@@ -3329,7 +3330,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_balance",
       summary: "Get the nonprofit's Better Giving balance and next payout",
       description:
-        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. Read-only: money moves only on better.giving, at `manage_url`.",
+        "The figures the nonprofit's dashboard on better.giving shows, in integer minor units of USD. This call only reads: `POST /dashboard/transfers` and `POST /dashboard/withdrawals` move money.",
       security: [{ partnerKey: [] }],
       responses: {
         200: {
@@ -3347,7 +3348,7 @@ const partner_ops = (): IOperation[] => [
     op: {
       operationId: "put_members",
       summary: "Replace the people on the nonprofit's team",
-      description: `The site's whole list, each person with money: true if they may open the nonprofit's money pages on better.giving, false if they are only on the team. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email, a missing or non-boolean \`money\` or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
+      description: `The site's whole list, each person with money: true if they may use the \`/dashboard\` calls and get the nonprofit's donation and banking emails, false if they are only on the team. The highest \`version\` is kept: an older or equal one changes nothing and still answers 200. Emails are lower-cased and de-duplicated. The answer carries no email. A body that is not JSON, an unknown key, a missing or non-integer \`version\`, a malformed email, a missing or non-boolean \`money\` or more than ${MAX_MEMBERS} members is 422 \`unprocessable\`.`,
       security: [{ partnerKey: [] }],
       requestBody: {
         required: true,
