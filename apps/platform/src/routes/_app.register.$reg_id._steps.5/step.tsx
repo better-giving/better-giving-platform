@@ -23,8 +23,8 @@ export function Step({
 }: Props) {
   return (
     <div
-      className={`py-6 pl-2 pr-4 grid grid-cols-[1fr_auto_auto] items-center border-b ${
-        num === 1 ? "border-t" : ""
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center py-4 sm:grid-cols-[1fr_auto_auto] sm:py-5 sm:pl-2 sm:pr-4 ${
+        num === 1 ? "" : "border-t border-hairline"
       }`}
     >
       <div className="max-sm:contents mr-auto min-w-0 text-left">
@@ -38,13 +38,13 @@ export function Step({
         )}
       </div>
 
-      <p className="text-success-subtle-fg font-semibold max-sm:row-start-2">
+      <p className="text-sm text-success-subtle-fg font-semibold max-sm:row-start-2">
         {status}
       </p>
 
       <NavLink
         to={`../${num}`}
-        className="min-w-32 ml-6 max-sm:row-span-2 btn-secondary btn"
+        className="btn btn-secondary ml-3 max-sm:row-span-2 max-sm:min-h-8 max-sm:px-3 max-sm:py-1 sm:ml-6 sm:min-w-32"
         aria-disabled={disabled}
       >
         Update

@@ -99,12 +99,14 @@ export function EndowmentStatus({ reg, classes = "" }: Props) {
         ? "Everything is signed. Your application is with us for final approval."
         : "We're reviewing your application. We'll email you when there's a document to sign.";
     return (
-      <div
-        className={`max-sm:grid justify-items-center gap-2 text-gray-11 ${classes}`}
+      <p
+        className={`flex items-start gap-2 text-sm text-gray-11 sm:pl-2 ${classes}`}
       >
-        <Hourglass className="icon-lg relative bottom-px inline mr-2" />
-        <span className="max-sm:text-center">{text}</span>
-      </div>
+        <span className="inline-flex items-center h-[1lh] shrink-0">
+          <Hourglass aria-hidden="true" className="icon-sm" />
+        </span>
+        {text}
+      </p>
     );
   }
 }
