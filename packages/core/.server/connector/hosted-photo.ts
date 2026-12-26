@@ -10,11 +10,8 @@ import type { DbOrTx } from "../pg/queries/helpers";
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { PHOTO_TYPE_REFUSED, read_upload } from "./photo-file";
-import {
-  HOSTED_UPLOAD_TIMEOUT_MS,
-  PHOTO_CLAIM_PENDING_MS,
-  PHOTO_LINK_TTL_MS,
-} from "./photo-links";
+import { HOSTED_UPLOAD_TIMEOUT_MS } from "./photo-link-windows";
+import { PHOTO_CLAIM_PENDING_MS, PHOTO_LINK_TTL_MS } from "./photo-links";
 import type { PhotoResult } from "./photo-page";
 
 const SITE_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;

@@ -1,14 +1,9 @@
 import * as v from "valibot";
-import { get_site } from "$/hosting/registry";
 import { type IMember, MemberEmail, member_list } from "$/partner/members";
 import { problem } from "$/partner/problem";
 import type { Db } from "$/pg/db";
-import {
-  type Bucket,
-  type IPartnerContext,
-  type LiveKey,
-  open_key,
-} from "./gate";
+import type { Bucket, IPartnerContext, LiveKey } from "./gate";
+import { open_site } from "./site-gate";
 
 /** the person signed in on the hosted site, sent on every `/dashboard*` call */
 export const MEMBER_HEADER = "Better-Giving-Member";
@@ -19,29 +14,19 @@ export interface IOpenMember {
   member: IMember;
 }
 
-/** a `/dashboard*` call: the hosted site's own key (its Service Binding, or
- * the bearer key its site row names), charged against `bucket`, and a member
- * the site's most recent list gives money access. the nonprofit is taken from the key. the
- * member's email is never logged, reported or echoed: an answer names the
- * header, not its value */
+/** a `/dashboard*` call made by the hosted site itself (`open_site`), charged
+ * against `bucket`, for a member the site's most recent list gives money access.
+ * the nonprofit is taken from the key. the member's email is never logged,
+ * reported or echoed: an answer names the header, not its value */
 export async function open_member(
   db: Db,
   request: Request,
   bucket: Bucket,
   context: IPartnerContext
 ): Promise<IOpenMember | Response> {
-  const key = await open_key(db, request, bucket, context);
-  if (key instanceof Response) return key;
-
-  const site = await get_site(db, key.npo_id);
-  const is_binding = key.id === `binding:${key.npo_id}`;
-  if (
-    !site ||
-    site.state === "failed" ||
-    (!is_binding && site.partner_key_id !== key.id)
-  ) {
-    return problem("key_invalid");
-  }
+  const open = await open_site(db, request, bucket, context);
+  if (open instanceof Response) return open;
+  const { key } = open;
 
   const header = v.safeParse(MemberEmail, request.headers.get(MEMBER_HEADER));
   if (!header.success) {

@@ -1070,6 +1070,51 @@ const PARTNER_WALLET_HOSTS = {
   properties: { hosts: { type: "array", items: PARTNER_WALLET_HOST } },
 };
 
+const PARTNER_ASSISTANT_CONNECTIONS = {
+  type: "object",
+  required: ["connections"],
+  properties: {
+    connections: {
+      type: "array",
+      items: {
+        type: "object",
+        required: [
+          "id",
+          "prefix",
+          "last4",
+          "allowed_by",
+          "created_at",
+          "last_used_at",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          prefix: {
+            type: "string",
+            description:
+              "The first 8 characters of the connection's key. Show it with `last4` to tell two connections apart; the key itself is never sent.",
+          },
+          last4: {
+            type: "string",
+            description: "The last 4 characters of the connection's key.",
+          },
+          allowed_by: {
+            type: "string",
+            description:
+              "The name of the person who allowed the connection on better.giving; empty if they never gave one.",
+          },
+          created_at: { type: "string", format: "date-time" },
+          last_used_at: {
+            type: ["string", "null"],
+            format: "date-time",
+            description:
+              "When the assistant last made a request, recorded at most once a minute; null if it never has.",
+          },
+        },
+      },
+    },
+  },
+};
+
 /** the `/dashboard*` answers (`$/partner/dashboard/rows.ts` builds their
  * rows): the money-only dashboard's figures, money in integer USD minor units */
 
@@ -2340,6 +2385,15 @@ const partner_problems_as = (
 
 const partner_problems = (...statuses: number[]) =>
   partner_problems_as(PARTNER_STATUS_TEXT, ...statuses);
+
+const assistant_problems = (...statuses: number[]) =>
+  partner_problems_as(
+    {
+      ...PARTNER_STATUS_TEXT,
+      401: "The API key is missing, malformed or revoked, or isn't the key of the nonprofit's own hosted site (`key_invalid`).",
+    },
+    ...statuses
+  );
 
 /** a partner payment's four parts, integer minor units of `currency` */
 const PARTNER_AMOUNT = {
@@ -3771,6 +3825,51 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "partner-api/routes/assistant-connections",
+    path: "/api/partner/v1/assistant-connections",
+    method: "get",
+    op: {
+      operationId: "list_assistant_connections",
+      summary: "List the nonprofit's AI assistant connections",
+      description:
+        "The connections to AI assistants, such as Claude or ChatGPT, that people of the nonprofit allowed on better.giving, newest first. One that has ended is not listed. Only the nonprofit's own hosted site may call this.",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok(
+            "The nonprofit's connections.",
+            ref("PartnerAssistantConnections")
+          ),
+          headers: NO_STORE,
+        },
+        ...assistant_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "partner-api/routes/assistant-connections.$id",
+    path: "/api/partner/v1/assistant-connections/{id}",
+    method: "delete",
+    op: {
+      operationId: "end_assistant_connection",
+      summary: "End an AI assistant's connection to the nonprofit",
+      description:
+        "Ends one connection for good: the assistant's next request is refused, and to use it again a person has to allow a new connection on better.giving. An `id` that is unknown, already ended or another nonprofit's is 404 `not_found`. Only the nonprofit's own hosted site may call this.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string", format: "uuid" },
+          "The connection's `id`, as the list gives it."
+        ),
+      ],
+      responses: {
+        204: { description: "Ended.", headers: NO_STORE },
+        ...assistant_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
     route: "partner-api/routes/events",
     path: "/api/partner/v1/events",
     method: "get",
@@ -4886,6 +4985,7 @@ export function openapi_doc(origin: string) {
         PartnerDashboardTransfer: PARTNER_DASHBOARD_TRANSFER,
         PartnerDashboardWithdrawal: PARTNER_DASHBOARD_WITHDRAWAL,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
+        PartnerAssistantConnections: PARTNER_ASSISTANT_CONNECTIONS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
         PartnerPaymentUpdated: PARTNER_PAYMENT_UPDATED,

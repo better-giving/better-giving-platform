@@ -10,6 +10,8 @@ import {
   type IPartnerContext,
   partner_failure,
 } from "./partner/gate";
+import * as assistant_connections from "./routes/assistant-connections";
+import * as assistant_connection from "./routes/assistant-connections.$id";
 import * as balance from "./routes/balance";
 import * as dashboard from "./routes/dashboard";
 import * as dashboard_allocation from "./routes/dashboard.allocation";
@@ -63,6 +65,8 @@ interface IPartnerRoute {
  * below `/dashboard/banking/:bank_id`, an upload to `documents` would reach the
  * bank route as a bank id */
 const ROUTES: Record<string, IPartnerRoute> = {
+  "/assistant-connections": assistant_connections,
+  "/assistant-connections/:id": assistant_connection,
   "/balance": balance,
   "/events": events,
   "/history": history,

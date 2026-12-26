@@ -16,7 +16,7 @@ import { npos } from "../pg/schema/npo";
 import { create_test_db, type TestDb } from "../pg/test-utils/pglite";
 import { read_hosted_photo_page } from "./hosted-photo";
 import { sweep } from "./keys";
-import { HOSTED_UPLOAD_WINDOW_MS } from "./photo-links";
+import { HOSTED_UPLOAD_WINDOW_MS } from "./photo-link-windows";
 
 const as_db = (x: unknown) => x as DbOrTx;
 const NOW = new Date("2026-12-05T12:00:00.000Z");
