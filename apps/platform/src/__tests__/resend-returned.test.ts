@@ -478,7 +478,9 @@ describe.each([
     ]);
     expect(send_alert).toHaveBeenCalledOnce();
     const [alert] = send_alert.mock.calls[0]!;
-    expect(alert.title).toBe(`Returned payouts re-sent for npo:${npo_id}`);
+    expect(alert.title).toBe(
+      `Returned payouts pending again for npo:${npo_id}`
+    );
     expect(alert.fields).toContainEqual({
       name: "payout_ids",
       value: "p-1, p-2",

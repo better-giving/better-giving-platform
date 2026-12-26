@@ -5,7 +5,15 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
   // per-row payload shape varies; rely on the test calling msg() to enforce
   // the shape, not the row tuple.
   const rows: Array<[Kind, Record<string, unknown>, string]> = [
+    // one link email per request; a later ask is the sender's to hold off
+    ["bank-request-confirm", { id: "r1" }, "bank-request.confirm_r1"],
     ["banking-approved", { npo_id: 42 }, "banking.approved_42"],
+    // one email per account: staff can decide two inside the window
+    [
+      "banking-approved",
+      { npo_id: 42, bank_id: "3001" },
+      "banking.approved_42_3001",
+    ],
     // in flight from before the account was recorded
     ["banking-default", { npo_id: 42 }, "banking.default_42"],
     // one notice per change: an account can become the default again
@@ -14,11 +22,30 @@ describe("msg() — dedupe keys are wire-format and must not drift", () => {
       { npo_id: 42, bank_id: "3001", changed_at: "2026-12-09T14:20:00.000Z" },
       "banking.default_42_3001_2026-12-09T142000.000Z",
     ],
-    // receive-only: nothing sends it
-    ["banking-deleted", { npo_id: 42 }, "banking.deleted_42"],
+    [
+      "banking-deleted",
+      { npo_id: 42, bank_id: "3001" },
+      "banking.deleted_42_3001",
+    ],
+    // an account can be removed and added back inside the window
+    [
+      "banking-deleted",
+      { npo_id: 42, bank_id: "3001", changed_at: "2026-12-09T14:20:00.000Z" },
+      "banking.deleted_42_3001_2026-12-09T142000.000Z",
+    ],
     ["banking-new", { npo_id: 42 }, "banking.new_42"],
     ["banking-new", { npo_id: 42, bank_id: "3001" }, "banking.new_42_3001"],
+    [
+      "banking-new",
+      { npo_id: 42, bank_id: "3001", changed_at: "2026-12-09T14:20:00.000Z" },
+      "banking.new_42_3001_2026-12-09T142000.000Z",
+    ],
     ["banking-rejected", { npo_id: 42 }, "banking.rejected_42"],
+    [
+      "banking-rejected",
+      { npo_id: 42, bank_id: "3001" },
+      "banking.rejected_42_3001",
+    ],
     // one transfer per routed dist, however often settlement resends it
     ["connect-transfer", { dist_id: "dist-1" }, "connect.transfer_dist-1"],
     // a dispute's release is its own message, never collapsed into the
@@ -278,6 +305,11 @@ describe("msg() — delivery is wire-format too", () => {
     );
     expect(out).toMatchInlineSnapshot(`
       {
+        "bank-request-confirm": {
+          "dedupe": "bank-request.confirm_x1",
+          "id": "bank-request-confirm",
+          "retries": 3,
+        },
         "banking-approved": {
           "dedupe": "banking.approved_7",
           "id": "banking-approved",
@@ -291,6 +323,7 @@ describe("msg() — delivery is wire-format too", () => {
         "banking-deleted": {
           "dedupe": "banking.deleted_7",
           "id": "banking-deleted",
+          "retries": 3,
         },
         "banking-new": {
           "dedupe": "banking.new_7",

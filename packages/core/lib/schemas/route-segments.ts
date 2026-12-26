@@ -83,9 +83,12 @@ export const reserved_words = [
 export const top_level_route_segments = [
   ".well-known",
   "about-us",
+  "accounting",
   "admin",
   "agents",
   "api",
+  "auth",
+  "bank-confirm",
   "blog",
   "campaigns",
   "check-email",

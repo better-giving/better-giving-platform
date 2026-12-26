@@ -32,6 +32,14 @@ describe("redact", () => {
       [`/photo-upload?%74oken=${TOKEN}`, "/photo-upload?%74oken=[redacted]"],
       ["/photo-upload?token=", "/photo-upload?token="],
       [
+        `https://www.better.giving/bank-confirm?token=${TOKEN}`,
+        "https://www.better.giving/bank-confirm?token=[redacted]",
+      ],
+      [
+        `/bank-confirm.data?token=${TOKEN}&_routes=routes%2Fbank-confirm`,
+        "/bank-confirm.data?token=[redacted]&_routes=routes%2Fbank-confirm",
+      ],
+      [
         `/login/reset?type=set-password&email=a%40b.co&token=${TOKEN}`,
         "/login/reset?type=set-password&email=a%40b.co&token=[redacted]",
       ],

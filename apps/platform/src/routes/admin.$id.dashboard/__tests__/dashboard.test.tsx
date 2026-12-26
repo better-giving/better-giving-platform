@@ -299,7 +299,8 @@ async function render_dashboard_with_withdraw(npo_id: number) {
 async function render_dashboard(npo_id: number) {
   const Stub = createRoutesStub([
     {
-      id: "admin",
+      // the layout's own id, so the page reads its data as the app does
+      id: "routes/admin.$id",
       path: "/admin/:id",
       Component: () => <Outlet />,
       HydrateFallback: () => null,
