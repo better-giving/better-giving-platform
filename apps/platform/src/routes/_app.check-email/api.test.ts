@@ -16,7 +16,7 @@ vi.mock("$/turnstile", async (importOriginal) => ({
 }));
 
 import { TURNSTILE_FIELD } from "@/turnstile";
-import { action } from "./api";
+import { action, loader } from "./api";
 
 const post = (fields: Record<string, string>) => {
   const fd = new FormData();
@@ -33,17 +33,35 @@ beforeEach(() => {
   verify_turnstile.mockResolvedValue({ ok: true });
 });
 
+describe("/check-email loader", () => {
+  it("hands a dead link's address and return page to the resend form", async () => {
+    const query = new URLSearchParams({
+      email: "lead+giving@example.org",
+      redirect: "/register/welcome?referrer=ABC123",
+      stale: "1",
+      // appended by `/magic-link/verify`
+      error: "INVALID_TOKEN",
+    });
+    const request = new Request(`https://better.giving/check-email?${query}`);
+
+    const res = await loader({ ...doc_args(request) } as any);
+
+    expect(res).toEqual({
+      email: "lead+giving@example.org",
+      redirect_to: "/register/welcome?referrer=ABC123",
+      stale: true,
+    });
+  });
+});
+
 describe("/check-email resend action", () => {
   it("resends the login link when Turnstile passes", async () => {
-    const res = await action({
-      ...doc_args(
-        post({
-          email: "lead@example.org",
-          redirect: "/marketplace",
-          [TURNSTILE_FIELD]: "tok_ok",
-        })
-      ),
-    } as any);
+    const request = post({
+      email: "lead@example.org",
+      redirect: "/register/welcome?referrer=ABC123",
+      [TURNSTILE_FIELD]: "tok_ok",
+    });
+    const res = await action({ ...doc_args(request) } as any);
 
     expect(res).toEqual({ time_remaining: 30 });
     expect(verify_turnstile).toHaveBeenCalledWith(
@@ -52,7 +70,11 @@ describe("/check-email resend action", () => {
         action: "resend-login-link",
       })
     );
-    expect(request_login_link).toHaveBeenCalledTimes(1);
+    expect(request_login_link).toHaveBeenCalledExactlyOnceWith({
+      email: "lead@example.org",
+      redirect_to: "/register/welcome?referrer=ABC123",
+      headers: request.headers,
+    });
   });
 
   it("refuses with 403 and sends nothing when Turnstile fails", async () => {

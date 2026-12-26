@@ -913,8 +913,11 @@ describe("the contact step before the address is proven", () => {
     expect(sent_links.at(-1)?.email).toBe(LEAD_EMAIL);
     expect(res.headers.get("location")).toContain("/check-email");
     // the link lands them on the step after the one they just finished
-    expect(sent_links.at(-1)?.url).toContain(
-      encodeURIComponent(`/register/${reg_id}/2`)
+    const opened: Response = await test_auth_ref.current.handler(
+      new Request(sent_links.at(-1)!.url)
+    );
+    expect(opened.headers.get("location")).toBe(
+      `${BASE_URL}/register/${reg_id}/2`
     );
 
     const [row] = await all_regs();

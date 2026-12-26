@@ -38,6 +38,14 @@ export function check_email_url(a: LinkReq & { stale?: boolean }): string {
   return `${href("/check-email")}?${q}`;
 }
 
+/** a page on this origin, as `/magic-link/verify` takes its `callbackURL` and
+ * `errorCallbackURL`. Absolute, because the origin check holds a relative path
+ * to a short list of characters (no `~`, no second `?`) but compares only the
+ * origin of a full url. Encoded, because verify decodes each value once more
+ * after the query string is parsed. */
+export const verify_target = (base_url: string, path: string): string =>
+  encodeURIComponent(new URL(path, base_url).href);
+
 /** mail a single-use sign-in link. never reports whether the address exists —
  * callers show the same "check your inbox" either way, so this is not an
  * account-enumeration oracle.
@@ -60,12 +68,16 @@ export async function request_login_link(a: LinkReq): Promise<void> {
   }
 
   try {
+    const { baseURL } = await auth.$context;
     await auth.api.signInMagicLink({
       body: {
         email,
-        callbackURL: redirect_to,
+        callbackURL: verify_target(baseURL, redirect_to),
         // a dead link bounces back to the inbox screen, which offers a resend
-        errorCallbackURL: check_email_url({ email, redirect_to, stale: true }),
+        errorCallbackURL: verify_target(
+          baseURL,
+          check_email_url({ email, redirect_to, stale: true })
+        ),
       },
       // the real caller's headers, so better-auth resolves the same client ip
       // it would have from a direct hit on the endpoint
