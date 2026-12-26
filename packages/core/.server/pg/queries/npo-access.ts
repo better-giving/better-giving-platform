@@ -55,7 +55,7 @@ const list_governed = (npo_id: SQL | AnyColumn | number) =>
       where pm_a.npo_id = ${npo_id}
     )`;
 
-/** true when the row of `user` this runs against can open nonprofit `npo_id`
+/** true when the row of `user` this runs against can reach nonprofit `npo_id`
  * (a number, or a column of the surrounding query). the subqueries carry
  * their own aliases, so `npo_id` may be a column of `partner_members` or
  * `user_npo_memberships` in the query it sits in */
@@ -127,7 +127,7 @@ export async function is_held_shut(
   return row !== undefined;
 }
 
-/** every nonprofit the person can open */
+/** every nonprofit the person can reach */
 export async function reachable_npos(
   db: DbOrTx,
   user_id: string

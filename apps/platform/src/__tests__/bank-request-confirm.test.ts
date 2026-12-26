@@ -158,7 +158,7 @@ describe("the confirm email", () => {
     // BASE_URL in .env.test
     expect(m.link).toBe(`http://localhost:4200/bank-confirm?token=${m.token}`);
     expect(m.text).toContain(
-      "add EUR account ending in 6789 as a payout account for Bright Path Trust."
+      "add EUR account ending in 6789 as a bank account for Bright Path Trust."
     );
     expect(m.text).toContain("This link expires in 72 hours.");
     const row = await row_of(req.id);
@@ -344,7 +344,7 @@ describe("confirming", () => {
     expect(lock_at_count).toEqual([true]);
   });
 
-  test("the request being confirmed doesn't count against the cap; other open ones do", async () => {
+  test("the request being confirmed doesn't count against the cap", async () => {
     for (const id of ["1", "2", "3", "4", "5", "6", "7", "8", "9"])
       await filed_bapp(id);
     const { req, token } = await linked();

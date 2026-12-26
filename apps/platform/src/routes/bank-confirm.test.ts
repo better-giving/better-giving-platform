@@ -162,7 +162,7 @@ describe("the page", () => {
   test("a live request shows the account and a single post form that keeps the link's token", () => {
     const html = html_of(READY, `/b?token=${TOKEN}`);
 
-    expect(html).toContain("Add EUR account as a payout account");
+    expect(html).toContain("Add EUR account as a bank account");
     expect(html).toContain("Bright Path Trust");
     const forms = html.match(/<form[^>]*>/g) ?? [];
     expect(forms).toHaveLength(1);

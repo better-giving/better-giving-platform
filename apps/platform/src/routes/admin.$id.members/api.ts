@@ -11,7 +11,8 @@ import type { Route } from "./+types/route";
 export interface LoaderData {
   user: AuthUser;
   admins: INpoAdmin[];
-  /** the nonprofit's hosted site, once open: it alone decides who has access */
+  /** the nonprofit's hosted site, once open: its people are managed there. the
+   * member list it sends, once stored, alone decides who has access */
   site_host: string | null;
 }
 

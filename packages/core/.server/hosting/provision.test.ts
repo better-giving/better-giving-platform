@@ -1593,7 +1593,7 @@ describe("label allocation", () => {
 });
 
 describe("secrets", () => {
-  test("no log line, error, result or stored row holds a connector key, client secret or join link", async () => {
+  test("no log line, error, result or stored row holds a connector key or join link", async () => {
     const npo = await seed_site_npo("hope-water");
     const hosting = new FakeHosting();
     hosting.fail_next_on(

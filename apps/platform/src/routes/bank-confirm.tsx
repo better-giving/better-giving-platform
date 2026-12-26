@@ -42,7 +42,7 @@ export function headers() {
 
 export function meta() {
   return [
-    { title: "Confirm a payout account - Better Giving" },
+    { title: "Confirm a bank account - Better Giving" },
     { name: "robots", content: "noindex" },
   ];
 }
@@ -85,9 +85,9 @@ export function ConfirmView({
       return (
         <Shell title="Request confirmed">
           <p className="text-gray-11">
-            {page.account} for {page.npo_name} went to Better Giving staff for
-            review. No payout goes to it unless they approve it. Your team gets
-            an email with their decision.
+            We sent {page.account} for {page.npo_name} to Better Giving staff
+            for review. No payout goes to it unless they approve it. Your team
+            is emailed when they decide.
           </p>
         </Shell>
       );
@@ -102,9 +102,9 @@ export function ConfirmView({
       );
     case "ready":
       return (
-        <Shell title="Confirm a new payout account">
+        <Shell title="Confirm a new bank account">
           <p className="text-gray-11">
-            Add {page.account} as a payout account for {page.npo_name}? Better
+            Add {page.account} as a bank account for {page.npo_name}? Better
             Giving staff review it before any payout goes to it.
           </p>
           <Form method="post">

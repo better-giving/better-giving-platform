@@ -16,6 +16,5 @@ export const HANDOFF = {
 export type HandoffJob = (typeof HANDOFF)[keyof typeof HANDOFF];
 export type TickJob = HandoffJob | "grants-execute";
 
-// Every ten minutes, on minutes no schedule in HANDOFF uses. Production and
-// staging both run it.
+// Every ten minutes, on minutes no schedule in HANDOFF uses.
 export const PARTNER_CRON = "1,11,21,31,41,51 * * * *";

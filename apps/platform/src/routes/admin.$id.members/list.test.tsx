@@ -70,9 +70,10 @@ describe("members list", () => {
     ]);
     const screen = await render(<Stub initialEntries={["/admin/1/members"]} />);
 
-    await expect
-      .element(screen.getByRole("row", { name: /ada@example\.com/ }))
-      .toBeVisible();
+    const row = screen.getByRole("row", { name: /ada@example\.com/ });
+    await expect.element(row).toBeVisible();
     expect(screen.getByRole("button", { name: "Remove" }).query()).toBeNull();
+    // nor an empty column where the control was
+    expect(row.getByRole("cell").elements()).toHaveLength(3);
   });
 });

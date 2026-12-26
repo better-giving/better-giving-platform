@@ -56,9 +56,9 @@ export const hosted_sites = pgTable(
     // the site's connector key, sealed under APP_API_ENCRYPTION_KEY; the
     // bearer Platform forwards a hosted nonprofit's connector requests with
     connector_key_sealed: text("connector_key_sealed"),
-    // unused. the previous release writes both columns, so dropping them is a
-    // contract migration. Platform's client at the site's sign-in: its id, and
-    // the secret sealed like the connector key
+    // unused: nothing reads or writes them, and dropping them is a contract
+    // migration. Platform's client at the site's sign-in: its id, and the
+    // secret sealed like the connector key
     platform_client_id: text("platform_client_id"),
     platform_client_secret_sealed: text("platform_client_secret_sealed"),
     last_error: text("last_error"),

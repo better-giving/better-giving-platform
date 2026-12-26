@@ -21,7 +21,7 @@ function Loaded({ admins, classes = "", user, site_host }: LoadedProps) {
     <table className={`${classes} table`}>
       <thead>
         <tr>
-          <th className="w-8" />
+          {!site_host && <th className="w-8" />}
           <th>Email</th>
           <th>First name</th>
           <th>Last name</th>
@@ -30,15 +30,17 @@ function Loaded({ admins, classes = "", user, site_host }: LoadedProps) {
       <tbody>
         {admins.map((member) => (
           <tr key={member.email} className="text-sm">
-            <td>
-              {!site_host && member.id !== user.id && (
-                <DeleteForm
-                  to_remove={member.id}
-                  pending_email={member.pending ? member.email : undefined}
-                  label={member.email}
-                />
-              )}
-            </td>
+            {!site_host && (
+              <td>
+                {member.id !== user.id && (
+                  <DeleteForm
+                    to_remove={member.id}
+                    pending_email={member.pending ? member.email : undefined}
+                    label={member.email}
+                  />
+                )}
+              </td>
+            )}
             <td>
               {member.email}
               {member.pending && (

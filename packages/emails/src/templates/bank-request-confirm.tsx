@@ -22,7 +22,7 @@ function Jsx({ url, account, npo_name, expires_in }: IData) {
       <Text>Hi,</Text>
       <Text>
         A request was made from your organization's website to add {account} as
-        a payout account for {npo_name}.
+        a bank account for {npo_name}.
       </Text>
       <Text>
         If you made this request, confirm it below. {APP_NAME} staff then review
@@ -55,5 +55,5 @@ function Jsx({ url, account, npo_name, expires_in }: IData) {
 
 export const template = (data: IData) => ({
   node: <Jsx {...data} />,
-  subject: `${APP_NAME}: Confirm a new payout account for ${data.npo_name}`,
+  subject: `${APP_NAME}: Confirm a new bank account for ${data.npo_name}`,
 });
