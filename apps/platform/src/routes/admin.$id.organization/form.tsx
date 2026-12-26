@@ -8,6 +8,7 @@ import {
   Group,
   Info,
   type IPrompt,
+  MaskedInput,
   Modal,
   MultiCombo,
   Prompt,
@@ -15,6 +16,7 @@ import {
   Switch,
   UrlInput,
 } from "@better-giving/ui";
+import { ein } from "@better-giving/ui/masks";
 import { SquareArrowOutUpRight } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { href, Outlet } from "react-router";
@@ -368,13 +370,28 @@ function OrgGroup({ init, id, base_url, set_prompt }: IOrgGroup) {
               with your name-change or D.B.A. records.
             </p>
           </div>
-          <Field
-            {...form.register("registration_number")}
-            name="registration_number"
-            label="EIN / Registration#"
-            error={form.errors.registration_number?.message}
-            required={form.number_required}
-          />
+          {form.is_ein ? (
+            <MaskedInput
+              id="registration_number"
+              ref={form.number.ref}
+              mask={ein}
+              value={ein.format(form.number.value)}
+              onChange={(x) => form.number.onChange(ein.unmask(x))}
+              onBlur={form.number.onBlur}
+              inputMode="numeric"
+              label="EIN"
+              placeholder="12-3456789"
+              error={form.errors.registration_number?.message}
+              required={form.number_required}
+            />
+          ) : (
+            <Field
+              {...form.number}
+              label="EIN / Registration#"
+              error={form.errors.registration_number?.message}
+              required={form.number_required}
+            />
+          )}
           <Select<OrgDesignation>
             required
             label="Organization Designation"

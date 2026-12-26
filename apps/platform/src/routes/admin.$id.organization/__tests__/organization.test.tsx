@@ -767,7 +767,7 @@ describe("organization — organization fields", () => {
     const key = project_registration_number();
     const npo = await seed_npo({ registration_number: key });
     const screen = await render_org(npo.id);
-    const number = screen.getByLabelText(/ein.*registration/i);
+    const number = screen.getByLabelText("EIN", { exact: true });
     await expect.element(number).toHaveValue("");
 
     await screen.getByLabelText(/address/i).fill("456 New Ave");
@@ -789,20 +789,20 @@ describe("organization — organization fields", () => {
       registration_number: project_registration_number(),
     });
     const screen = await render_org(npo.id);
-    const number = screen.getByLabelText(/ein.*registration/i);
+    const number = screen.getByLabelText("EIN", { exact: true });
     const save = screen.getByRole("button", { name: "Save organization" });
     await expect.element(number).toHaveValue("");
-    await number.fill("!invalid");
+    await number.fill("12-345");
     await save.click();
     await expect.element(number).toHaveFocus();
     await expect
-      .element(screen.getByText("must only contain letters and numbers"))
+      .element(screen.getByText("9 digits, like 12-3456789"))
       .toBeVisible();
 
-    await number.fill("NEW999");
+    await number.fill("12-3456789");
     await save.click();
     await vi.waitFor(async () =>
-      expect((await npo_get(npo.id))?.registration_number).toBe("NEW999")
+      expect((await npo_get(npo.id))?.registration_number).toBe("123456789")
     );
     await expect.element(save).toBeDisabled();
 
@@ -810,7 +810,7 @@ describe("organization — organization fields", () => {
     await save.click();
     await expect.element(screen.getByText(/required/i).first()).toBeVisible();
     await expect.element(number).toHaveFocus();
-    expect((await npo_get(npo.id))?.registration_number).toBe("NEW999");
+    expect((await npo_get(npo.id))?.registration_number).toBe("123456789");
   });
 
   it("an address save leaves designation + hq_country → DB + profile", async () => {
@@ -837,6 +837,124 @@ describe("organization — organization fields", () => {
     await expect
       .element(profile.getByText(/united states/i).first())
       .toBeVisible();
+  });
+});
+
+describe("organization — registration number", () => {
+  /** the page's action, with the body of every save it was sent */
+  function recorded() {
+    const sent: INpoUpdate[] = [];
+    const route_action: typeof action = async (args) => {
+      sent.push(await args.request.clone().json());
+      return action(args);
+    };
+    return { sent, route_action };
+  }
+
+  async function pick_country(screen: Screen, name: string) {
+    await screen.getByPlaceholder("Select a country").fill(name);
+    await screen.getByRole("option", { name, exact: true }).click();
+  }
+
+  it("shows a U.S. EIN with its hyphen, and saves one typed that way as nine digits", async () => {
+    const npo = await seed_npo({ registration_number: "123456789" });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const number = screen.getByLabelText("EIN", { exact: true });
+    await expect.element(number).toHaveValue("12-3456789");
+
+    await number.fill("00-7654321");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("007654321")
+    );
+    expect(sent).toEqual([{ registration_number: "007654321" }]);
+    await expect.element(number).toHaveValue("00-7654321");
+  });
+
+  it("sends no EIN when the saved one is typed again", async () => {
+    const npo = await seed_npo({ registration_number: "123456789" });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const number = screen.getByLabelText("EIN", { exact: true });
+    await number.fill("");
+    await number.fill("12-3456789");
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await expect.element(save).toBeDisabled();
+
+    await screen.getByLabelText(/address/i).fill("456 New Ave");
+    await save.click();
+    await vi.waitFor(() =>
+      expect(sent).toEqual([{ street_address: "456 New Ave" }])
+    );
+  });
+
+  it("keeps the letters of a non-U.S. number, and refuses a hyphen in it", async () => {
+    const npo = await seed_npo({
+      hq_country: "Kenya",
+      registration_number: "NGO12345",
+    });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText("EIN / Registration#");
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await expect.element(number).toHaveValue("NGO12345");
+
+    await number.fill("NGO-98765");
+    await save.click();
+    await expect
+      .element(screen.getByText("must only contain letters and numbers"))
+      .toBeVisible();
+    await expect.element(number).toHaveFocus();
+
+    await number.fill("NGO98765");
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("NGO98765")
+    );
+  });
+
+  it("leaves a U.S. number that is no EIN whole, and takes a hyphenated EIN in its place", async () => {
+    const npo = await seed_npo({ registration_number: "EIN123456" });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText("EIN / Registration#");
+    await expect.element(number).toHaveValue("EIN123456");
+
+    await number.fill("12-3456789");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("123456789")
+    );
+    await expect
+      .element(screen.getByLabelText("EIN", { exact: true }))
+      .toHaveValue("12-3456789");
+  });
+
+  it("a change of headquarters leaves the number in the field as it is", async () => {
+    const npo = await seed_npo({
+      hq_country: "Kenya",
+      registration_number: "123456789",
+    });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const plain = screen.getByLabelText("EIN / Registration#");
+    await expect.element(plain).toHaveValue("123456789");
+
+    await pick_country(screen, "United States");
+    await expect
+      .element(screen.getByLabelText("EIN", { exact: true }))
+      .toHaveValue("12-3456789");
+
+    await pick_country(screen, "Kenya");
+    await plain.fill("NGO1234567890");
+    await pick_country(screen, "United States");
+    await expect.element(plain).toHaveValue("NGO1234567890");
+
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await vi.waitFor(() =>
+      expect(sent).toEqual([
+        { registration_number: "NGO1234567890", hq_country: "United States" },
+      ])
+    );
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import * as v from "valibot";
 import { to_text } from "#/components/rich-text";
 import { json_ok } from "@/helpers/https";
+import { US_COUNTRY } from "@/reg/schema";
 import {
   type FV,
   fields,
@@ -46,6 +47,10 @@ const social_media_schema = v.pick(profile_schema, ["social_media_urls"]);
 
 type BgPage = v.InferInput<typeof page_schema>;
 type SocialMedia = v.InferInput<typeof social_media_schema>;
+
+/** no number, or an EIN with or without its hyphen: what the EIN mask shows
+ * whole. it would cut any other number */
+const fits_ein_mask = (x: string) => /^(\d{2}-?\d{7})?$/.test(x);
 
 /** a dirty-fields entry is `true`, or an object/array of entries for a nested
  * field — which RHF can leave behind empty once every leaf is reverted */
@@ -108,8 +113,7 @@ export function use_organization_form(
   set_prompt: SetPrompt
 ) {
   const locked = init.slug !== "";
-  const number_required = init.registration_number !== "";
-  const org_schema = number_required ? schema : project_schema;
+  const org_schema = init.registration_number === "" ? project_schema : schema;
   const form = useForm<FV>({
     defaultValues: init,
     resolver: valibotResolver(org_schema),
@@ -125,6 +129,10 @@ export function use_organization_form(
     name: "endow_designation",
   });
   const { field: hq_country } = useController({ control, name: "hq_country" });
+  const { field: number } = useController({
+    control,
+    name: "registration_number",
+  });
   const { field: active_in_countries } = useController({
     control,
     name: "active_in_countries",
@@ -132,29 +140,50 @@ export function use_organization_form(
   const slug = useWatch({ control, name: "slug" });
   const name = useWatch({ control, name: "name" });
 
+  // `formState.defaultValues` is undefined until a save resets the form
+  const saved_number =
+    formState.defaultValues?.registration_number ?? init.registration_number;
+  // the number in the field when Headquarters last changed. held apart from
+  // the live value, so typing never swaps the control under the caret
+  const [carried_number, set_carried_number] = useState("");
+  const is_ein =
+    hq_country.value === US_COUNTRY &&
+    fits_ein_mask(saved_number) &&
+    fits_ein_mask(carried_number);
+
   /** the group's own fields, focusing the first invalid one. a locked slug is
    * not part of the group. a project's number may stay empty, but once one
-   * is saved it can be changed and never cleared */
+   * is saved it can be changed and never cleared. an EIN is saved whole */
   const validate = async () => {
     const ok = await form.trigger(
       locked ? fields.filter((name) => name !== "slug") : [...fields],
       { shouldFocus: true }
     );
     if (!ok) return false;
-    const saved = form.formState.defaultValues?.registration_number ?? "";
-    if (saved === "" || form.getValues("registration_number") !== "") {
-      return true;
-    }
-    form.setError(
-      "registration_number",
-      { type: "required", message: "required" },
-      { shouldFocus: true }
-    );
+    const typed = form.getValues("registration_number");
+    const error =
+      typed === "" && saved_number !== ""
+        ? { type: "required", message: "required" }
+        : is_ein && !fits_ein_mask(typed)
+          ? { type: "ein", message: "9 digits, like 12-3456789" }
+          : undefined;
+    if (!error) return true;
+    form.setError("registration_number", error, { shouldFocus: true });
     return false;
   };
 
   const submit = async () => {
     if (!(await validate())) return;
+    // the field takes the form that is stored, so an EIN typed with its hyphen
+    // compares equal to the same one saved
+    form.setValue(
+      "registration_number",
+      v.parse(
+        org_schema.entries.registration_number,
+        form.getValues("registration_number")
+      ),
+      { shouldDirty: true }
+    );
     const values = structuredClone(form.getValues());
     await save(
       async () => {
@@ -178,7 +207,10 @@ export function use_organization_form(
           }
           update.slug = fv.slug;
         }
-        if (dirty("registration_number") && fv.registration_number !== "") {
+        if (
+          fv.registration_number !== "" &&
+          fv.registration_number !== saved_number
+        ) {
           update.registration_number = fv.registration_number;
         }
         if (dirty("logo")) update.logo = fv.logo;
@@ -194,14 +226,12 @@ export function use_organization_form(
         if (Object.keys(update).length === 0) return;
         return update;
       },
-      () => mark_saved(form, values)
+      () => {
+        mark_saved(form, values);
+        set_carried_number("");
+      }
     );
   };
-
-  // the marker follows the saved baseline: a number saved in this session
-  // reads as required, as `validate` treats it
-  const saved_number_required =
-    (formState.defaultValues?.registration_number ?? "") !== "";
 
   return {
     ...form,
@@ -211,10 +241,18 @@ export function use_organization_form(
     save: submit,
     validate,
     locked,
-    number_required: number_required || saved_number_required,
+    number_required: saved_number !== "",
+    number,
+    is_ein,
     logo,
     designation,
-    hq_country,
+    hq_country: {
+      ...hq_country,
+      onChange: (country: string) => {
+        set_carried_number(number.value);
+        hq_country.onChange(country);
+      },
+    },
     active_in_countries,
     slug,
     name,
