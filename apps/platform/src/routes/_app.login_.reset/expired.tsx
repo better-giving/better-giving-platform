@@ -49,7 +49,7 @@ export function Expired(props: Props) {
 
       <Link
         to={login_url(props.to)}
-        className="mt-5 link max-sm:text-sm font-medium underline text-center"
+        className="mt-5 link max-sm:text-sm font-medium text-center"
       >
         Back to sign in
       </Link>

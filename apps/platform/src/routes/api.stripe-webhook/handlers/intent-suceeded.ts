@@ -8,8 +8,9 @@ import {
   type SettleInputs,
   settle_msgs,
 } from "@/donations";
+import { charged_amount } from "@/donations/helpers";
 import { report_error } from "@/errors/report";
-import { str_id } from "@/helpers/stripe";
+import { from_stripe_amount, str_id } from "@/helpers/stripe";
 import type { IMetadata } from "@/stripe";
 import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
@@ -152,6 +153,11 @@ export async function handle_intent_succeeded({
             kind: "rebill",
             order_id: inv_ctx.order_id,
             prior: prior as IDonationSettled,
+            amount: charged_amount(
+              prior.amount,
+              from_stripe_amount(intent.amount_received, intent.currency),
+              prior.currency
+            ),
             settlement: { ...settlement, date: inv_ctx.date },
             subs_id: inv_ctx.subs_id,
             via,

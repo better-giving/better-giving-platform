@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { paypal_donor_update, via_name } from "./helpers";
+import { charged_amount, paypal_donor_update, via_name } from "./helpers";
 
 describe("via_name", () => {
   // the label is donor- and nonprofit-visible: it feeds the zapier trigger and
@@ -15,6 +15,47 @@ describe("via_name", () => {
     expect(via_name("cash")).toBe("Cash");
     expect(via_name("daf")).toBe("DAF");
   });
+});
+
+describe("charged_amount", () => {
+  test.each([
+    // paypal adds a failed cycle to the next charge: two $118 cycles at once
+    [
+      "USD",
+      { base: 100, tip: 15, fee_allowance: 3.87 },
+      236,
+      { base: 198.54, tip: 29.78, fee_allowance: 7.68 },
+    ],
+    // each third rounds up to 9.67, so base takes the remainder
+    [
+      "USD",
+      { base: 10, tip: 10, fee_allowance: 10 },
+      29,
+      { base: 9.66, tip: 9.67, fee_allowance: 9.67 },
+    ],
+    // no smaller unit than the yen
+    [
+      "JPY",
+      { base: 1000, tip: 0, fee_allowance: 36.6 },
+      1036,
+      { base: 999, tip: 0, fee_allowance: 37 },
+    ],
+  ])(
+    "a %s charge other than its order's total is split in the order's proportions, at the currency's precision, into parts that sum to it",
+    (currency, order, charged, expected) => {
+      expect(charged_amount(order, charged, currency)).toEqual(expected);
+    }
+  );
+
+  test.each([
+    ["USD", { base: 100, tip: 15, fee_allowance: 3.8749 }, 118.87],
+    ["JPY", { base: 1000, tip: 0, fee_allowance: 36.6 }, 1037],
+  ])(
+    "a %s charge of the order's whole total keeps its amounts to the digit",
+    (currency, order, charged) => {
+      expect(charged_amount(order, charged, currency)).toEqual(order);
+    }
+  );
 });
 
 describe("paypal_donor_update", () => {

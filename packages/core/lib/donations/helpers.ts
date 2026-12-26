@@ -1,5 +1,7 @@
 import type Stripe from "stripe";
+import { to_units } from "../helpers/decimal";
 import { to_full_or_anonymous } from "../helpers/name";
+import { currency_precision } from "../helpers/stripe";
 import type { IDonationUpdate, IFrom, TStatus } from "./interfaces";
 import type { IAmount, IDonor } from "./schema";
 
@@ -249,6 +251,32 @@ export const partition = ({
     const fa = num * far;
     const base = num - tip - fa;
     return { tip, base, fee_allowance: fa };
+  };
+};
+
+/** what a renewal that took `charged` records: its order's `amount` when it
+ * took the whole total, else `charged` split in the order's proportions, each
+ * part at the currency's precision. a subscription can bill less than its
+ * order's total (some bill it in whole units, without the cents) or more
+ * (paypal can add a failed cycle's amount to the next charge) */
+export const charged_amount = (
+  amount: IAmount,
+  charged: number,
+  currency: string
+): IAmount => {
+  const precision = currency_precision(currency);
+  const units = to_units(charged, precision);
+  // an order's parts can be finer than the smallest unit a processor charges
+  if (units === to_units(amnt_sum(amount), precision)) return amount;
+
+  const parts = partition(amount)(units);
+  const tip = Math.round(parts.tip);
+  const fee_allowance = Math.round(parts.fee_allowance);
+  const major = (x: number) => x / 10 ** precision;
+  return {
+    base: major(units - tip - fee_allowance),
+    tip: major(tip),
+    fee_allowance: major(fee_allowance),
   };
 };
 

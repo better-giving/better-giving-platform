@@ -6351,8 +6351,8 @@
         },
         {
           "feature": "PCI compliance",
-          "better_giving": "Stripe handles card data, PCI SAQ A",
-          "better_giving_sources": ["bg_product"],
+          "better_giving": "Stripe, a PCI DSS Level 1 processor, handles card data",
+          "better_giving_sources": ["bg_product", "st_pci"],
           "competitor": "Your nonprofit attests every year. The scope depends on your integration",
           "competitor_sources": ["st_pci"],
           "core": false
@@ -6374,7 +6374,7 @@
           "core": false
         }
       ],
-      "who_each_suits": "Self-hosted Stripe suits a nonprofit with developers on staff that wants full control of its checkout code and only needs card and bank gifts. Better Giving suits a nonprofit that wants a hosted donation form it can embed in minutes, with stock, DAF, IRA and crypto gifts, automatic tax receipts and PCI handled by Stripe at SAQ A.",
+      "who_each_suits": "Self-hosted Stripe suits a nonprofit with developers on staff that wants full control of its checkout code and only needs card and bank gifts. Better Giving suits a nonprofit that wants a hosted donation form it can embed in minutes, with stock, DAF, IRA and crypto gifts, and automatic tax receipts. Stripe handles the card data.",
       "h2": {
         "table": "Self-hosted Stripe vs Better Giving, feature by feature",
         "suits": "Should you choose Self-hosted Stripe or Better Giving?",
@@ -6398,7 +6398,7 @@
         },
         {
           "q": "Who handles PCI compliance on a self-built donation form?",
-          "a": "Your nonprofit does. Stripe says PCI compliance is a shared responsibility and every business that accepts payments must attest each year. Better Giving card data runs through Stripe at PCI SAQ A."
+          "a": "Your nonprofit does. Stripe says PCI compliance is a shared responsibility and every business that accepts payments must attest each year. Better Giving card data runs through Stripe, a PCI DSS Level 1 processor."
         },
         {
           "q": "Does Stripe send tax receipts to donors?",

@@ -5,6 +5,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -14,17 +15,23 @@ import {
   useState,
 } from "react";
 import { Link, type LinkProps } from "react-router";
+import { held_anchor, read_anchor } from "../helpers/held-anchor";
 import { use_theme_host } from "../helpers/theme-host";
 import { popup_anim } from "./popup";
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the panel is the floating shell (popover fill, hairline edge,
- *  floating shadow, card corner) at 8px in, 12rem to 20rem wide and never
- *  wider than the viewport less 16px, at most 24rem tall and never taller than
- *  the viewport less 16px: past that a `MenuScroller` in it scrolls, or the
- *  panel itself does. a grid's rows never shrink under its max height, so with
- *  a scroller the panel is a flex column, the same stack, whose scroller does. */
-const content_class = `${popup_anim} grid has-[>[data-menu-scroller]]:flex has-[>[data-menu-scroller]]:flex-col inline-max min-inline-48 max-inline-[min(--spacing(80),calc(100vw-(--spacing(4))))] max-block-[min(--spacing(96),calc(100dvh-(--spacing(4))))] overflow-y-auto overscroll-contain gap-0.5 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating outline-none z-floating`;
+ *  floating shadow, card corner) at 8px in, at most 24rem tall and never
+ *  taller than the viewport less 16px: past that a `MenuScroller` in it
+ *  scrolls, or the panel itself does. a grid's rows never shrink under its max
+ *  height, so with a scroller the panel is a flex column, the same stack, whose
+ *  scroller does. */
+const content_class = `${popup_anim} grid has-[>[data-menu-scroller]]:flex has-[>[data-menu-scroller]]:flex-col max-block-[min(--spacing(96),calc(100dvh-(--spacing(4))))] overflow-y-auto overscroll-contain gap-0.5 rounded-card border border-hairline bg-popover p-2 text-gray-12 shadow-floating outline-none z-floating`;
+/** 12rem to 20rem wide, and never wider than the viewport less 16px */
+const own_width =
+  "inline-max min-inline-48 max-inline-[min(--spacing(80),calc(100vw-(--spacing(4))))]";
+/** the anchor's width, which zag measures at each placement */
+const anchor_width = "inline-(--reference-width)";
 
 /** zag highlights a row under the pointer and under the arrow keys alike
  *  (`data-highlighted`), while focus stays on the panel. the ring is the
@@ -93,6 +100,17 @@ type Props = {
    *  trigger, `top-start` above a sidebar's account button.
    *  @default "bottom-end" */
   placement?: Placement;
+  /** the open panel stays where it opened while the page around its trigger
+   *  changes, for rows whose choice moves the trigger: a row under the pointer
+   *  is then still under it after the page shifts. it follows the reader's
+   *  scroll, and goes back to its trigger when the window changes size and each
+   *  time it opens. @default false */
+  hold_place?: boolean;
+  /** the element whose two side edges the panel takes, 4px under it, in place
+   *  of the trigger's end and the panel's own width: the row the trigger sits
+   *  in, for a panel as wide as that row. without one, or while its ref is
+   *  empty, the trigger places the panel. */
+  anchor?: RefObject<HTMLElement | null>;
   /** controlled open state, with `onOpenChange`. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -117,6 +135,8 @@ export function Menu({
   trigger,
   children,
   placement = "bottom-end",
+  hold_place = false,
+  anchor,
   open,
   onOpenChange,
   close_on_select = true,
@@ -134,6 +154,22 @@ export function Menu({
     id: header_id,
     set_shown: set_described,
   }));
+  const hold = useRef(held_anchor());
+  // each opening starts afresh, one the app asks for too. a cleanup runs before
+  // the effects of the same commit, so before zag places the panel
+  useLayoutEffect(() => {
+    if (shown) return;
+    return () => {
+      hold.current = held_anchor();
+    };
+  }, [shown]);
+  // zag keeps the functions it was given when the panel opened, and an open
+  // panel's anchor can change (a row's at a breakpoint): they read it here
+  const row = useRef(anchor);
+  useLayoutEffect(() => {
+    row.current = anchor;
+  });
+  const placed_by = () => row.current?.current ?? theme.anchor.current;
   const set = (next: boolean) => {
     set_open(next);
     onOpenChange?.(next);
@@ -156,7 +192,21 @@ export function Menu({
         set(d.open);
       }}
       // fixed: a theme scope may clip with overflow, where body never did
-      positioning={{ placement, gutter: 4, strategy: "fixed" }}
+      positioning={{
+        placement,
+        gutter: 4,
+        strategy: "fixed",
+        getAnchorElement: placed_by,
+        getAnchorRect: hold_place
+          ? () => {
+              const el = placed_by();
+              return el && hold.current(read_anchor(el));
+            }
+          : undefined,
+        // a panel on both edges of its anchor is not moved off them to keep
+        // zag's 8px from the screen's edge
+        slide: !anchor,
+      }}
       closeOnSelect={close_on_select}
       // Enter on a link row. zag's own default dispatches a click that does
       // not bubble, so React never sees it, the router's `Link` does not
@@ -171,7 +221,7 @@ export function Menu({
       <Portal container={theme.host}>
         <ArkMenu.Positioner>
           <ArkMenu.Content
-            className={`${content_class} ${classes}`}
+            className={`${content_class} ${anchor ? anchor_width : own_width} ${classes}`}
             // the header is no row, so the reader's menu mode skips it: its
             // text reaches the reader as the panel's description
             aria-describedby={described ? header_id : undefined}

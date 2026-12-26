@@ -176,6 +176,7 @@ describe("calc_donation_settle - don-match", () => {
         ...make_don({ frequency: "monthly", from_company_name: "Acme" }),
         settlement: sttl({ id: "sttl-old" }),
       },
+      amount: make_don().amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -228,6 +229,7 @@ describe("calc_donation_settle - already reversed", () => {
         ...make_don({ status: "refunded", frequency: "monthly" }),
         settlement: sttl({ id: "sttl-old" }),
       },
+      amount: make_don().amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -243,6 +245,7 @@ describe("calc_donation_settle - already reversed", () => {
         ...make_don({ status: "refunded", frequency: "monthly" }),
         settlement: sttl({ id: "sttl-old" }),
       },
+      amount: make_don().amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -296,7 +299,7 @@ describe("calc_donation_settle - rebill", () => {
     settlement: sttl({ id: "sttl-old", date: "2025-12-01T00:00:00.000Z" }),
   };
 
-  test("an NZD renewal carries the order's currency, rate and amount, not usd at 1", () => {
+  test("an NZD renewal carries the order's currency and rate, not usd at 1", () => {
     const nzd: IDonationSettled = {
       ...prior_settled,
       currency: "NZD",
@@ -307,6 +310,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: nzd,
+      amount: nzd.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_old",
       new_id: "new-uuid",
@@ -315,7 +319,6 @@ describe("calc_donation_settle - rebill", () => {
     expect(r.row).toMatchObject({
       currency: "NZD",
       upusd: 1.78,
-      amount: { base: 10.68, tip: 0, fee_allowance: 0 },
     });
   });
 
@@ -324,6 +327,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -331,11 +335,34 @@ describe("calc_donation_settle - rebill", () => {
     expect(r.op).toBe("put");
   });
 
+  test("a renewal records and queues what its charge took, not the order's amount", () => {
+    const amount = { base: 99.65, tip: 0, fee_allowance: 3.35 };
+    const r = calc_donation_settle({
+      kind: "rebill",
+      order_id: "don-1",
+      prior: {
+        ...prior_settled,
+        amount: { base: 100, tip: 0, fee_allowance: 3.36 },
+      },
+      amount,
+      settlement: sttl({ id: "sttl-new" }),
+      subs_id: "sub_old",
+      new_id: "new-uuid",
+    });
+    if (r.op !== "put") throw new Error("expected put");
+    expect(r.row.amount).toEqual(amount);
+    expect(r.msgs.map((m) => [m.id, (m.payload as IDonation).amount])).toEqual([
+      ["don-sttl-dist", amount],
+      ["don-sttl-receipt", amount],
+    ]);
+  });
+
   test("clones prior with new id + new settlement + new timestamps", () => {
     const r = calc_donation_settle({
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new", date: "2026-02-01T00:00:00.000Z" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -353,6 +380,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -360,7 +388,6 @@ describe("calc_donation_settle - rebill", () => {
     if (r.op !== "put") throw new Error("expected put");
     expect(r.row.from_email).toBe(prior_settled.from_email);
     expect(r.row.to_id).toBe(prior_settled.to_id);
-    expect(r.row.amount).toEqual(prior_settled.amount);
   });
 
   test("clears id_v1 on the rebill clone", () => {
@@ -368,6 +395,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: { ...prior_settled, id_v1: "legacy-id" },
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -381,6 +409,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -393,6 +422,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",
@@ -406,6 +436,7 @@ describe("calc_donation_settle - rebill", () => {
       kind: "rebill",
       order_id: "don-1",
       prior: prior_settled,
+      amount: prior_settled.amount,
       settlement: sttl({ id: "sttl-new" }),
       subs_id: "sub_new",
       new_id: "new-uuid",

@@ -18,13 +18,18 @@ afterEach(async () => {
   window.turnstile = undefined;
 });
 
-async function screen_for(stale: boolean) {
+async function screen_for(
+  stale: boolean,
+  action: (args: { request: Request }) => unknown = () => ({
+    time_remaining: 30,
+  })
+) {
   const Stub = createRoutesStub([
     {
       path: "/check-email",
       Component: Page as any,
       loader: () => ({ email: EMAIL, redirect_to: REDIRECT, stale }),
-      action: () => ({ time_remaining: 30 }),
+      action,
       HydrateFallback: () => null,
     },
   ]);
@@ -44,6 +49,21 @@ describe("check-email", () => {
     await expect.element(screen.getByRole("status")).toBeVisible();
     await expect.element(btn).toBeDisabled();
     await expect.element(screen.getByText(/available again in/i)).toBeVisible();
+  });
+
+  it("posts the address and the return page with the resend", async () => {
+    const posted: Record<string, unknown>[] = [];
+    const screen = await screen_for(true, async ({ request }) => {
+      posted.push(Object.fromEntries(await request.formData()));
+      return { time_remaining: 30 };
+    });
+
+    await screen.getByRole("button", { name: /send a new link/i }).click();
+
+    await expect.element(screen.getByRole("status")).toBeVisible();
+    expect(posted).toEqual([
+      expect.objectContaining({ email: EMAIL, redirect: REDIRECT }),
+    ]);
   });
 
   it("shows the address in full and offers a way out of a typo", async () => {

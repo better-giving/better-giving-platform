@@ -237,7 +237,7 @@ export function NewsletterForm() {
                     href={href("/privacy-policy")}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="link font-medium underline underline-offset-2"
+                    className="link font-medium"
                   >
                     Privacy Policy
                   </a>

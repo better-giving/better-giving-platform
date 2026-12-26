@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import {
   Children,
-  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
@@ -23,22 +22,20 @@ import { Button } from "./button";
 import { Menu, MenuAfterClose } from "./menu";
 import { Modal } from "./modal";
 import { type NavGroup, NavList } from "./nav-list";
-import { bar_has_content, TopBar } from "./top-bar";
 
 const useBeforePaint =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the sizes are the item's own variables: the sidebar 16rem,
- *  3.5rem as a rail, the bar 4rem, the footer what it measures (one 44px
- *  line until then, 0 without one). the drawer is portaled out of the shell,
- *  so it declares the bar's height for its own head too. the sidebar's track
- *  is the one layout that animates: it eases between the two widths over
+ *  3.5rem as a rail, the mobile bar 4rem, the footer what it measures (one
+ *  44px line until then, 0 without one). the drawer is portaled out of the
+ *  shell, so it declares the bar's height for its own head too. the sidebar's
+ *  track is the one layout that animates: it eases between the two widths over
  *  --duration-slow */
 const bar_h = "[--ds-bar-h:--spacing(16)]";
 const shell_class = [
-  "grid min-block-dvh grid-cols-[var(--ds-sidebar-w)_minmax(0,1fr)] grid-rows-[var(--ds-bar-h)_minmax(0,1fr)_auto] bg-background text-gray-12 transition-[grid-template-columns] duration-slow ease-in-out max-md:grid-cols-[minmax(0,1fr)]",
-  "md:data-bare:grid-rows-[minmax(0,1fr)_auto]",
+  "grid min-block-dvh grid-cols-[var(--ds-sidebar-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] bg-background text-gray-12 transition-[grid-template-columns] duration-slow ease-in-out max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[var(--ds-bar-h)_minmax(0,1fr)_auto]",
   `${bar_h} [--ds-sidebar-w:--spacing(64)] [--ds-sidebar-w-collapsed:--spacing(14)] data-collapsed:[--ds-sidebar-w:var(--ds-sidebar-w-collapsed)]`,
 ].join(" ");
 /** the footer: the page's padding inline, 24px under, a line of 14px
@@ -78,11 +75,11 @@ const mark_box =
  *  ease, from the press, and back in once the width is done on expand: a
  *  wide mark would be cut by a head still growing */
 const sidebar_mark = `${mark_box} transition-[opacity,visibility] duration-fast ease-out delay-(--duration-slow) in-data-collapsed:invisible in-data-collapsed:opacity-0 in-data-collapsed:delay-0`;
-/** the sidebar's toggle, at the head's end, keeps the bell's inks while the
- *  sidebar is open: a layout control, not a held-open popup, so
- *  bare-icon-button's accent and Highlight ring for `aria-expanded` are
- *  outranked here alone. the doubled attribute lifts each rule one step over
- *  the button's own */
+/** the sidebar's toggle, at the head's end, keeps the resting and hover inks
+ *  (--gray-11, --gray-12 hovered and pressed) while the sidebar is open: a
+ *  layout control, not a held-open popup, so bare-icon-button's accent and
+ *  Highlight ring for `aria-expanded` are outranked here alone. the doubled
+ *  attribute lifts each rule one step over the button's own */
 const toggle_class =
   "ms-auto max-md:hidden [&[aria-expanded=true][aria-expanded=true]]:text-gray-11 hover:[&[aria-expanded=true][aria-expanded=true]]:text-gray-12 active:[&[aria-expanded=true][aria-expanded=true]]:text-gray-12 forced-colors:[&[aria-expanded=true][aria-expanded=true]]:not-focus-visible:outline-none";
 /** search and new, under the head: 8px in and over, 12px under. the rail
@@ -188,20 +185,14 @@ const LABELS: Labels = {
   expand: "Expand sidebar",
 };
 
-/** `Omit` over each member of a union: the bar's props are one, and a plain
- *  `Omit` flattens it */
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
+const drawn = (node: unknown) =>
+  node !== undefined && node !== null && node !== false && node !== "";
 
 type Props = {
   /** the product mark, linking home: the app's own; the registry ships no
    *  logo. the open sidebar's head and the drawer's show it; the rail shows
    *  none. */
   brand: ReactNode;
-  /** @deprecated ignored: the rail's head holds the expand toggle alone.
-   *  accepted for one major so an update compiles; delete it. */
-  brand_collapsed?: ReactNode;
   /** a search button under the head, opening the app's own search. */
   search?: ShellSearch;
   /** a New row under the head (under search): its menu, or one action. */
@@ -211,16 +202,9 @@ type Props = {
   /** the signed-in account, a button at the sidebar's foot opening its menu
    *  upward. */
   account: ShellAccount;
-  /** the top bar (the `top-bar` item's props, less what the shell holds:
-   *  the account, the brand slot and the menu button). a bar with no crumbs,
-   *  title, actions or secondary actions draws nothing from 768px: `<main>`
-   *  then starts at the frame's top edge. `progress` alone does not keep the
-   *  bar: in the shell the page passes none and places `RouteProgress` as a
-   *  direct child of `children`, which the shell pins. */
-  bar: DistributiveOmit<
-    ComponentProps<typeof TopBar>,
-    "brand" | "account" | "signed_out" | "menu_button"
-  >;
+  /** drawn under 768px only, inside the mobile bar beside the menu button.
+   *  `undefined`, `null`, `false` and `""` draw nothing. */
+  phone_title?: ReactNode;
   /** the icon-only rail, from 768px. the app keeps it (in its own storage)
    *  and passes it back. */
   collapsed: boolean;
@@ -239,16 +223,17 @@ type Props = {
 };
 
 /** the app's frame: a sidebar (the mark and the collapse toggle, search and
- *  new, the links, the account), the top bar over the page, and `<main>`.
- *  from 768px the sidebar collapses to an icon-only rail; under it the
- *  sidebar is a drawer behind the bar's menu button. */
+ *  new, the links, the account), a mobile-only bar under 768px, `<main>`, and
+ *  an optional footer. from 768px the shell is headerless and the sidebar
+ *  collapses to an icon-only rail; under it the sidebar is a drawer behind the
+ *  bar's menu button. */
 export function AppShell({
   brand,
   search,
   create,
   groups,
   account,
-  bar,
+  phone_title,
   collapsed,
   onCollapsedChange,
   children,
@@ -327,12 +312,10 @@ export function AppShell({
     };
   }, [has_footer]);
 
-  const bare = !bar_has_content(bar);
   return (
     <div
       ref={shell_ref}
       data-collapsed={collapsed || undefined}
-      data-bare={bare || undefined}
       className={`${shell_class} ${has_footer ? "[--ds-footer-h:--spacing(11)]" : "[--ds-footer-h:0px]"} ${classes}`}
     >
       <a href={`#${main_id}`} className={skip_class}>
@@ -363,37 +346,41 @@ export function AppShell({
           }
         />
       </aside>
-      <TopBar
-        {...bar}
-        classes={`sticky inset-bs-0 z-sticky ${bar.classes ?? ""}`}
-        // the bar's start: the drawer's menu button under 768px
-        menu_button={
-          <Button
-            variant="ghost"
-            icon
-            aria-label={l.menu}
-            aria-expanded={drawer}
-            // closed, the drawer is not in the page
-            aria-controls={drawer ? drawer_id : undefined}
-            onClick={() => {
-              // reopened before a close finished: that action is dropped, or
-              // a later close would run it
-              after_close.current = null;
-              set_drawer(true);
-            }}
-            classes="md:hidden"
-          >
-            <MenuGlyph aria-hidden="true" />
-          </Button>
-        }
-      />
+      {/* data-shell-bar: tokens' root rule finds the bar by it and keeps focus
+          and #id links clear of it */}
+      <header
+        data-shell-bar=""
+        className="sticky inset-bs-0 z-sticky flex block-(--ds-bar-h) min-inline-0 items-center-safe gap-2 border-be border-hairline bg-background px-3 text-gray-12 md:hidden"
+      >
+        <Button
+          variant="ghost"
+          icon
+          aria-label={l.menu}
+          aria-expanded={drawer}
+          // closed, the drawer is not in the page
+          aria-controls={drawer ? drawer_id : undefined}
+          onClick={() => {
+            // reopened before a close finished: that action is dropped, or
+            // a later close would run it
+            after_close.current = null;
+            set_drawer(true);
+          }}
+        >
+          <MenuGlyph aria-hidden="true" />
+        </Button>
+        {drawn(phone_title) && (
+          <p className="min-inline-0 truncate font-display text-base font-bold">
+            {phone_title}
+          </p>
+        )}
+      </header>
       {/* a page's RouteProgress, a direct child, pins across the top of the
-          page column (over the bar, as the bar's own line sits), whatever the
-          page's scroll: the shell's root is the viewport's width */}
+          page column, whatever the page's scroll: the shell's root is the
+          viewport's width */}
       <main
         id={main_id}
         tabIndex={-1}
-        className="flex min-inline-0 flex-col gap-5 px-5 py-6 outline-none [--ds-page-min:0px] [--ds-view-h:calc(100dvh_-_var(--ds-bar-h)_-_var(--ds-footer-h))] md:in-data-bare:[--ds-bar-h:0px] md:in-data-bare:col-start-2 md:in-data-bare:row-start-1 md:px-10 md:py-8 [&>[data-route-progress]]:fixed md:[&>[data-route-progress]]:inset-s-(--ds-sidebar-w)"
+        className="flex min-inline-0 flex-col gap-5 px-5 py-6 outline-none [--ds-page-min:0px] [--ds-view-h:calc(100dvh_-_var(--ds-bar-h)_-_var(--ds-footer-h))] md:[--ds-bar-h:0px] md:px-10 md:py-8 [&>[data-route-progress]]:fixed md:[&>[data-route-progress]]:inset-s-(--ds-sidebar-w)"
       >
         {children}
       </main>

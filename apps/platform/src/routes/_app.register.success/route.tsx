@@ -39,7 +39,7 @@ export default function Page() {
         {name}’s account has been created!
       </h1>
       <Link
-        className="mt-6 link underline decoration-1 text-center text-lg transition duration-slow"
+        className="mt-6 link text-center text-lg"
         to={`${href("/admin/:id/organization", { id: id ?? "invalid id" })}#page`}
       >
         Start filling out {name}’s Better Giving page and attract donors! Thank

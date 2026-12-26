@@ -1,5 +1,10 @@
 import { Ellipsis } from "lucide-react";
-import { type ReactElement, type ReactNode, useSyncExternalStore } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { LinkProps } from "react-router";
 import { Button } from "./button";
 import { Menu, MenuItem } from "./menu";
@@ -31,13 +36,20 @@ type Shared = {
   /** the trail's `<nav>` name, when there are `parents`.
    *  @default "Breadcrumb" */
   crumbs_label?: string;
-  /** secondary buttons from 640px; under it the More menu's first rows */
+  /** a button beside the primary from 640px; under it one of the More menu's
+   *  first rows. a page with a primary and several other actions lists them in
+   *  `more` instead, at every width */
   secondary?: PageAction[];
   /** the primary action: a `Button variant="primary"`. under 640px it fills
-   *  the row beside More. */
+   *  the row beside More, unless `primary_width` is `"own"`. */
   primary?: ReactNode;
+  /** the primary's width under 640px: `"fill"` takes the row beside More,
+   *  `"own"` keeps the button as wide as its label, at the row's end.
+   *  @default "fill" */
+  primary_width?: "fill" | "own";
   /** the More menu's rows (`MenuItem`, `MenuSeparator`), behind a secondary
-   *  icon button named `more_label` */
+   *  icon button named `more_label`. under 640px the menu is as wide as the
+   *  row of actions, its edges on the row's */
   more?: ReactNode;
   /** @default "More actions" */
   more_label?: string;
@@ -97,8 +109,8 @@ const use_narrow = () =>
  *  status line under it, and the actions at the end of the row, centered on
  *  that trail block (the trail and the status line). The trail wraps and
  *  nothing folds. under 640px the secondary actions move into the
- *  More menu, the primary fills the row beside it, and the tabs scroll
- *  sideways under a 28px fade. */
+ *  More menu, the primary fills the row beside it, the menu opens on the row's
+ *  two edges, and the tabs scroll sideways under a 28px fade. */
 export function PageHeader({
   parents,
   crumbs_label,
@@ -107,12 +119,14 @@ export function PageHeader({
   description,
   secondary = [],
   primary,
+  primary_width = "fill",
   more,
   more_label = "More actions",
   tabs,
   classes = "",
 }: Props) {
   const narrow = use_narrow();
+  const row = useRef<HTMLDivElement>(null);
   const moved = narrow ? secondary : [];
   const has_more = !!more || moved.length > 0;
   const has_actions = secondary.length > 0 || !!primary || has_more;
@@ -120,15 +134,27 @@ export function PageHeader({
   if (!trail && !has_actions && !tabs)
     return <h1 className="sr-only">{title}</h1>;
   const actions = has_actions && (
-    <div className="flex shrink-0 items-center-safe gap-2 max-sm:inline-full">
+    <div
+      ref={row}
+      className="flex shrink-0 items-center-safe gap-2 max-sm:inline-full"
+    >
       {secondary.map((a) => (
         <SecondaryButton key={a.label} action={a} />
       ))}
       {primary && (
-        <div className="flex max-sm:flex-1 max-sm:*:inline-full">{primary}</div>
+        <div
+          className={
+            primary_width === "own"
+              ? "flex max-sm:ms-auto"
+              : "flex max-sm:flex-1 max-sm:*:inline-full"
+          }
+        >
+          {primary}
+        </div>
       )}
       {has_more && (
         <Menu
+          anchor={narrow ? row : undefined}
           trigger={
             <Button variant="secondary" icon aria-label={more_label}>
               <Ellipsis aria-hidden="true" />
