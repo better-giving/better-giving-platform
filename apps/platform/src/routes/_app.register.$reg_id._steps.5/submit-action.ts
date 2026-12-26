@@ -80,7 +80,7 @@ export const submit_action = async ({
   );
 };
 
-/** why `prog` can't submit, in the applicant's words once only step 4 is left */
+/** why `prog` can't submit, in the applicant's words */
 const not_ready = (prog: Progress, routing_on: boolean) => {
   if (prog.step < 4)
     return "An earlier step isn't complete. Reload the page to finish it, then submit again.";
