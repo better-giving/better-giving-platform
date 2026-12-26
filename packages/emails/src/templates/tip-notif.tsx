@@ -1,6 +1,8 @@
-import { KeyValue } from "../components/key-value";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { PlatformLayout } from "../components/platform-layout";
-import { format_amount } from "../helpers";
+import { UtcDate } from "../components/utc-date";
 import type { IAmount } from "../types";
 
 export interface IData {
@@ -15,11 +17,13 @@ export interface IData {
 function Jsx(d: IData) {
   return (
     <PlatformLayout>
-      <KeyValue label="donation id" value={d.id} />
-      <KeyValue label="donation date" value={d.date} />
-      <KeyValue label="nonprofit id " value={d.to_id} />
-      <KeyValue label="nonprofit name" value={d.to_name} />
-      <KeyValue label="amount" value={format_amount(d.amount)} />
+      <KeyValues>
+        <KeyValue label="Donation ID" value={<Code>{d.id}</Code>} />
+        <KeyValue label="Donation date" value={<UtcDate>{d.date}</UtcDate>} />
+        <KeyValue label="Nonprofit ID" value={<Code>{d.to_id}</Code>} />
+        <KeyValue label="Nonprofit name" value={d.to_name} />
+        <KeyValue label="Amount" value={<Amount {...d.amount} />} />
+      </KeyValues>
     </PlatformLayout>
   );
 }

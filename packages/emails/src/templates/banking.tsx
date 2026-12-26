@@ -1,9 +1,12 @@
 import { flat_colors } from "@better-giving/brand/flat";
+import type { ReactNode } from "react";
 import { Text } from "react-email";
 import { ErrorBand } from "../components/error-band";
+import { KeyValue, KeyValues, label_text } from "../components/key-value";
 import { Link } from "../components/link";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
+import { TextColon } from "../components/text-colon";
 import { APP_NAME, EMAILS } from "../constants";
 
 type Action = "rejected" | "approved";
@@ -16,9 +19,9 @@ export interface IData {
   rejection_reason?: string;
 }
 
-const descriptions: Record<Action, string> = {
-  rejected: "rejected",
-  approved: "approved",
+const statuses: Record<Action, ReactNode> = {
+  rejected: <span style={{ color: flat_colors.destructive }}>Rejected</span>,
+  approved: "Approved",
 };
 
 const subjects: Record<Action, string> = {
@@ -27,18 +30,26 @@ const subjects: Record<Action, string> = {
 };
 
 function Jsx({ action, account_summary, rejection_reason }: IData) {
+  const reason = action === "rejected" && rejection_reason;
   return (
     <PublicLayout>
       <Text>Hi,</Text>
-      <Text style={{ marginBottom: 4 }}>
-        Thank you for submitting your bank details.
-      </Text>
-      <Text style={{ marginTop: 4 }}>
-        UPDATE: {account_summary} has been {descriptions[action]}.
-      </Text>
+      <Text>Thank you for submitting your bank details.</Text>
+      <KeyValues margin={reason ? "11px 0 0" : undefined}>
+        {account_summary && (
+          <KeyValue label="Account" value={account_summary} />
+        )}
+        <KeyValue label="Status" value={statuses[action]} />
+      </KeyValues>
 
-      {action === "rejected" && rejection_reason && (
-        <ErrorBand>Reason: {rejection_reason}</ErrorBand>
+      {reason && (
+        <>
+          <div style={{ ...label_text, padding: "5px 0" }}>
+            Reason
+            <TextColon />
+          </div>
+          <ErrorBand style={{ margin: "0 0 16px" }}>{reason}</ErrorBand>
+        </>
       )}
       <Text style={{ marginTop: 4 }}>
         We shall be in touch regarding any further action you may need to take,

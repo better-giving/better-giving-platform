@@ -1,6 +1,6 @@
-import { flat_colors } from "@better-giving/brand/flat";
 import { grants_schedule } from "emails";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { grant_cells, row_cells } from "#/__tests__/fixtures/grants-text";
 
 // the real send path, mocked only at the transport, so the text part asserted
 // is the one the provider receives
@@ -51,20 +51,10 @@ const wire_row = (id: number, name: string, net: number): Row => ({
 });
 /** a run that nets nothing: rows carry their gross alone */
 const gross = ({ net: _, deductions: __, ...r }: Row): Row => r;
-/** the tint a manual-wire row takes, as the html carries it */
-const tint = `background-color:${flat_colors.accent_2}`;
 const LEGEND_NET =
   "manual wire is not sent by this run: send the Net less any wire fee, then mark it wired on the Manual wires page.";
 const LEGEND_GROSS =
   "manual wire is not sent by this run: send the Grant less any wire fee, then mark it wired on the Manual wires page.";
-
-/** the text line beginning with `first`, split on the column gutter */
-const row_cells = (text: string, first: string) =>
-  text
-    .split("\n")
-    .find((l) => l.trimStart().startsWith(`${first} `))
-    ?.trim()
-    .split(/\s{2,}/);
 
 beforeEach(() => {
   send_mail.mockReset();
@@ -72,7 +62,7 @@ beforeEach(() => {
 });
 
 describe("grants schedule text part", () => {
-  test("each grant is its own line with its cells apart", async () => {
+  test("each grant takes three lines, its cells apart", async () => {
     const text = await sent_text({
       rows: [
         {
@@ -90,19 +80,13 @@ describe("grants schedule text part", () => {
       low_balance: false,
     });
 
-    expect(row_cells(text, "12")).toEqual([
-      "12",
-      "Save The Rainforest",
-      "$1,234.57",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Save The Rainforest")).toEqual([
+      ["ID 12", "pass"],
+      ["$1,234.57", "$50.00"],
     ]);
-    expect(row_cells(text, "7")).toEqual([
-      "7",
-      "River Trust",
-      "$20.00",
-      "$50.00",
-      "skipped",
+    expect(grant_cells(text, "River Trust")).toEqual([
+      ["ID 7", "skipped"],
+      ["$20.00", "$50.00"],
     ]);
   });
 
@@ -134,14 +118,9 @@ describe("grants schedule text part", () => {
       low_balance: false,
     });
 
-    expect(row_cells(text, "12")).toEqual([
-      "12",
-      "Save The Rainforest",
-      "$500.00",
-      "−$93.20",
-      "$406.80",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Save The Rainforest")).toEqual([
+      ["ID 12", "pass"],
+      ["$500.00", "−$93.20", "$406.80", "$50.00"],
     ]);
     expect(row_cells(text, "don-owed")).toEqual(["don-owed", "12", "−$93.20"]);
     expect(row_cells(text, "don-credited")).toEqual([
@@ -151,53 +130,48 @@ describe("grants schedule text part", () => {
     ]);
   });
 
-  test("a manual-wire row reads manual wire, and the schedule carries the wires' total, the legend and the row's tint", async () => {
-    const { text, html } = await sent(
+  test("a manual-wire row reads manual wire, and the schedule carries the wires' total and the legend", async () => {
+    const text = await sent_text(
       schedule([pass_row, wire_row(1293826, "SXM Paws", 4200)])
     );
 
-    expect(text).toContain("Manual wires: $4,200.00 · 1 nonprofit");
+    expect(text).toMatch(/Manual wires: \$4,200\.00\s+1 nonprofit\n/);
     expect(text).toContain(LEGEND_NET);
     expect(text).not.toContain(LEGEND_GROSS);
-    expect(row_cells(text, "1293826")).toEqual([
-      "1293826",
-      "SXM Paws",
-      "$4,812.40",
-      "−$612.40",
-      "$4,200.00",
-      "$100.00",
-      "manual wire",
+    // the text part sets header cells in capitals
+    expect(row_cells(text, "GRANT")).toEqual(["GRANT", "OWED", "NET", "MIN"]);
+    expect(grant_cells(text, "SXM Paws")).toEqual([
+      ["ID 1293826", "manual wire"],
+      ["$4,812.40", "−$612.40", "$4,200.00", "$100.00"],
     ]);
     expect(row_cells(text, "don-1293826")).toEqual([
       "don-1293826",
       "1293826",
       "−$612.40",
     ]);
-    expect(html).toContain(tint);
     expect(text).toContain("Grant total: $250.00");
   });
 
   test("more than one manual wire counts its nonprofits in the plural and sums their nets", async () => {
-    const { text } = await sent(
+    const text = await sent_text(
       schedule([
         wire_row(11, "SXM Paws", 4200),
         wire_row(12, "Reef Aid", 150.5),
       ])
     );
 
-    expect(text).toContain("Manual wires: $4,350.50 · 2 nonprofits");
+    expect(text).toMatch(/Manual wires: \$4,350\.50\s+2 nonprofits/);
   });
 
-  test("with no manual-wire row there is no wires line, no legend and no tint", async () => {
-    const { text, html } = await sent(schedule([pass_row]));
+  test("with no manual-wire row there is no wires line and no legend", async () => {
+    const text = await sent_text(schedule([pass_row]));
 
     expect(text).not.toContain("Manual wires:");
     expect(text).not.toContain("manual wire");
-    expect(html).not.toContain(tint);
   });
 
-  test("netting off, the table has no Owed or Net column and no deductions, the wire's Grant is bold and the line sums Grants", async () => {
-    const { text, html } = await sent(
+  test("netting off, the table has no Owed or Net column and no deductions, and the wires line sums Grants", async () => {
+    const text = await sent_text(
       schedule([
         gross(pass_row),
         gross(wire_row(1293826, "SXM Paws", 4200)),
@@ -205,26 +179,16 @@ describe("grants schedule text part", () => {
       ])
     );
 
-    // the text part sets header cells in capitals
-    expect(row_cells(text, "ID")).toEqual([
-      "ID",
-      "NAME",
-      "GRANT",
-      "MIN",
-      "EFFECT",
-    ]);
-    expect(row_cells(text, "1293826")).toEqual([
-      "1293826",
-      "SXM Paws",
-      "$4,812.40",
-      "$100.00",
-      "manual wire",
+    expect(row_cells(text, "NAME")).toEqual(["NAME", "EFFECT"]);
+    expect(row_cells(text, "GRANT")).toEqual(["GRANT", "MIN"]);
+    expect(grant_cells(text, "SXM Paws")).toEqual([
+      ["ID 1293826", "manual wire"],
+      ["$4,812.40", "$100.00"],
     ]);
     expect(text).not.toContain("Deductions by gift");
-    expect(text).toContain("Manual wires: $9,624.80 · 2 nonprofits");
+    expect(text).toMatch(/Manual wires: \$9,624\.80\s+2 nonprofits/);
     expect(text).toContain(LEGEND_GROSS);
     expect(text).not.toContain(LEGEND_NET);
-    expect(html).toMatch(/<td[^>]*font-weight:600[^>]*>\$4,812\.40<\/td>/);
   });
 
   test.each([

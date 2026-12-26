@@ -1,11 +1,14 @@
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
-import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
+import { SectionHeading } from "../components/heading";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
+import { TitledMessage } from "../components/quoted-message";
+import { UtcDate } from "../components/utc-date";
 import { EMAILS } from "../constants";
-import { format_amount } from "../helpers";
 import type { IDonation, IDonor } from "../types";
 
 export interface IData extends IDonation {
@@ -32,33 +35,35 @@ function Jsx(d: IData) {
         {d.bank_transfer &&
           " This confirms the gift. It isn't a payout to your bank account."}
       </Text>
-      <KeyValue label="Transaction ID" value={d.id} />
-      <KeyValue
-        label={d.bank_transfer ? "Date recorded" : "Transaction date"}
-        value={d.date}
-      />
-      <KeyValue label="Item" value={item(d)} />
-      <KeyValue label="Quantity" value={format_amount(d.amount)} />
-      {d.program_name && <KeyValue label="Program" value={d.program_name} />}
+      <KeyValues>
+        <KeyValue label="Quantity" value={<Amount {...d.amount} />} />
+        <KeyValue label="Item" value={item(d)} />
+        {d.program_name && <KeyValue label="Program" value={d.program_name} />}
+        <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
+        <KeyValue
+          label={d.bank_transfer ? "Date recorded" : "Transaction date"}
+          value={<UtcDate>{d.date}</UtcDate>}
+        />
+      </KeyValues>
 
       {d.from && (
         <>
-          <h2 style={{ fontSize: 16, marginTop: 20 }}>Donor details</h2>
-          <KeyValue label="Full name" value={d.from.full_name} />
-          {d.from.address && (
-            <KeyValue label="Address" value={d.from.address} />
-          )}
+          <SectionHeading>Donor details</SectionHeading>
+          <KeyValues margin="0 0 16px">
+            <KeyValue label="Full name" value={d.from.full_name} />
+            {d.from.address && (
+              <KeyValue label="Address" value={d.from.address} />
+            )}
+          </KeyValues>
         </>
       )}
 
       {d.from_private_msg_to_to && (
-        <>
-          <Hr />
-          <h2 style={{ fontSize: 14, marginBottom: 0 }}>
-            A private message from {d.from?.first_name || "the donor"}
-          </h2>
-          <Text style={{ marginTop: 4 }}>{d.from_private_msg_to_to}</Text>
-        </>
+        <TitledMessage
+          title={`A private message from ${d.from?.first_name || "the donor"}`}
+        >
+          {d.from_private_msg_to_to}
+        </TitledMessage>
       )}
 
       <Text

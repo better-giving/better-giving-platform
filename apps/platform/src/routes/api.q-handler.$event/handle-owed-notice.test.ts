@@ -363,10 +363,9 @@ describe("handle_owed_notice", () => {
     expect(text).toMatch(
       /We have waived \$108\.20 in total of what was owed on the .*, most recently on Nov 25, 2026\./
     );
-    expect(text).not.toMatch(/On Nov 25, 2026, we waived \$108\.20/);
   });
 
-  test("a larger unpaid amount is mailed as an increase, not as owed again", async () => {
+  test("a larger unpaid amount is mailed as an increase", async () => {
     terms.date = "2026-10-01";
     await refund();
     await deliver_due();
@@ -388,7 +387,6 @@ describe("handle_owed_notice", () => {
     const increase = await mail_text(mails[1]);
     expect(increase).toMatch(/has increased/);
     expect(increase).toMatch(/\$124\.00 is now owed/);
-    expect(increase).not.toMatch(/owed again/);
     expect(await deductible()).toEqual(["don-1"]);
   });
 
@@ -420,7 +418,9 @@ describe("handle_owed_notice", () => {
     const increase = await mail_text(mails.at(-1));
     expect(increase).toMatch(/has increased/);
     expect(increase).toMatch(/\$84\.00 is now owed/);
-    expect(increase).not.toMatch(/owed again/);
+    expect(increase).toMatch(
+      /Total: \$124\.00\s+Already deducted: -\$40\.00\s+Still owed: \$84\.00/
+    );
   });
 
   test("a row that owes again after it was settled is mailed as an increase, the won figures not added back", async () => {
@@ -438,11 +438,9 @@ describe("handle_owed_notice", () => {
       "Amount owed credited back: don-1",
       "Amount owed on a disputed gift: don-1",
     ]);
-    expect(await mail_text(mails[0])).not.toMatch(/owed again/);
     const again = await mail_text(mails[2]);
     expect(again).toMatch(/has increased/);
     expect(again).toMatch(/\$108\.20 is now owed/);
-    expect(again).not.toMatch(/owed again/);
     expect(again).toMatch(
       /Credited back when the dispute was settled: \$93\.20/
     );

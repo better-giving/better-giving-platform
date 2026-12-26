@@ -61,8 +61,8 @@ describe("donation receipt mail", () => {
   test("a settled stock gift reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {
     const text = await receipt_text("stocks");
 
-    expect(text).toContain(
-      "Gift type: Securities (stock), sold — amount shown is the sale proceeds"
+    expect(text).toMatch(
+      /Gift type: Securities \(stock\), sold\s+Amount shown is the sale proceeds/
     );
     expect(text).toContain("Total: 250.00 USD");
     expect(text).toContain(
@@ -91,6 +91,49 @@ describe("donation receipt mail", () => {
       expect(text).not.toContain("Gift type");
     }
   );
+
+  test("a tip and covered fee in another currency read apart from the gift, each with its worth in dollars", async () => {
+    const eth = (value: number, value_usd: number) => ({
+      value,
+      currency: "ETH",
+      value_usd,
+    });
+    const text = await render(
+      dr.template({
+        ...data,
+        amount: eth(0.0168, 57.28),
+        lines: [
+          {
+            kind: "beneficiary",
+            name: "Freegan Food Foundation",
+            program: "Pantry",
+            amount: eth(0.0153, 52.31),
+          },
+          { kind: "tip", name: "Better Giving", amount: eth(0.0009, 3.07) },
+          { kind: "fee", name: "Better Giving", amount: eth(0.0006, 1.9) },
+        ],
+      }).node,
+      { plainText: true }
+    );
+    const lines = text.split("\n").filter(Boolean);
+    const from = lines.indexOf("GRANT BENEFICIARY");
+
+    expect(lines.slice(from, from + 13)).toEqual([
+      "GRANT BENEFICIARY",
+      "Freegan Food Foundation: 0.0153 ETH",
+      "approx. 52.31 USD",
+      "Program: Pantry",
+      "PAYMENT",
+      "Better Giving",
+      "Tip: 0.0009 ETH",
+      "approx. 3.07 USD",
+      "Covered processing fee: 0.0006 ETH",
+      "approx. 1.90 USD",
+      "Total: 0.0168 ETH",
+      "approx. 57.28 USD",
+      "Transaction ID: don-123",
+    ]);
+  });
 
   test.each([
     ["ach", "Donation by ACH transfer"],

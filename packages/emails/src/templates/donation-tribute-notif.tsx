@@ -1,6 +1,7 @@
 import { Text } from "react-email";
+import { InlineAmount } from "../components/amount";
 import { PublicLayout } from "../components/public-layout";
-import { format_amount } from "../helpers";
+import { TitledMessage } from "../components/quoted-message";
 import type { IAmount, IDonor } from "../types";
 
 export interface IData {
@@ -23,10 +24,15 @@ function Jsx(d: IData) {
 
       <Text>
         This is to inform you that {from_display} has just made a donation to{" "}
-        {d.to_name} for {format_amount(d.amount)} in honor of {d.in_honor_of}.
+        {d.to_name} for <InlineAmount {...d.amount} /> in honor of{" "}
+        {d.in_honor_of}.
       </Text>
 
-      {d.from_msg && <Text>{d.from_msg}</Text>}
+      {d.from_msg && (
+        <TitledMessage title={`A message from ${from_display}`}>
+          {d.from_msg}
+        </TitledMessage>
+      )}
     </PublicLayout>
   );
 }

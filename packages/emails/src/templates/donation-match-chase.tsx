@@ -1,12 +1,14 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
+import { UtcDate } from "../components/utc-date";
 import { APP_NAME } from "../constants";
-import { format_amount } from "../helpers";
 import type { IDonation, IDonor } from "../types";
 
 /**
@@ -49,11 +51,13 @@ function Jsx(d: IData) {
       {/* reprinted rather than linked: these three are checked against IRS
           records, and a claim is rejected when two emails from us disagree
           about who received the gift */}
-      <KeyValue label="Organization legal name" value={LEGAL_NAME} />
-      <KeyValue label="EIN" value={EIN} />
-      <KeyValue label="Organization address" value={ADDRESS} />
-      <KeyValue label="Donation date" value={d.date} />
-      <KeyValue label="Donation amount" value={format_amount(d.amount)} />
+      <KeyValues>
+        <KeyValue label="Organization legal name" value={LEGAL_NAME} />
+        <KeyValue label="EIN" value={<Code>{EIN}</Code>} />
+        <KeyValue label="Organization address" value={ADDRESS} />
+        <KeyValue label="Donation date" value={<UtcDate>{d.date}</UtcDate>} />
+        <KeyValue label="Donation amount" value={<Amount {...d.amount} />} />
+      </KeyValues>
       <Text
         style={{
           marginTop: 10,
