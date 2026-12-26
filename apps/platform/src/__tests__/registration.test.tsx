@@ -171,26 +171,22 @@ vi.mock("#/.server/registration/helpers", () => ({
   reg_id_from_signer_eid: vi.fn(),
 }));
 
-// mock FileDropzone — replace drag-drop with a simple text input. partial mock
-// of the whole design-system barrel: the component ships from there now, and
-// every other export in it has to survive the swap.
-vi.mock("@better-giving/ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@better-giving/ui")>();
-  return {
-    ...actual,
-    FileDropzone: ({ onChange, value, label, error, className, ref }: any) => (
-      <div className={className} ref={ref} data-testid="file-dropzone">
+// a text input stands in for the document field: the upload is its own suite's
+vi.mock("#/components/upload/doc-upload", () => ({
+  DocUpload: ({ on_change, value, label, error }: any) => (
+    <div data-testid="doc-upload">
+      <label>
         {label}
         <input
           type="text"
           value={typeof value === "string" ? value : ""}
-          onChange={(e: any) => onChange(e.target.value)}
+          onChange={(e: any) => on_change(e.target.value)}
         />
-        {error && <span className="field-err">{error}</span>}
-      </div>
-    ),
-  };
-});
+      </label>
+      {error && <span className="field-err">{error}</span>}
+    </div>
+  ),
+}));
 
 // --- imports (after mocks hoisted) ---
 
@@ -578,8 +574,8 @@ async function fill_bank(screen: TScreen, holder: string) {
     .getByPlaceholder("DE89370400440532013000")
     .fill("DE89370400440532013000");
 
-  // upload bank statement via mocked FileDropzone
-  const dropzones = screen.getByTestId("file-dropzone");
+  // upload bank statement through the stand-in
+  const dropzones = screen.getByTestId("doc-upload");
   const bank_stmt_dropzone =
     dropzones.elements()[dropzones.elements().length - 1];
   const bank_stmt_input = page
@@ -759,15 +755,19 @@ describe("E2E: non-US path (FSA)", () => {
     await screen.getByLabelText(/registration number/i).fill("abc123xyz");
 
     // fill file dropzones (proof of identity + proof of registration)
-    const dropzones = screen.getByTestId("file-dropzone");
+    const dropzones = screen.getByTestId("doc-upload");
     const poi_dropzone = dropzones.elements()[0];
     const poi_input = page.elementLocator(poi_dropzone).getByRole("textbox");
     await poi_input.fill(doc("passport.pdf"));
     const por_dropzone = dropzones.elements()[1];
     const por_input = page.elementLocator(por_dropzone).getByRole("textbox");
+    const next = screen.getByRole("button", { name: "Continue", exact: true });
+    // Continue waits for a document that is still uploading
+    await por_input.fill("loading");
+    await expect.element(next).toBeDisabled();
     await por_input.fill(doc("registration.pdf"));
 
-    await screen.getByRole("button", { name: "Continue", exact: true }).click();
+    await next.click();
 
     // --- step 4: banking ---
     await expect
@@ -871,7 +871,7 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
       .getByRole("combobox", { name: /state of incorporation/i })
       .click();
     await screen.getByRole("option", { name: "Texas" }).click();
-    const uploads = screen.getByTestId("file-dropzone");
+    const uploads = screen.getByTestId("doc-upload");
     await uploads.nth(0).getByRole("textbox").fill(doc("articles.pdf"));
     await uploads.nth(1).getByRole("textbox").fill(doc("good-standing.pdf"));
     await uploads.nth(2).getByRole("textbox").fill(doc("ein-letter.pdf"));
@@ -947,7 +947,7 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await add.getByLabelText("Title or role").fill("Treasurer");
     await add.getByLabelText("Email").fill("maria@example.com");
     await add
-      .getByTestId("file-dropzone")
+      .getByTestId("doc-upload")
       .getByRole("textbox")
       .fill(doc("id.pdf"));
     await add.getByRole("button", { name: "Save" }).click();
@@ -1066,7 +1066,7 @@ describe("E2E: the documents step is closed to a 501(c)(3)", () => {
 
     // renders rather than redirecting anywhere
     await expect
-      .element(screen.getByText("Proof of registration as a 501(c)(3)"))
+      .element(screen.getByText("Proof of registration"))
       .toBeVisible();
     await expect
       .element(screen.getByText(/bank account currency/i))
@@ -1337,7 +1337,7 @@ describe("E2E: changing the organization type", () => {
     await screen.getByRole("button", { name: /save/i }).click();
 
     await expect
-      .element(screen.getByText("Proof of registration as a 501(c)(3)"))
+      .element(screen.getByText("Proof of registration"))
       .toBeVisible();
 
     const row = await get_reg(id);

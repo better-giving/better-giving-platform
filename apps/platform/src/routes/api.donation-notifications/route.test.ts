@@ -30,7 +30,10 @@ vi.mock("$/pg/queries/campaign", () => ({
   },
 }));
 vi.mock("$/email", () => ({ send_email: send_email_mock }));
-vi.mock("$/env", () => ({ base_url: "https://bg.test" }));
+vi.mock("$/env", () => ({
+  base_url: "https://bg.test",
+  staff_mail: { activity: ["activity@staff.test"], subject_prefix: "[Test]" },
+}));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
   verify_turnstile: verify_turnstile_mock,
@@ -103,8 +106,8 @@ describe("api.donation-notifications recipient identity", () => {
     await invoke(
       post({
         ...notif("AAPL"),
-        // an unauthenticated caller reaches four internal inboxes here, so a
-        // name it supplies is a recipient it invented
+        // staff act on this mail, so it names the recipient on record whatever
+        // the caller sends
         recipient_name: "Totally Real Charity",
         recipient_url: "https://phish.invalid/pay",
       })
@@ -114,6 +117,16 @@ describe("api.donation-notifications recipient identity", () => {
     const d = template_mock.mock.calls[0]![0] as any;
     expect(d.recipient_name).toBe("Freegan Food Foundation");
     expect(d.recipient_url).toBe(`https://bg.test/org/${NPO_ID}`);
+  });
+
+  it("mails the staff who follow activity, under the staff subject", async () => {
+    await invoke(post(notif("AAPL")));
+
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    expect(send_email_mock.mock.calls[0]![0]).toMatchObject({
+      to: ["activity@staff.test"],
+      subject: "[Test] transfer notif",
+    });
   });
 
   it("links a fund recipient to its own page", async () => {
