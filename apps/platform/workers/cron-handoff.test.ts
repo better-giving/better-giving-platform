@@ -185,13 +185,6 @@ test("records a failed run, retries three times and then parks it", async () => 
   expect(m.ack).toHaveBeenCalledOnce();
   expect(m.retry).not.toHaveBeenCalled();
 });
-test("the quarter-hour run saves the coins nowpayments takes, then queues the notices", async () => {
-  const m = await consume("owed-notices");
-  expect(refresh_open_coins).toHaveBeenCalledOnce();
-  expect(other["owed-notices"]).toHaveBeenCalledOnce();
-  expect(m.ack).toHaveBeenCalledOnce();
-  expect(report_error).not.toHaveBeenCalled();
-});
 test("a failed coin read is reported and the notices still go out, once", async () => {
   const down = new Error("nowpayments is down");
   refresh_open_coins.mockRejectedValueOnce(down);

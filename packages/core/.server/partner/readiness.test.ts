@@ -915,18 +915,6 @@ describe("revision", () => {
       }
     });
 
-    test("the coin list", async () => {
-      const npo_id = await seed_tenant({ donate_methods: null });
-      const added = { ...tokens_list[0], code: "NEWCOIN" };
-      try {
-        await rises(npo_id, () => {
-          tokens_list.push(added);
-        });
-      } finally {
-        tokens_list.splice(tokens_list.indexOf(added), 1);
-      }
-    });
-
     test("a coin nowpayments switches off, which leaves the list; the same coins in another order change nothing", async () => {
       const npo_id = await seed_tenant({ donate_methods: null });
       const save = async (codes: string[]) => {

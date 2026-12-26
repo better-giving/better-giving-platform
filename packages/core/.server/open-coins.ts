@@ -22,8 +22,9 @@ export async function refresh_open_coins(db: DbOrTx): Promise<void> {
     .onConflictDoUpdate({ target: config.key, set: { value: codes } });
 }
 
-/** whether a donor can pick a coin now, by the saved list. a custom token is
- * priced elsewhere and always can; so can every coin until a list is saved */
+/** whether a donor can pick a coin now, by the saved list. a custom token isn't
+ * paid through nowpayments, so it is always open; until a list is saved, every
+ * coin is */
 export async function open_coins(db: DbOrTx): Promise<(t: IToken) => boolean> {
   const [row] = await db
     .select({ value: config.value })

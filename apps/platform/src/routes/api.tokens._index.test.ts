@@ -88,7 +88,7 @@ describe("GET /api/tokens", () => {
     await refresh_open_coins(test_db.current!.db as any);
     try {
       const first: IToken[] = await (await list()).json();
-      const searched: IToken[] = await (await list("?q=dogecoin")).json();
+      const searched: IToken[] = await (await list("?q=eth")).json();
 
       // custom tokens always stay, and they sit past the first ten: coins
       // that are off don't use up the ten answered
@@ -101,7 +101,11 @@ describe("GET /api/tokens", () => {
         "REEF-56",
         "REEF-13939",
       ]);
-      expect(searched.map((x) => x.code)).not.toContain("DOGE");
+      expect(searched.map((x) => x.code)).toEqual([
+        "ETH",
+        "KARATE-1",
+        "REEF-1",
+      ]);
     } finally {
       await test_db.current!.db.delete(config);
     }

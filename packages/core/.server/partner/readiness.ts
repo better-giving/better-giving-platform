@@ -163,8 +163,8 @@ export const memo_required_of = (t: IMemoFlags): boolean =>
 
 type IsOpen = Awaited<ReturnType<typeof open_coins>>;
 
-/** the coins checkout's crypto intent takes: an open one, and a custom token
- * only on a chain with a deposit address (api.donation-intents/crypto) */
+/** the open coins, less a custom token on a chain with no deposit address:
+ * checkout's crypto intent refuses it (`$/donation-intents/crypto`) */
 const coins = (is_open: IsOpen) =>
   tokens_list
     .filter((x) => !is_custom(x.id) || is_deposit_chain(x.network))

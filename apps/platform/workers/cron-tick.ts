@@ -124,9 +124,9 @@ export async function run_tick({ job, at }: Tick) {
         import("$/pg/db"),
         import("#/routes/api.cron.owed-notices/handler"),
       ]);
-      // the coins NOWPayments takes ride on this tick. a failed read is only
-      // reported: the saved list stays, the next tick reads again, and the
-      // notices still go out
+      // This tick also saves the coins NOWPayments takes now. A failed refresh
+      // is only reported: the saved list stays, the next tick tries again, and
+      // the notices still go out.
       await refresh_open_coins(db).catch((err) =>
         report_error(err, { where: "open coins" })
       );
