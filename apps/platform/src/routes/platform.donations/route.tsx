@@ -242,7 +242,7 @@ function Row({ payment: c }: { payment: PaymentRow }) {
       </td>
       <td className="font-medium whitespace-nowrap">
         {pledged && !c.amount_base ? (
-          // pledged in shares, with no price until they arrive
+          // pledged in shares, with no price until it is settled
           "—"
         ) : (
           <Money amount={c.amount_base} currency={c.currency} />

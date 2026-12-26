@@ -60,6 +60,7 @@ export interface IFormValues {
    */
   for_donation_id: string;
   /** the donation id of the stock or IRA pledge this money settles. the mail to
-   * staff and the pledge's row in Donations both show it */
+   * staff shows it, and so does the pledge's row in Donations until it is
+   * settled */
   pledge_id: string;
 }

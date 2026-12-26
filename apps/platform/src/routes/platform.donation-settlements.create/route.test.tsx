@@ -92,8 +92,8 @@ function setup(opts?: {
   preview_data?: ISettlementPreview;
   preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
-  /** a pledge is on record that staff haven't settled */
-  pledge_waiting?: boolean;
+  /** a pledge was made on some nonprofit's own site */
+  has_pledges?: boolean;
   /** what the confirm answers instead of recording */
   refusal?: string;
 }) {
@@ -146,7 +146,7 @@ function setup(opts?: {
               preview: null,
               previews: [],
               error: null,
-              pledge_waiting: opts?.pledge_waiting ?? false,
+              has_pledges: opts?.has_pledges ?? false,
             };
           },
           action: async ({ request }) => {
@@ -343,7 +343,7 @@ describe("settlement create — source-specific fields", () => {
       .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
   });
 
-  test("with no pledge waiting, a cheque or a stock gift is asked for none", async () => {
+  test("before any pledge was made, a cheque or a stock gift is asked for none", async () => {
     const { Stub } = setup();
     const screen = await render(
       <Stub initialEntries={["/settlements/create"]} />
@@ -361,7 +361,7 @@ describe("settlement create — source-specific fields", () => {
   test("a pledge needs no nonprofit, asks for the day it was received, and confirms against its own donor", async () => {
     const { Stub, posted, preview_params } = setup({
       fail_first_500: false,
-      pledge_waiting: true,
+      has_pledges: true,
       preview_donor: { name: "Ada Lovelace", email: "ada@example.org" },
     });
     const screen = await render(
@@ -414,7 +414,7 @@ describe("settlement create — source-specific fields", () => {
     const refusal = "Donation pledge-1 is already recorded.";
     const { Stub } = setup({
       fail_first_500: false,
-      pledge_waiting: true,
+      has_pledges: true,
       refusal,
     });
     const screen = await render(

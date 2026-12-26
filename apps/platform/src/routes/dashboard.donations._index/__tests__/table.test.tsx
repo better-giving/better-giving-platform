@@ -111,7 +111,7 @@ describe("my donations — a refunded gift's amount", () => {
 });
 
 describe("my donations: a pledged gift of stock", () => {
-  test("shows no amount until the shares arrive", async () => {
+  test("shows no amount until it is settled", async () => {
     const screen = await render_table([
       row({ status: "intent", via_id: "stocks", amount: 0, usd_value: 0 }),
     ]);

@@ -2308,7 +2308,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
   401: "The API key is missing, malformed or revoked.",
   403: "The person named by `Better-Giving-Member` is not on the site's member list with money access (`member_forbidden`).",
   404: "Nothing matches this request.",
-  409: "The `gift_id` was already used with a different amount, currency, method, donor, authorization or contribution choice (`contribution_offered`).",
+  409: "The `gift_id` was already used with a different amount, currency, method, interval, donor page, donor, authorization or contribution choice (`contribution_offered`), or for a one-time payment.",
   410: "The DAF authorization has expired (`authorization_expired`), or the events cursor is older than the 90 days events are kept or past the newest event (`cursor_expired`, whose `detail` names the newest `seq`).",
   422: "The nonprofit or amount can't take this: `unsupported`, `unprocessable`, `below_minimum` (with `minimum_minor`, unless the payment provider refused the amount: then `detail` carries its refusal) or `above_maximum`.",
   429: "Too many requests. Wait for `Retry-After`, then retry.",
@@ -2320,7 +2320,7 @@ const PARTNER_STATUS_TEXT: Record<number, string> = {
 /** `POST /payments` alone takes a `coin` or a pledge */
 const PAYMENT_STATUS_TEXT: Record<number, string> = {
   ...PARTNER_STATUS_TEXT,
-  409: "The `gift_id` was already used with a different amount, currency, method, coin, ticker, shares, custodian, donor, authorization or contribution choice (`contribution_offered`).",
+  409: "The `gift_id` was already used with a different amount, currency, method, coin, ticker, shares, custodian, donor, authorization or contribution choice (`contribution_offered`), or for a recurring gift.",
   422: "The nonprofit or amount can't take this: `unsupported`, `coin_not_accepted`, `below_minimum` (with `minimum_minor`, unless the payment provider refused the amount: then `detail` carries its refusal) or `above_maximum`.",
 };
 

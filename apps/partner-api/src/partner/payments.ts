@@ -70,7 +70,7 @@ const CLAIM_STALE_MS = 2 * 60 * 1000;
 /** a `gift_id` sent again with another request's body: `fingerprint_of` and
  * `same_choice` say what a body must repeat */
 const GIFT_ID_REUSED =
-  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, donor, authorization or contribution choice.";
+  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, interval, donor page, donor, authorization or contribution choice.";
 
 /** the methods whose session a checkout rail makes: crypto makes its deposit in
  * `./crypto`, and a pledge has no session */

@@ -105,7 +105,7 @@ export function Table({
                   </td>
                   <td>
                     {row.status === "intent" && !row.amount ? (
-                      // pledged in shares, with no price until they arrive
+                      // pledged in shares, with no price until it is settled
                       "—"
                     ) : (
                       <Money

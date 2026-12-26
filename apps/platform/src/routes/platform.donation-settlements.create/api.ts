@@ -14,7 +14,7 @@ import { push_events } from "$/partner/events";
 import {
   type IPledgeRow,
   pledge_get,
-  pledge_waiting,
+  has_pledges,
   settle_pledge,
   settled_pledge,
 } from "$/partner/pledge";
@@ -406,9 +406,9 @@ interface ILoaded {
   error: string | null;
   /** a pledge's, who its receipt goes to */
   donor?: { name: string; email: string };
-  /** read as the dialog opens: the form asks for a pledge only while one is
-   * waiting to be settled */
-  pledge_waiting?: boolean;
+  /** read as the dialog opens: the form asks for a pledge once one was made. a
+   * settled one counts, so that staff can still name it, and be refused */
+  has_pledges?: boolean;
 }
 
 export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
@@ -437,7 +437,7 @@ export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
   if (typeof money === "string") {
     return {
       ...none(bank ? money : null),
-      pledge_waiting: await pledge_waiting(db),
+      has_pledges: await has_pledges(db),
     };
   }
 

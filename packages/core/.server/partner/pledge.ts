@@ -1,5 +1,5 @@
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { BROKERAGE, emails } from "@/constants/common";
 import type { IDonation, IDonationSettled } from "@/donations";
 import type { IMsg } from "@/queue/types";
@@ -64,16 +64,16 @@ export async function pledge_get(
     : null;
 }
 
-/** whether any pledge is still to be settled */
-export async function pledge_waiting(db: DbOrTx): Promise<boolean> {
+/** whether a pledge was ever made. an answer is kept with its donation, so a
+ * claim that has none is no pledge yet */
+export async function has_pledges(db: DbOrTx): Promise<boolean> {
   const [row] = await db
-    .select({ id: donations.id })
+    .select({ id: partner_payments.donation_id })
     .from(partner_payments)
-    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
     .where(
       and(
         inArray(partner_payments.method, [...PLEDGE_METHODS]),
-        eq(donations.status, "intent")
+        isNotNull(partner_payments.response)
       )
     )
     .limit(1);

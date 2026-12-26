@@ -214,9 +214,9 @@ export const partner_payments = pgTable(
       .notNull()
       .references(() => npos.id, { onDelete: "cascade" }),
     gift_id: text("gift_id").notNull(),
-    // hash of the method, currency, four parts, donor email and what the
-    // method adds (a DAF's authorization, a stock's shares): what a repeat must
-    // match
+    // hash of the method, currency, four parts, donor email, what the method
+    // adds (a DAF's authorization, a stock's shares) and a recurring gift's
+    // interval and donor page: what a repeat must match
     fingerprint: text("fingerprint").notNull(),
     method: text("method").notNull(),
     currency: text("currency").notNull(),

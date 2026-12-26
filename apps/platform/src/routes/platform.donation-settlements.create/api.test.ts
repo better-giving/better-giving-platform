@@ -1737,21 +1737,23 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     expect(await dist_rows()).toHaveLength(0);
   });
 
-  test("the form asks for a pledge only while one waits to be settled", async () => {
-    const waiting = async () => (await preview({})).pledge_waiting;
-    // any other gift, unpaid ones too, is no pledge
+  test("the form asks for a pledge once one was made, a settled one included", async () => {
+    const asked = async () => (await preview({})).has_pledges;
+    // a card gift made on a nonprofit's own site is no pledge
     const gift = await seed_gift();
-    await test_db
-      .current!.db.update(donations)
-      .set({ status: "intent" })
-      .where(eq(donations.id, gift));
-    expect(await waiting()).toBe(false);
+    const db = test_db.current!.db;
+    await seed_partner(db, { npo_id: other_npo_id, donation_id: gift });
+    await db.update(partner_payments).set({
+      response: { id: gift, client: { provider: "stripe", token: "secret" } },
+    });
+    expect(await asked()).toBe(false);
 
     const pledge_id = await seed_pledge("ira_qcd");
-    expect(await waiting()).toBe(true);
+    expect(await asked()).toBe(true);
 
+    // whoever settles it next has to be able to name it, to be refused
     await settle({ from: "cheque", pledge_id, received_on: "2026-11-30" });
-    expect(await waiting()).toBe(false);
+    expect(await asked()).toBe(true);
   });
 
   test("the preview names the pledge's donor, and its nonprofit when none is picked", async () => {

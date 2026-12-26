@@ -117,8 +117,8 @@ const sub_line = (text: string) => (
 
 interface IFormProps {
   defaults: IFormValues;
-  /** a stock or IRA pledge is waiting to be settled, so the form can take one */
-  pledge_waiting: boolean;
+  /** a stock or IRA pledge was made, so the form can take one */
+  has_pledges: boolean;
   initial_step?: TBankStep;
   focus_reference?: boolean;
   on_reference_focused?: () => void;
@@ -132,7 +132,7 @@ interface IFormProps {
 
 export function SettleForm({
   defaults,
-  pledge_waiting,
+  has_pledges,
   initial_step = "bank",
   focus_reference = false,
   on_reference_focused,
@@ -446,7 +446,7 @@ export function SettleForm({
               />
             )}
 
-            {pledge_waiting && takes_pledge(from) && (
+            {has_pledges && takes_pledge(from) && (
               <Field
                 {...register("pledge_id")}
                 label="Pledge donation ID"
