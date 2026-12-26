@@ -420,6 +420,9 @@ describe("handle_owed_notice", () => {
     const increase = await mail_text(mails.at(-1));
     expect(increase).toMatch(/has increased/);
     expect(increase).toMatch(/\$84\.00 is now owed/);
+    expect(increase).toMatch(
+      /Total: \$124\.00\s+Already deducted: -\$40\.00\s+Still owed: \$84\.00/
+    );
     expect(increase).not.toMatch(/owed again/);
   });
 

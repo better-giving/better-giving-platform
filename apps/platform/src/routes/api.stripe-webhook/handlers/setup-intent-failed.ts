@@ -19,7 +19,7 @@ export async function handle_setup_intent_failed(
   const x: email.IData = {
     recipient_name: order.to_name,
     donor_first_name: order.from_name?.trim().split(/\s+/)[0] || "Donor",
-    reason: err?.message ?? "Stripe error",
+    reason: err?.message ?? "Our payment processor gave no reason.",
     reference: data.object.id,
   };
   const { node, subject } = email.template(x);

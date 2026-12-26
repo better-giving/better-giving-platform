@@ -1,4 +1,5 @@
 import { tip_notif } from "emails";
+import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
 import type { ITipReceivedPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
@@ -8,7 +9,7 @@ import { to_staff } from "$/staff-mail";
 export async function handle_tip_received(data: ITipReceivedPayload) {
   const { node, subject } = tip_notif.template({
     id: data.id,
-    date: data.date,
+    date: to_pretty_utc(data.date),
     amount: to_amount(
       data.type_tip.input,
       data.type_tip.input_usd,

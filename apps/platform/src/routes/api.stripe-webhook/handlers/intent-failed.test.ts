@@ -1,3 +1,4 @@
+import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -485,5 +486,18 @@ describe("stripe setup_intent.setup_failed → donor email", () => {
 
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(send_email_mock.mock.calls[0]![0].to).toEqual(["ada@example.org"]);
+  });
+
+  it("gives the donor stripe's reason and the setup's id to quote", async () => {
+    const { donation_error } =
+      await vi.importActual<typeof import("emails")>("emails");
+    template_mock.mockImplementationOnce(donation_error.template as any);
+
+    await handle_setup_intent_failed(setup_failed());
+
+    const { node } = send_email_mock.mock.calls[0]![0];
+    const text = await render(node, { plainText: true });
+    expect(text).toContain("mandate refused");
+    expect(text).toContain("Reference: seti_1");
   });
 });

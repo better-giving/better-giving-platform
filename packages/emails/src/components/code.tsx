@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export interface ICode {
-  /** an id, or a link around one */
+  /** the value, or a link around it */
   children: ReactNode;
 }
 

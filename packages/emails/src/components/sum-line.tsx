@@ -8,18 +8,18 @@ type Kind = "name" | "label" | "subtotal" | "total";
 
 export interface ISumLine {
   /**
-   * `name`: the label is a payee.
-   * `label`: the label is our own word for the figure.
+   * `name`: the label in full ink, such as a payee's name.
+   * `label`: the label in the gray of a `KeyValue`'s.
    * `subtotal`, `total`: set under a rule; `total` closes the sum
    */
   kind: Kind;
   label: string;
-  /** what the payee's line is for, under its name */
+  /** what the line is for, under its label */
   note?: string;
-  /** more about the payee, in the same column */
+  /** more about the line, in the label's column */
   detail?: ReactNode;
   value: ReactNode;
-  /** has no line above it to add up, so takes no rule */
+  /** nothing sits between it and its heading, so it takes no rule */
   alone?: boolean;
   /** the figures' shared right edge */
   max_width: number;
@@ -74,7 +74,7 @@ export function SumLine({
             style={{
               ...cell,
               ...label_style[kind],
-              padding: `${top}px 24px 5px 0`,
+              padding: `${top}px 24px ${detail ? 0 : 5}px 0`,
             }}
           >
             {label}
@@ -87,10 +87,10 @@ export function SumLine({
               </>
             )}
             <TextColon />
-            {detail}
           </td>
           <td
             align="right"
+            rowSpan={detail ? 2 : undefined}
             style={{
               ...cell,
               ...value_style[kind],
@@ -103,6 +103,13 @@ export function SumLine({
             {value}
           </td>
         </tr>
+        {/* a row of its own: the text part reads cells in order, so the figure
+            follows its label */}
+        {detail && (
+          <tr>
+            <td style={{ padding: "0 24px 5px 0" }}>{detail}</td>
+          </tr>
+        )}
       </tbody>
     </table>
   );

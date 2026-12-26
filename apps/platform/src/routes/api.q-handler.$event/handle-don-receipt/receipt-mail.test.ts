@@ -109,12 +109,11 @@ describe("donation receipt mail", () => {
     const lines = text.split("\n").filter(Boolean);
     const from = lines.indexOf("GRANT BENEFICIARY");
 
-    expect(lines.slice(from, from + 14)).toEqual([
+    expect(lines.slice(from, from + 13)).toEqual([
       "GRANT BENEFICIARY",
-      "Freegan Food Foundation:",
-      "Program: Pantry",
-      "0.0153 ETH",
+      "Freegan Food Foundation: 0.0153 ETH",
       "approx. 52.31 USD",
+      "Program: Pantry",
       "PAYMENT",
       "Better Giving",
       "Tip: 0.0009 ETH",

@@ -14,9 +14,11 @@ export interface IData {
   recipient_name: string;
   /** the processor's words, or ours when it gave none */
   reason: string;
-  /** the processor's id for the payment, for the donor to quote to us */
+  /** the processor's id for the payment or its setup, for the donor to quote
+   * to us */
   reference?: string;
-  /** a crypto gift too small to process: what came in, and the least we can take */
+  /** a crypto gift too small to process: what came in, and the
+   * processor's minimum for the coin */
   below_minimum?: { paid: IMoney; minimum: IMoney };
 }
 

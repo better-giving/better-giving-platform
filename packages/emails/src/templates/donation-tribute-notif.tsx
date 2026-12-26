@@ -1,6 +1,7 @@
 import { Text } from "react-email";
 import { InlineAmount } from "../components/amount";
 import { PublicLayout } from "../components/public-layout";
+import { TitledMessage } from "../components/quoted-message";
 import type { IAmount, IDonor } from "../types";
 
 export interface IData {
@@ -27,7 +28,11 @@ function Jsx(d: IData) {
         {d.in_honor_of}.
       </Text>
 
-      {d.from_msg && <Text>{d.from_msg}</Text>}
+      {d.from_msg && (
+        <TitledMessage title={`A message from ${from_display}`}>
+          {d.from_msg}
+        </TitledMessage>
+      )}
     </PublicLayout>
   );
 }

@@ -3,7 +3,7 @@ import type { IAmount, IMoney } from "../types";
 import { Chip } from "./chip";
 import { Note } from "./note";
 
-/** a number and its currency, kept on one line */
+/** a number and its currency; a chip stays on its number's line */
 export function Money(m: IMoney) {
   if (m.currency === "USD") return <>{format_value(m)} USD</>;
   return (
@@ -24,7 +24,8 @@ export function InlineMoney(m: IMoney) {
   );
 }
 
-/** an amount in a row of its own, with its worth in dollars under it */
+/** an amount in a row of its own, a non-usd one with its worth in dollars
+ * under it */
 export function Amount(a: IAmount) {
   return (
     <>
@@ -34,7 +35,7 @@ export function Amount(a: IAmount) {
   );
 }
 
-/** an amount in a sentence, with its worth in dollars after it */
+/** an amount in a sentence, a non-usd one with its worth in dollars after it */
 export function InlineAmount(a: IAmount) {
   return (
     <>

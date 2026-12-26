@@ -5,8 +5,9 @@ export interface IChip {
 }
 
 /**
- * a currency code or a stock ticker, tinted so it reads apart from the number
- * beside it. the caller puts a real space before it: the text part has no tint.
+ * a currency code or a stock ticker, tinted so it reads apart from a number
+ * beside it. the caller puts a real space between the two: the text part has
+ * no tint.
  */
 export function Chip({ children }: IChip) {
   return (
