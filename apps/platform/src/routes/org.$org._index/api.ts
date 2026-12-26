@@ -7,7 +7,9 @@ import { org_href } from "#/helpers/org-href";
 import { npo_id } from "#/pages/marketplace/npo-id";
 import { report_error } from "@/errors/report";
 import { type IOrgShape, retired_name } from "@/org-shape";
+import { hosted_site_of } from "$/hosting/public";
 import { pick_layout } from "$/org-layout";
+import { db } from "$/pg/db";
 import {
   campaign_donor_counts,
   campaign_live_for_npo,
@@ -84,6 +86,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       return null;
     });
 
+  // started with the other reads; the page serves without it
+  const site = or_null(hosted_site_of(db, npo.id));
   const funds = reported(get_funds_npo_memberof(npo.id, { published: true }));
   const media = reported(
     npo_media_list(npo.id, {
@@ -161,6 +165,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   let funds_read: Awaited<typeof settled_lists>[0];
   let media_read: Awaited<typeof settled_lists>[1];
   let programs_read: Awaited<typeof settled_lists>[2];
+  let resolved_site: Awaited<typeof site>;
   try {
     [
       campaigns,
@@ -168,18 +173,21 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       registration,
       { messages, messages_next },
       [funds_read, media_read, programs_read],
+      resolved_site,
     ] = await Promise.all([
       campaigns_read,
       donors_read,
       reg_read,
       messages_read,
       settled_lists,
+      site,
     ]);
   } catch (err) {
     // on a non-aborted failure (e.g. campaign_live_for_npo), drain sibling reads
     // before with_db_scope ends the pool so queued queries are not stranded
     if (!request.signal.aborted) {
       await Promise.allSettled([
+        site,
         donors_read,
         reg_read,
         messages_read,
@@ -215,6 +223,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   return data(
     {
       npo: npo_public(npo),
+      /** the nonprofit's own site once hosted and ready; absent otherwise */
+      donate_url: resolved_site?.url,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */

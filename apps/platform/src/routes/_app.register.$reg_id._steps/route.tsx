@@ -13,18 +13,20 @@ export default function Layout() {
 
   return (
     <div className="grid w-full justify-items-center px-5 md:px-0">
-      <div className="w-full md:w-[90%] max-w-250 md:pt-8 grid md:grid-cols-[auto_1fr] bg-card rounded-card border border-hairline">
+      <div className="w-full md:w-[90%] max-w-250 md:pt-6 grid md:grid-cols-[auto_minmax(0,1fr)] bg-card rounded-card border border-hairline">
         <ProgressIndicator
           step={prog.step}
           o_type={reg.o_type}
           classes="md:min-w-48 lg:min-w-62 md:mr-14"
         />
 
-        <div className="grid z-10 w-full px-6 py-8 md:p-0 md:pr-8">
+        <div className="grid z-10 w-full px-4 py-6 sm:px-6 md:p-0 md:pr-8 md:pb-6">
           <Outlet context={user} />
         </div>
-        <IdentitySummary reg={reg} classes="col-span-full md:mt-8" />
-        <Reference id={reg.id} classes="col-span-full" />
+        <div className="col-span-full flex flex-col gap-x-6 gap-y-3 border-t border-hairline p-4 text-sm text-gray-11 sm:px-6 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          <IdentitySummary reg={reg} />
+          <Reference id={reg.id} />
+        </div>
       </div>
     </div>
   );

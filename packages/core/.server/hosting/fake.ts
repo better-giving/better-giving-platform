@@ -27,11 +27,6 @@ export class FakeHosting implements IHostingClient {
   calls: IFakeCall[] = [];
   /** the `connector_key` each tenant was created with */
   stored_connector_keys = new Map<string, string>();
-  /** the `platform_client` each tenant was last sent */
-  stored_platform_clients = new Map<
-    string,
-    NonNullable<IPutTenant["platform_client"]>
-  >();
   /** the `attempt_key` (idempotency key) each tenant was last provisioned with */
   stored_attempt_keys = new Map<string, string>();
   /** the `org` (address and notification email included) each tenant was last
@@ -115,9 +110,6 @@ export class FakeHosting implements IHostingClient {
     this.stored_attempt_keys.set(label, key);
     if (body.connector_key)
       this.stored_connector_keys.set(label, body.connector_key);
-    if (body.platform_client) {
-      this.stored_platform_clients.set(label, body.platform_client);
-    }
     this.stored_orgs.set(label, body.org);
     // mirrors hosting's API: 201 when new or resuming from creating, 200 otherwise
     const answer = { tenant, created: !held || held.state === "creating" };

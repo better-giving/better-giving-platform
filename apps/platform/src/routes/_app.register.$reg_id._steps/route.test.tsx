@@ -92,14 +92,4 @@ describe("registration wizard card at 375", () => {
     const card = document.querySelector<HTMLElement>(".card")!;
     expect(card.getBoundingClientRect().left).toBe(20);
   });
-
-  test("keeps the desktop card's 32px top padding", async () => {
-    await page.viewport(1440, 900);
-    const screen = await render_wizard();
-    await expect.element(screen.getByText("step two")).toBeVisible();
-
-    const card = document.querySelector<HTMLElement>(".rounded-card")!;
-    expect(getComputedStyle(card).paddingTop).toBe("32px");
-    expect(card.getBoundingClientRect().left).toBeGreaterThan(20);
-  });
 });

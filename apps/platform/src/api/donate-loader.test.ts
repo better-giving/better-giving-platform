@@ -37,7 +37,31 @@ vi.mock("#/.server/auth", async () =>
   })
 );
 
-const { loader } = await import("./donate-loader");
+const lookup = vi.hoisted(() => ({ fail: false }));
+vi.mock("$/hosting/public", async (orig) => {
+  const real = await orig<typeof import("$/hosting/public")>();
+  return {
+    ...real,
+    hosted_site_of: (...a: Parameters<typeof real.hosted_site_of>) => {
+      if (lookup.fail) throw new Error("lookup down");
+      return real.hosted_site_of(...a);
+    },
+  };
+});
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("@/errors/report", () => ({ report_error }));
+
+// the donate routes are imported for the loader each takes, not rendered
+vi.mock("remix-client-cache", () => ({
+  CacheRoute: (Component: unknown) => Component,
+  createClientLoaderCache: () => undefined,
+}));
+vi.mock("#/components/donation", () => ({ Steps: () => null }));
+vi.mock("#/routes/donate-widget.$id/content", () => ({
+  Content: () => null,
+}));
+
+const { loader, site_loader } = await import("./donate-loader");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
 let counter = 0;
@@ -92,6 +116,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  lookup.fail = false;
+  report_error.mockClear();
   await test_db.current!.db.delete(hosted_sites);
   await test_db.current!.db.delete(programs);
   await test_db.current!.db.delete(npos);
@@ -232,8 +258,14 @@ describe("donate loader inactive npo", () => {
   });
 });
 
-describe("donate page for a nonprofit with a site", () => {
-  it("renders Platform's page, even when the site is hosted and ready", async () => {
+describe("donate page for a hosted nonprofit", () => {
+  const visit = (id: string) =>
+    site_loader({
+      ...doc_args(new Request(`https://x/donate/${id}`)),
+      params: { id },
+    } as any) as Promise<any>;
+
+  it("redirects to the site once it is hosted and ready", async () => {
     const npo = await seed_npo("Hosted");
     await test_db.current!.db.insert(hosted_sites).values({
       npo_id: npo.id,
@@ -243,6 +275,131 @@ describe("donate page for a nonprofit with a site", () => {
       partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
     });
 
+    const res = await visit(String(npo.id)).catch((r) => r);
+
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "https://hosted-one.better.giving"
+    );
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("keeps a gift to a program on Platform's page, with the program", async () => {
+    const npo = await seed_npo("Hosted Program");
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "hosted-prog",
+      state: "live",
+      ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
+    });
+    const prog = await seed_program(npo.id, "Own Program");
+
+    const res = await site_loader({
+      ...doc_args(new Request(`https://x/donate/${npo.id}?programId=${prog}`)),
+      params: { id: String(npo.id) },
+    } as any);
+
+    expect((res as any).data.program).toMatchObject({ id: prog });
+  });
+
+  it.each([
+    ["deleted", async () => crypto.randomUUID()],
+    [
+      "another nonprofit's",
+      async () => seed_program((await seed_npo("Other")).id, "Other's Program"),
+    ],
+  ])(
+    "redirects to the site when the link's program is %s; the plain loader serves the page",
+    async (_c, program_of) => {
+      const npo = await seed_npo("Hosted No Program");
+      await test_db.current!.db.insert(hosted_sites).values({
+        npo_id: npo.id,
+        label: "hosted-no-prog",
+        state: "live",
+        ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
+      });
+      const prog = await program_of();
+
+      const res: any = await site_loader({
+        ...doc_args(
+          new Request(`https://x/donate/${npo.id}?programId=${prog}`)
+        ),
+        params: { id: String(npo.id) },
+      } as any).catch((r) => r);
+
+      expect(res).toBeInstanceOf(Response);
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe(
+        "https://hosted-no-prog.better.giving"
+      );
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+
+      const plain = await load(npo.id, prog);
+      expect(plain.endow.id).toBe(npo.id);
+      expect(plain.program).toBeUndefined();
+    }
+  );
+
+  it.each([
+    ["not ready", { state: "live" }],
+    ["failed", { state: "failed" }],
+    ["paused", { state: "paused", ready_at: new Date().toISOString() }],
+  ] as const)(
+    "renders Platform's page when the site is %s",
+    async (_c, patch) => {
+      const npo = await seed_npo("Pending");
+      await test_db
+        .current!.db.insert(hosted_sites)
+        .values({ npo_id: npo.id, label: "pending-one", ...patch });
+
+      const res = await visit(String(npo.id));
+
+      expect(res.data.endow.id).toBe(npo.id);
+    }
+  );
+
+  it("renders Platform's page for a nonprofit with no site", async () => {
+    const npo = await seed_npo("Plain");
+
+    expect((await visit(String(npo.id))).data.endow.id).toBe(npo.id);
+  });
+
+  it("renders Platform's page, and reports, when the lookup fails", async () => {
+    const npo = await seed_npo("Lookup");
+    lookup.fail = true;
+
+    expect((await visit(String(npo.id))).data.endow.id).toBe(npo.id);
+    expect(report_error).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the embedded widget's loader on Platform", async () => {
+    const npo = await seed_npo("Widget");
+    await test_db.current!.db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "widget-one",
+      state: "live",
+      ready_at: new Date().toISOString(),
+      partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
+    });
+
     expect((await load(npo.id)).endow.id).toBe(npo.id);
+  });
+});
+
+describe("which loader each donate route takes", () => {
+  it("the donate page takes the one that sends a donor to the hosted site", async () => {
+    const page = await import("#/routes/donate.$id/route");
+
+    expect(page.loader).toBe(site_loader);
+  });
+
+  // a redirect would load the hosted site inside the nonprofit's iframe
+  it("the embedded widget takes the one that stays on Platform", async () => {
+    const widget = await import("#/routes/donate-widget.$id/route");
+
+    expect(widget.loader).toBe(loader);
   });
 });

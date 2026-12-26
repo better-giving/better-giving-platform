@@ -29,6 +29,8 @@ import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+/** the session the mocked auth answers with */
+const account = vi.hoisted(() => ({ session: null as any }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -49,7 +51,7 @@ vi.mock("$/kit/queue", async () =>
 
 // the real middleware is under test; only the session it reads is faked
 vi.mock("#/.server/auth/auth", () => ({
-  auth: { api: { getSession: vi.fn() } },
+  auth: { api: { getSession: vi.fn(async () => account.session) } },
 }));
 vi.mock("#/.server/auth/to-auth", () => ({ to_auth: vi.fn() }));
 vi.mock("#/.server/auth", async () => ({
@@ -66,7 +68,7 @@ vi.mock("#/.server/toast", () => ({
 const review = await import("./api");
 const list = await import("#/routes/admin.$id.campaigns/api");
 const editor = await import("#/routes/admin.$id.campaigns_.$campaign_id/api");
-const { npo_admin_mdlwr, user_ctx } = await import("#/.server/auth");
+const { admin_layout_mdlwr } = await import("#/.server/auth");
 const { sc_create, sc_decline, sc_end_by_npo, sc_send, sc_withdraw } =
   await import("$/pg/queries/supporter-campaign");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
@@ -149,21 +151,20 @@ async function call(
   handlers: { loader: unknown; action: unknown },
   { body, query = "", as = bo, npo_id = npo.id }: ICall = {}
 ): Promise<any> {
-  const context = new RouterContextProvider();
-  context.set(user_ctx, as as any);
+  account.session = { user: as };
   const request = new Request(`http://localhost/admin/${npo_id}${query}`, {
     ...(body && { method: "POST", body: new URLSearchParams(body) }),
   });
   const args = {
     ...doc_args(request),
     params: { id: String(npo_id), campaign_id: id },
-    context,
+    context: new RouterContextProvider(),
   } as any;
   const run = (body ? handlers.action : handlers.loader) as (
     x: unknown
   ) => Promise<unknown>;
   let result: unknown;
-  await npo_admin_mdlwr(args, async () => {
+  await admin_layout_mdlwr(args, async () => {
     result = await run(args);
     return undefined;
   });
