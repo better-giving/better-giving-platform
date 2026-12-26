@@ -82,10 +82,7 @@ export default function SecurityPolicy() {
       <p>
         On our donation form, card and bank payments, Apple Pay, and Google Pay
         are handled by <strong>Stripe</strong>, a{" "}
-        <ExtLink
-          href="https://docs.stripe.com/security"
-          className="link underline"
-        >
+        <ExtLink href="https://docs.stripe.com/security" className="link">
           PCI DSS Level 1-certified
         </ExtLink>{" "}
         processor. Donors enter their card details directly with Stripe, so full
