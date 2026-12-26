@@ -160,7 +160,7 @@ describe("the dashboard shell", () => {
     // the root leaves the room under the phone's bar (`[data-shell-bar]` in
     // packages/ui/src/styles/components.css) and from md there is no bar, so a
     // `scroll-mt-N` adds a gap above the landing. the shared fields
-    // (`ImgEditor`, `FileDropzone`) are also on public pages, so the frame
+    // (`ImgEditor`, `DocUpload`) are also on public pages, so the frame
     // cancels theirs.
     const dashboard_only =
       /^apps\/platform\/src\/routes\/(admin\.\$id|dashboard|platform)[._/]|^apps\/platform\/src\/routes\/_helpers\/owed-history\.tsx$/;

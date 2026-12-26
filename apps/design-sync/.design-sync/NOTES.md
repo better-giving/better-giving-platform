@@ -127,7 +127,7 @@ node .ds-sync/extract-props.mjs      # writes .design-sync/.cache/props.json
 It does three things that matter: filters props by **declaration site** (own API vs the ~218
 attributes inherited from `ComponentProps<"input">`, which are folded into one summary line),
 substitutes generic type parameters with their constraints (`Select<T extends string>` → `string`),
-and expands platform-local aliases (`Classes`, `FileSpec`) structurally, since those names do not
+and expands the platform-local alias `Classes` structurally, since that name does not
 exist in the emitted `.d.ts`. **Re-run it whenever a component's props change.**
 ~19 props across the set still land on `unknown`; that is the accepted residue.
 
@@ -353,8 +353,8 @@ Collected across the fan-out; each was hit at least once while authoring.
   row-span-2`. Deviating collapses the parent grid.
 - `DateRangeField`'s value is a **spread of two arrays**, not a fixed-length pair: an empty
   start with a filled end renders the end date in the start slot.
-- `FileDropzone` treats `value === "loading"` as disabled internally, so its loading and
-  disabled states differ only by the spinner.
+- `FileDropzone` draws a picture only when every `accept` type is `image/`; one other type makes it a
+  document field, which shows a name whatever `file.src` says.
 - `Separator` has no width of its own: it is a `flex` `<p>` whose `::before`/`::after` rules
   are each `w-full`, so a multi-word label gets squeezed onto two lines unless wrapped in
   `whitespace-nowrap`. The app only ever passes `OR`, so it never hit this.

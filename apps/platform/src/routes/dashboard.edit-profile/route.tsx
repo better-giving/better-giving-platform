@@ -1,4 +1,4 @@
-import { Actions, Field, Form, Label } from "@better-giving/ui";
+import { Actions, Field, Form } from "@better-giving/ui";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
@@ -42,26 +42,17 @@ function Page({ loaderData: data }: Route.ComponentProps) {
           });
         })}
       >
-        <Label htmlFor="user-avatar" className="mb-2">
-          Avatar
-        </Label>
         <ImgEditor
-          id="user-avatar"
           ref={rhf.avatar_url.ref}
+          label="Avatar"
+          add="Add photo"
           spec={avatar_spec}
           value={rhf.avatar_url.value}
-          on_change={(v) => {
-            rhf.avatar_url.onChange(v);
-            rhf.trigger("avatar_url");
-          }}
-          on_undo={(e) => {
-            e.stopPropagation();
-            rhf.resetField("avatar_url");
-          }}
-          classes={{
-            container: "mb-4",
-            dropzone: "w-60 aspect-square rounded-full",
-          }}
+          saved={data.db_user.avatar_url ?? ""}
+          on_change={rhf.avatar_url.onChange}
+          // the saved profile resets the form, which would drop a photo sent
+          // while the save is out
+          disabled={fetcher.state !== "idle"}
           error={rhf.errors.avatar_url?.message}
         />
 

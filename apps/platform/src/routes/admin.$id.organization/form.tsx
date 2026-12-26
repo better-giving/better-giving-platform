@@ -229,24 +229,16 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
             required
             error={page.errors.tagline?.message}
           />
-          <label htmlFor="npo-banner" className="label -mb-4">
-            Banner
-          </label>
           <ImgEditor
-            id="npo-banner"
             ref={page.banner.ref}
-            value={page.banner.value}
-            on_change={(val) => {
-              page.banner.onChange(val);
-              // trigger validation - this opts for onChange validation instead of onSubmit
-              page.trigger("image");
-            }}
-            on_undo={(e) => {
-              e.stopPropagation();
-              page.resetField("image");
-            }}
+            label="Banner"
+            required
+            add="Add banner"
             spec={bannerSpec}
-            classes={{ container: "mb-4", dropzone: "w-full aspect-4/1" }}
+            value={page.banner.value}
+            saved={profile.image}
+            on_change={page.banner.onChange}
+            disabled={page.busy}
             error={page.errors.image?.message}
           />
           <p className="label -mb-4">Content</p>
@@ -353,26 +345,16 @@ function OrgGroup({ init, id, base_url, set_prompt }: IOrgGroup) {
       </Modal>
       <Fieldset disabled={form.busy} className="contents">
         <Group title="Organization" heading_level={2}>
-          <label htmlFor="npo-logo" className="label -mb-4" data-required>
-            Logo of your organization
-          </label>
           <ImgEditor
-            id="npo-logo"
             ref={form.logo.ref}
-            value={form.logo.value}
-            on_change={(val) => {
-              form.logo.onChange(val);
-              form.trigger("logo");
-            }}
-            on_undo={(e) => {
-              e.stopPropagation();
-              form.resetField("logo");
-            }}
+            label="Logo of your organization"
+            required
+            add="Add logo"
             spec={logoSpec}
-            classes={{
-              container: "mb-4",
-              dropzone: "w-28 sm:w-48 aspect-square",
-            }}
+            value={form.logo.value}
+            saved={init.logo}
+            on_change={form.logo.onChange}
+            disabled={form.busy}
             error={form.errors.logo?.message}
           />
           <div className="grid gap-1">

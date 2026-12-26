@@ -169,7 +169,6 @@ export function CampaignForm({
     handleSubmit,
     watch,
     trigger,
-    resetField,
     getValues,
     setError,
     clearErrors,
@@ -450,50 +449,34 @@ export function CampaignForm({
         />
       </div>
       <Videos {...(videos as any)} />
-      <div>
-        <p className="label mb-2">Hero</p>
-        <ImgEditor
-          id="campaign-banner"
-          ref={banner.ref}
-          value={banner.value}
-          spec={img_spec([4, 1])}
-          on_change={(v) => {
-            banner.onChange(v);
-            trigger("banner");
-          }}
-          on_undo={(e) => {
-            e.stopPropagation();
-            resetField("banner");
-          }}
-          classes={{ container: "mb-2", dropzone: "aspect-4/1" }}
-          error={errors.banner?.message}
-        />
-        <p className="text-sm text-gray-11">
-          Leave this empty to use the nonprofit image.
-        </p>
-      </div>
-      <div>
-        <p className="label mb-2">Logo</p>
-        <ImgEditor
-          id="campaign-logo"
-          ref={logo.ref}
-          value={logo.value}
-          spec={img_spec([1, 1])}
-          on_change={(v) => {
-            logo.onChange(v);
-            trigger("logo");
-          }}
-          on_undo={(e) => {
-            e.stopPropagation();
-            resetField("logo");
-          }}
-          classes={{ container: "mb-2", dropzone: "aspect-square w-60" }}
-          error={errors.logo?.message}
-        />
-        <p className="text-sm text-gray-11">
-          Leave this empty to use the nonprofit logo.
-        </p>
-      </div>
+      <ImgEditor
+        ref={banner.ref}
+        label="Hero"
+        hint="Leave this empty to use the nonprofit image."
+        add="Add image"
+        spec={img_spec([4, 1])}
+        value={banner.value}
+        saved={init.banner}
+        clearable
+        on_change={banner.onChange}
+        // a new campaign's save moves to another page, and an upload can't
+        // follow it there
+        disabled={fetcher.state !== "idle"}
+        error={errors.banner?.message}
+      />
+      <ImgEditor
+        ref={logo.ref}
+        label="Logo"
+        hint="Leave this empty to use the nonprofit logo."
+        add="Add logo"
+        spec={img_spec([1, 1])}
+        value={logo.value}
+        saved={init.logo}
+        clearable
+        on_change={logo.onChange}
+        disabled={fetcher.state !== "idle"}
+        error={errors.logo?.message}
+      />
       <div>
         <GoalSelector
           value={target_type.value}
