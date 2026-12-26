@@ -1,10 +1,15 @@
+import { data } from "react-router";
 import { resp } from "@/helpers/https";
+import { site_form_of } from "$/hosting/public";
+import { db } from "$/pg/db";
 import { type FormRow, form_get } from "$/pg/queries/form";
 import { npo_get } from "$/pg/queries/npo";
 import type { Route } from "./+types/route";
 
-export const headers: Route.HeadersFunction = () => ({
-  "cache-control": "public, s-maxage=60, stale-while-revalidate=300",
+export const headers: Route.HeadersFunction = ({ loaderHeaders }) => ({
+  "cache-control":
+    loaderHeaders.get("cache-control") ??
+    "public, s-maxage=60, stale-while-revalidate=300",
 });
 
 export interface IRecipient {
@@ -35,6 +40,8 @@ type FormPublic = Pick<
 export interface ILoader extends FormPublic {
   recipient_details: IRecipient;
   base_url: string;
+  /** the address of the hosted site's form to show in place of this one */
+  site_form?: string;
 }
 
 export const loader = async ({ params, url }: Route.LoaderArgs) => {
@@ -44,7 +51,7 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
   const x = await npo_get(form.recipient_npo_id ?? 0);
   if (!x) throw resp.err(404, "recipient not found");
 
-  return {
+  const d: ILoader = {
     id: form.id,
     name: form.name,
     status: form.status,
@@ -65,5 +72,18 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
       donor_address_required: x.donor_address_required,
     },
     base_url: url.origin,
-  } satisfies ILoader;
+  };
+
+  // a form that is off stays off, and a fund's form has no one site to go to
+  const site_form =
+    form.status !== "inactive" && form.recipient_npo_id
+      ? await site_form_of(db, form.recipient_npo_id, form.site_form_id)
+      : null;
+  if (!site_form) return d;
+
+  // never cached: a site that is paused or failed must stop getting donors at once
+  return data(
+    { ...d, site_form },
+    { headers: { "cache-control": "private, no-store" } }
+  );
 };

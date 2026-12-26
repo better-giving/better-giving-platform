@@ -74,6 +74,10 @@ export const hosted_sites = pgTable(
     // the first time the site was ready. unlike `ready_at` it is never cleared,
     // so a later repair does not shut the nonprofit again
     opened_at: timestamptz("opened_at"),
+    // set once the nonprofit's old donation forms are paired with the site's
+    // and the site can show its forms in a frame: from then on the old embed
+    // addresses show the site's form while the site is live and ready
+    forms_moved_at: timestamptz("forms_moved_at"),
     // claimed just before the welcome email is sent, so it is sent once;
     // cleared again if that send fails, whatever the site's state
     welcomed_at: timestamptz("welcomed_at"),

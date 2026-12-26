@@ -44,6 +44,9 @@ export const forms = pgTable(
     program_id: text("program_id"),
     program_name: text("program_name"),
     defaults: jsonb("defaults").$type<Record<string, unknown> | null>(),
+    // the form on the recipient's hosted site that this form's embeds show once
+    // `hosted_sites.forms_moved_at` is set; null is the site's main form
+    site_form_id: text("site_form_id"),
   },
   (t) => [
     check("forms_status_check", sql`${t.status} IN ('active', 'inactive')`),

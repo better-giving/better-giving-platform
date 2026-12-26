@@ -32,7 +32,7 @@ vi.mock("../pg/db", () => ({
 
 import { npo_name_search, npo_search } from "../pg/queries/npo";
 import { create_test_db } from "../pg/test-utils/pglite";
-import { hosted_site_of, hosted_sites_of } from "./public";
+import { hosted_site_of, hosted_sites_of, site_form_of } from "./public";
 
 const db = () => test_db.current!.db;
 
@@ -108,6 +108,34 @@ describe("hosted_site_of", () => {
     expect(await hosted_sites_of(db() as unknown as DbOrTx, [])).toEqual(
       new Map()
     );
+  });
+});
+
+describe("site_form_of", () => {
+  const moved = { ...ready, forms_moved_at: new Date().toISOString() };
+
+  test("old forms that moved show the paired form, or the main one", async () => {
+    const npo = await seed_npo(db(), { registration_number: "F-1" });
+    await site(npo.id, "whales", moved);
+    const of = (id: string | null) =>
+      site_form_of(db() as unknown as DbOrTx, npo.id, id);
+
+    expect(await of("frm_a")).toBe("https://whales.better.giving/forms/frm_a");
+    expect(await of(null)).toBe("https://whales.better.giving/forms/main");
+  });
+
+  test.each([
+    ["no site", undefined],
+    ["a ready site whose old forms have not moved", ready],
+    ["a paused site", { ...moved, state: "paused" }],
+    ["a site being repaired", { ...moved, ready_at: null }],
+  ] as const)("%s leaves the embed on Platform's form", async (_c, patch) => {
+    const npo = await seed_npo(db(), { registration_number: "F-2" });
+    if (patch) await site(npo.id, "nope", patch);
+
+    expect(
+      await site_form_of(db() as unknown as DbOrTx, npo.id, "frm_a")
+    ).toBeNull();
   });
 });
 

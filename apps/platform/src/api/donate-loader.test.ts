@@ -375,7 +375,7 @@ describe("donate page for a hosted nonprofit", () => {
     expect(report_error).toHaveBeenCalledOnce();
   });
 
-  it("leaves the embedded widget's loader on Platform", async () => {
+  it("gives the embedded widget the site's main form once old forms moved", async () => {
     const npo = await seed_npo("Widget");
     await test_db.current!.db.insert(hosted_sites).values({
       npo_id: npo.id,
@@ -385,7 +385,18 @@ describe("donate page for a hosted nonprofit", () => {
       partner_key_id: await seed_site_key(test_db.current!.db, npo.id),
     });
 
-    expect((await load(npo.id)).endow.id).toBe(npo.id);
+    const before = await load(npo.id);
+    expect(before.endow.id).toBe(npo.id);
+    expect(before.site_form).toBeUndefined();
+
+    await test_db
+      .current!.db.update(hosted_sites)
+      .set({ forms_moved_at: new Date().toISOString() })
+      .where(eq(hosted_sites.npo_id, npo.id));
+
+    expect((await load(npo.id)).site_form).toBe(
+      "https://widget-one.better.giving/forms/main"
+    );
   });
 });
 

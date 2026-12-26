@@ -37,6 +37,29 @@ export async function hosted_site_of(
   return row ? to_site(row.label) : null;
 }
 
+/** the address of the site's form that an old embed shows, or null when the
+ * embed shows Platform's own: the nonprofit's old forms have not moved, or its
+ * site is not hosted and ready. `site_form_id` null is the site's main form */
+export async function site_form_of(
+  db: DbOrTx,
+  npo_id: number,
+  site_form_id: string | null
+): Promise<string | null> {
+  const [row] = await db
+    .select({ label: hosted_sites.label })
+    .from(hosted_sites)
+    .where(
+      and(
+        eq(hosted_sites.npo_id, npo_id),
+        is_ready,
+        isNotNull(hosted_sites.forms_moved_at)
+      )
+    );
+  return row
+    ? `${to_site(row.label).url}/forms/${site_form_id ?? "main"}`
+    : null;
+}
+
 /** `hosted_site_of` by the site's label */
 export async function hosted_site_by_label(
   db: DbOrTx,
