@@ -1,6 +1,10 @@
 import { CheckCircle2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher, useNavigate } from "react-router";
+import {
+  type ShouldRevalidateFunction,
+  useFetcher,
+  useNavigate,
+} from "react-router";
 import { RouteModal } from "#/components/route-modal";
 import { humanize } from "@/helpers/decimal";
 import type { Route } from "./+types/route";
@@ -22,6 +26,13 @@ import {
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
+
+/** the dialog reads the preview it confirmed until it closes, and a pledge has
+ * none to load once it is settled */
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  formMethod,
+  defaultShouldRevalidate,
+}) => formMethod !== "POST" && defaultShouldRevalidate;
 
 type Step = "form" | "preview" | "done";
 

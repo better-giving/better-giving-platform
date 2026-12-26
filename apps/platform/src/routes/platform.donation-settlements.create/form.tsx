@@ -448,7 +448,7 @@ export function SettleForm({
                 {...register("pledge_id")}
                 label="Pledge donation ID"
                 sub={sub_line(
-                  "For a stock or IRA gift pledged on a nonprofit's own site: the Donation ID in the email that said it was coming. Leave empty for any other gift."
+                  "For a stock or IRA gift pledged on a nonprofit's own site: the Donation ID in the email that said it was coming, or on its row in Donations under the Awaiting funds status. Leave empty for any other gift."
                 )}
                 placeholder="e.g. 7c3f9a2e-..."
                 classes={{ input: "w-full" }}

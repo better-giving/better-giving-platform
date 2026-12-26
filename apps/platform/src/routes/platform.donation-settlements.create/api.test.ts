@@ -295,7 +295,7 @@ type Fields = {
   net?: string;
   reference?: string;
   for_donation_id?: string;
-  /** the pledge the money settles, with the day it came in */
+  /** the pledge the money settles; `received_on` has no default beside it */
   pledge_id?: string;
   /** a bank gift's; default to today and no receipt, dropped when null */
   received_on?: string | null;
@@ -1573,6 +1573,16 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     return id;
   }
 
+  /** the gifts the settlements page shows */
+  const listed = async () => {
+    const { settlements } = await history(
+      doc_args(
+        new Request("http://localhost/platform/donation-settlements")
+      ) as Parameters<typeof history>[0]
+    );
+    return settlements.map((s) => s.donation_id);
+  };
+
   const site_events = () =>
     test_db
       .current!.db.select({
@@ -1584,13 +1594,15 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
 
   test.each([
     ["stock", "stocks", "1234.50", { gift: 111_105, contribution: 12_345 }],
-    ["ira_qcd", "cheque", "1000", { gift: 90_000, contribution: 10_000 }],
+    ["ira_qcd", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
   ] as const)(
     "a %s pledge settles for what came in, split as pledged: the site is told and the donor gets one receipt",
     async (method, from, net, parts) => {
       const pledge_id = await seed_pledge(method);
       const input = {
         from,
+        // left unpicked, as the form allows for a pledge
+        npo_id: "",
         pledge_id,
         net,
         received_on: "2026-11-30",
@@ -1598,8 +1610,12 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
         key: crypto.randomUUID(),
       };
 
+      expect(await listed()).toEqual([]);
+
       expect(await settle(input)).toEqual({ ok: true });
       expect(await settle(input)).toEqual({ ok: true, replayed: true });
+
+      expect(await listed()).toEqual([pledge_id]);
 
       const [don, ...others] = await dons();
       expect(others).toEqual([]);

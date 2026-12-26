@@ -59,7 +59,7 @@ export interface IFormValues {
    * an employer is asked to quote. never the employer's own new row.
    */
   for_donation_id: string;
-  /** the donation of the stock or IRA pledge this money settles, as the mail
-   * telling staff of it names it */
+  /** the donation id of the stock or IRA pledge this money settles. the mail to
+   * staff and the pledge's row in Donations both show it */
   pledge_id: string;
 }

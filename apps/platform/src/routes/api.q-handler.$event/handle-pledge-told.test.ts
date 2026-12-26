@@ -114,7 +114,7 @@ const STOCK: IPartnerPledge = {
   reference: "Spring Fund",
   ticker: "ACME",
   shares: "10.5",
-  contribution_shares: "0.5",
+  contribution_shares: "0.25",
 };
 
 describe("the mail telling staff a pledge is on its way", () => {
@@ -130,7 +130,7 @@ describe("the mail telling staff a pledge is on its way", () => {
       "River School",
       "ACME",
       "10.5",
-      "Contribution (shares)",
+      "0.25",
       "Dee Ray",
       "dee@example.org",
     ]) {

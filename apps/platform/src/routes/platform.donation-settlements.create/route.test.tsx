@@ -11,7 +11,7 @@ import type { ISettlementPreview } from "./types";
 // so the page's own wiring is what's under test, without the server graph
 vi.mock("./api", () => ({ action: vi.fn(), loader: vi.fn() }));
 
-import Page, { ErrorBoundary } from "./route";
+import Page, { ErrorBoundary, shouldRevalidate } from "./route";
 
 const legacy_preview = {
   npo_name: "Test NPO",
@@ -92,6 +92,8 @@ function setup(opts?: {
   preview_data?: ISettlementPreview;
   preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
+  /** what the confirm answers instead of recording */
+  refusal?: string;
 }) {
   const keys: string[] = [];
   const posted: Record<string, string>[] = [];
@@ -114,11 +116,16 @@ function setup(opts?: {
           path: "create",
           Component: Page as any,
           ErrorBoundary,
+          shouldRevalidate,
           loader: ({ request }) => {
             const sp = new URL(request.url).searchParams;
             const net = Number(sp.get("net"));
             if (net > 0) {
               preview_params.push(Object.fromEntries(sp));
+              // a pledge that is settled has nothing left to preview
+              if (sp.has("pledge_id") && posted.length > 0) {
+                return { preview: null, previews: [], error: "Recorded." };
+              }
               if (opts?.preview_error) {
                 return {
                   preview: null,
@@ -145,6 +152,9 @@ function setup(opts?: {
             if (fail_500) {
               fail_500 = false;
               throw new Response("boom", { status: 500 });
+            }
+            if (opts?.refusal) {
+              return { ok: false as const, error: opts.refusal };
             }
             if (dup_ref) {
               dup_ref = false;
@@ -337,6 +347,10 @@ describe("settlement create — source-specific fields", () => {
     await expect
       .element(screen.getByRole("heading", { name: "New settlement" }))
       .toBeVisible();
+    // an IRA gift comes as a cheque, the method the form opens on
+    await expect
+      .element(screen.getByLabelText("Pledge donation ID"))
+      .toBeVisible();
     await choose_method(screen, "Stocks");
     await expect
       .element(screen.getByText("Date received"))
@@ -356,6 +370,7 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByRole("heading", { name: "Confirm settlement" }))
       .toBeVisible();
     await expect.element(screen.getByText("ada@example.org")).toBeVisible();
+    await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
     expect(preview_params.at(-1)).toMatchObject({
       net: "1234.50",
       pledge_id: "pledge-1",
@@ -367,6 +382,30 @@ describe("settlement create — source-specific fields", () => {
     expect(posted).toMatchObject([
       { from: "stocks", pledge_id: "pledge-1", received_on: "2026-11-30" },
     ]);
+    await expect
+      .element(screen.getByText("Settlement for $1,234.50 to Test NPO"))
+      .toBeVisible();
+  });
+
+  test("a pledge someone else settled first says so, over what was being confirmed", async () => {
+    const refusal = "Donation pledge-1 is already recorded.";
+    const { Stub } = setup({ fail_first_500: false, refusal });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await screen.getByLabelText("Net amount (USD)").fill("1000");
+    await screen.getByLabelText("Reference / Grant ID").fill("Check 12");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+
+    press(screen, "Confirm");
+
+    await expect.element(screen.getByText(refusal)).toBeVisible();
+    await expect.element(screen.getByText("Test NPO")).toBeVisible();
   });
 });
 

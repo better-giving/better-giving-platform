@@ -363,6 +363,21 @@ describe("refunds list — non-stripe donation", () => {
   });
 });
 
+describe("donations list — a pledged gift of stock", () => {
+  it("names the donation staff settle it by, and no amount", async () => {
+    const npo = await seed_npo();
+    const id = await seed_donation(npo.id, npo.name, {
+      donation: { via: "stocks", status: "intent", amount_base: 0 },
+    });
+
+    const screen = await render_list(undefined, "?status=awaiting");
+
+    await expect.element(screen.getByText(id)).toBeVisible();
+    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(4);
+    await expect.element(amount).toHaveTextContent("—");
+  });
+});
+
 describe("refunds list — filtering", () => {
   const seed_three = async () => {
     const npo = await seed_npo();

@@ -33,8 +33,8 @@ const named = v.object({ id: $req, name: $ });
 const origin = v.pipe($req, v.url());
 
 /** a name or code staff read in a mail: never a link, so no `:` or `@`, and no
- * `word.tld` a mail client would make one of ("T. Rowe" keeps its space). an
- * accent is a letter, or a mark (`\p{M}`) typed after one */
+ * `word.tld`, which a mail client turns into one ("T. Rowe" keeps its space).
+ * an accent is a letter, or a mark (`\p{M}`) typed after one */
 const mail_text = v.pipe(
   $req,
   v.maxLength(100),
@@ -101,7 +101,13 @@ export const payment_request = v.object({
   authorized_session_id: v.optional($req),
   stock: v.optional(
     v.object({
-      ticker: v.pipe(v.string(), v.regex(/^[A-Za-z0-9.-]{1,10}$/)),
+      ticker: v.pipe(
+        v.string(),
+        v.regex(
+          /^[A-Za-z0-9.-]{1,10}$/,
+          "Must be 1 to 10 letters, digits, dots or hyphens."
+        )
+      ),
       shares,
       contribution_shares: v.optional(shares),
     })

@@ -8,6 +8,7 @@ import {
   donation_update,
 } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
+import { npo_get_locked } from "../pg/queries/npo";
 import { donations } from "../pg/schema/donation";
 import {
   type IPartnerAmount,
@@ -139,6 +140,8 @@ export async function settle_pledge(
       kind: state?.sttl_id === next.settlement.id ? "replayed" : "closed",
     };
   }
+  // the nonprofit before its site's event, the order every settlement locks in
+  await npo_get_locked(tx, Number(next.to_id));
   await donation_update(tx, next.id, {
     status: next.status,
     amount: next.amount,

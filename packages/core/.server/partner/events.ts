@@ -247,7 +247,8 @@ const whole_of = (parts: IPartnerAmount) =>
   PARTS.reduce((n, k) => n + parts[k], 0);
 
 /** `total` minor units over the four parts in proportion, above the whole as
- * well as under it: what a crypto deposit's value restates them as */
+ * well as under it: what a crypto deposit's value, or what a pledge
+ * brought in, restates them as */
 export function restate_amount(
   parts: IPartnerAmount,
   total: number

@@ -67,6 +67,11 @@ export const DONOR_IP_QUOTA: Quota = { max: 20, window_s: 60 };
 /** a claim with no session after this long belongs to a request that died */
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 
+/** a `gift_id` sent again with another request's body: `fingerprint_of` and
+ * `same_choice` say what a body must repeat */
+const GIFT_ID_REUSED =
+  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, donor, authorization or contribution choice.";
+
 /** the methods whose session a checkout rail makes: crypto makes its deposit in
  * `./crypto`, and a pledge has no session */
 type SessionMethod = Exclude<Method, "crypto" | PledgeMethod>;
@@ -381,10 +386,7 @@ async function claim(
   if (held.fingerprint !== fingerprint || !same_choice(held, req)) {
     return {
       kind: "refused",
-      response: problem("idempotency_conflict", {
-        detail:
-          "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
-      }),
+      response: problem("idempotency_conflict", { detail: GIFT_ID_REUSED }),
     };
   }
   if (held.response) return { kind: "replay", answer: held.response };
@@ -651,10 +653,7 @@ async function create_gift(
   // a gift id already used for another request is a conflict whatever the
   // nonprofit's settings say now, so it is answered before any of them is read
   if (held && (held.fingerprint !== fingerprint || !same_choice(held, req))) {
-    return problem("idempotency_conflict", {
-      detail:
-        "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
-    });
+    return problem("idempotency_conflict", { detail: GIFT_ID_REUSED });
   }
   let voided: IPartnerPaymentAnswer | null = null;
   if (held?.response) {
@@ -1014,8 +1013,9 @@ async function create_gift(
   return send(answer);
 }
 
-/** a pledge's donation and its answer, in one write: no processor is asked, so
- * nothing is left half made */
+/** a pledge's donation and its answer, written in one transaction. no processor
+ * is asked, so a request that dies here leaves only its claim, which the same
+ * request takes over once it is stale */
 async function create_pledge(
   db: Db,
   npo_id: number,

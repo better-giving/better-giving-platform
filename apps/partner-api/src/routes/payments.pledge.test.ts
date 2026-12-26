@@ -7,7 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { BROKERAGE } from "@/constants/common";
+import { BROKERAGE, emails } from "@/constants/common";
 import type { IMsg } from "@/queue/types";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -55,8 +55,11 @@ const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { campaigns } = await import("$/pg/schema/campaign");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
+const { donation_get } = await import("$/pg/queries/donation");
 const { partner_gift_url } = await import("$/pg/queries/partner-payment");
+const { readiness } = await import("$/partner/readiness");
 const { mint_key } = await import("$/partner/keys");
 const { action } = await import("./payments");
 const { action: told_action } = await import("./payments.$id.told");
@@ -80,6 +83,7 @@ beforeEach(async () => {
   await db().delete(rate_limit_windows);
   await db().delete(partner_keys);
   await db().delete(partner_tenants);
+  await db().delete(campaigns);
   await db().delete(npos);
   await db().delete(user);
 });
@@ -102,6 +106,10 @@ const seed = async (
   });
   return { npo, key };
 };
+
+/** Better Giving as the site names it to donors */
+const sponsor_of = async (npo_id: number) =>
+  (await readiness(db() as unknown as Db, npo_id)).sponsor;
 
 const NOTHING = {
   gift: 0,
@@ -164,8 +172,9 @@ const tell = (key: string, id: string) =>
   send(told_action, `payments/${id}/told`, key, { id });
 
 describe("POST /payments, a pledge", () => {
-  test("a stock gift answers where to send the shares, and waits as the donor's gift of stock", async () => {
-    const { key } = await seed();
+  test("a stock gift answers where to send the shares, and is recorded as an unpaid donation with its donor and tribute", async () => {
+    const { npo, key } = await seed();
+    const sponsor = await sponsor_of(npo.id);
 
     const res = await post(
       key,
@@ -180,15 +189,15 @@ describe("POST /payments, a pledge", () => {
       transfer: {
         // no campaign and no `reference`: the nonprofit's name
         reference: "River School",
-        contact_email: expect.stringContaining("@"),
-        ein: expect.any(String),
+        contact_email: emails.hi,
+        ein: sponsor.ein,
         ticker: "ACME",
         shares: "10.5",
         contribution_shares: "0.5",
         deliver_to: BROKERAGE.deliver_to,
         dtc_number: BROKERAGE.dtc,
         account_number: BROKERAGE.account_no,
-        account_name: expect.any(String),
+        account_name: sponsor.legal_name,
       },
     });
     const [don] = await db().select().from(donations);
@@ -212,7 +221,8 @@ describe("POST /payments, a pledge", () => {
   });
 
   test("an ira gift answers who the check is made to, for the gift and the contribution together", async () => {
-    const { key } = await seed();
+    const { npo, key } = await seed();
+    const sponsor = await sponsor_of(npo.id);
 
     const res = await post(key, ira_body({ reference: "Spring Fund" }));
 
@@ -220,12 +230,12 @@ describe("POST /payments, a pledge", () => {
     const { id, transfer } = await res.json();
     expect(transfer).toEqual({
       reference: "Spring Fund",
-      contact_email: expect.stringContaining("@"),
-      ein: expect.any(String),
+      contact_email: emails.hi,
+      ein: sponsor.ein,
       amount_minor: 550_000,
       custodian: "T. Rowe & Co",
-      payee_name: expect.any(String),
-      mailing_address: expect.arrayContaining([expect.any(String)]),
+      payee_name: sponsor.legal_name,
+      mailing_address: sponsor.address,
     });
     const [don] = await db().select().from(donations);
     expect(don).toMatchObject({
@@ -252,12 +262,42 @@ describe("POST /payments, a pledge", () => {
     }
   );
 
+  test("a pledge to a campaign is credited to it, and quotes its name", async () => {
+    const { npo, key } = await seed();
+    const [staff] = await db().select().from(user);
+    await db().insert(campaigns).values({
+      id: "campaign-1",
+      owner_npo_id: npo.id,
+      creator_id: staff!.id,
+      name: "Winter drive",
+      slug: "winter-drive",
+      status: "live",
+    });
+
+    const res = await post(
+      key,
+      ira_body({ campaign: { id: "campaign-1", name: "Winter drive" } })
+    );
+
+    expect(res.status).toBe(200);
+    const { id, transfer } = await res.json();
+    expect(transfer.reference).toBe("Winter drive");
+    expect((await donation_get(id))!.campaign_id).toBe("campaign-1");
+  });
+
+  const STOCK = stock_body().stock;
   test.each([
-    ["stock", { stock: { ticker: "ACME", shares: "11" } }],
-    ["ira_qcd", { custodian: "Another Custodian" }],
+    ["stock", "ticker", { stock: { ...STOCK, ticker: "ACNE" } }],
+    ["stock", "shares", { stock: { ...STOCK, shares: "11" } }],
+    [
+      "stock",
+      "contribution shares",
+      { stock: { ...STOCK, contribution_shares: "1" } },
+    ],
+    ["ira_qcd", "custodian", { custodian: "Another Custodian" }],
   ] as const)(
-    "a repeated %s gift id answers the first pledge, and another gift under it is a conflict",
-    async (method, changed) => {
+    "a repeated %s gift id answers the first pledge, and one with another %s is a conflict",
+    async (method, _, changed) => {
       const { key } = await seed();
       const first = await (await post(key, BODY[method]())).json();
 
@@ -337,7 +377,7 @@ describe("POST /payments, a pledge's gift_url", () => {
   };
 
   test.each(["stock", "ira_qcd"] as const)(
-    "a %s pledge keeps the gift's page on the nonprofit's own site, and never answers it",
+    "a %s pledge stores the gift's page on the nonprofit's own site, and its answer leaves it out",
     async (method) => {
       const key = await seed_with_site();
 
@@ -401,6 +441,17 @@ describe("POST /payments/{id}/told", () => {
 
     expect(retry.status).toBe(200);
     expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  test("a payment that is no pledge is not found, and no one is told", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key, stock_body())).json();
+    await db().update(partner_payments).set({ method: "card" });
+
+    const res = await tell(key, id);
+
+    expect(res.status).toBe(404);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   test("another nonprofit's pledge is not found, and no one is told", async () => {

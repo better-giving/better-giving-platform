@@ -106,7 +106,8 @@ const schema = v.object({
   /**
    * minted by the client when the preview opens, so a confirm whose response
    * was lost replays under the same key. the settlement's ids derive from it,
-   * and the donation's primary key refuses the second write.
+   * and the donation's primary key refuses the second write; a pledge, whose
+   * donation exists already, is known by the settlement id it holds.
    *
    * required, with no server-minted fallback: a key minted here is fresh on
    * every post, so the page that lost its response would settle twice. the
@@ -711,9 +712,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
       );
 
   // a matched gift settles through the same fan-out the queue runs for the gift
-  // itself, so a fund's match reaches each of its active members, and so does a
-  // pledge, whose contribution is split off there. cheque, DAF, stocks and a
-  // match naming no donation keep their single npo destination.
+  // itself, so a fund's match reaches each of its active members. a pledge goes
+  // through it too, so its contribution is split off. every other settlement
+  // keeps its single npo destination.
   //
   // resolved before the transaction opens: it is all reads, and they run on the
   // shared connection rather than the tx handle.
@@ -789,9 +790,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
       return { matched: row, msgs };
     }));
   } catch (err) {
-    // the parent donation row is the transaction's first write and is keyed by
-    // the idempotency key, so a replay fails there and rolls back before any
-    // credit. reported as the success it already was: a refusal sends the admin
+    // the parent donation row is the transaction's first write and, but for a
+    // pledge's, is keyed by the idempotency key, so a replay fails there and
+    // rolls back before any credit. reported as the success it already was: a refusal sends the admin
     // back to preview again under a new key, which settles the money twice.
     if (is_unique_violation(err, "donations_pkey")) {
       return { ok: true as const, replayed: true as const };

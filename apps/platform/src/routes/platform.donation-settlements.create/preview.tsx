@@ -123,6 +123,15 @@ export function Preview({
           />
           <KV label="Email" value={pledge_donor?.email ?? form.donor_email} />
           <KV label="Reference" value={form.reference} />
+          {pledge_donor && (
+            <>
+              <KV label="Received" value={format_iso_day(form.received_on)} />
+              <KV
+                label="Tax receipt"
+                value="Emailed to the donor with this date"
+              />
+            </>
+          )}
         </RecordSection>
 
         {single ? (

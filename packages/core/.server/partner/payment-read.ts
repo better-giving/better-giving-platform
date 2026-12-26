@@ -176,7 +176,8 @@ export async function payment_of(
     net_usd: row.net === null ? null : decimal_str(row.net),
     fees_usd: dist ? fees_of(row) : null,
     // the settlement's date stays put when a refund changes the payment. staff
-    // record a pledge after it arrives, so its own date is the day it did
+    // record a pledge after it arrives, so a pledge takes its donation's date,
+    // which is the day it arrived
     occurred_at: new Date(
       row.settled_on && is_pledge_method(row.method)
         ? row.given_on

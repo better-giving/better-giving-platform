@@ -60,7 +60,7 @@ function Jsx(d: IData) {
           <KeyValue label="Shares" value={d.details.shares} />
           {d.details.contribution_shares && (
             <KeyValue
-              label="Contribution (shares)"
+              label="Of which to Better Giving"
               value={d.details.contribution_shares}
             />
           )}
@@ -73,7 +73,7 @@ function Jsx(d: IData) {
           <KeyValue label="Amount" value={`$${d.details.amount}`} />
           {d.details.contribution && (
             <KeyValue
-              label="Contribution"
+              label="Of which to Better Giving"
               value={`$${d.details.contribution}`}
             />
           )}

@@ -104,16 +104,21 @@ export function Table({
                     )}
                   </td>
                   <td>
-                    <Money
-                      classes={
-                        is_reversed(row.status) || duplicate
-                          ? "line-through text-destructive-subtle-fg"
-                          : ""
-                      }
-                      amount={row.amount}
-                      currency={row.currency}
-                      amount_usd={row.usd_value}
-                    />
+                    {row.status === "intent" && !row.amount ? (
+                      // pledged in shares, with no price until they arrive
+                      "—"
+                    ) : (
+                      <Money
+                        classes={
+                          is_reversed(row.status) || duplicate
+                            ? "line-through text-destructive-subtle-fg"
+                            : ""
+                        }
+                        amount={row.amount}
+                        currency={row.currency}
+                        amount_usd={row.usd_value}
+                      />
+                    )}
                     <p className="text-xs first-letter:uppercase">
                       {row.frequency}
                     </p>
