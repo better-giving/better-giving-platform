@@ -5,6 +5,7 @@ import { useState } from "react";
 import { href } from "react-router";
 import { DONATION_INCREMENTS, logo_url } from "@/constants/common";
 import { report_error } from "@/errors/report";
+import type { ApiErrorBody } from "@/helpers/api-error";
 import { ru_vdec } from "@/helpers/decimal";
 import type { ITokenEstimate } from "@/types/token-estimate";
 import { btn_disp, TokenField, type TTokenState } from "../../../token-field";
@@ -32,10 +33,20 @@ async function search_tokens(
 
 const ESTIMATE_ERROR =
   "Couldn't get a price for this token. Pick it again or choose another.";
+const UNAVAILABLE = "This token isn't available right now. Choose another.";
+
+const estimate_error = async (err: unknown): Promise<string> => {
+  if (!(err instanceof Response)) return ESTIMATE_ERROR;
+  const body: Partial<ApiErrorBody> = await err.json().catch(() => ({}));
+  return body.error?.code === "coin_not_accepted"
+    ? UNAVAILABLE
+    : ESTIMATE_ERROR;
+};
 
 export function Form(props: TMethodState<"crypto">) {
   const { don, don_set } = use_donation();
   const [token_state, set_token_state] = useState<TTokenState>(undefined);
+  const [failure, set_failure] = useState(ESTIMATE_ERROR);
 
   const {
     handleSubmit,
@@ -149,6 +160,7 @@ export function Form(props: TMethodState<"crypto">) {
             ...init_token_option,
             amount: getValues("token.amount"),
           } satisfies ITokenFv);
+          set_failure(await estimate_error(err));
           set_token_state("error");
         }
       }}
@@ -173,7 +185,7 @@ export function Form(props: TMethodState<"crypto">) {
         on_change={(x) => token.onChange({ ...token.value, amount: x })}
         error={
           token_state === "error"
-            ? ESTIMATE_ERROR
+            ? failure
             : errors.token?.amount?.message || errors.token?.id?.message
         }
         label="Donation amount"

@@ -219,6 +219,11 @@ export declare namespace NP {
     }
   }
 
+  /** `GET /v1/currencies`, without `fixed_rate`: lowercase codes */
+  export interface Currencies {
+    currencies: string[];
+  }
+
   /**
    * `GET /v1/estimate`. no field table. the published example's amounts are
    * JSON numbers; the live API quotes the same fields as decimal strings.

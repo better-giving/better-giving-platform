@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ChariotError } from "@better-giving/chariot";
+import { chains } from "@better-giving/crypto";
 import { PayPalApiError } from "@better-giving/paypal";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import Stripe from "stripe";
@@ -205,8 +206,19 @@ async function order_voided(
   return order !== null && order.status === "VOIDED";
 }
 
-const send = (answer: IPartnerPaymentAnswer) =>
-  resp.json(answer, 200, { "cache-control": "no-store" });
+/** a kept answer holds a deposit's network by its code alone: the name is added
+ * on every send, so a replay carries it too */
+const send = ({ deposit, ...answer }: IPartnerPaymentAnswer) =>
+  resp.json(
+    {
+      ...answer,
+      ...(deposit && {
+        deposit: { ...deposit, network_name: chains[deposit.network].name },
+      }),
+    },
+    200,
+    { "cache-control": "no-store" }
+  );
 
 /** the same request is being made right now, or lost its claim to a retry: not
  * a conflict, so a 503 the site retries as it would any provider answer */
