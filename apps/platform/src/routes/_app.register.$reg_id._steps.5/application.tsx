@@ -6,7 +6,6 @@ import type { IReg } from "@/reg";
 import { steps } from "@/reg/routes";
 import { fs_details_type, is_fs_type } from "@/reg/schema";
 import { Group, Item } from "./group";
-import type { submit_action } from "./submit-action";
 
 type Props = {
   reg: IReg;
@@ -17,7 +16,7 @@ type Props = {
 /** what the applicant filled in. every part is ticked: this page can't be
  * reached before they are all complete */
 export function Application({ reg, refusal }: Props) {
-  const fetcher = useFetcher<typeof submit_action>({ key: "reg-sub" });
+  const fetcher = useFetcher({ key: "reg-sub" });
   const is_submitting = fetcher.state !== "idle";
   const refusal_id = useId();
   const editable = reg.status !== "02";

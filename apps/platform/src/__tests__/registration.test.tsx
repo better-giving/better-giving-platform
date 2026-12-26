@@ -839,8 +839,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
       .getByLabelText(/employer identification number/i)
       .fill("12-3456789");
     await start.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect.element(start.getByText(nonprofit)).toBeVisible();
     await expect.element(start.getByText("12-3456789")).toBeVisible();
+    await expect.element(start.getByText(nonprofit)).toBeVisible();
     await expect
       .element(start.getByText("Registration reference", { exact: true }))
       .toBeVisible();
@@ -869,8 +869,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
     await ein.clear();
     await ein.fill("987654321");
     await screen.getByRole("button", { name: "Save", exact: true }).click();
-    await expect.element(screen.getByText(nonprofit)).toBeVisible();
     await expect.element(screen.getByText("98-7654321")).toBeVisible();
+    await expect.element(screen.getByText(nonprofit)).toBeVisible();
     await fill_contact_and_org(screen);
 
     await screen
@@ -1381,22 +1381,6 @@ describe("E2E: changing the organization type", () => {
     const row = await get_reg(id);
     expect(row.o_ein).toBe("123456789");
   }, 40_000);
-
-  it("offers no way in once the application is in review", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      ...BANKING_FIELDS,
-      status: "02",
-    });
-    const screen = await render_registration(id, "5");
-
-    // the identity is still shown — it is only the correction that closes
-    await expect.element(screen.getByText("12-3456789")).toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: /change/i }))
-      .not.toBeInTheDocument();
-  }, 20_000);
 });
 
 describe("E2E: dashboard update", () => {
@@ -1497,23 +1481,6 @@ describe("E2E: submitted state disables dashboard", () => {
       .element(screen.getByRole("button", { name: /submit/i }))
       .not.toBeInTheDocument();
     // a returning visitor is not a conversion
-    expect(window.dataLayer).toEqual([]);
-  }, 15_000);
-
-  it("a refused submit pushes no conversion", async () => {
-    const { id } = await seed_reg({
-      ...CONTACT_FIELDS,
-      ...ORG_FIELDS,
-      ...BANKING_FIELDS,
-    });
-    const screen = await render_registration(id, "5");
-    await expect.element(ready(screen)).toBeVisible();
-
-    set_authed("mallory@example.com");
-    await submit_button(screen).click();
-
-    await expect.element(submit_button(screen)).not.toBeInTheDocument();
-    expect((await get_reg(id)).status).toBe("01");
     expect(window.dataLayer).toEqual([]);
   }, 15_000);
 

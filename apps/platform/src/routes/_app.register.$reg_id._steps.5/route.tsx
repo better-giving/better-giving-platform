@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Outlet, useFetcher } from "react-router";
+import { useFetcher } from "react-router";
 import { step_loader } from "#/pages/registration/data/step-loader";
 import type { IReg } from "@/reg";
 import { all_signed, open_docs, sign_docs } from "@/reg/schema";
@@ -80,15 +80,17 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
           }
         />
       </div>
-      {/** render prompts */}
-      <Outlet />
     </div>
   );
 }
 
+interface IRejection {
+  reg: IReg;
+}
+
 /** staff's words, as the rejection mail quoted them. a saved change reopens the
  * application as a draft and keeps the reason, which the next submit clears */
-function Rejection({ reg }: { reg: IReg }) {
+function Rejection({ reg }: IRejection) {
   const reason = reg.status_rejected_reason?.trim();
   const rejected = reg.status === "04";
   if (!reason) {

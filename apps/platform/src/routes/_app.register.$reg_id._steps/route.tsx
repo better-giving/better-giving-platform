@@ -1,4 +1,9 @@
-import { Outlet, useMatch, useRouteLoaderData } from "react-router";
+import {
+  Outlet,
+  useFetchers,
+  useMatch,
+  useRouteLoaderData,
+} from "react-router";
 import { Facts } from "#/pages/registration/facts";
 import { ProgressIndicator } from "#/pages/registration/progress-indicator";
 import type { Reg$IdData } from "#/pages/registration/types";
@@ -10,10 +15,12 @@ export default function Layout() {
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
   const prog = new Progress(reg, connect_routing);
-  const in_summary = !!useMatch({
-    path: `/register/:reg_id/${steps.summary}`,
-    end: false,
-  });
+  const in_summary = !!useMatch(`/register/:reg_id/${steps.summary}`);
+  const asks_number = !!useMatch(`/register/:reg_id/${steps.fs_docs}`);
+  // read, not held: `useFetcher` here would keep a refusal alive across steps
+  const is_submitting = useFetchers().some(
+    (f) => f.key === "reg-sub" && f.state !== "idle"
+  );
 
   // the summary is the steps in more detail, so it has no stepper beside it
   if (in_summary) {
@@ -24,7 +31,11 @@ export default function Layout() {
             <Outlet context={user} />
           </div>
           {/* starts at the card's text edge */}
-          <Facts reg={reg} classes="mt-6 px-[25px] md:px-[41px]" />
+          <Facts
+            reg={reg}
+            locked={is_submitting}
+            classes="mt-6 px-[25px] md:px-[41px]"
+          />
         </div>
       </div>
     );
@@ -47,6 +58,7 @@ export default function Layout() {
         {/* starts at the card's text edge: from md, the stepper's dots */}
         <Facts
           reg={reg}
+          asks_number={asks_number}
           classes="mt-6 px-[17px] sm:px-[25px] md:pl-[49px] md:pr-8"
         />
       </div>

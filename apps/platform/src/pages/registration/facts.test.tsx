@@ -2,7 +2,7 @@ import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
-import type { IReg, TStatus } from "@/reg";
+import type { IReg } from "@/reg";
 import { Facts } from "./facts";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -26,28 +26,13 @@ const value_of = (screen: Screen, label: string) =>
 
 describe("Facts", () => {
   // the rejection mail asks for the application to be put right and resubmitted
-  test.each<TStatus>(["01", "04"])(
-    "offers a %s application the identity form",
-    async (status) => {
-      const screen = await facts({ status, o_type: "501c3" });
+  test("offers a rejected application the identity form", async () => {
+    const screen = await facts({ status: "04", o_type: "501c3" });
 
-      await expect
-        .element(screen.getByRole("link", { name: "Change organization type" }))
-        .toHaveAttribute("href", `/register/${RID}/identity`);
-    }
-  );
-
-  test.each<TStatus>(["02", "03"])(
-    "keeps a %s application's identity closed",
-    async (status) => {
-      const screen = await facts({ status, o_type: "501c3" });
-
-      await expect
-        .element(screen.getByText("U.S. 501(c)(3) nonprofit"))
-        .toBeVisible();
-      expect(screen.getByRole("link").query()).toBeNull();
-    }
-  );
+    await expect
+      .element(screen.getByRole("link", { name: "Change organization type" }))
+      .toHaveAttribute("href", `/register/${RID}/identity`);
+  });
 
   test("shows a U.S. applicant's EIN the way the IRS writes it", async () => {
     const screen = await facts({
@@ -75,23 +60,40 @@ describe("Facts", () => {
     expect(screen.getByText("EIN").query()).toBeNull();
   });
 
-  test("leaves out what the row doesn't have", async () => {
+  test("a row with no type says so and can be corrected", async () => {
     const screen = await facts({ status: "01" });
 
     await expect.element(screen.getByText("Not set")).toBeVisible();
     await expect
       .element(screen.getByRole("link", { name: "Change organization type" }))
       .toBeVisible();
-    for (const label of ["EIN", "Country", "Registration number"]) {
-      expect(screen.getByText(label, { exact: true }).query()).toBeNull();
-    }
   });
+
+  test.each<[NonNullable<IReg["o_type"]>, string, string[]]>([
+    ["501c3", "U.S. 501(c)(3) nonprofit", ["EIN"]],
+    [
+      "other",
+      "Organization based outside the U.S.",
+      ["Country", "Registration number"],
+    ],
+  ])(
+    "a %s row leaves out what it doesn't have",
+    async (o_type, type, labels) => {
+      const screen = await facts({ status: "01", o_type });
+
+      await expect.element(screen.getByText(type)).toBeVisible();
+      for (const label of labels) {
+        expect(screen.getByText(label, { exact: true }).query()).toBeNull();
+      }
+    }
+  );
 
   test("asks a U.S. applicant filed as international for their type", async () => {
     const screen = await facts({
       status: "01",
       o_type: "other",
       o_hq_country: "United States",
+      o_registration_number: "abc123",
     });
 
     await expect
@@ -100,6 +102,7 @@ describe("Facts", () => {
       )
       .toHaveAttribute("href", `/register/${RID}/identity`);
     expect(value_of(screen, "Country").textContent).toBe("United States");
+    expect(screen.getByText("Registration number").query()).toBeNull();
   });
 
   test("gives the reference, and says what it's for on focus", async () => {

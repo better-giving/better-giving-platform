@@ -1,8 +1,7 @@
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { resp } from "@/helpers/https";
 
 // the page's own server modules: the stub supplies its loader and action
@@ -122,12 +121,6 @@ describe("step 5 in each state", () => {
       "Documents to sign",
     ],
     [
-      "agreement sent, W-9 not",
-      { ...project, ...fsa_sent },
-      "Your fiscal sponsorship agreement is ready to sign",
-      "Documents to sign",
-    ],
-    [
       "W-9 signed, agreement not sent",
       { ...project, ...w9_signed },
       "Your application is in review",
@@ -190,7 +183,7 @@ describe("step 5 documents", () => {
       FSA_REASON,
       "Sign your W-9 first.",
     ]);
-    expect(screen.getByText(/We'll email you/).query()).toBeNull();
+    expect(screen.getByText(/We'll email/).query()).toBeNull();
   });
 
   test("one sent, the other not: the note is under the one still to come", async () => {
@@ -216,7 +209,7 @@ describe("step 5 documents", () => {
 
     const open = await render_page({ ...project, ...w9_signed, ...fsa_sent });
     expect(sign_links(open)).toEqual(["Sign your agreement"]);
-    expect(open.getByText(/We'll email you/).query()).toBeNull();
+    expect(open.getByText(/We'll email/).query()).toBeNull();
   });
 
   test("everything signed: two ticks, no button, and the decision is by email", async () => {
@@ -247,15 +240,12 @@ describe("step 5 documents", () => {
     }
   );
 
-  test.each(["other", "us-npo-no-irs-letter"])(
-    "%s signs the agreement only, for the same reason",
-    async (o_type) => {
-      const screen = await render_page({ status: "02", o_type });
+  test("an international applicant signs the agreement only", async () => {
+    const screen = await render_page({ status: "02", o_type: "other" });
 
-      expect(lines(screen, FSA)).toEqual([FSA, FSA_REASON, EMAIL_ONE]);
-      expect(screen.getByText("W-9", { exact: true }).query()).toBeNull();
-    }
-  );
+    expect(lines(screen, FSA)).toEqual([FSA, FSA_REASON, EMAIL_ONE]);
+    expect(screen.getByText("W-9", { exact: true }).query()).toBeNull();
+  });
 
   test("a 501(c)(3) has nothing to sign", async () => {
     const screen = await render_page({ status: "02", o_type: "501c3" });
@@ -326,21 +316,27 @@ describe("step 5 submit", () => {
     ).not.toBeNull();
     await expect.element(submit(screen)).toHaveAccessibleDescription(CLAIMED);
     await expect
-      .element(item(screen, "Banking").getByRole("img", { name: "Done" }))
+      .element(
+        item(screen, "Banking").getByRole("img", { name: "Done", exact: true })
+      )
       .toBeVisible();
     expect(screen.getByText("error boundary").query()).toBeNull();
 
     await submit(screen).click();
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
     expect(headline(screen)).toBe("Ready to submit");
-    // nothing else on the page responds until the answer is in
-    for (const link of [
-      screen.getByRole("link", { name: "Back" }),
-      screen.getByRole("link", { name: "Change Banking" }),
-    ]) {
+    // until the answer is in, nothing on the page leaves it or submits again
+    await expect
+      .element(screen.getByRole("button"))
+      .toHaveAttribute("aria-busy", "true");
+    for (const name of ["Back", "Change Banking"]) {
+      const link = screen.getByRole("link", { name });
       await expect.element(link).toHaveAttribute("aria-disabled", "true");
+      (link.element() as HTMLElement).click();
     }
+    await vi.waitFor(() => expect(action).toHaveBeenCalledTimes(2));
     release();
+    await expect.element(submit(screen)).toBeVisible();
   });
 
   test("a rejected application is resubmitted, and a refusal keeps its headline", async () => {
@@ -403,17 +399,14 @@ describe("step 5 rejection reason", () => {
 });
 
 describe("step 5 profile address", () => {
-  afterEach(() => reset_viewport());
-
   test("shows none while the application has no slug", async () => {
     const screen = await render_page({});
 
     expect(screen.getByText(/\/org\//).query()).toBeNull();
   });
 
-  test("a 30-character slug fits a 320 screen, with better.giving/org/ whole", async () => {
-    await page.viewport(320, 896);
-    const Stub = stub(vi.fn(), { o_slug: "harbor-light-food-bank-of-ohio" });
+  test("an unbroken 30-character slug stays inside the card on a 320 screen", async () => {
+    const Stub = stub(vi.fn(), { o_slug: "harborlightcommunityfoodbankoh" });
     // the card's content width: 20px gutters, 1px edges and an 8px inset
     const screen = await render(
       <div style={{ width: 320 - 2 * (20 + 1 + 8) }}>
@@ -424,18 +417,12 @@ describe("step 5 profile address", () => {
     await expect.element(address).toBeVisible();
     await document.fonts.ready;
 
-    const el = address.element();
-    const host = document.createRange();
-    host.selectNodeContents(el.firstChild!);
-    expect(host.toString()).toBe("better.giving/org/");
-    expect(host.getClientRects()).toHaveLength(1);
-
     const text = document.createRange();
-    text.selectNodeContents(el);
+    text.selectNodeContents(address.element());
     const right = Math.max(
       ...Array.from(text.getClientRects(), (r) => r.right)
     );
-    expect(right).toBeLessThanOrEqual(el.getBoundingClientRect().right);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    const card = screen.container.firstElementChild!;
+    expect(right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
   });
 });

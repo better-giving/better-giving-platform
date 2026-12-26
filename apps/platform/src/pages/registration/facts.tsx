@@ -1,7 +1,7 @@
 import { ein } from "@better-giving/ui/masks";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { CircleHelp } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { href, NavLink } from "react-router";
 import type { IReg } from "@/reg";
 import {
@@ -13,14 +13,24 @@ import {
 
 type Props = {
   reg: IReg;
+  /** the application is being submitted: Change doesn't respond */
+  locked?: boolean;
+  /** the step on screen has the registration number in its form */
+  asks_number?: boolean;
   classes?: string;
 };
 
-/** what the applicant registered as, which the wizard never asks again, and
- * the reference that brings them back. stored rows exist with no identity and
- * even with no type at all, so every part of it is allowed to be missing —
- * what must always be reachable is the way to correct it. */
-export function Facts({ reg, classes = "" }: Props) {
+/** what the applicant registered as, and the reference that brings them back.
+ * no step asks for the organization type again, and stored rows exist with no
+ * identity and even with no type at all, so every part of it is allowed to be
+ * missing — what must always be reachable is the way to correct it. */
+export function Facts({
+  reg,
+  locked = false,
+  asks_number = false,
+  classes = "",
+}: Props) {
+  const help_id = useId();
   const choose = needs_us_choice(reg);
   const international = reg.o_type === "other";
   const identity = href("/register/:reg_id/identity", { reg_id: reg.id });
@@ -42,6 +52,8 @@ export function Facts({ reg, classes = "" }: Props) {
               <NavLink
                 to={identity}
                 aria-label="Change organization type"
+                aria-disabled={locked}
+                onClick={(e) => locked && e.preventDefault()}
                 className={`link md:ml-2 max-md:mt-1 max-md:block max-md:w-fit ${hit_area}`}
               >
                 Change
@@ -58,33 +70,43 @@ export function Facts({ reg, classes = "" }: Props) {
       {international && reg.o_hq_country && (
         <Fact label="Country">{reg.o_hq_country}</Fact>
       )}
-      {international && !choose && reg.o_registration_number && (
-        <Fact label="Registration number" mono>
-          {/* stored in lowercase */}
-          {reg.o_registration_number.toUpperCase()}
-        </Fact>
-      )}
+      {international &&
+        !choose &&
+        !asks_number &&
+        reg.o_registration_number && (
+          <Fact label="Registration number" mono>
+            {/* stored in lowercase */}
+            {reg.o_registration_number.toUpperCase()}
+          </Fact>
+        )}
       <Fact
         label="Registration reference"
         mono
         help={
-          <Tooltip
-            tip={
-              <Content className="text-xs max-w-xs">
-                Enter this reference on the registration page to resume your
-                application.
-                <Arrow />
-              </Content>
-            }
-          >
-            <button
-              type="button"
-              aria-label="What is this?"
-              className={`rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 ${hit_area}`}
+          <>
+            <Tooltip
+              tip={
+                <Content className="text-xs max-w-xs">
+                  {reference_help}
+                  <Arrow />
+                </Content>
+              }
             >
-              <CircleHelp className="icon-sm" />
-            </button>
-          </Tooltip>
+              <button
+                type="button"
+                aria-label="What is this?"
+                aria-describedby={help_id}
+                className={`rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 ${hit_area}`}
+              >
+                <CircleHelp className="icon-sm" />
+              </button>
+            </Tooltip>
+            {/* the tip is mounted only while open: this describes the button
+              when it is closed */}
+            <span id={help_id} hidden>
+              {reference_help}
+            </span>
+          </>
         }
       >
         {reg.id}
@@ -92,6 +114,9 @@ export function Facts({ reg, classes = "" }: Props) {
     </dl>
   );
 }
+
+const reference_help =
+  "Enter this reference on the registration page to resume your application.";
 
 /** a 44px target around a control the size of its text */
 const hit_area =
