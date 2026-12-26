@@ -95,6 +95,7 @@ async function alert_held(el: Extract<GrantEligibility, { status: "held" }>) {
   try {
     const repair = hold.status === "awaiting_repair";
     const bounced = hold.status === "bounced";
+    const charged_back = bounced && hold.wise_state === CHARGED_BACK;
     const returned =
       repair || bounced ? null : await npo_returned_payouts(npo.id);
     await aws_monitor.send_alert({
@@ -102,22 +103,24 @@ async function alert_held(el: Extract<GrantEligibility, { status: "held" }>) {
       from: fn,
       title: `Grants held for npo:${npo.id}: ${npo.name}`,
       body: repair
-        ? "its last transfer came back but which payouts it covered is unclear, so nothing more is sent until ops repairs the settlement and a new bank account is approved and made its default. if a new account lifts the hold first, the repair is still pending"
-        : bounced && hold.wise_state === CHARGED_BACK
-          ? "its last transfer was charged back, so nothing more is sent until a new bank account is approved and made its default. nothing was credited and the payouts stay bounced: resolve them by hand (do not cancel, settle or return them before a different account is approved: that ends the hold, so the next run pays the npo's other pending payouts to that account)"
+        ? "a transfer to it came back but which payouts it covered is unclear, so nothing more is sent until a different bank account is made its default. that does not repair the settlement: its payouts are not credited or sent again until ops repairs it with the steps in the alert titled Wise transfer returned, payouts' owner unclear"
+        : charged_back
+          ? "a transfer to it was charged back, so nothing more is sent until a different bank account is made its default. nothing was credited and the payouts stay bounced: resolve them with the steps in the alert titled Wise transfer charged_back. if the money did not reach the npo, it is still owed: never cancel the payouts"
           : bounced
-            ? "its last transfer bounced (Wise may still deliver it late or refund it), so nothing more is sent until a new bank account is approved and made its default, or Wise delivers it. if Wise refunds it, the payouts become returned and go out once a new account is approved"
-            : "its last transfer came back, so nothing more is sent until a new bank account is approved and made its default; the returned payouts then go out with the next run",
+            ? "a transfer to it bounced (Wise may still deliver it late or refund it), so nothing more is sent until a different bank account is made its default, or Wise delivers it. if Wise refunds it, the payouts become returned and go out once a different account is its default"
+            : "a transfer to it came back, so nothing more is sent until a different bank account is made its default. any payouts still returned then go out with the next run",
       fields: [
         {
           name: "returned",
           value: repair
             ? "awaiting repair: nothing credited yet"
-            : bounced
-              ? "bounced: not credited unless Wise refunds it"
-              : returned
-                ? `${returned.count} payout(s), ${returned.total}`
-                : "none left",
+            : charged_back
+              ? "charged back: not credited"
+              : bounced
+                ? "bounced: not credited unless Wise refunds it"
+                : returned
+                  ? `${returned.count} payout(s), ${returned.total}`
+                  : "none left",
         },
         { name: "pending", value: total.toString() },
         { name: "settlement", value: hold.settlement_id },

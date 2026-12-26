@@ -1712,7 +1712,7 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer the bank sent back, waiting for a newer approved bank account; `latest_date` is the latest such payout's own `date`. Null when none.",
+        "Payouts whose transfer the bank sent back, waiting for a different bank account to be approved or made the default; `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,

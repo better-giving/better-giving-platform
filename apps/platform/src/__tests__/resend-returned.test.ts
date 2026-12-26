@@ -492,8 +492,10 @@ describe.each([
     await handle({ npo_id });
 
     const [alert] = send_alert.mock.calls[0]!;
-    expect(alert.title).toBe(`Grants still held for npo:${npo_id}`);
-    expect(alert.body).toMatch(/predates the returned transfer/);
+    expect(alert.title).toBe(`Grants held for npo:${npo_id}`);
+    expect(alert.body).toMatch(
+      /predates the returned transfer.*make a different account the npo's default/
+    );
     expect(sent_mail).toHaveLength(1);
   });
 
