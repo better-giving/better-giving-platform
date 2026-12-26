@@ -182,7 +182,7 @@ describe("grants schedule notice", () => {
     await expect(index({ require_delivery: true })).resolves.toBe("empty");
     expect(send_mail).not.toHaveBeenCalled();
   });
-  test("reports a sent notice only after the mail provider accepts it", async () => {
+  test("mails the grants staff under the staff subject, and reports it sent once the mail provider accepts it", async () => {
     await seed_npo("Pending", { amount: 100 });
     await expect(index({ require_delivery: true })).resolves.toBe("sent");
     expect(send_mail).toHaveBeenCalledOnce();

@@ -147,8 +147,8 @@ export const staff_mail = {
   /** the grants run's schedule */
   grants: addresses("STAFF_GRANTS_EMAILS", process.env.STAFF_GRANTS_EMAILS),
   /** employer match claims filed or refunded, a copy of a nonprofit's gift
-   * notice and of every owed notice, and the receipt of a gift whose donor's
-   * address never came */
+   * notice and of every owed notice, and the receipt and match mails of a gift
+   * whose donor's address never came */
   inbox: addresses("STAFF_INBOX_EMAILS", process.env.STAFF_INBOX_EMAILS),
   subject_prefix: process.env.STAFF_SUBJECT_PREFIX?.trim() || undefined,
 } as const;
