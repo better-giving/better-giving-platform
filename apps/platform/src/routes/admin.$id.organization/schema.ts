@@ -1,6 +1,7 @@
 import type { ImageMIMEType } from "@better-giving/ui";
 import * as v from "valibot";
-import { type ImgSpec, img_output } from "#/components/img-editor";
+import type { ImgSpec } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 import { richtext_content } from "#/types/components";
 import {
   $,
@@ -13,8 +14,8 @@ import {
 } from "@/npo/schema";
 
 export const VALID_MIME_TYPES: ImageMIMEType[] = [
-  "image/jpeg",
   "image/png",
+  "image/jpeg",
   "image/webp",
   "image/svg+xml",
 ];
@@ -22,18 +23,18 @@ export const VALID_MIME_TYPES: ImageMIMEType[] = [
 export const MAX_CHARS = 4000;
 
 export const logoSpec: ImgSpec = {
-  type: VALID_MIME_TYPES,
+  types: VALID_MIME_TYPES,
   aspect: [1, 1],
   max_size: 4e6,
 };
 export const bannerSpec: ImgSpec = {
-  type: VALID_MIME_TYPES,
+  types: VALID_MIME_TYPES,
   aspect: [4, 1],
   max_size: 4e6,
 };
 
 export const schema = v.object({
-  logo: img_output({ required: true }),
+  logo: upload_value({ required: true }),
   name: $req,
   registration_number: reg_number,
   endow_designation: org_designation,
@@ -64,7 +65,7 @@ export const fields = [
 export const profile_schema = v.object({
   overview: richtext_content({ maxChars: MAX_CHARS, required: true }),
   tagline: v.pipe($req, v.maxLength(140, "max length is 140 chars")),
-  image: img_output({ required: true }),
+  image: upload_value({ required: true }),
   social_media_urls: social_media_urls,
   published: v.boolean(),
 });

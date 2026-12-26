@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { target } from "#/components/goal-selector";
-import { img_output } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 import { video } from "#/pages/funds/common/videos";
 import { richtext_content } from "#/types/components";
 import { slug } from "@/npo/schema";
@@ -18,8 +18,8 @@ export const schema = v.object({
   slug,
   target,
   videos: v.array(video),
-  banner: img_output({ required: true }),
-  logo: img_output({ required: true }),
+  banner: upload_value({ required: true }),
+  logo: upload_value({ required: true }),
   increments: v.pipe(
     v.array(increment),
     v.maxLength(

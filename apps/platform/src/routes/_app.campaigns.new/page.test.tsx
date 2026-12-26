@@ -499,6 +499,63 @@ describe("writing the page", () => {
   });
 });
 
+describe("the photo", () => {
+  const PHOTO = "https://uploads.example/van-0123456789abcdef.png";
+  const pick = async (bytes = 3) =>
+    userEvent.upload(
+      await vi.waitFor(() => {
+        const input = document.querySelector("input[type='file']");
+        if (!input) throw new Error("no photo field");
+        return input;
+      }),
+      new File([new Uint8Array(bytes)], "van.png", { type: "image/png" })
+    );
+
+  it("Save and Change nonprofit wait for a photo that is uploading, and Save then stores it", async () => {
+    let arrive!: (res: Response) => void;
+    const upload = new Promise<Response>((resolve) => {
+      arrive = resolve;
+    });
+    const sent = vi.spyOn(window, "fetch").mockReturnValue(upload);
+    onTestFinished(() => sent.mockRestore());
+    await open(EDIT);
+    await pick();
+    await expect.element(button("Cancel")).toBeVisible();
+
+    // a held press: playwright's own click waits out aria-disabled
+    for (const name of ["Save", "Change nonprofit"]) {
+      await expect.element(button(name)).toHaveAttribute("aria-disabled");
+      (button(name).element() as HTMLElement).click();
+    }
+    await expect.element(button("Cancel")).toBeVisible();
+    expect(server.answer).not.toHaveBeenCalled();
+
+    arrive(Response.json({ url: PHOTO }));
+    await expect.element(button("Replace Photo")).toBeVisible();
+    await button("Save").click();
+    await expect.poll(() => server.answer.mock.calls).toHaveLength(1);
+    expect(server.answer.mock.calls[0]?.[0]).toMatchObject({
+      intent: "save",
+      page: { banner: PHOTO },
+    });
+  });
+
+  it("a refused photo doesn't take the focus from the field that stops the send", async () => {
+    await open(EDIT);
+    await expect.element(field("Name")).toBeVisible();
+    await page.getByText("Set my own goal", { exact: true }).click();
+    await pick(5e6);
+    await expect
+      .element(page.getByText("van.png is 5 MB, over the 4 MB limit."))
+      .toBeVisible();
+
+    await button("Send for approval").click();
+
+    await expect.element(page.getByLabelText("Amount to raise")).toHaveFocus();
+    expect(server.answer).not.toHaveBeenCalled();
+  });
+});
+
 describe("a live campaign", () => {
   it("can be sent only while something differs", async () => {
     server.stored = { live: true };
