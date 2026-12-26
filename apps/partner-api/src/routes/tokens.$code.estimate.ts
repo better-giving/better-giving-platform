@@ -16,8 +16,13 @@ export const loader = partner_route(
     const live = await open_key(db, request, "read", context);
     if (live instanceof Response) return live;
     const estimate = await token_estimate(params.code);
-    if (!estimate) {
+    if (estimate === "not_found") {
       return problem("not_found", { detail: "No token has this code." });
+    }
+    if (estimate === "coin_not_accepted") {
+      return problem("coin_not_accepted", {
+        detail: `${params.code} can't be paid right now. Choose another coin.`,
+      });
     }
     return resp.json(estimate, 200, { "cache-control": ESTIMATE_CACHE });
   }
