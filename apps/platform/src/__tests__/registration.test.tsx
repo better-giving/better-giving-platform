@@ -970,10 +970,8 @@ describe("E2E: u.s. fiscal sponsorship paths", () => {
 
     const w9 = await open_doc(reference, "w9");
     await w9.getByRole("link", { name: "Complete W-9" }).click();
-    // nothing else is open until staff send it
-    await expect
-      .element(w9.getByText(/We'll email you when there's a document/))
-      .toBeVisible();
+    // the agreement isn't open until staff send it
+    await expect.element(w9.getByText(/We have your signed W-9/)).toBeVisible();
     expect(await get_reg(reference)).toMatchObject({
       o_w9_doc_eid: "doc-group-1",
       fsa_released_at: null,
