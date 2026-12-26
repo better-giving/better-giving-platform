@@ -1,15 +1,19 @@
-import type { IAmount } from "./types";
+import type { IAmount, IMoney } from "./types";
 
+/** usd shown with fixed 2-decimal cents; non-usd denoms keep their pre-rounded
+ * precision (crypto amounts must not be forced to 2 decimals) */
+export const format_value = ({ value, currency }: IMoney): string =>
+  currency === "USD" ? value.toFixed(2) : `${value}`;
+
+/** "approx. 52.31 USD": what a non-usd amount is worth */
+export const approx_usd = ({ value_usd }: IAmount): string =>
+  `approx. ${value_usd.toFixed(2)} USD`;
+
+/** an amount as plain text, for a subject. a body uses `components/amount` */
 export function format_amount(amount: IAmount): string {
-  // usd shown with fixed 2-decimal cents; non-usd denoms keep their pre-rounded
-  // precision (crypto amounts must not be forced to 2 decimals).
-  const value =
-    amount.currency === "USD" ? amount.value.toFixed(2) : `${amount.value}`;
-  const primary = `${value} ${amount.currency}`;
-  if (amount.currency === "USD") {
-    return primary;
-  }
-  return `${primary} (approx. ${amount.value_usd.toFixed(2)} USD)`;
+  const primary = `${format_value(amount)} ${amount.currency}`;
+  if (amount.currency === "USD") return primary;
+  return `${primary} (${approx_usd(amount)})`;
 }
 
 export const plural = (n: number, unit: string) =>

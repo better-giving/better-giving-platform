@@ -16,12 +16,11 @@ export async function handle_setup_intent_failed(
   const err = data.object.last_setup_error;
   if (err?.type === "card_error") return; // already handled in frontend
 
-  const message = `Setup Intent ID ${data.object.id} failed due to: ${err?.message ?? "Stripe error"}`;
-
   const x: email.IData = {
     recipient_name: order.to_name,
     donor_first_name: order.from_name?.trim().split(/\s+/)[0] || "Donor",
-    error_message: message,
+    reason: err?.message ?? "Stripe error",
+    reference: data.object.id,
   };
   const { node, subject } = email.template(x);
 

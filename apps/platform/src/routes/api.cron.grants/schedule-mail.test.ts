@@ -66,13 +66,21 @@ const row_cells = (text: string, first: string) =>
     ?.trim()
     .split(/\s{2,}/);
 
+/** the two text lines under a grant's name, split on the column gutter: its id
+ * and effect, then its figures */
+const grant_cells = (text: string, name: string) => {
+  const lines = text.split("\n").map((l) => l.trim());
+  const at = lines.indexOf(name) + 1;
+  return at && lines.slice(at, at + 2).map((l) => l.split(/\s{2,}/));
+};
+
 beforeEach(() => {
   send_mail.mockReset();
   send_mail.mockResolvedValue({ messageId: "<m@bg>", response: "250 ok" });
 });
 
 describe("grants schedule text part", () => {
-  test("each grant is its own line with its cells apart", async () => {
+  test("each grant is its own lines with its cells apart", async () => {
     const text = await sent_text({
       rows: [
         {
@@ -90,19 +98,13 @@ describe("grants schedule text part", () => {
       low_balance: false,
     });
 
-    expect(row_cells(text, "12")).toEqual([
-      "12",
-      "Save The Rainforest",
-      "$1,234.57",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Save The Rainforest")).toEqual([
+      ["ID 12", "pass"],
+      ["$1,234.57", "$50.00"],
     ]);
-    expect(row_cells(text, "7")).toEqual([
-      "7",
-      "River Trust",
-      "$20.00",
-      "$50.00",
-      "skipped",
+    expect(grant_cells(text, "River Trust")).toEqual([
+      ["ID 7", "skipped"],
+      ["$20.00", "$50.00"],
     ]);
   });
 
@@ -134,14 +136,9 @@ describe("grants schedule text part", () => {
       low_balance: false,
     });
 
-    expect(row_cells(text, "12")).toEqual([
-      "12",
-      "Save The Rainforest",
-      "$500.00",
-      "−$93.20",
-      "$406.80",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Save The Rainforest")).toEqual([
+      ["ID 12", "pass"],
+      ["$500.00", "−$93.20", "$406.80", "$50.00"],
     ]);
     expect(row_cells(text, "don-owed")).toEqual(["don-owed", "12", "−$93.20"]);
     expect(row_cells(text, "don-credited")).toEqual([
@@ -156,17 +153,12 @@ describe("grants schedule text part", () => {
       schedule([pass_row, wire_row(1293826, "SXM Paws", 4200)])
     );
 
-    expect(text).toContain("Manual wires: $4,200.00 · 1 nonprofit");
+    expect(text).toMatch(/Manual wires: \$4,200\.00\s+1 nonprofit\n/);
     expect(text).toContain(LEGEND_NET);
     expect(text).not.toContain(LEGEND_GROSS);
-    expect(row_cells(text, "1293826")).toEqual([
-      "1293826",
-      "SXM Paws",
-      "$4,812.40",
-      "−$612.40",
-      "$4,200.00",
-      "$100.00",
-      "manual wire",
+    expect(grant_cells(text, "SXM Paws")).toEqual([
+      ["ID 1293826", "manual wire"],
+      ["$4,812.40", "−$612.40", "$4,200.00", "$100.00"],
     ]);
     expect(row_cells(text, "don-1293826")).toEqual([
       "don-1293826",
@@ -185,7 +177,7 @@ describe("grants schedule text part", () => {
       ])
     );
 
-    expect(text).toContain("Manual wires: $4,350.50 · 2 nonprofits");
+    expect(text).toMatch(/Manual wires: \$4,350\.50\s+2 nonprofits/);
   });
 
   test("with no manual-wire row there is no wires line, no legend and no tint", async () => {
@@ -206,22 +198,14 @@ describe("grants schedule text part", () => {
     );
 
     // the text part sets header cells in capitals
-    expect(row_cells(text, "ID")).toEqual([
-      "ID",
-      "NAME",
-      "GRANT",
-      "MIN",
-      "EFFECT",
-    ]);
-    expect(row_cells(text, "1293826")).toEqual([
-      "1293826",
-      "SXM Paws",
-      "$4,812.40",
-      "$100.00",
-      "manual wire",
+    expect(row_cells(text, "NAME")).toEqual(["NAME", "EFFECT"]);
+    expect(row_cells(text, "GRANT")).toEqual(["GRANT", "MIN"]);
+    expect(grant_cells(text, "SXM Paws")).toEqual([
+      ["ID 1293826", "manual wire"],
+      ["$4,812.40", "$100.00"],
     ]);
     expect(text).not.toContain("Deductions by gift");
-    expect(text).toContain("Manual wires: $9,624.80 · 2 nonprofits");
+    expect(text).toMatch(/Manual wires: \$9,624\.80\s+2 nonprofits/);
     expect(text).toContain(LEGEND_GROSS);
     expect(text).not.toContain(LEGEND_NET);
     expect(html).toMatch(/<td[^>]*font-weight:600[^>]*>\$4,812\.40<\/td>/);

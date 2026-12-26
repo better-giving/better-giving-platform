@@ -5,6 +5,7 @@ React Email templates as a pure component library, workspace member `emails` (pr
 - **platform** imports it via `workspace:*` — the package exports raw source (`exports: "./src/index.ts"`), so there's no build/`dist`; platform's compiler transpiles the `.tsx`. `src/index.ts` is the barrel (`export * as <name>` per template + `export type * from "./types"`).
 - external deps are only `react` + `react-email` (the primitives). No `next`/`@react-email/ui` — that preview toolchain lives in the `emails-preview` member.
 - **error copy**: a **quoted reason** — text relayed from elsewhere, a processor's error message or a reviewer's rejection reason — renders as `ErrorBand` (`src/components/error-band.tsx`), never bare coloured text. Inline emphasis on a number or phrase inside a sentence we wrote stays coloured text.
+- **facts**: a label and its value are a `KeyValue` inside `KeyValues`, never text joined with colons, bullets or parentheses; what qualifies the value goes in its `note`. an amount goes through `src/components/amount.tsx`, which sets every currency code but USD as a tinted chip; an id is a `Code`, a pretty-utc date a `UtcDate`, a line of a sum a `SumLine`. `format_amount` is for subjects, which are plain text.
 - **previewing templates** lives in the sibling `emails-preview` member (`pnpm dev:emails-preview`), which depends on this package and renders each template. See `emails-preview/CLAUDE.md`.
 
 ## Code Style

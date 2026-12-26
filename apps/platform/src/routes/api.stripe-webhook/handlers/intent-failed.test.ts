@@ -220,7 +220,8 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     const d = template_mock.mock.calls[0]![0] as any;
     expect(d.donor_first_name).toBe("Ada");
     expect(d.recipient_name).toBe("Freegan Food Foundation");
-    expect(d.error_message).toContain("Your bank declined the transfer");
+    expect(d.reason).toBe("Your bank declined the transfer");
+    expect(d.reference).toBe(failed({}).object.id);
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(send_email_mock.mock.calls[0]![0].to).toEqual(["ada@example.org"]);
   });
@@ -442,7 +443,7 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
 
     expect(send_email_mock).toHaveBeenCalledOnce();
     const d = template_mock.mock.calls[0]![0] as any;
-    expect(d.error_message).toContain("Your card was declined.");
+    expect(d.reason).toBe("Your card was declined.");
   });
 
   // stripe retries a failed invoice and each attempt fails its own intent
