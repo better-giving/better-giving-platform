@@ -78,7 +78,8 @@ export async function emit_refund_failed(
       if (t.status !== "active" || !t.chargeback_ref) continue;
       const id = t.dispute_id ?? t.ref;
       const told = await close_told(tx, r.donation_id, id);
-      // a loss not told yet is told by its own close, sized without the refund
+      // a loss not told yet is told by its own close, sized without the refund.
+      // one whose close is past the 90 days events are kept isn't told again
       if (!told) continue;
       msgs.push(
         ...(await emit_reversal_event(tx, {
@@ -97,7 +98,8 @@ export async function emit_refund_failed(
   });
 }
 
-/** what the dispute's newest close told the gift's site; null when none did */
+/** what the dispute's newest close told the gift's site; null when none is
+ * on record */
 async function close_told(
   tx: DbOrTx,
   donation_id: string,

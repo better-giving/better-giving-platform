@@ -1938,7 +1938,7 @@ describe("partner events of a dispute", () => {
   const fail = (id: string, ref: string) =>
     refund_failed({ donation_id: id, rail: "stripe", refund_id: ref });
 
-  test("each of two refunds that fail after a lost dispute tells the loss again with what it then takes", async () => {
+  test("after a dispute is lost, each of two refunds that fail tells the loss again with the larger amount it now takes", async () => {
     const { id, npo_id } = await partner_gift();
     await lost_after(id, ["re_1", "re_2"], 20);
 
@@ -2061,7 +2061,7 @@ describe("partner events of a dispute", () => {
     await expect_event_dropped(npo_id, ["dispute_opened", "dispute_lost"]);
   });
 
-  test("a failed refund's credit beside a lost dispute stays committed when its events can't be written", async () => {
+  test("a failed refund's credit beside a lost dispute stays committed when its event can't be written", async () => {
     const { id, npo_id } = await partner_gift();
     await lost_after(id, ["re_1"], 40, 60);
     const [before] = await owed_of(id);
