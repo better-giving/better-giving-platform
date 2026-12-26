@@ -7,6 +7,7 @@ import type {
   IDonationUpdate,
   ISettlement,
 } from "./interfaces";
+import type { IAmount } from "./schema";
 
 interface CommonInputs {
   order_id: string;
@@ -27,6 +28,8 @@ export type SettleInputs =
   | (CommonInputs & {
       kind: "rebill";
       prior: IDonationSettled;
+      /** what this charge took (`charged_amount`) */
+      amount: IAmount;
       subs_id: string;
       new_id: string;
     })
@@ -146,7 +149,9 @@ export function calc_donation_settle(i: SettleInputs): SettleResult {
       created_at: i.settlement.date,
       updated_at: i.settlement.date,
       settlement: i.settlement,
-      ...(i.kind === "rebill" ? { subscription_id: i.subs_id } : {}),
+      ...(i.kind === "rebill"
+        ? { subscription_id: i.subs_id, amount: i.amount }
+        : {}),
       ...(i.via ? { via: i.via } : {}),
     };
     return {

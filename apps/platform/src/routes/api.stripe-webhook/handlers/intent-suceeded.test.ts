@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { user } from "$/pg/schema/auth";
 import { campaign_members, campaigns } from "$/pg/schema/campaign";
+import { dists } from "$/pg/schema/dist";
 import {
   donation_donors,
   donation_recipients,
@@ -59,6 +60,9 @@ vi.mock("$/email", () => ({ send_email: vi.fn(async () => {}) }));
 
 // --- imports (after mocks) ---
 
+import { seed_nav_log } from "#/__tests__/fixtures/settlement";
+import { settle_donation } from "#/routes/api.q-handler.$event/settle-donation";
+import type { IAmount } from "@/donations";
 import {
   events_of,
   seed_partner,
@@ -72,6 +76,7 @@ import {
   partner_recurring,
 } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { build_receipt } from "$/receipt";
 import { emit_share_event } from "$/refund/partner-events";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
@@ -104,6 +109,9 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.clearAllMocks();
   const db = test_db.current!.db;
+  await db.execute(
+    sql`truncate table dists, payouts, rev_logs, nav_logs cascade`
+  );
   await db.delete(donation_settlements);
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
@@ -205,7 +213,10 @@ async function seed_subscription() {
 }
 
 /** the subscription's original donation, already settled once */
-async function seed_settled_order() {
+async function seed_settled_order(
+  o: { amount?: IAmount; currency?: string; upusd?: number } = {}
+) {
+  const amount = o.amount ?? { base: 100, tip: 0, fee_allowance: 0 };
   const db = test_db.current!.db;
   await db.insert(subscriptions).values({
     id: SUBS_ID,
@@ -226,12 +237,12 @@ async function seed_settled_order() {
   });
   await db.insert(donations).values({
     id: ORDER_ID,
-    upusd: 1,
+    upusd: o.upusd ?? 1,
     status: "settled",
-    amount_base: 100,
-    amount_tip: 0,
-    amount_fee_allowance: 0,
-    currency: "USD",
+    amount_base: amount.base,
+    amount_tip: amount.tip,
+    amount_fee_allowance: amount.fee_allowance,
+    currency: o.currency ?? "USD",
     frequency: "monthly",
     source: "bg-marketplace",
     via: "stripe:card",
@@ -259,9 +270,17 @@ async function seed_settled_order() {
   });
 }
 
-/** empty metadata routes the handler through the invoice lookup */
-const intent = (id: string) => ({
-  object: { id, created: INVOICE_DATE, payment_method: "pm_1", metadata: {} },
+/** empty metadata routes the handler through the invoice lookup. `charged` is
+ * in the currency's smallest unit; the default is the seeded order's total */
+const intent = (id: string, charged = 10_000, currency = "usd") => ({
+  object: {
+    id,
+    created: INVOICE_DATE,
+    payment_method: "pm_1",
+    amount_received: charged,
+    currency,
+    metadata: {},
+  },
 });
 
 /** metadata carrying an order_id is what marks an intent one-time */
@@ -347,6 +366,74 @@ describe("handle_intent_succeeded - rebill redelivery", () => {
     expect(await all_donations()).toHaveLength(2);
     expect(await settlements_for("pi_rebill")).toHaveLength(1);
   });
+});
+
+describe("handle_intent_succeeded - a rebill is recorded at what it charged", () => {
+  /** settles one renewal through to its dist and receipt */
+  async function renew(charged: number, currency = "usd") {
+    const db = test_db.current!.db;
+    const { id } = await handle_intent_succeeded(
+      intent("pi_rebill", charged, currency) as any
+    );
+    const [row] = await db.select().from(donations).where(eq(donations.id, id));
+    const [dist_msg, receipt_msg] = enqueue.mock.calls[0] as any[];
+    await seed_nav_log(db, "2025-12-01T00:00:00.000Z");
+    await settle_donation(db as any, dist_msg.payload);
+    const [dist] = await db.select().from(dists);
+    const receipt = await build_receipt(receipt_msg.payload, {
+      first_name: "Ada",
+      full_name: "Ada Lovelace",
+      address: "",
+    });
+    const recorded: IAmount = {
+      base: row!.amount_base,
+      tip: row!.amount_tip,
+      fee_allowance: row!.amount_fee_allowance,
+    };
+    return { recorded, dist: dist!, receipt };
+  }
+
+  // some subscriptions bill their order's total in whole units, without the cents
+  test("a covered fee: the gift and receipt total the charge, and the nonprofit is credited the charged gift", async () => {
+    await seed_settled_order({
+      amount: { base: 100, tip: 0, fee_allowance: 3.36 },
+    });
+    stripe.paymentIntents.retrieve.mockResolvedValue({
+      latest_charge: {
+        created: CHARGE_AT,
+        balance_transaction: { net: 9971, fee: 329 },
+      },
+    });
+
+    const { recorded, dist, receipt } = await renew(10_300);
+
+    expect(recorded).toEqual({ base: 99.65, tip: 0, fee_allowance: 3.35 });
+    // the donor covered the fee, so the nonprofit is credited the whole gift
+    expect(dist.amount).toBeCloseTo(99.65, 10);
+    expect(dist.net).toBeCloseTo(99.65, 10);
+    expect(receipt.amount.value).toBe(103);
+    expect(receipt.lines.map((l) => l.amount.value)).toEqual([99.65, 3.35]);
+  });
+
+  test.each([
+    // no smaller unit than the yen: 1036.6 bills 1037, rounded half up
+    ["jpy", 150, { base: 1000, tip: 0, fee_allowance: 36.6 }, 1037],
+    // stripe counts hundredths of a forint, which shows no smaller unit
+    ["huf", 300, { base: 3000, tip: 0, fee_allowance: 109.8 }, 311_000],
+  ] as const)(
+    "a %s gift billed its total at the currency's precision keeps the order's amounts",
+    async (currency, upusd, amount, charged) => {
+      await seed_settled_order({
+        amount,
+        currency: currency.toUpperCase(),
+        upusd,
+      });
+
+      const { recorded } = await renew(charged, currency);
+
+      expect(recorded).toEqual(amount);
+    }
+  );
 });
 
 describe("handle_intent_succeeded - one-time redelivery", () => {
