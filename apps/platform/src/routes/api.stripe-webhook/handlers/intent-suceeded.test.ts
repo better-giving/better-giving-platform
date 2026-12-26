@@ -857,11 +857,10 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
   });
 
   // the rate a month later, against 0.93423 on the order
-  const later_rate = () =>
-    test_db.current!.db.insert(currency_rates).values({
-      base_currency: "USD",
-      rates: { USD: 1, EUR: 0.94 },
-    });
+  const later_rate = (rates: Record<string, number> = { USD: 1, EUR: 0.94 }) =>
+    test_db
+      .current!.db.insert(currency_rates)
+      .values({ base_currency: "USD", rates });
   const order_in_eur = () =>
     seed_settled_order({
       currency: "EUR",
@@ -940,8 +939,9 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     expect(Number(updated.net_usd)).toBeCloseTo(dist.net!, 6);
   });
 
-  test("a rebill with no rate to read settles at the order's", async () => {
+  test("a rebill in a currency that lost its rate settles at the order's", async () => {
     await order_in_eur();
+    await later_rate({ USD: 1 });
     await seed_partner_recurring(test_db.current!.db, {
       npo_id,
       donation_id: ORDER_ID,

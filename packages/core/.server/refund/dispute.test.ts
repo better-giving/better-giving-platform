@@ -1731,26 +1731,7 @@ describe("partner events of a dispute", () => {
 
   test("a dispute of the full charge after a $40 refund takes the $60 left, opened and lost, and the full $100 once the refund fails", async () => {
     const { id, npo_id } = await partner_gift();
-    await reverse_charge({
-      donation_id: id,
-      rail: "stripe",
-      source: "refund",
-      share: { taken: 40, of: 100 },
-      source_ref: "re_1",
-      alert_from: "charge-refunded",
-      notice: { id: "evt_re_1", lines: [] },
-    });
-    await dispute_opened(opened_after(id));
-    await reverse_charge({
-      donation_id: id,
-      rail: "stripe",
-      source: "dispute",
-      share: { taken: 100, of: 100 },
-      dispute_id: `du_${id}`,
-      source_ref: `du_${id}`,
-      alert_from: "charge-dispute",
-      notice: { id: "evt_lost", lines: [] },
-    });
+    await lost_after(id, ["re_1"], 40);
 
     const rest = {
       gift: 5400,
@@ -1792,26 +1773,7 @@ describe("partner events of a dispute", () => {
 
   test("a $60 dispute lost beside a $40 refund isn't told again when the refund fails: it still takes $60", async () => {
     const { id, npo_id } = await partner_gift();
-    await reverse_charge({
-      donation_id: id,
-      rail: "stripe",
-      source: "refund",
-      share: { taken: 40, of: 100 },
-      source_ref: "re_1",
-      alert_from: "charge-refunded",
-      notice: { id: "evt_re_1", lines: [] },
-    });
-    await dispute_opened(opened_after(id, 15, 60));
-    await reverse_charge({
-      donation_id: id,
-      rail: "stripe",
-      source: "dispute",
-      share: { taken: 60, of: 100 },
-      dispute_id: `du_${id}`,
-      source_ref: `du_${id}`,
-      alert_from: "charge-dispute",
-      notice: { id: "evt_lost", lines: [] },
-    });
+    await lost_after(id, ["re_1"], 40, 60);
 
     await refund_failed({ donation_id: id, rail: "stripe", refund_id: "re_1" });
 
