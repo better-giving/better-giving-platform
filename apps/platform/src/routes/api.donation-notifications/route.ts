@@ -59,7 +59,7 @@ const seen = new Map<string, number>();
 // the caller names *which* recipient, never what the recipient is called or
 // where it lives. this route is unauthenticated by necessity — the stocks and
 // ira/qcd rails record no donation to bind a caller to, and anonymous donors
-// are real — so every field it does accept ends up in a mail to the whole team
+// are real — so every field it does accept ends up in a mail to staff
 // under the platform's own sender. a caller-supplied `recipient_url` in that
 // mail is a phishing link wearing our provenance; a caller-supplied
 // `recipient_name` is a fabricated recipient. both are derivable from the id,

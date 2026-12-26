@@ -5,7 +5,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-/** staff mail as the stage a deploy picks sends it */
+/** `to_staff` with the settings of the stage a deploy picks */
 const on_stage = async (picked: string) => {
   vi.stubEnv("CLOUDFLARE_ENV", picked);
   vi.resetModules();
@@ -21,6 +21,8 @@ const on_stage = async (picked: string) => {
   return (await import("./staff-mail")).to_staff;
 };
 
+// the real settings on purpose: these fail when a stage's staff mail would reach
+// someone else
 describe("to_staff", () => {
   test("production mails each staff list, with the subject as written", async () => {
     const to_staff = await on_stage("production");

@@ -146,7 +146,8 @@ export const OPTIONAL_KEYS = [
   "EMAIL_OPTIONAL",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
-  // opens the subject of mail to staff; absent, the subject goes as written
+  // opens the subject of mail that goes to staff alone; absent, the subject goes
+  // as written
   "STAFF_SUBJECT_PREFIX",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",

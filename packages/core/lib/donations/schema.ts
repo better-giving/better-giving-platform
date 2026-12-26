@@ -156,9 +156,10 @@ export const donor_fv_blank: IDonorFv = {
   email: "",
 };
 // stands in until the processor tells us the donor's real address. it has to be a
-// real inbox rather than a sentinel: receipts go to `from_email` unconditionally,
-// so a donation that never gets one mails us instead of bouncing. the paypal
-// webhook compares against it to tell "not known yet" from a real address.
+// real inbox rather than a sentinel: donor mail other than the receipt goes to
+// `from_email` as it is, so a donation that never gets one mails us instead of
+// bouncing. the receipt and the paypal webhook compare against it to tell "not
+// known yet" from a real address.
 export const PLACEHOLDER_EMAIL = EMAILS.hi;
 
 export const donor_fv_init: IDonorFv = {

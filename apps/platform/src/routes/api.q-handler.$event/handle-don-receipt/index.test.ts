@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import type { IDonation } from "@/donations";
+import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { user } from "$/pg/schema/auth";
 import { dists } from "$/pg/schema/dist";
 import {
@@ -614,6 +615,26 @@ describe("send_receipt - a gift to a nonprofit", () => {
     await handle_don_receipt({ ...don(), via: "chariot" });
 
     expect(receipt().tax_receipt_id).toBeUndefined();
+  });
+});
+
+describe("send_receipt - who it goes to", () => {
+  test("a donor with an address gets it under its own subject", async () => {
+    await handle_don_receipt(don());
+
+    expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
+      to: ["donor@test.com"],
+      subject: "Tax receipt: Thank you for donating",
+    });
+  });
+
+  test("staff get it when the donor's address never came", async () => {
+    await handle_don_receipt({ ...don(), from_email: PLACEHOLDER_EMAIL });
+
+    expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
+      to: ["inbox@staff.test"],
+      subject: "[Test] Tax receipt: Thank you for donating",
+    });
   });
 });
 

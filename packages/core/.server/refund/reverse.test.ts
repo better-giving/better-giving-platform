@@ -1749,7 +1749,9 @@ describe("reverse_charge — the match event a reversal voids", () => {
     // internal only: the beneficiary has nothing to answer, and the donor asked
     // for their own money back
     expect(sent.to).toEqual(["inbox@staff.test"]);
-    expect(sent.subject).toMatch(/^\[Test\] \S/);
+    expect(sent.subject).toBe(
+      `[Test] Refunded after a match claim was filed: ${id}`
+    );
     const [npo] = await test_db
       .current!.db.select()
       .from(npos)

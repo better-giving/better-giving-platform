@@ -188,7 +188,7 @@ describe("grants schedule notice", () => {
     expect(send_mail).toHaveBeenCalledOnce();
     expect(send_mail.mock.calls[0]![0]).toMatchObject({
       to: ["grants@staff.test"],
-      subject: expect.stringMatching(/^\[Test\] \S/),
+      subject: "[Test] Grants schedule",
     });
   });
   test("a skipped notice cannot schedule a payment", async () => {

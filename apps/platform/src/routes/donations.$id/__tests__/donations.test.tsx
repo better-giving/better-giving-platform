@@ -1612,7 +1612,7 @@ describe("Integration — action", () => {
     // ones an employer verifies with
     const mail = send_email_mock.mock.calls[0][0];
     expect(mail.to).toEqual(["inbox@staff.test"]);
-    expect(mail.subject).toMatch(/^\[Test\] \S/);
+    expect(mail.subject).toBe("[Test] Match claim filed: employer not given");
   });
 
   it("filed: a second submit mails nothing and keeps the first stamp", async () => {

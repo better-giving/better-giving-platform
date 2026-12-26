@@ -139,14 +139,16 @@ const addresses = (name: string, value: string | undefined): string[] => {
 
 // who mail to staff goes to
 export const staff_mail = {
-  /** contributions, investment trades and transfers a donor says are coming */
+  /** contributions, investment trades, and transfers a donor says are coming */
   activity: addresses(
     "STAFF_ACTIVITY_EMAILS",
     process.env.STAFF_ACTIVITY_EMAILS
   ),
   /** the grants run's schedule */
   grants: addresses("STAFF_GRANTS_EMAILS", process.env.STAFF_GRANTS_EMAILS),
-  /** employer match claims, and the copy of a nonprofit's notice */
+  /** employer match claims filed or refunded, a copy of a nonprofit's gift
+   * notice and of every owed notice, and the receipt of a gift whose donor's
+   * address never came */
   inbox: addresses("STAFF_INBOX_EMAILS", process.env.STAFF_INBOX_EMAILS),
   subject_prefix: process.env.STAFF_SUBJECT_PREFIX?.trim() || undefined,
 } as const;
