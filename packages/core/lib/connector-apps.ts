@@ -1,6 +1,5 @@
 /** the AI apps the connector sends people from, by the id it puts in the allow
- *  URL's `?client=`, each with the name people know it by. it is a label only
- *  and grants nothing. */
+ *  URL's `?client=`. the id is a label only and grants nothing. */
 export const CONNECTOR_APP_IDS = ["chatgpt", "claude", "gemini"] as const;
 export type ConnectorAppId = (typeof CONNECTOR_APP_IDS)[number];
 
