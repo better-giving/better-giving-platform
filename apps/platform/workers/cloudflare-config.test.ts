@@ -312,6 +312,7 @@ describe("cloudflare.config.ts stages", () => {
       "SLACK_OPTIONAL",
     ]);
     expect(production.filter((k) => !staging.includes(k))).toEqual([
+      "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",
       "OWED_DEDUCTIONS",
       "REQUIRED_KEYS",
