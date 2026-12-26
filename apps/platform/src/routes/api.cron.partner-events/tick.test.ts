@@ -18,8 +18,6 @@ const wallet_hosts_tick = vi.hoisted(() =>
 const stripe = vi.hoisted(() => ({ paymentMethodDomains: { pmd: true } }));
 vi.mock("$/partner/wallet-hosts", () => ({ wallet_hosts_tick }));
 vi.mock("$/kit/stripe", () => ({ stripe }));
-const refresh_open_coins = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("$/open-coins", () => ({ refresh_open_coins }));
 const retry_stops = vi.hoisted(() => vi.fn(async () => 0));
 vi.mock("$/partner/recurring-stop", async (actual) => ({
   STOP_BUDGET_MS: (await actual<typeof import("$/partner/recurring-stop")>())
@@ -50,7 +48,7 @@ beforeEach(() => {
 });
 
 describe("api.cron.partner-events", () => {
-  test("retries ended gifts' processor stops, settles wallet hosts on Stripe, reads the coins nowpayments takes, reads every tenant's availability, rebuilds lost events, gives hosted endpoints every type, tells balance changes, then sends what is due", async () => {
+  test("retries ended gifts' processor stops, settles wallet hosts on Stripe, reads every tenant's availability, rebuilds lost events, gives hosted endpoints every type, tells balance changes, then sends what is due", async () => {
     const order: string[] = [];
     retry_stops.mockImplementationOnce(async () => {
       order.push("stops");
@@ -59,9 +57,6 @@ describe("api.cron.partner-events", () => {
     wallet_hosts_tick.mockImplementationOnce(async (_db, pmd) => {
       expect(pmd).toBe(stripe.paymentMethodDomains);
       order.push("wallets");
-    });
-    refresh_open_coins.mockImplementationOnce(async () => {
-      order.push("open coins");
     });
     refresh_availability.mockImplementationOnce(async () => {
       order.push("availability");
@@ -90,7 +85,6 @@ describe("api.cron.partner-events", () => {
     expect(order).toEqual([
       "stops",
       "wallets",
-      "open coins",
       "availability",
       "reconcile",
       "hosted types",
@@ -101,15 +95,13 @@ describe("api.cron.partner-events", () => {
     expect(push_events).toHaveBeenCalledWith([msg]);
   });
 
-  test("stop and open-coin passes that throw do not hold back the other passes, and the tick returns false so the scheduler sees the failure", async () => {
+  test("a stop pass that throws does not hold back the other passes, and the tick returns false so the scheduler sees the failure", async () => {
     retry_stops.mockRejectedValueOnce(new Error("stripe is down"));
-    refresh_open_coins.mockRejectedValueOnce(new Error("nowpayments is down"));
 
     const ok = await partner_events_tick();
 
     expect(ok).toBe(false);
     expect(wallet_hosts_tick).toHaveBeenCalledOnce();
-    expect(refresh_open_coins).toHaveBeenCalledOnce();
     expect(refresh_availability).toHaveBeenCalledOnce();
     expect(reconcile_events).toHaveBeenCalledOnce();
     expect(hosted_endpoint_types).toHaveBeenCalledOnce();

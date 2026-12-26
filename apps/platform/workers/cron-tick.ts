@@ -1,4 +1,5 @@
 import { GRANTS_EXEC_DELAY_DAYS } from "@/constants/grants";
+import { report_error } from "@/errors/report";
 import { CRON_TICK } from "@/queue/envelope";
 import { schedule } from "$/kit/queue";
 import { HANDOFF, type TickJob } from "./cron-plan";
@@ -117,9 +118,21 @@ export async function run_tick({ job, at }: Tick) {
     case "wise-returns":
       await (await import("#/routes/api.cron.wise-returns/handler")).index();
       return;
-    case "owed-notices":
-      await (await import("#/routes/api.cron.owed-notices/handler")).index();
+    case "owed-notices": {
+      const [{ refresh_open_coins }, { db }, notices] = await Promise.all([
+        import("$/open-coins"),
+        import("$/pg/db"),
+        import("#/routes/api.cron.owed-notices/handler"),
+      ]);
+      // the coins NOWPayments takes ride on this tick. a failed read is only
+      // reported: the saved list stays, the next tick reads again, and the
+      // notices still go out
+      await refresh_open_coins(db).catch((err) =>
+        report_error(err, { where: "open coins" })
+      );
+      await notices.index();
       return;
+    }
     case "connector-sweep": {
       const [{ sweep }, { db }] = await Promise.all([
         import("$/connector/keys"),

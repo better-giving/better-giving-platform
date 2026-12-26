@@ -11,7 +11,7 @@ const tokens_fuse = new Fuse<IToken>(tokens_list, {
 });
 const LIMIT = 10;
 
-/** ten minutes, as often as `PARTNER_CRON` saves the open coins */
+/** ten minutes: how far this answer can run behind the saved open coins */
 const cache = "public, max-age=600, s-maxage=600";
 
 export const loader = public_api_route(async ({ url }: Route.LoaderArgs) => {

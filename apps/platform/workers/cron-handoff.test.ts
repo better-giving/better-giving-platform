@@ -30,6 +30,8 @@ vi.mock("#/routes/api.cron.nav-update/handler", () => ({
 vi.mock("#/routes/api.cron.savings-snapshot/handler", () => ({
   index: other["savings-snapshot"],
 }));
+const refresh_open_coins = vi.hoisted(() => vi.fn());
+vi.mock("$/open-coins", () => ({ refresh_open_coins }));
 vi.mock("$/connector/keys", () => ({
   sweep: other["connector-sweep"],
 }));
@@ -55,7 +57,8 @@ vi.mock("#/routes/api.cron.partner-events/tick", () => ({
 vi.mock("#/routes/api.q-handler.$event/handlers", () => ({
   run_handler: vi.fn(),
 }));
-vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
+const report_error = vi.hoisted(() => vi.fn());
+vi.mock("@/errors/report", () => ({ report_error }));
 const { run_scheduled } = await import("./scheduled");
 const { run_queue } = await import("./queue");
 const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() };
@@ -83,6 +86,7 @@ const observed = [
 beforeEach(() => {
   vi.resetAllMocks();
   claim.mockResolvedValue(true);
+  refresh_open_coins.mockResolvedValue(undefined);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(at + 86400000);
 });
@@ -178,6 +182,24 @@ test("records a failed run, retries three times and then parks it", async () => 
   }
   const m = await consume("currencies", 4);
   expect(dead).toHaveBeenCalledOnce();
+  expect(m.ack).toHaveBeenCalledOnce();
+  expect(m.retry).not.toHaveBeenCalled();
+});
+test("the quarter-hour run saves the coins nowpayments takes, then queues the notices", async () => {
+  const m = await consume("owed-notices");
+  expect(refresh_open_coins).toHaveBeenCalledOnce();
+  expect(other["owed-notices"]).toHaveBeenCalledOnce();
+  expect(m.ack).toHaveBeenCalledOnce();
+  expect(report_error).not.toHaveBeenCalled();
+});
+test("a failed coin read is reported and the notices still go out, once", async () => {
+  const down = new Error("nowpayments is down");
+  refresh_open_coins.mockRejectedValueOnce(down);
+  const m = await consume("owed-notices");
+  expect(report_error).toHaveBeenCalledExactlyOnceWith(down, {
+    where: "open coins",
+  });
+  expect(other["owed-notices"]).toHaveBeenCalledOnce();
   expect(m.ack).toHaveBeenCalledOnce();
   expect(m.retry).not.toHaveBeenCalled();
 });
