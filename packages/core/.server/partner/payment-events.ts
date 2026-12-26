@@ -9,7 +9,7 @@ import {
   partner_payments,
 } from "../pg/schema/partner";
 import { settlements } from "../pg/schema/payout";
-import { emit_event, guarded, restate_amount } from "./events";
+import { emit_event, guarded, restate_amount, whole_of } from "./events";
 import { payment_of, REPEAT } from "./payment-read";
 import { no_parts, reversal_parts } from "./reversal-parts";
 
@@ -210,6 +210,8 @@ export interface IReversalArgs {
   occurred_at?: string;
   reason?: string;
   respond_by?: string;
+  /** writes nothing when the parts come to this total, in minor units */
+  unless_total?: number;
 }
 
 /** a reversal event for a partner donation, last in the caller's transaction:
@@ -238,6 +240,7 @@ export async function emit_reversal_event(
             undone: a.kind === "refund_failed" || a.kind === "dispute_won",
             whole: { amount: pay.amount, amount_usd: pay.amount_usd },
           });
+    if (whole_of(amount) === a.unless_total) return [];
     const moved = amount.gift + amount.gift_fee_cover > 0;
     // loaded on use: recurring.ts reaches the env-built db client at import,
     // which this file's importers must not need

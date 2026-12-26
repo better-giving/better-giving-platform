@@ -441,6 +441,32 @@ describe("refunds and disputes a failed write lost", () => {
     });
   });
 
+  test("a refund that failed after a dispute was lost is told, and the loss again with all it now takes", async () => {
+    const { npo_id, id } = await seed("settled");
+    await take(id, { ref: "re_1", share: 0.4 });
+    await reconcile_events(db());
+    await dispute(id, { status: "lost", closed_at: days_ago(15) });
+    await chargeback(id, 1);
+    await reconcile_events(db());
+    // the refund fails, and its event writes are lost
+    await t.db
+      .update(donation_takes)
+      .set({ status: "undone" })
+      .where(eq(donation_takes.ref, "re_1"));
+
+    await reconcile_events(db());
+    await reconcile_events(db());
+
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject([
+      ["payment.refunded", { gift: 3600 }],
+      ["payment.disputed", { gift: 5400 }],
+      ["payment.dispute_closed", { gift: 5400 }],
+      ["payment.refund_failed", { gift: 3600 }],
+      ["payment.dispute_closed", { gift: 9000 }],
+    ]);
+  });
+
   test.each(["won", "lost", "accepted"] as const)(
     "a dispute on a gift already reversed, closed %s, is never told",
     async (status) => {

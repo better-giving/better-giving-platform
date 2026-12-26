@@ -1729,7 +1729,7 @@ describe("partner events of a dispute", () => {
     }
   );
 
-  test("a dispute of the full charge after a $40 refund takes the $60 left, opened and lost", async () => {
+  test("a dispute of the full charge after a $40 refund takes the $60 left, opened and lost, and all of it once the refund fails", async () => {
     const { id, npo_id } = await partner_gift();
     await reverse_charge({
       donation_id: id,
@@ -1764,6 +1764,63 @@ describe("partner events of a dispute", () => {
       amount: rest,
     });
     expect(lost!.data).toMatchObject({ kind: "dispute_lost", amount: rest });
+
+    const fail = () =>
+      refund_failed({ donation_id: id, rail: "stripe", refund_id: "re_1" });
+    await fail();
+    await fail();
+
+    const evs = await events(npo_id);
+    expect(evs.slice(3)).toMatchObject([
+      { type: "payment.refund_failed", ref: "re_1" },
+      {
+        type: "payment.dispute_closed",
+        ref: `du_${id}`,
+        data: {
+          kind: "dispute_lost",
+          occurred_at: lost!.data.occurred_at,
+          amount: {
+            gift: 9000,
+            gift_fee_cover: 500,
+            contribution: 400,
+            contribution_fee_cover: 100,
+          },
+        },
+      },
+    ]);
+  });
+
+  test("a lost dispute that a failed refund took nothing from isn't told again", async () => {
+    const { id, npo_id } = await partner_gift();
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: 40, of: 100 },
+      source_ref: "re_1",
+      alert_from: "charge-refunded",
+      notice: { id: "evt_re_1", lines: [] },
+    });
+    await dispute_opened(opened_after(id, 15, 60));
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: { taken: 60, of: 100 },
+      dispute_id: `du_${id}`,
+      source_ref: `du_${id}`,
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost", lines: [] },
+    });
+
+    await refund_failed({ donation_id: id, rail: "stripe", refund_id: "re_1" });
+
+    expect((await events(npo_id)).map((e) => e.type)).toEqual([
+      "payment.refunded",
+      "payment.disputed",
+      "payment.dispute_closed",
+      "payment.refund_failed",
+    ]);
   });
 
   test("an accepted claim on a gift reversed before its open tells the site nothing", async () => {
