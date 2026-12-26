@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import type { ConnectorAppId } from "@/connector-apps";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -42,7 +43,12 @@ const seed = async () => {
 };
 
 /** a member of the nonprofit presses Allow and the assistant trades its code */
-const connect = async (npo_id: number, first: string, last: string) => {
+const connect = async (
+  npo_id: number,
+  first: string,
+  last: string,
+  app: ConnectorAppId | null = null
+) => {
   const person = (await seed_user(
     db(),
     `${first}-${npo_id}@test.com`.toLowerCase(),
@@ -56,6 +62,7 @@ const connect = async (npo_id: number, first: string, last: string) => {
     npo_id,
     allowed_by: person.id,
     iss: "https://connector.test",
+    app,
   });
   const got = await exchange_code(db() as never, code);
   if (!got.ok) throw new Error("exchange refused");
@@ -92,7 +99,7 @@ const is_live = async (key: string) =>
 describe("GET /assistant-connections", () => {
   test("a site reads its own nonprofit's connections, without the key, its hash, an email or a user id", async () => {
     const npo_id = await seed();
-    const mine = await connect(npo_id, "Ada", "Lovelace");
+    const mine = await connect(npo_id, "Ada", "Lovelace", "claude");
     const used_at = "2026-12-01T08:00:00.000Z";
     await find_live_key(db() as never, mine.key, new Date(used_at));
     await connect(await seed(), "Bo", "Other");
@@ -107,12 +114,33 @@ describe("GET /assistant-connections", () => {
           id: mine.key_id,
           prefix: mine.key.slice(0, 8),
           last4: mine.key.slice(-4),
+          app: "claude",
+          app_name: "Claude",
           allowed_by: "Ada Lovelace",
           created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
           last_used_at: used_at,
         },
       ],
     });
+  });
+
+  test("each connection carries the app it was made from, and null for both fields when that isn't known", async () => {
+    const npo_id = await seed();
+    await connect(npo_id, "Ada", "Lovelace", "chatgpt");
+    await connect(npo_id, "Bo", "Diaz", "gemini");
+    await connect(npo_id, "Cy", "Young");
+
+    const apps = (await list(npo_id)).map((c) => [
+      c.allowed_by,
+      c.app,
+      c.app_name,
+    ]);
+
+    expect(apps.sort()).toEqual([
+      ["Ada Lovelace", "chatgpt", "ChatGPT"],
+      ["Bo Diaz", "gemini", "Gemini"],
+      ["Cy Young", null, null],
+    ]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { type ConnectorAppId, parse_connector_app } from "@/connector-apps";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { user } from "../pg/schema/auth";
 import {
@@ -42,7 +43,13 @@ const sha256_hex = (value: string) =>
 
 export async function issue_code(
   db: DbOrTx,
-  args: { npo_id: number; allowed_by: string; iss: string; now?: Date }
+  args: {
+    npo_id: number;
+    allowed_by: string;
+    iss: string;
+    app?: ConnectorAppId | null;
+    now?: Date;
+  }
 ): Promise<{ code: string; expires_at: string }> {
   const now = args.now ?? new Date();
   const code = randomBytes(32).toString("base64url");
@@ -52,6 +59,7 @@ export async function issue_code(
     npo_id: args.npo_id,
     allowed_by: args.allowed_by,
     iss: args.iss,
+    app: args.app,
     expires_at,
   });
   return { code, expires_at };
@@ -113,6 +121,7 @@ export async function exchange_code(
         .returning({
           npo_id: connector_codes.npo_id,
           allowed_by: connector_codes.allowed_by,
+          app: connector_codes.app,
         });
       if (!claimed) return { ok: false };
       const key = `bgc_${randomBytes(32).toString("base64url")}`;
@@ -124,6 +133,7 @@ export async function exchange_code(
         prefix: key.slice(0, 8),
         last4: key.slice(-4),
         allowed_by: claimed.allowed_by,
+        app: claimed.app,
       });
       const [npo] = await tx
         .select({ name: npos.name })
@@ -232,17 +242,19 @@ export async function list_live_keys(
     id: string;
     prefix: string;
     last4: string;
+    app: ConnectorAppId | null;
     allowed_by: string;
     allowed_by_name: string;
     created_at: string;
     last_used_at: string | null;
   }>
 > {
-  return db
+  const rows = await db
     .select({
       id: connector_keys.id,
       prefix: connector_keys.prefix,
       last4: connector_keys.last4,
+      app: connector_keys.app,
       allowed_by: connector_keys.allowed_by,
       allowed_by_name: user.name,
       created_at: connector_keys.created_at,
@@ -254,6 +266,7 @@ export async function list_live_keys(
       and(eq(connector_keys.npo_id, npo_id), isNull(connector_keys.revoked_at))
     )
     .orderBy(desc(connector_keys.created_at), desc(connector_keys.id));
+  return rows.map((row) => ({ ...row, app: parse_connector_app(row.app) }));
 }
 
 export async function sweep(

@@ -2,6 +2,7 @@ import type { JsonSchema } from "@valibot/to-json-schema";
 import type { ObjectEntries, ObjectSchema } from "valibot";
 import type { IBalanceTx } from "@/balance-txs";
 import type { IBapp } from "@/banking";
+import { CONNECTOR_APP_IDS } from "@/connector-apps";
 import { API_ERROR_STATUS } from "@/helpers/api-error";
 import type { TickerCategory } from "@/nav/interfaces";
 import { ein_ref, npo_ref, npos_search } from "@/npo/schema";
@@ -1082,6 +1083,8 @@ const PARTNER_ASSISTANT_CONNECTIONS = {
           "id",
           "prefix",
           "last4",
+          "app",
+          "app_name",
           "allowed_by",
           "created_at",
           "last_used_at",
@@ -1096,6 +1099,17 @@ const PARTNER_ASSISTANT_CONNECTIONS = {
           last4: {
             type: "string",
             description: "The last 4 characters of the connection's key.",
+          },
+          app: {
+            type: ["string", "null"],
+            enum: [...CONNECTOR_APP_IDS, null],
+            description:
+              "The AI app the connection was made from; null if it isn't known. It is a label for telling connections apart, not proof of who is calling. Other values may be added: for one you don't recognize, show `app_name`.",
+          },
+          app_name: {
+            type: ["string", "null"],
+            description:
+              "The app's name to show people, such as `Claude`; null when `app` is.",
           },
           allowed_by: {
             type: "string",
