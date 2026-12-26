@@ -61,7 +61,7 @@ export enum routes {
  * by doing nothing (`sign-result` already carries no loader of its own).
  *
  * The identity screen is here because it is the one correction a lead can still
- * need before proving the address: the summary above the contact step offers
+ * need before proving the address: the facts below the contact step offer
  * "Change", and it is a dead end if they cannot follow it. */
 export const grant_open: ReadonlySet<string> = new Set([
   steps.contact,

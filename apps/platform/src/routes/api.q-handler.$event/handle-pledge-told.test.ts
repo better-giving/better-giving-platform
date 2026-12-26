@@ -21,7 +21,6 @@ const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 vi.mock("$/email", () => ({ send_email_or_throw }));
 
 import { render } from "react-email";
-import { emails } from "@/constants/common";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import {
@@ -104,8 +103,9 @@ const seed = async (
 
 const mailed = async () => {
   expect(send_email_or_throw).toHaveBeenCalledTimes(1);
-  const { node, to } = send_email_or_throw.mock.calls[0]![0];
-  expect(to).toEqual(Object.values(emails));
+  const { node, to, subject } = send_email_or_throw.mock.calls[0]![0];
+  expect(to).toEqual(["activity-a@staff.test", "activity-b@staff.test"]);
+  expect(subject).toMatch(/^\[Test\] /);
   return render(node, { plainText: true });
 };
 

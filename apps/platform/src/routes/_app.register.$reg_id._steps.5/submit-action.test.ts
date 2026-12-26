@@ -330,7 +330,8 @@ describe("submit_action", () => {
 
     expect(await refusal(res)).toEqual({
       status: 400,
-      message: "Registration not ready for submission",
+      message:
+        "An earlier step isn't complete. Reload the page to finish it, then submit again.",
     });
     expect((await reg_get(RID))?.status).toBe("01");
   });
@@ -471,7 +472,8 @@ describe("submit_action, resubmitting with a stripe account", () => {
 
     expect(await refusal(res)).toEqual({
       status: 409,
-      message: "This application has already been submitted or approved.",
+      message:
+        "This application changed while it was being submitted. Reload the page to see where it stands.",
     });
   });
 

@@ -1,6 +1,5 @@
 import { donation_transfer_notif } from "emails";
 import { href } from "react-router";
-import { emails } from "@/constants/common";
 import type { IPledgeToldPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
 import { base_url } from "$/env";
@@ -8,6 +7,7 @@ import { pledge_get } from "$/partner/pledge";
 import { campaign_by_id } from "$/pg/queries/campaign";
 import { donation_get } from "$/pg/queries/donation";
 import type { DbOrTx } from "$/pg/queries/helpers";
+import { to_staff } from "$/staff-mail";
 
 const usd = (minor: number) => (minor / 100).toFixed(2);
 
@@ -47,5 +47,5 @@ export async function handle_pledge_told(
           },
         }),
   });
-  await send_email_or_throw({ node, subject, to: Object.values(emails) });
+  await send_email_or_throw({ node, ...to_staff("activity", subject) });
 }

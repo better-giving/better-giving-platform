@@ -1,8 +1,6 @@
 import {
   Actions,
   Field,
-  FileDropzone,
-  Label,
   LoadText,
   MaskedInput,
   Modal,
@@ -21,13 +19,10 @@ import {
   useWatch,
 } from "react-hook-form";
 import { NavLink, useNavigate } from "react-router";
-import { upload_document } from "#/helpers/upload-file";
-import { doc_href } from "@/docs";
-import { report_error } from "@/errors/report";
+import { DocUpload } from "#/components/upload/doc-upload";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
 import {
-  document_hint,
   dollars,
   file_spec,
   type IPersonFv,
@@ -296,24 +291,16 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </div>
         </RadioGroup>
         {budget_mode === "upload" && (
-          <FileDropzone
+          <DocUpload
             ref={budget_doc.ref}
-            disabled={leaving}
-            dropzone_name="Budget"
-            classes="mt-6"
-            label={
-              <Label required className="mb-1">
-                Budget
-              </Label>
-            }
+            label="Budget"
+            required
             value={budget_doc.value}
-            onChange={budget_doc.onChange}
-            specs={file_spec}
-            document_hint={document_hint}
+            on_change={budget_doc.onChange}
+            spec={file_spec}
+            disabled={leaving}
             error={errors.budget_doc?.message}
-            upload={upload_document}
-            view_href={doc_href}
-            report_error={report_error}
+            classes="mt-6"
           />
         )}
         {budget_mode === "summary" && (
@@ -525,27 +512,15 @@ function PersonForm({
           required
           error={errors.email?.message}
         />
-        <FileDropzone
+        <DocUpload
           ref={id_doc.ref}
-          dropzone_name="Government ID"
-          label={
-            <>
-              <Label required className="mb-1">
-                Government ID
-              </Label>
-              <p className="text-sm text-gray-11 mb-2">
-                Passport, driver's license, or ID card.
-              </p>
-            </>
-          }
+          label="Government ID"
+          hint="Passport, driver's license, or ID card."
+          required
           value={id_doc.value}
-          onChange={id_doc.onChange}
-          specs={file_spec}
-          document_hint={document_hint}
+          on_change={id_doc.onChange}
+          spec={file_spec}
           error={errors.id_doc?.message}
-          upload={upload_document}
-          view_href={doc_href}
-          report_error={report_error}
         />
       </div>
       <Actions band>

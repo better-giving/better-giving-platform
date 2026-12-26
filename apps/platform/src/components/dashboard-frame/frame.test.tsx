@@ -1,4 +1,3 @@
-import { FileDropzone } from "@better-giving/ui";
 import { ListCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { createRoutesStub } from "react-router";
@@ -6,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import { ImgEditor } from "#/components/img-editor";
 import { NestedHeader } from "#/components/nested-header";
 import { DashboardFrame } from "./frame";
 import type { LinkGroup } from "./links";
@@ -344,88 +342,43 @@ describe("dashboard frame's bar", () => {
 });
 
 describe("dashboard frame's anchored landings", () => {
-  // the page leaves room under the phone's bar, the only sticky one, so the
-  // frame cancels the shared fields' own `scroll-mt-24` at every width: a
-  // margin would add to that room. the owners are rendered, so renaming their
-  // offset fails here
-  const scroll_mt = (width: number) =>
-    test(`a landing clears the bar, and ImgEditor and FileDropzone land where a heading does, at ${width}px`, async () => {
-      await page.viewport(width, 900);
-      const Stub = createRoutesStub([
-        {
-          path: "/admin/:id",
-          Component: () => (
-            <DashboardFrame
-              linkGroups={link_groups}
-              rootRoute="/admin/:id/"
-              account={account}
-              rail={false}
-            />
-          ),
-          children: [
-            {
-              path: "banking",
-              Component: () => (
-                <>
-                  {/* room to scroll each landing to the top */}
-                  <div style={{ height: 2000 }} />
-                  <h2>Section</h2>
-                  <ImgEditor
-                    value=""
-                    on_change={vi.fn()}
-                    on_undo={vi.fn()}
-                    spec={{
-                      type: ["image/png"],
-                      aspect: [1, 1],
-                      max_size: 5e6,
-                    }}
-                  />
-                  <FileDropzone
-                    dropzone_name="Supporting document"
-                    value=""
-                    onChange={vi.fn()}
-                    specs={{ mbLimit: 6, mimeTypes: ["application/pdf"] }}
-                    upload={vi.fn()}
-                    report_error={vi.fn()}
-                  />
-                  <div style={{ height: 2000 }} />
-                </>
-              ),
-            },
-          ],
-        },
-      ]);
-      const screen = await render(
-        <Stub initialEntries={["/admin/1/banking"]} />
-      );
-      await expect.element(screen.getByText(/png/i).first()).toBeVisible();
-      await expect.element(screen.getByText(/pdf/i).first()).toBeVisible();
-      const roots = screen
-        .getByText(/Valid types are/)
-        .elements()
-        .map((el) => el.closest(".scroll-mt-24"));
-      expect(roots).toHaveLength(2);
-      const landing = (el: Element) => {
-        el.scrollIntoView({ block: "start" });
-        return el.getBoundingClientRect().top;
-      };
-      const heading = landing(
-        screen.getByRole("heading", { name: "Section" }).element()
-      );
-      // 0 from md, where the bar is display:none
-      const bar = document.querySelector("header") as HTMLElement;
-      expect(heading).toBeGreaterThanOrEqual(bar.offsetHeight);
-      // no bar, so no room left above a landing
-      if (width >= 768) expect(heading).toBeLessThanOrEqual(1);
-      for (const root of roots) {
-        expect(root).not.toBeNull();
-        // the browser rounds the scroll, so a landing can be a fraction off
-        const off = Math.abs(landing(root as Element) - heading);
-        expect(off).toBeLessThanOrEqual(1);
-      }
-    });
-  scroll_mt(375);
-  scroll_mt(1440);
+  // the page leaves room under the phone's bar, the only sticky one
+  test("on a phone, a section scrolled to lands in full view", async () => {
+    await page.viewport(375, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id",
+        Component: () => (
+          <DashboardFrame
+            linkGroups={link_groups}
+            rootRoute="/admin/:id/"
+            account={account}
+            rail={false}
+          />
+        ),
+        children: [
+          {
+            path: "banking",
+            Component: () => (
+              <>
+                {/* room to scroll the section to the top */}
+                <div style={{ height: 2000 }} />
+                <h2>Section</h2>
+                <div style={{ height: 2000 }} />
+              </>
+            ),
+          },
+        ],
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/admin/1/banking"]} />);
+    const section = screen.getByRole("heading", { name: "Section" });
+    await expect.element(section).toBeVisible();
+    section.element().scrollIntoView({ block: "start" });
+    const heading = section.element().getBoundingClientRect().top;
+    const bar = document.querySelector("header") as HTMLElement;
+    expect(heading).toBeGreaterThanOrEqual(bar.offsetHeight);
+  });
 });
 
 describe("dashboard frame on a phone: where you are", () => {

@@ -160,7 +160,7 @@ describe("the dashboard shell", () => {
     // the root leaves the room under the phone's bar (`[data-shell-bar]` in
     // packages/ui/src/styles/components.css) and from md there is no bar, so a
     // `scroll-mt-N` adds a gap above the landing. the shared fields
-    // (`ImgEditor`, `FileDropzone`) are also on public pages, so the frame
+    // (`ImgEditor`, `DocUpload`) are also on public pages, so the frame
     // cancels theirs.
     const dashboard_only =
       /^apps\/platform\/src\/routes\/(admin\.\$id|dashboard|platform)[._/]|^apps\/platform\/src\/routes\/_helpers\/owed-history\.tsx$/;
@@ -296,8 +296,9 @@ describe("the card shell", () => {
 
   test("a card is not assembled by hand", () => {
     const exempt = [
-      // the registration layout: its inset is delegated to the two children
-      // that fill its grid, and pt-8 is the shell's own top rule
+      // the registration layout: from md the stepper card pads only its top and
+      // leaves the rest of its inset to the two children that fill its grid, and
+      // the summary card adds to the inset its groups carry
       "apps/platform/src/routes/_app.register.$reg_id._steps/route.tsx",
       // a testimonial whose pt-24 is clearance for the avatar overlapping its
       // top edge, not an inset
