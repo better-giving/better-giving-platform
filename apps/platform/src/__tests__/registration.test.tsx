@@ -1458,7 +1458,7 @@ describe("E2E: dashboard update", () => {
   }, 40_000);
 });
 
-describe("E2E: submitted state disables dashboard", () => {
+describe("E2E: submitted application", () => {
   beforeEach(() => {
     window.dataLayer = [];
   });

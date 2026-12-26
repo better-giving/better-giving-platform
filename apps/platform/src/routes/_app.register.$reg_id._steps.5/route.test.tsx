@@ -325,7 +325,7 @@ describe("step 5 submit", () => {
     await submit(screen).click();
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
     expect(headline(screen)).toBe("Ready to submit");
-    // until the answer is in, nothing on the page leaves it or submits again
+    // until the answer is in, Back and Change do nothing
     await expect
       .element(screen.getByRole("button"))
       .toHaveAttribute("aria-busy", "true");

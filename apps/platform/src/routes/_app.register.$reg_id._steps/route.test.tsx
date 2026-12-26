@@ -114,7 +114,7 @@ describe("registration facts", () => {
     (change.element() as HTMLElement).click();
     await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
     release();
-    // still on the summary, where it opens again
+    // still on the summary, and Change works again
     await expect.element(change).toHaveAttribute("aria-disabled", "false");
   });
 

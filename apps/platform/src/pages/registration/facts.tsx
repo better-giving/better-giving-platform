@@ -21,9 +21,9 @@ type Props = {
 };
 
 /** what the applicant registered as, and the reference that brings them back.
- * no step asks for the organization type again, and stored rows exist with no
- * identity and even with no type at all, so every part of it is allowed to be
- * missing — what must always be reachable is the way to correct it. */
+ * no step asks for the organization type again, so Change here is the way to
+ * correct it while the application can be edited. stored rows exist with no
+ * identity and even with no type at all, so either may be missing. */
 export function Facts({
   reg,
   locked = false,
@@ -47,7 +47,6 @@ export function Facts({
         ) : (
           <>
             {reg.o_type ? org_type_labels[reg.o_type] : "Not set"}
-            {/* in review and approved are closed to edits; rejected is reopened */}
             {reg.status && EDITABLE.includes(reg.status) && (
               <NavLink
                 to={identity}

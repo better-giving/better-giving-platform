@@ -7,7 +7,7 @@ type GroupProps = {
   current: boolean;
   /** the group's `Item`s */
   items: ReactNode;
-  /** under the items, across the whole group */
+  /** under the items. a grid child: it sets its own columns */
   children?: ReactNode;
 };
 

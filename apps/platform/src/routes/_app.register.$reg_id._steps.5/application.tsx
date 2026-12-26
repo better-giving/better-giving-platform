@@ -13,8 +13,9 @@ type Props = {
   refusal?: string;
 };
 
-/** what the applicant filled in. every part is ticked: this page can't be
- * reached before they are all complete */
+/** what the applicant filled in. every part is ticked: a draft reaches this
+ * page only once all are complete, and one in review was complete when it was
+ * submitted */
 export function Application({ reg, refusal }: Props) {
   const fetcher = useFetcher({ key: "reg-sub" });
   const is_submitting = fetcher.state !== "idle";
