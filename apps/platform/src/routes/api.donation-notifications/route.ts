@@ -2,7 +2,6 @@ import { donation_transfer_notif } from "emails";
 import { type ActionFunction, href } from "react-router";
 import * as v from "valibot";
 import { get_session } from "#/.server/auth";
-import { emails } from "@/constants/common";
 import { to_id } from "@/donations/schema";
 import { report_null } from "@/errors/report";
 import { client_ip } from "$/auth/rate-limit";
@@ -10,6 +9,7 @@ import { to_fn } from "$/donation-recipient";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { campaign_by_id } from "$/pg/queries/campaign";
+import { to_staff } from "$/staff-mail";
 import { TURNSTILE_ERROR_MSG, verify_turnstile } from "$/turnstile";
 
 const positive_decimal = v.pipe(
@@ -178,7 +178,7 @@ export const action: ActionFunction = async ({ request }) => {
       : {}),
   });
 
-  await send_email({ node, subject, to: Object.values(emails) }).catch(
+  await send_email({ node, ...to_staff("activity", subject) }).catch(
     report_null
   );
 

@@ -1748,7 +1748,8 @@ describe("reverse_charge — the match event a reversal voids", () => {
     const sent = send_email.mock.calls[0]![0];
     // internal only: the beneficiary has nothing to answer, and the donor asked
     // for their own money back
-    expect(sent.to).toEqual(["hi@better.giving"]);
+    expect(sent.to).toEqual(["inbox@staff.test"]);
+    expect(sent.subject).toMatch(/^\[Test\] \S/);
     const [npo] = await test_db
       .current!.db.select()
       .from(npos)

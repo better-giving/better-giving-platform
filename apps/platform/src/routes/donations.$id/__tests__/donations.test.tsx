@@ -1610,7 +1610,9 @@ describe("Integration — action", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     // never the beneficiary nonprofit — we are the filing entity, so we are the
     // ones an employer verifies with
-    expect(send_email_mock.mock.calls[0][0].to).toEqual(["hi@better.giving"]);
+    const mail = send_email_mock.mock.calls[0][0];
+    expect(mail.to).toEqual(["inbox@staff.test"]);
+    expect(mail.subject).toMatch(/^\[Test\] \S/);
   });
 
   it("filed: a second submit mails nothing and keeps the first stamp", async () => {

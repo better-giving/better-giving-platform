@@ -39,7 +39,6 @@ vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert } }));
 import { eq, sql } from "drizzle-orm";
 import type { ReactElement } from "react";
 import { render } from "react-email";
-import { emails } from "@/constants/common";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import {
@@ -208,7 +207,7 @@ describe("handle_owed_notice", () => {
     const [mail] = send_email_or_throw.mock.calls[0]!;
     expect(mail).toMatchObject({
       to: ["admin@rainforest.org"],
-      bcc: [emails.hi],
+      bcc: ["inbox@staff.test"],
       subject: "Amount owed on a refunded gift: don-1",
     });
   });
@@ -238,7 +237,7 @@ describe("handle_owed_notice", () => {
     expect(to_jane).toMatchObject({ to: ["jane@example.com"] });
     expect(to_org).toMatchObject({
       to: ["admin@referring.org"],
-      bcc: [emails.hi],
+      bcc: ["inbox@staff.test"],
     });
   });
 

@@ -37,13 +37,10 @@ export const DEDUCTIBILITY_STATEMENT =
 export const logo_url = (path: string, custom = false) =>
   custom ? path : `https://nowpayments.io${path}`;
 
-// the personal inboxes are routing detail and stay here; `hi` is the brand's
-// contact point, so it comes from `@better-giving/brand` and can't drift from the
-// sender line on outgoing mail.
+// the contact address pages print. `hi` comes from `@better-giving/brand`, so it
+// can't drift from the sender line on outgoing mail. who staff mail goes to is
+// each stage's setting (`staff_mail` in $/env).
 export const emails = {
-  tim: "tim@better.giving",
-  jms: "justin@better.giving",
-  chauncey: "chauncey@better.giving",
   hi: EMAILS.hi,
 };
 

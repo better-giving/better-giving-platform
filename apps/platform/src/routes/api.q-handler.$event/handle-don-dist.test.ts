@@ -468,8 +468,27 @@ describe("handle_don_dist redelivery", () => {
     expect(send_email_or_throw).toHaveBeenCalledOnce();
     expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
       to: ["admin@whales.org"],
-      bcc: ["hi@better.giving"],
+      bcc: ["inbox@staff.test"],
     });
+  });
+
+  // the admins and staff share one mail, so its subject is the nonprofit's
+  test("staff alone get the notice, under the staff subject, when the npo has no admin", async () => {
+    query_webhooks.mockResolvedValue([]);
+    npo_admins.mockResolvedValueOnce([{ email: "admin@whales.org" }]);
+    await handle_don_dist(app_db, eur_gift);
+    await db()
+      .update(dists)
+      .set({ notice_claimed_at: null, notice_sent_at: null });
+    await handle_don_dist(app_db, eur_gift);
+
+    const [with_admin, staff_only] = send_email_or_throw.mock.calls.map(
+      ([mail]) => mail
+    );
+    expect(with_admin.subject).not.toContain("[Test]");
+    expect(staff_only.to).toEqual(["inbox@staff.test"]);
+    expect(staff_only.bcc).toBeUndefined();
+    expect(staff_only.subject).toBe(`[Test] ${with_admin.subject}`);
   });
 
   test("a metric write that throws fails the run, and the redelivery counts once without mailing again", async () => {
