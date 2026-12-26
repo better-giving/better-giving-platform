@@ -39,9 +39,8 @@ const npo_admins = vi.hoisted(() =>
 );
 vi.mock("$/pg/queries/user", () => ({ npo_admins }));
 // the handler mails through the throwing variant: a refusal has to reach it
-const send_email = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
-vi.mock("$/email", () => ({ send_email, send_email_or_throw }));
+vi.mock("$/email", () => ({ send_email_or_throw }));
 const report_error = vi.hoisted(() => vi.fn());
 const report_degraded = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error, report_degraded }));
