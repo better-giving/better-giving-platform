@@ -12,6 +12,7 @@ import {
 import * as v from "valibot";
 import { to_text } from "#/components/rich-text";
 import { json_ok } from "@/helpers/https";
+import { ein_ref } from "@/npo/schema";
 import { US_COUNTRY } from "@/reg/schema";
 import {
   type FV,
@@ -32,25 +33,23 @@ const page_fields = [
   "overview",
 ] as const satisfies (keyof ProfileFV)[];
 
-// a project can have no public registration number: only the exact empty
-// value bypasses the normal format checks
-const project_schema = v.object({
-  ...schema.entries,
-  registration_number: v.union([
-    v.literal(""),
-    schema.entries.registration_number,
-  ]),
-});
+const ein_number = v.pipe(
+  ein_ref,
+  v.regex(/^\d{9}$/, "9 digits, like 12-3456789")
+);
+
+/** a number in the form it is saved in: an EIN as its nine digits, any other
+ * trimmed. one the schema refuses comes back as it is */
+const bare_ein = (x: string) => {
+  const p = v.safeParse(ein_ref, x);
+  return p.success ? p.output : x;
+};
 
 const page_schema = v.pick(profile_schema, page_fields);
 const social_media_schema = v.pick(profile_schema, ["social_media_urls"]);
 
 type BgPage = v.InferInput<typeof page_schema>;
 type SocialMedia = v.InferInput<typeof social_media_schema>;
-
-/** no number, or an EIN with or without its hyphen: what the EIN mask shows
- * whole. it would cut any other number */
-const fits_ein_mask = (x: string) => /^(\d{2}-?\d{7})?$/.test(x);
 
 /** a dirty-fields entry is `true`, or an object/array of entries for a nested
  * field — which RHF can leave behind empty once every leaf is reverted */
@@ -113,10 +112,37 @@ export function use_organization_form(
   set_prompt: SetPrompt
 ) {
   const locked = init.slug !== "";
-  const org_schema = init.registration_number === "" ? project_schema : schema;
+  const [saved_number, set_saved_number] = useState(() =>
+    bare_ein(init.registration_number)
+  );
+  // the number in the field when Headquarters last changed, empty until then
+  // and after a save. held apart from the live value, so typing never swaps the
+  // control under the caret
+  const [carried_number, set_carried_number] = useState("");
+
+  /** whether the number takes the EIN mask and its nine-digit rule. the mask
+   * would cut a number with letters or more than nine digits, and the rule
+   * would block every save over a saved number that is shorter */
+  const takes_ein = (country: string) =>
+    country === US_COUNTRY &&
+    /^(\d{9})?$/.test(saved_number) &&
+    /^(\d{0,9}|\d{2}-\d{7})$/.test(carried_number);
+
+  const schema_for = (country: string) => {
+    const number = takes_ein(country) ? ein_number : ein_ref;
+    return v.object({
+      ...schema.entries,
+      // a project can have no public registration number, so the field may stay
+      // empty until one is saved. a saved one can be changed and never cleared
+      registration_number:
+        saved_number === "" ? v.union([v.literal(""), number]) : number,
+    });
+  };
+
   const form = useForm<FV>({
-    defaultValues: init,
-    resolver: valibotResolver(org_schema),
+    defaultValues: { ...init, registration_number: saved_number },
+    resolver: (values, context, options) =>
+      valibotResolver(schema_for(values.hq_country))(values, context, options),
   });
   use_revalidate_errored(form);
   const { control, formState } = form;
@@ -140,48 +166,30 @@ export function use_organization_form(
   const slug = useWatch({ control, name: "slug" });
   const name = useWatch({ control, name: "name" });
 
-  // `formState.defaultValues` is undefined until a save resets the form
-  const saved_number =
-    formState.defaultValues?.registration_number ?? init.registration_number;
-  // the number in the field when Headquarters last changed. held apart from
-  // the live value, so typing never swaps the control under the caret
-  const [carried_number, set_carried_number] = useState("");
-  const is_ein =
-    hq_country.value === US_COUNTRY &&
-    fits_ein_mask(saved_number) &&
-    fits_ein_mask(carried_number);
+  const is_ein = takes_ein(hq_country.value);
+  const { getFieldState, trigger } = form;
+  // a change of Headquarters can change the rule an errored number is held to
+  useEffect(() => {
+    if (getFieldState("registration_number").error) {
+      trigger("registration_number");
+    }
+  }, [is_ein, getFieldState, trigger]);
 
   /** the group's own fields, focusing the first invalid one. a locked slug is
-   * not part of the group. a project's number may stay empty, but once one
-   * is saved it can be changed and never cleared. an EIN is saved whole */
-  const validate = async () => {
-    const ok = await form.trigger(
+   * not part of the group */
+  const validate = () =>
+    form.trigger(
       locked ? fields.filter((name) => name !== "slug") : [...fields],
       { shouldFocus: true }
     );
-    if (!ok) return false;
-    const typed = form.getValues("registration_number");
-    const error =
-      typed === "" && saved_number !== ""
-        ? { type: "required", message: "required" }
-        : is_ein && !fits_ein_mask(typed)
-          ? { type: "ein", message: "9 digits, like 12-3456789" }
-          : undefined;
-    if (!error) return true;
-    form.setError("registration_number", error, { shouldFocus: true });
-    return false;
-  };
 
   const submit = async () => {
     if (!(await validate())) return;
-    // the field takes the form that is stored, so an EIN typed with its hyphen
-    // compares equal to the same one saved
+    // the field takes the stored form, so RHF sees no change when the saved EIN
+    // is typed with its hyphen
     form.setValue(
       "registration_number",
-      v.parse(
-        org_schema.entries.registration_number,
-        form.getValues("registration_number")
-      ),
+      bare_ein(form.getValues("registration_number")),
       { shouldDirty: true }
     );
     const values = structuredClone(form.getValues());
@@ -190,7 +198,7 @@ export function use_organization_form(
         // a locked slug is not part of this save. an empty stand-in keeps
         // `slug`'s assignment rules off a value that was stored earlier.
         const fv = v.parse(
-          org_schema,
+          schema_for(values.hq_country),
           locked ? { ...values, slug: "" } : values
         );
         const update: Update = {};
@@ -228,6 +236,7 @@ export function use_organization_form(
       },
       () => {
         mark_saved(form, values);
+        set_saved_number(values.registration_number);
         set_carried_number("");
       }
     );
