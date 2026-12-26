@@ -5,6 +5,7 @@ export const API_ERROR_STATUS = {
   forbidden: 403,
   not_found: 404,
   method_not_allowed: 405,
+  coin_not_accepted: 422,
   rate_limited: 429,
   internal_error: 500,
 } as const;
