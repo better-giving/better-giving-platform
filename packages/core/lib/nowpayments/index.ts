@@ -57,6 +57,14 @@ export class NowpaymentsNotPayableError extends Error {
   }
 }
 
+/** nowpayments won't take the coin now, so repeating the request can't help: it
+ * is switched off or its pair has no quote. any other failure says nothing
+ * about the coin */
+export const is_coin_refusal = (err: unknown): boolean =>
+  err instanceof NowpaymentsNotPayableError ||
+  (err instanceof NowpaymentsError &&
+    (err.http_status === 400 || err.http_status === 404));
+
 export class Nowpayments {
   private config: Config;
 
@@ -87,6 +95,20 @@ export class Nowpayments {
       throw new NowpaymentsError(res.status, body, path);
     }
     return res.json();
+  }
+
+  /** the lowercase code of every coin the account can be paid in now; throws
+   * unless the answer is a list of codes */
+  async currencies(): Promise<string[]> {
+    const path = "v1/currencies";
+    const { currencies } = await this.send<NP.Currencies>(path);
+    if (
+      !Array.isArray(currencies) ||
+      !currencies.every((x) => typeof x === "string")
+    ) {
+      throw new Error(`nowpayments ${path}: not a list of codes`);
+    }
+    return currencies;
   }
 
   /** usd per unit of `token_code`, fees excluded; throws unless the quote is a positive number */

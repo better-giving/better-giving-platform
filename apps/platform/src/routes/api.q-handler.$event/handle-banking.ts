@@ -32,8 +32,8 @@ async function release_returned(npo_id: number) {
         }
       : {
           type: "ERROR" as const,
-          title: `Grants still held for npo:${npo_id}`,
-          body: `a bank account was approved or made default, but the npo's last transfer came back or bounced, and its grants stay held: ${res.reason}. if the recipient is not on record, a poll of Wise looks it up, and once found the hold lifts by itself, unless the transfer went to the current default account. for any other reason, make a different account the npo's default, one the transfer was not sent to`,
+          title: `Grants held for npo:${npo_id}`,
+          body: `a bank account was approved or made default, but an earlier transfer to the npo came back or bounced, and its grants are held: ${res.reason}. if the recipient is not on record, a poll of Wise looks it up, and once found the hold lifts by itself, unless the transfer went to the current default account. in that case, or for any other reason, make a different account the npo's default, one the transfer was not sent to`,
         };
   try {
     await aws_monitor.send_alert({ ...a, from: `wise-returns:${stage}` });

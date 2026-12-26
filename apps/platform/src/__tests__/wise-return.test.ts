@@ -1193,6 +1193,45 @@ describe("poll_wise_returns", () => {
     ]);
   });
 
+  test("a return that fails changes nothing, gives ops the steps by hand, and is tried again by the next poll", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    const transfer = await sent(npo, ["p-1"]);
+    const real = db().transaction.bind(db());
+    vi.spyOn(db(), "transaction").mockImplementationOnce((run) =>
+      real(async (tx) => {
+        await run(tx);
+        throw new Error("connection lost");
+      })
+    );
+
+    await poll_wise_returns(async () => "funds_refunded");
+
+    expect(await payout_types()).toEqual({ "p-1": "settled" });
+    expect(await npo_cash(npo.id)).toBe(400);
+    expect(send_alert).toHaveBeenCalledOnce();
+    const [alert] = send_alert.mock.calls[0]!;
+    expect(alert.title).toBe(
+      `Wise transfer returned, not recorded: settlement ${transfer}`
+    );
+    // the hold keys on the settlement: left out, the account that bounced is paid again
+    expect(alert.body).toMatch(/set the settlement to returned/);
+    // every payout set to returned would take the refunded one along, and re-send it
+    expect(alert.body).toMatch(
+      /set the settled, processing and bounced payouts.*to returned/
+    );
+    // a gift refunded to its donor is not paid out again
+    expect(alert.body).toMatch(
+      /already refunded to its donor.*run reverse_unfunded_payout_loss/
+    );
+
+    await poll_wise_returns(async () => "funds_refunded");
+
+    expect(await status_of(transfer)).toBe("returned");
+    expect(await payout_types()).toEqual({ "p-1": "returned" });
+    expect(await npo_cash(npo.id)).toBe(500);
+  });
+
   test("a returned transfer of an npo since moved to manual wire puts its payouts back on the Manual wires page, and says so", async () => {
     const npo = await seed_npo(500);
     await seed_payout(npo.id, "p-1", 100);
@@ -1212,7 +1251,7 @@ describe("poll_wise_returns", () => {
     ]);
     for (const a of sent_alerts) {
       expect(a.body).toMatch(/back on the Manual wires page to wire/);
-      expect(a.body).not.toMatch(/grants run|approved account/);
+      expect(a.body).not.toMatch(/grants run|bank account/);
     }
   });
 
@@ -1305,7 +1344,7 @@ describe("poll_wise_returns", () => {
           ? /the next poll takes the run back by itself; if Wise delivers it late.*Change nothing by hand/
           : state === "charged_back"
             ? /was charged back: nothing was credited or re-sent.*resolve it by hand/
-            : /show as Bounced.*hold lifts when Wise delivers it or refunds it/
+            : /check the transfer in Wise.*if Wise refunds it, the next poll takes the run back/
       );
       expect(alert.fields).toEqual(
         expect.arrayContaining([

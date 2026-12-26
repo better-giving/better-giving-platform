@@ -192,6 +192,11 @@ const search_q = {
   schema: { type: "string" },
 };
 
+const NETWORK_NAME = {
+  type: "string",
+  description: "`network` as a donor reads it: TRON for `trx`.",
+};
+
 const ESTIMATE = {
   type: "object",
   required: ["min", "usdpu"],
@@ -307,6 +312,8 @@ const public_ops = (): IOperation[] => [
     op: {
       operationId: "search_tokens",
       summary: "Search crypto tokens accepted as gifts",
+      description:
+        "Leaves out a token while the crypto processor has it switched off. One just switched off can stay listed for some minutes: `estimate_token` then answers 422 `coin_not_accepted`.",
       parameters: [search_q],
       responses: {
         200: ok("Up to 10 tokens.", {
@@ -328,6 +335,11 @@ const public_ops = (): IOperation[] => [
       responses: {
         200: ok("The minimum gift in tokens and the USD price.", ESTIMATE),
         ...api_errors(404, 500),
+        422: {
+          ...error_response(422, "application/json", "ApiError"),
+          description:
+            "The crypto processor doesn't take this token now (`coin_not_accepted`). Choose another.",
+        },
       },
     },
   },
@@ -948,6 +960,8 @@ const PARTNER_READINESS = {
     }),
     coins: {
       type: "array",
+      description:
+        "The coins a crypto payment takes. One the crypto processor switches off is left out until it is back, but can stay listed for some minutes: a payment in it is then refused with 422 `coin_not_accepted`.",
       items: {
         type: "object",
         required: ["coin", "ticker", "name", "network", "memo_required"],
@@ -956,6 +970,10 @@ const PARTNER_READINESS = {
           ticker: { type: "string" },
           name: { type: "string" },
           network: { type: "string" },
+          network_name: {
+            ...NETWORK_NAME,
+            description: `${NETWORK_NAME.description} An older event's \`data\` can lack it: show \`network\` then.`,
+          },
           memo_required: {
             type: "boolean",
             description:
@@ -1695,7 +1713,7 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer the bank sent back, waiting for a newer approved bank account; `latest_date` is the latest such payout's own `date`. Null when none.",
+        "Payouts whose transfer the bank sent back, waiting for a different bank account to be approved or made the default; `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,
@@ -3302,7 +3320,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "estimate_partner_token",
       summary: "Get the price and minimum gift for a crypto token",
       description:
-        "The public `estimate_token` answer, for a site that reaches Better Giving only through this API. An unknown `code` is 404 `not_found`, and a price provider failure is 500 `provider_error`.",
+        "The public `estimate_token` answer, for a site that reaches Better Giving only through this API. An unknown `code` is 404 `not_found`, a coin the crypto processor doesn't take now is 422 `coin_not_accepted`, and a price provider failure is 500 `provider_error`.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param("code", { type: "string" }, "A readiness `coins[].coin`."),
@@ -3318,7 +3336,17 @@ const partner_ops = (): IOperation[] => [
             },
           },
         },
-        ...partner_problems(401, 404, 429, 500),
+        ...partner_problems_as(
+          {
+            ...PARTNER_STATUS_TEXT,
+            422: "The crypto processor doesn't take this coin now (`coin_not_accepted`).",
+          },
+          401,
+          404,
+          422,
+          429,
+          500
+        ),
       },
     },
   },
@@ -3518,6 +3546,7 @@ const partner_ops = (): IOperation[] => [
                   "memo",
                   "coin",
                   "network",
+                  "network_name",
                   "coin_amount",
                   "valid_until",
                 ],
@@ -3526,6 +3555,7 @@ const partner_ops = (): IOperation[] => [
                   memo: { type: ["string", "null"] },
                   coin: { type: "string" },
                   network: { type: "string" },
+                  network_name: NETWORK_NAME,
                   coin_amount: { type: "string" },
                   gift_coin_amount: { type: "string" },
                   valid_until: { type: "string", format: "date-time" },
