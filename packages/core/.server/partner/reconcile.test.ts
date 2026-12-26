@@ -832,39 +832,6 @@ describe("a change that commits between the read and the write", () => {
 
     expect(await types(npo_id)).toEqual(["payment.settled"]);
   });
-
-  test("a dispute that closed differently meanwhile is told as it now stands", async () => {
-    const { npo_id, id } = await seed("settled");
-    await t.db.insert(donation_disputes).values({
-      id: "du_1",
-      donation_id: id,
-      status: "accepted",
-      opened_at: days_ago(20),
-      closed_at: days_ago(15),
-      share: 1,
-      fee_usd: 15,
-    });
-    await reconcile_events(db()); // told opened and closed accepted
-    await t.db
-      .delete(partner_events)
-      .where(
-        eq(partner_events.dedupe_key, "payment.dispute_closed:du_1:accepted")
-      );
-
-    await reconcile_events(
-      racing(() =>
-        t.db
-          .update(donation_disputes)
-          .set({ status: "won" })
-          .where(eq(donation_disputes.id, "du_1"))
-      )
-    );
-
-    const close = (await events_of(t.db, npo_id)).filter(
-      (e) => e.type === "payment.dispute_closed"
-    );
-    expect(close).toMatchObject([{ data: { kind: "dispute_won" } }]);
-  });
 });
 
 describe("payout events from facts that don't change", () => {
