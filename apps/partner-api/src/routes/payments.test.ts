@@ -2195,6 +2195,7 @@ describe("the gift's page on the nonprofit's own site", () => {
     ["a query", "https://hope.better.giving/gift/tok_1?next=x"],
   ])("%s is refused, and the gift_id stays free", async (_, gift_url) => {
     const { key, mine, theirs } = await seed();
+    // theirs first: a lookup that forgets the nonprofit would read this one
     await seed_site(theirs.id, "faith");
     await seed_site(mine.id, "hope");
 
