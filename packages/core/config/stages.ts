@@ -220,6 +220,11 @@ const STAGING_VARS = {
   PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
   SITE_DOMAIN: "better-giving.dev",
   SLACK_OPTIONAL: "on",
+  // staff mail about test money: one inbox, and a subject that says so
+  STAFF_ACTIVITY_EMAILS: "bot-inbox@better-giving.dev",
+  STAFF_GRANTS_EMAILS: "bot-inbox@better-giving.dev",
+  STAFF_INBOX_EMAILS: "bot-inbox@better-giving.dev",
+  STAFF_SUBJECT_PREFIX: "[Test]",
   STRIPE_SUBS_PRODUCT_ID: "prod_UkfMlhVhKp1OfO",
   UPLOADS_PUBLIC_URL: "https://cdn.staging.better.giving",
   WISE_API_URL: "https://api.wise-sandbox.com",
@@ -253,6 +258,7 @@ const PRODUCTION_VARS = {
   ...plans(PRODUCTION_PLANS),
   STAGE: "production",
   AI_GATEWAY_ID: "better-giving-platform",
+  ANVIL_FSA_2026_TEMPLATE_ID: "tzKD466ncuqYRSZHOCLL",
   ANVIL_FSA_TEMPLATE_ID: "zy0JTn2i5BDrGldfef7H",
   ANVIL_ORG_SLUG: "angel-protocol",
   BASE_URL: "https://better.giving",
@@ -278,6 +284,11 @@ const PRODUCTION_VARS = {
   SENTRY_DSN:
     "https://ead2ababab4f46419de70f8fbe9911c0@bugsink-justin.fly.dev/1",
   SITE_DOMAIN: "better.giving",
+  STAFF_ACTIVITY_EMAILS:
+    "tim@better.giving,justin@better.giving,chauncey@better.giving,hi@better.giving",
+  STAFF_GRANTS_EMAILS:
+    "tim@better.giving,chauncey@better.giving,justin@better.giving",
+  STAFF_INBOX_EMAILS: "hi@better.giving",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
   WISE_API_URL: "https://api.wise.com",

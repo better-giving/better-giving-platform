@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { richtext_styles } from "#/components/rich-text";
 import { metas } from "#/helpers/seo";
+import { use_hydrated } from "#/hooks/use-hydrated";
 import { focus_without_ring } from "#/hooks/use-route-focus";
 import type { Route } from "./+types/route";
 import { Chooser } from "./chooser";
-import { keep_form, SupporterForm, use_hydrated } from "./form";
+import { keep_form, SupporterForm } from "./form";
 
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";

@@ -65,6 +65,10 @@ export const SERVER_KEYS = [
   "OPENEXCHANGE_APP_ID",
   "EMAIL_SENDER_NAME",
   "EMAIL_OPTIONAL",
+  "STAFF_ACTIVITY_EMAILS",
+  "STAFF_GRANTS_EMAILS",
+  "STAFF_INBOX_EMAILS",
+  "STAFF_SUBJECT_PREFIX",
   "SMTP_PASSWORD",
   // vite base for content-hashed client assets: "/" locally, the durable
   // R2 asset origin on deployed stages (skew protection — see
@@ -142,6 +146,9 @@ export const OPTIONAL_KEYS = [
   "EMAIL_OPTIONAL",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
+  // opens the subject of mail that goes to staff alone; absent, the subject goes
+  // as written
+  "STAFF_SUBJECT_PREFIX",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
   // absent, the loaders withhold an unsigned U.S. fiscal sponsorship packet;

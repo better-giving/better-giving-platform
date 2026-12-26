@@ -12,7 +12,6 @@ import {
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
 import { dataWithSuccess } from "#/.server/toast";
-import { emails as bg_emails } from "@/constants/common";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
 import { to_pretty_utc } from "@/helpers/date";
@@ -34,6 +33,7 @@ import {
 } from "$/pg/queries/match";
 import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { npo_admins } from "$/pg/queries/user";
+import { to_staff } from "$/staff-mail";
 import type { Route } from "./+types/route";
 import { type Schema, schema } from "./schema";
 
@@ -295,7 +295,10 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       // to us, never the beneficiary: we are the charity on the receipt, so the
       // employer's verification request lands here and the nonprofit could not
       // answer it.
-      const res = await send_email({ node, subject, to: [bg_emails.hi] });
+      const res = await send_email({
+        node,
+        ...to_staff("inbox", subject),
+      });
       if (!res.data) console.error("match filed notif NOT sent:", don.id);
     }
 

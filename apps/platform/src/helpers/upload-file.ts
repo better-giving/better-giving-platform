@@ -2,15 +2,17 @@
  * `image` is a public image for a page. The server enforces what each takes. */
 export type UploadKind = "document" | "image";
 
-export async function uploadFile(file: File, kind: UploadKind) {
+export async function uploadFile(
+  file: File,
+  kind: UploadKind,
+  signal?: AbortSignal
+) {
   const res = await fetch(
     `/api/file-upload?kind=${kind}&filename=${window.encodeURIComponent(file.name)}`,
-    { method: "POST", body: file }
+    { method: "POST", body: file, signal }
   );
   if (!res.ok) throw res;
 
   const { url } = await res.json();
   return url as string;
 }
-
-export const upload_document = (file: File) => uploadFile(file, "document");

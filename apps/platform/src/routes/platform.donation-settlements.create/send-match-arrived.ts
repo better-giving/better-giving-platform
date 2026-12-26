@@ -4,6 +4,7 @@ import { to_amount } from "@/helpers/email";
 import { from_full } from "@/helpers/name";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
+import { to_donor } from "$/staff-mail";
 
 /**
  * tell the donor their employer's match landed.
@@ -40,7 +41,10 @@ export async function send_match_arrived(
   };
 
   const { node, subject } = donation_match_arrived.template(data);
-  const res = await send_email({ node, subject, to: [gift.from_email] });
+  const res = await send_email({
+    node,
+    ...to_donor(gift.from_email, subject),
+  });
 
   // `send_email` never throws — a provider refusal comes back as `data: null`.
   // logged rather than rethrown: the money has already moved and committed, and

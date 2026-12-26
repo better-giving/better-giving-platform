@@ -20,6 +20,7 @@ vi.mock("cloudflare:workers", () => ({ env: { EMAIL: { send: send_mail } } }));
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/env", () => ({
   email: { sender_name: "Better Giving 🧪", optional: true },
+  staff_mail: { grants: ["grants@staff.test"], subject_prefix: "[Test]" },
   wise: { profile_id: "1", balance_id_usd: "2" },
   stage: "test",
   get owed_deductions() {
@@ -181,10 +182,14 @@ describe("grants schedule notice", () => {
     await expect(index({ require_delivery: true })).resolves.toBe("empty");
     expect(send_mail).not.toHaveBeenCalled();
   });
-  test("reports a sent notice only after the mail provider accepts it", async () => {
+  test("mails the grants staff under the staff subject, and reports it sent once the mail provider accepts it", async () => {
     await seed_npo("Pending", { amount: 100 });
     await expect(index({ require_delivery: true })).resolves.toBe("sent");
     expect(send_mail).toHaveBeenCalledOnce();
+    expect(send_mail.mock.calls[0]![0]).toMatchObject({
+      to: ["grants@staff.test"],
+      subject: "[Test] Grants schedule",
+    });
   });
   test("a skipped notice cannot schedule a payment", async () => {
     await seed_npo("Pending", { amount: 100 });
