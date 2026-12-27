@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigation } from "react-router";
 import type * as CC from "vanilla-cookieconsent";
+import { is_donation_page } from "./donation-pages";
 import { when_idle } from "./when-idle";
 import cc_css from "./cookie-consent.css?url";
 import ccbase from "vanilla-cookieconsent/dist/cookieconsent.css?url";
@@ -188,7 +190,87 @@ const load = (url: string) =>
     document.head.appendChild(script);
   });
 
+interface IConsented {
+  tracking: boolean;
+  analytics: boolean;
+}
+
+/** whether this document has loaded, or is about to load, any of the tools */
+let tools_started = false;
+
+const start_tools = (consented: IConsented) => {
+  if (tools_started) return;
+  tools_started = consented.tracking || consented.analytics;
+
+  if (consented.tracking) {
+    load("/scripts/twitter-conversion-tracking.js");
+    load("/scripts/meta-pixel.js");
+    load("/scripts/linkedin-tracking.js");
+    load("/scripts/hotjar-tracking.js");
+    load("//js-eu1.hs-scripts.com/24900163.js");
+  }
+
+  if (consented.analytics) {
+    load("/scripts/gtm-init.js");
+  }
+};
+
+/** a started tool can't be unloaded, so from then on a donation page opens in
+ * a new document. as root middleware this sees every way in: links, code,
+ * redirects, back and forward */
+export function open_donation_page<T>(
+  { url, request }: { url: URL; request: Request },
+  next: () => Promise<T>
+): Promise<T> {
+  if (!tools_started || !is_donation_page(url.pathname)) return next();
+
+  const { signal } = request;
+  // after the router's own zero timer, so every module import it starts for
+  // this page is under way and `stop` ends them all
+  setTimeout(() => {
+    if (signal.aborted) return;
+    window.stop();
+    // the router aborts this when another navigation takes over; the browser's
+    // own page load has to stop too, or it replaces the page chosen since
+    signal.addEventListener("abort", () => window.stop(), { once: true });
+
+    const { pathname, search } = window.location;
+    // the router re-encodes `url`'s query, so the address is compared the same way
+    const same_query =
+      new URLSearchParams(search).toString() === url.searchParams.toString();
+    // back and forward change the address before this runs
+    if (pathname !== url.pathname || !same_query) {
+      // the tools replace `history.pushState` to count page views; the
+      // prototype's own keeps this address from them
+      History.prototype.pushState.call(window.history, null, "", url);
+    }
+    // a reload keeps the scroll position, so the donation page would open part
+    // way down. on the click itself it would move the page under a second press
+    window.addEventListener("pagehide", () => window.scrollTo(0, 0), {
+      signal,
+      once: true,
+    });
+    // the router reloads the page when an import fails, so the address has to
+    // be the donation page's before that
+    window.location.reload();
+  });
+
+  // never settles: the current page stays until the browser replaces it or
+  // another navigation takes over
+  return new Promise(() => {});
+}
+
 export const useConsent = (enabled: boolean) => {
+  const [consented, set_consented] = useState<IConsented>();
+  const { pathname } = useLocation();
+  const { location: next } = useNavigation();
+  const on_donation_page =
+    is_donation_page(pathname) || (!!next && is_donation_page(next.pathname));
+
+  useEffect(() => {
+    if (consented && !on_donation_page) start_tools(consented);
+  }, [consented, on_donation_page]);
+
   useEffect(() => {
     if (!enabled) return;
     const path = window.location.pathname.toLowerCase();
@@ -229,19 +311,13 @@ export const useConsent = (enabled: boolean) => {
       });
 
       load("/scripts/intercom.js");
-
-      if (cc.acceptedCategory(cat.tracking)) {
-        load("/scripts/twitter-conversion-tracking.js");
-        load("/scripts/meta-pixel.js");
-        load("/scripts/linkedin-tracking.js");
-        load("/scripts/hotjar-tracking.js");
-        load("//js-eu1.hs-scripts.com/24900163.js");
-      }
-
-      if (cc.acceptedCategory(cat.analytics)) {
-        load("/scripts/gtm-init.js");
-      }
     };
+
+    const read_answer = () =>
+      set_consented({
+        tracking: cc.acceptedCategory(cat.tracking),
+        analytics: cc.acceptedCategory(cat.analytics),
+      });
 
     // inject cookie consent CSS (non-render-blocking), skipping duplicates on remount
     for (const href of [ccbase, cc_css]) {
@@ -261,6 +337,10 @@ export const useConsent = (enabled: boolean) => {
       if (cancelled) return;
       cc = await import("vanilla-cookieconsent");
       if (cancelled) return;
+      // the library runs once per document and keeps the callbacks of the mount
+      // that ran it; the layout mounts again when the root error page shows or clears
+      window.addEventListener("cc:onConsent", read_answer);
+      if (cc.validConsent()) read_answer();
       cc.run({
         categories,
         language: {
@@ -281,6 +361,7 @@ export const useConsent = (enabled: boolean) => {
     when_idle(init);
     return () => {
       cancelled = true;
+      window.removeEventListener("cc:onConsent", read_answer);
     };
   }, [enabled]);
 };
