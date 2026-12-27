@@ -4,6 +4,6 @@ category: Form
 
 # DateRangeField
 
-A start/end date range picker rendered as two linked fields.
+A start and an end date typed into one box, with a calendar button that opens a range calendar.
 
-Use for report and table filters. Dates display as `Nov 14, 2025`.
+Use for report and table filters. Dates display as `11/14/2025`.

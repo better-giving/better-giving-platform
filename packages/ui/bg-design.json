@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "11.4.0",
+  "registryVersion": "11.5.0",
   "items": {
     "app-shell": {
       "version": "3.2.1",
@@ -67,6 +67,30 @@
         "components/checklist.usage.md": "fb868090a54499866c0bcdb5b25e6577a2fe388c52890bdbb03b6cc583632a2e"
       }
     },
+    "column-filter": {
+      "version": "2.0.2",
+      "files": {
+        "components/column-filter.tsx": "c8719fb464e6527cfe9b1a62e1e642952b38bb6b85ccd520895e12a4d1829758",
+        "components/column-filter.usage.md": "b63641dd4224d432ca16afa666a0cf89893224d0322f4c9109df2387e56a7b46"
+      }
+    },
+    "date-range-field": {
+      "version": "1.3.2",
+      "files": {
+        "components/date-range-field.tsx": "681f5a4fc9ca0324de7bd93b4fb9816000d9bfa05195bba9efde8d49daf13d2a",
+        "components/date-range-field.usage.md": "059e15124e8192d28df3e233144b173073610c4b64e3ffa476c9a9f7cfd1fb26",
+        "helpers/guard-segment-focus.ts": "b2728d8122588b3d5e487910a26c5076c88f71ad5302e6304c930e1d20cdc837",
+        "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b",
+        "helpers/use-viewer-today.ts": "7a4b6bd7a619c3d1fe1295700293d0dbdfe790270b40531a279cf40f31de49da"
+      }
+    },
+    "description-list": {
+      "version": "1.0.0",
+      "files": {
+        "components/description-list.tsx": "5eb0fbbb0ab142e11665f594a715250b743aaa986b041d171968a51797e35b3f",
+        "components/description-list.usage.md": "a99b143751841856c7ded9766bfefe1d678f10ad8cc96c65205cf1805a72a03e"
+      }
+    },
     "dialog": {
       "version": "2.0.1",
       "files": {
@@ -90,6 +114,20 @@
       "files": {
         "components/file-dropzone.tsx": "4b9b170d2d7d90c0a7c617d4ecd8af7b6267cd46d10b04effd5215126bdc2782",
         "components/file-dropzone.usage.md": "7b3cc0998b577541ad7401221d720a4231df7d89b6f094686af4c2b9b001a5dc"
+      }
+    },
+    "filter-chips": {
+      "version": "1.0.2",
+      "files": {
+        "components/filter-chips.tsx": "a3b0462ce7ac6a60db2ff74427236390754cdbb77db7489b78a8e8a450bcc20d",
+        "components/filter-chips.usage.md": "1a3fcd9cd7062d5d01d6e135b31b962afb6b3ab4f79a42b3071c338e4e242dc7"
+      }
+    },
+    "filter-params": {
+      "version": "1.0.0",
+      "files": {
+        "helpers/filter-params.ts": "43910878034f7bb2a25219eaed0a2ff2767d3249156223ec1141d5689d679fce",
+        "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
       }
     },
     "fonts": {

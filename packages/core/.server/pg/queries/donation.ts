@@ -3,9 +3,11 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
   lt,
+  lte,
   notInArray,
   or,
   sql,
@@ -16,6 +18,7 @@ import {
   type IDonationUpdate,
   type IDonsFromOpts,
   reversed_statuses,
+  type TStatus,
 } from "@/donations";
 import { db } from "../db";
 import { is_unique_violation } from "../errors";
@@ -477,8 +480,20 @@ export interface IUserDonation {
   recipient_type: "npo" | "fund";
 }
 
+interface IUserDonFilter {
+  /** any of these; left out, every status */
+  statuses?: TStatus[];
+  /** the first and last instants a donation can be made at */
+  date_start?: string;
+  date_end?: string;
+}
+
 /** the donations a donor's list shows, newest first */
-const user_dons = (email: string, status?: string, cursor?: string) =>
+const user_dons = (
+  email: string,
+  { statuses, date_start, date_end }: IUserDonFilter,
+  cursor?: string
+) =>
   db
     .select({
       don: {
@@ -514,7 +529,9 @@ const user_dons = (email: string, status?: string, cursor?: string) =>
     .where(
       and(
         eq(donation_donors.email, email),
-        status ? eq(donations.status, status) : undefined,
+        statuses ? inArray(donations.status, statuses) : undefined,
+        date_start ? gte(donations.created_at, date_start) : undefined,
+        date_end ? lte(donations.created_at, date_end) : undefined,
         cursor ? sql`${donations.created_at} < ${cursor}` : undefined
       )
     )
@@ -530,27 +547,29 @@ const to_user_donation = ({
   recipient_type: recip.type as "npo" | "fund",
 });
 
-/** every donation by donor email, optional status filter, for the donor's csv
+/** every donation by donor email, optionally filtered, for the donor's csv
  * export. one read, not pages joined up: `user_donations_page`'s cursor skips
  * a row that shares its `created_at` with the last row of a page */
 export async function user_donations_all(
   email: string,
-  status?: string
+  filter: IUserDonFilter = {}
 ): Promise<IUserDonation[]> {
-  const rows = await user_dons(email, status);
+  const rows = await user_dons(email, filter);
   return rows.map(to_user_donation);
 }
 
 /** paginated donations by donor email, optional status filter */
 export async function user_donations_page(
   email: string,
-  opts?: { limit?: number; next?: string; status?: string }
+  opts?: { limit?: number; next?: string; statuses?: TStatus[] }
 ): Promise<IPage<IUserDonation>> {
-  const { limit = 10, next, status } = opts || {};
+  const { limit = 10, next, statuses } = opts || {};
 
-  const rows = await user_dons(email, status, decode_date_cursor(next)).limit(
-    limit + 1
-  );
+  const rows = await user_dons(
+    email,
+    { statuses },
+    decode_date_cursor(next)
+  ).limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit).map(to_user_donation);

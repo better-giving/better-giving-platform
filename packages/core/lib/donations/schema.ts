@@ -1,7 +1,6 @@
 import { EMAILS } from "@better-giving/brand";
 import * as v from "valibot";
 import { $, $int_gte1, $req, frequency } from "../schemas";
-import { endOfDay, iso_date, startOfDay } from "../schemas/date";
 
 const donation_sources = ["bg-marketplace", "bg-widget", "bg-agent"] as const;
 export const donation_source = v.picklist(donation_sources);
@@ -28,10 +27,27 @@ export const page_opts = v.object({
 });
 export interface IPageOpts extends v.InferOutput<typeof page_opts> {}
 
+/** a calendar day as its first or last instant in utc, the zone the dates on
+ * the donations tables are in. may be after today: a year is exported before
+ * it ends */
+const utc_day = (edge: "start" | "end") =>
+  v.union([
+    v.literal(""),
+    v.pipe(
+      v.string(),
+      v.transform((x) => new Date(x)),
+      v.date("invalid date"),
+      v.transform((x) => {
+        const [day] = x.toISOString().split("T");
+        return `${day}T${edge === "start" ? "00:00:00.000" : "23:59:59.999"}Z`;
+      })
+    ),
+  ]);
+
 const donations_search_raw = v.object({
   ...page_opts.entries,
-  date_start: v.optional(iso_date(startOfDay)),
-  date_end: v.optional(iso_date(endOfDay)),
+  date_start: v.optional(utc_day("start")),
+  date_end: v.optional(utc_day("end")),
 });
 export const donations_search = v.pipe(
   donations_search_raw,

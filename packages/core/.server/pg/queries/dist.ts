@@ -443,6 +443,10 @@ export async function dist_unroute(
 
 type TDateRange = Pick<IDonationsSearch, "date_start" | "date_end">;
 
+/** the date an npo's donations list and its csv show for a dist: when its gift
+ * settled, else when the dist was made */
+const shown_date = sql`coalesce(${donation_settlements.date}, ${dists.date_created})`;
+
 /** the dists an npo's donations list shows, newest first */
 const npo_dists = (
   npo_id: number,
@@ -453,12 +457,8 @@ const npo_dists = (
     .where(
       and(
         eq(dists.to_id, npo_id),
-        date_start
-          ? gte(dists.date_created, new Date(date_start).toISOString())
-          : undefined,
-        date_end
-          ? lte(dists.date_created, new Date(date_end).toISOString())
-          : undefined,
+        date_start ? gte(shown_date, date_start) : undefined,
+        date_end ? lte(shown_date, date_end) : undefined,
         cursor ? sql`${dists.date_created} < ${cursor}` : undefined
       )
     )

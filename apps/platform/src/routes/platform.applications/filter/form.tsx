@@ -63,9 +63,10 @@ export const Form: FC<Props> = ({ onReset, onSubmit, params }) => {
 
           <DateRangeField
             classes="mt-4"
-            startValue={start.value ?? ""}
-            endValue={end.value ?? ""}
-            onChange={(s, e) => {
+            label="Date"
+            start={start.value ?? ""}
+            end={end.value ?? ""}
+            on_change={(s, e) => {
               start.onChange(s);
               end.onChange(e);
             }}

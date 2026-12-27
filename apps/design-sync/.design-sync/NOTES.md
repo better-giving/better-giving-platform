@@ -270,9 +270,9 @@ fallback.
 ## Preview-authoring gotchas (from the fan-out)
 
 - **The capture harness pins the clock to 2024-05-15** (`page.clock.setFixedTime` in
-  `.ds-sync/package-capture.mjs`). Date components that clamp against "today" (`DateField` with
-  `minToday`/`maxToday`, and `DateRangeField`, whose `maxToday` defaults to true) silently clamp
-  their value segment-by-segment to that date. It looks like a wrong card, not an error. Preview
+  `.ds-sync/package-capture.mjs`). `DateField` with `minToday`/`maxToday` silently clamps its value
+  segment-by-segment to that date, and `DateRangeField`, whose `max_today` defaults to true, draws
+  a later date as invalid. It looks like a wrong card, not an error. Preview
   dates for those two components are chosen to respect the fixed clock, which is why they don't
   carry the brand's usual `Nov 14, 2025` sample. Bump the fixed time if you need current dates;
   don't remove it (it's there for determinism).
@@ -351,8 +351,6 @@ Collected across the fan-out; each was hit at least once while authoring.
 - `Increments` doesn't own its rows: `field(idx)` hands back a render slot and the caller must
   return **exactly two subgrid cells** (amount, description), each `grid grid-rows-subgrid
   row-span-2`. Deviating collapses the parent grid.
-- `DateRangeField`'s value is a **spread of two arrays**, not a fixed-length pair: an empty
-  start with a filled end renders the end date in the start slot.
 - `FileDropzone` draws a picture only when every `accept` type is `image/`; one other type makes it a
   document field, which shows a name whatever `file.src` says.
 - `Separator` has no width of its own: it is a `flex` `<p>` whose `::before`/`::after` rules

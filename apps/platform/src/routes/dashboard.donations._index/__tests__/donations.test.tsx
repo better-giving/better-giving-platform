@@ -1,5 +1,9 @@
 import { http } from "msw";
-import { createRoutesStub, RouterContextProvider } from "react-router";
+import {
+  createRoutesStub,
+  RouterContextProvider,
+  useLocation,
+} from "react-router";
 import {
   afterAll,
   beforeAll,
@@ -10,6 +14,7 @@ import {
   vi,
 } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import {
   donation_donors,
   donation_recipients,
@@ -128,12 +133,21 @@ async function seed_donation(
   });
 }
 
+let search = "";
+/** the filters in the address */
+const at = () => decodeURIComponent(search);
+
+function Layout() {
+  search = useLocation().search;
+  return <DonationsLayout />;
+}
+
 async function render_donations(entry = "/dashboard/donations") {
   const Stub = createRoutesStub([
     {
       // parent layout — has NO loader, just renders filter + Outlet
       path: "/dashboard/donations",
-      Component: DonationsLayout,
+      Component: Layout,
       children: [
         {
           // _index route — has the loader
@@ -227,7 +241,7 @@ describe("my donations — the empty table", () => {
       .toBeInTheDocument();
   });
 
-  it("a filter that matched none names the filter and offers no next step", async () => {
+  it("a filter that matched none says so, keeps its chips and offers no next step", async () => {
     const npo = await seed_npo();
     // seeded settled; the filter below asks for refunded, so the page is empty
     // while the account is not.
@@ -240,8 +254,14 @@ describe("my donations — the empty table", () => {
     );
 
     await expect
-      .element(screen.getByText("No refunded donations found"))
+      .element(screen.getByText("No donations match this filter"))
       .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Remove filter: Refunded" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Status filter: Refunded" }))
+      .toBeVisible();
     // the first-donation copy would be a lie here — there are three of them.
     await expect
       .element(screen.getByText("No donations yet"))
@@ -249,6 +269,121 @@ describe("my donations — the empty table", () => {
     await expect
       .element(screen.getByRole("link", { name: /browse nonprofits/i }))
       .not.toBeInTheDocument();
+  });
+});
+
+describe("my donations: the status filter", () => {
+  const statuses = (screen: Awaited<ReturnType<typeof render_donations>>) =>
+    screen
+      .getByRole("row")
+      .elements()
+      .slice(1)
+      .map((x) => x.querySelectorAll("td")[1]?.textContent);
+
+  it("each tick narrows the rows at once and builds on the last", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1);
+    await seed_donation(npo.id, 2, { status: "refunded" });
+    await seed_donation(npo.id, 3, { status: "refunded_loss" });
+    await seed_donation(npo.id, 4, { status: "failed" });
+
+    const screen = await render_donations();
+    await screen
+      .getByRole("button", { name: "Status filter: All statuses" })
+      .click();
+    await screen.getByRole("menuitemcheckbox", { name: "Settled" }).click();
+    await screen.getByRole("menuitemcheckbox", { name: "Refunded" }).click();
+
+    await vi.waitFor(() =>
+      expect(statuses(screen)).toEqual(["Refunded", "Refunded", "Settled"])
+    );
+    expect(at()).toBe("?status=settled,refunded");
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Status filter: Settled, Refunded" })
+      )
+      .toBeInTheDocument();
+
+    await screen
+      .getByRole("menuitemcheckbox", { name: "All statuses" })
+      .click();
+    await vi.waitFor(() => expect(statuses(screen)).toHaveLength(4));
+    expect(at()).toBe("");
+  });
+
+  it("a change starts from the first page, without the rows View More added", async () => {
+    const npo = await seed_npo();
+    // the first ten are all settled: the first page is the same either way
+    for (let i = 1; i <= 12; i++) {
+      await seed_donation(npo.id, i, i === 1 ? { status: "failed" } : {});
+    }
+
+    const screen = await render_donations();
+    await screen.getByRole("button", { name: /view more/i }).click();
+    await vi.waitFor(() => expect(statuses(screen)).toHaveLength(12));
+
+    await screen
+      .getByRole("button", { name: "Status filter: All statuses" })
+      .click();
+    await screen.getByRole("menuitemcheckbox", { name: "Settled" }).click();
+    // ten rows and View More's own
+    await vi.waitFor(() => expect(statuses(screen)).toHaveLength(11));
+
+    await userEvent.keyboard("{Escape}");
+    await screen.getByRole("button", { name: /view more/i }).click();
+    await vi.waitFor(() =>
+      expect(statuses(screen)).toEqual(Array(11).fill("Settled"))
+    );
+  });
+
+  it("a link's cursor is dropped with the filter it was made under", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1);
+
+    const screen = await render_donations(
+      `/dashboard/donations?next=${btoa("2030-01-01T00:00:00.000Z")}`
+    );
+    await screen.getByRole("button", { name: /^Status filter/ }).click();
+    await screen.getByRole("menuitemcheckbox", { name: "Settled" }).click();
+
+    await vi.waitFor(() => expect(at()).toBe("?status=settled"));
+  });
+
+  it("the last chip gone, focus goes to the filter's button", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1);
+
+    const screen = await render_donations(
+      "/dashboard/donations?status=settled,failed"
+    );
+    await screen
+      .getByRole("button", { name: "Remove filter: Settled" })
+      .click();
+    await expect
+      .element(screen.getByRole("button", { name: "Remove filter: Failed" }))
+      .toHaveFocus();
+    await screen.getByRole("button", { name: "Remove filter: Failed" }).click();
+
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Status filter: All statuses" })
+      )
+      .toHaveFocus();
+    expect(screen.getByText("Clear filters").query()).toBeNull();
+  });
+
+  it("a status no gift has is no filter", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1);
+
+    const screen = await render_donations("/dashboard/donations?status=nope");
+
+    await vi.waitFor(() => expect(statuses(screen)).toEqual(["Settled"]));
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Status filter: All statuses" })
+      )
+      .toBeVisible();
   });
 });
 
@@ -283,6 +418,7 @@ describe("my donations — Export CSV", () => {
       expect(screen.getByText("Test NPO").elements()).toHaveLength(10)
     );
     await screen.getByRole("button", { name: "Export CSV" }).click();
+    await screen.getByRole("button", { name: "Export", exact: true }).click();
 
     await vi.waitFor(() => expect(files).toHaveLength(1));
     expect(files[0].name).toBe("my_donations.csv");
@@ -302,19 +438,41 @@ describe("my donations — Export CSV", () => {
     );
   });
 
+  it("a gift pledged in shares has no amount in the file until it settles", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1, {
+      status: "intent",
+      via: "stocks",
+      amount_base: 0,
+    });
+    const files = catch_downloads();
+
+    const screen = await render_donations();
+    await screen.getByRole("button", { name: "Export CSV" }).click();
+    await screen.getByRole("button", { name: "Export", exact: true }).click();
+
+    await vi.waitFor(() => expect(files).toHaveLength(1));
+    expect(csv_of(files[0]).rows[0]).toContain(",USD,,,");
+  });
+
   it("saves only the gifts under the status filter", async () => {
     const npo = await seed_npo();
     await seed_donation(npo.id, 1, { status: "refunded" });
     await seed_donation(npo.id, 2);
-    await seed_donation(npo.id, 3, { status: "refunded" });
+    await seed_donation(npo.id, 3, { status: "refunded_loss" });
+    await seed_donation(npo.id, 4, { status: "failed" });
     const files = catch_downloads();
 
     const screen = await render_donations(
-      "/dashboard/donations?status=refunded"
+      "/dashboard/donations?status=refunded,failed"
     );
     await screen.getByRole("button", { name: "Export CSV" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Export CSV" });
+    await expect.element(dialog.getByText("Refunded")).toBeVisible();
+    await expect.element(dialog.getByText("Failed")).toBeVisible();
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
 
     await vi.waitFor(() => expect(files).toHaveLength(1));
-    expect(csv_of(files[0]).ids).toEqual(["don-003", "don-001"]);
+    expect(csv_of(files[0]).ids).toEqual(["don-004", "don-003", "don-001"]);
   });
 });

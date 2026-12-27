@@ -60,6 +60,8 @@ export const REGISTRY_SPELLINGS = {
     k("file-dropzone.tsx", "py", "[calc(var(--spacing)*5-1px)]"),
     k("file-dropzone.tsx", "py", "[calc(var(--spacing)*3-1px)]"),
     k("file-dropzone.tsx", "py", "[calc(var(--spacing)*2-1px)]"),
+    // a filter chip is 28px tall: a 20px line, 3px above and below, its edge
+    k("filter-chips.tsx", "py", "0.75"),
     // the new-tab icon scales with the text it follows
     k("ext-link.tsx", "ms", "[.25em]"),
   ],

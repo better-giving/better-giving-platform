@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { useViewerToday } from "./use-viewer-today";
+import { use_viewer_today } from "./use-viewer-today";
 
 function Today() {
-  return <output>{useViewerToday("max")}</output>;
+  return <output>{use_viewer_today("max")}</output>;
 }
 
-describe("useViewerToday", () => {
+describe("use_viewer_today", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
