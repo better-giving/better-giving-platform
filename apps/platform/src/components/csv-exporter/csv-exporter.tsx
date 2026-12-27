@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import { show_toast } from "@better-giving/ui";
+import { type ReactNode, useState } from "react";
+import { report_error } from "@/errors/report";
+import { json_ok } from "@/helpers/https";
 
 interface IHeader {
   key: string;
@@ -6,7 +9,8 @@ interface IHeader {
 }
 
 interface ICsvExporterProps {
-  data: readonly object[];
+  /** answers `{ items }`, every row the file holds */
+  href: string;
   headers: IHeader[];
   filename?: string;
   classes?: string;
@@ -40,28 +44,48 @@ function to_csv(headers: IHeader[], data: readonly object[]): string {
 }
 
 export function CsvExporter({
-  data,
+  href,
   headers,
   filename = "export.csv",
   classes,
   label,
   children,
 }: ICsvExporterProps) {
-  function handle_click() {
-    const csv = to_csv(headers, data);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const [busy, set_busy] = useState(false);
+
+  async function handle_click() {
+    if (busy) return;
+    set_busy(true);
+    try {
+      // a signed-out answer is a page and a cut-off one is broken json: both
+      // throw here, before there is a file to save
+      const { items } = await json_ok<{ items: object[] }>(await fetch(href));
+      const csv = to_csv(headers, items);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      report_error(err);
+      show_toast({
+        type: "error",
+        message: "We couldn't export the CSV. Please try again later.",
+      });
+    } finally {
+      set_busy(false);
+    }
   }
 
   return (
     <button
       type="button"
       aria-label={label}
+      // disabled would blur the button
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       onClick={handle_click}
       className={`flex gap-1 items-center ${classes ?? ""}`}
     >

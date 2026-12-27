@@ -1,5 +1,5 @@
 import { ArrowDownToLine } from "lucide-react";
-import { Outlet, useSearchParams } from "react-router";
+import { href, Outlet, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { CsvExporter } from "#/components/csv-exporter";
 import { use_table } from "#/hooks/use-table";
@@ -36,7 +36,7 @@ function Donations({ loaderData }: Route.ComponentProps) {
   // set by the status filter; the table needs it to tell an account with no
   // donations from a filter that matched none.
   const status = params.get("status") as TStatus | null;
-  const { node, items } = use_table({
+  const { node } = use_table({
     table: (props) => <Table {...props} status={status ?? undefined} />,
     classes: "mt-2",
     page1,
@@ -55,7 +55,7 @@ function Donations({ loaderData }: Route.ComponentProps) {
           label="Export CSV"
           classes="btn btn-secondary"
           headers={csv_headers}
-          data={items}
+          href={`${href("/dashboard/donations/export")}?${params}`}
           filename="my_donations.csv"
         >
           <ArrowDownToLine className="icon-md" />
