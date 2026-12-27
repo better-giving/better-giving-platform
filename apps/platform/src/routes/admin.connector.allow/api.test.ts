@@ -282,17 +282,27 @@ describe("connector allow", () => {
   });
 
   test.each([
-    ["chatgpt", "chatgpt"],
-    ["claude", "claude"],
-    ["ChatGPT", null],
-    ["gemini", null],
-    ["", null],
-  ])("a client of %j loads as %j", async (raw, expected) => {
-    const { member } = await seed();
-    const loaded = await load(
-      `${ALLOW_URL}?state=${STATE}&client=${encodeURIComponent(raw)}`,
-      { id: member.id, role: "user", email: member.email }
-    );
-    expect(loaded).toMatchObject({ client: expected });
-  });
+    ["chatgpt", "chatgpt", "chatgpt"],
+    ["claude", "claude", "claude"],
+    ["gemini", null, "gemini"],
+    ["ChatGPT", null, null],
+    ["", null, null],
+  ])(
+    "a client of %j shows as %j and is saved with the code as %j",
+    async (raw, shown, saved) => {
+      const { npo_a, member } = await seed();
+      const user_row = { id: member.id, role: "user", email: member.email };
+      const url = `${ALLOW_URL}?state=${STATE}&client=${encodeURIComponent(raw)}`;
+
+      expect(await load(url, user_row)).toMatchObject({ client: shown });
+
+      const res = await post(
+        url,
+        { decision: "allow", npo_id: String(npo_a.id), state: STATE },
+        user_row
+      );
+      expect(res.status).toBe(303);
+      expect((await codes()).map((c) => c.app)).toEqual([saved]);
+    }
+  );
 });

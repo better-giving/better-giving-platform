@@ -24,6 +24,8 @@ export const connector_keys = pgTable(
     key_hash: text("key_hash").notNull().unique(),
     prefix: text("prefix").notNull(),
     last4: text("last4").notNull(),
+    // copied from the code this key was traded for
+    app: text("app"),
     allowed_by: text("allowed_by")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -56,6 +58,9 @@ export const connector_codes = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     iss: text("iss").notNull(),
+    // the AI app the person came from (`@/connector-apps`), a label only; null
+    // when the allow URL names none we know
+    app: text("app"),
     expires_at: timestamptz("expires_at").notNull(),
     used_at: timestamptz("used_at"),
   },
