@@ -152,6 +152,17 @@ export interface IDonation extends ITo, IFrom, IFromLegacyOrPostDonation {
 
   /** a deposit held for arriving in an asset other than `currency` */
   hold?: IHold;
+
+  /** a stock gift's shares; missing when staff didn't record them */
+  stock?: IStock;
+}
+
+/** what reached our brokerage account */
+export interface IStock {
+  /** the company, and the type of stock when staff know it */
+  name: string;
+  ticker: string;
+  shares: number;
 }
 
 export interface IHold {

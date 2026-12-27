@@ -46,6 +46,9 @@ const defaults: IFormValues = {
   gross_manual: false,
   incoming_fee: "",
   received_on: "",
+  stock_name: "",
+  stock_ticker: "",
+  stock_shares: "",
   receipt_to: "",
   reference: "",
   for_donation_id: "",
@@ -84,6 +87,12 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
     reference: form.reference,
     for_donation_id: form.for_donation_id,
     ...(pledge_id && { pledge_id, received_on: form.received_on }),
+    ...(form.from === "stocks" && {
+      received_on: form.received_on,
+      stock_name: form.stock_name,
+      stock_ticker: form.stock_ticker,
+      stock_shares: form.stock_shares,
+    }),
   };
 };
 type IConfirmBody = ReturnType<typeof confirm_body>;
@@ -162,6 +171,9 @@ function Content({
 }: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
+  /** what the fetcher held when Preview was pressed. it still reads idle with
+   * this for a render or more before the new load shows */
+  const last_preview = useRef(preview_fetcher.data);
   const [step, set_step] = useState<Step>("form");
   const [bank_step, set_bank_step] = useState<TBankStep>("bank");
   const [focus_reference, set_focus_reference] = useState(false);
@@ -186,6 +198,7 @@ function Content({
   useEffect(() => {
     if (!awaiting_preview.current || preview_fetcher.state !== "idle") return;
     if (!preview_fetcher.data) return;
+    if (preview_fetcher.data === last_preview.current) return;
     awaiting_preview.current = false;
     if (!preview_fetcher.data.preview) return;
     set_idempotency_key(held_key(confirm_body(form)));
@@ -216,9 +229,13 @@ function Content({
       params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
       const pledge_id = pledge_of(next_form);
-      if (pledge_id) params.set("pledge_id", pledge_id);
+      if (pledge_id) {
+        params.set("from", next_form.from);
+        params.set("pledge_id", pledge_id);
+      }
     }
     awaiting_preview.current = true;
+    last_preview.current = preview_fetcher.data;
     preview_fetcher.load(`?${params}`);
   };
 

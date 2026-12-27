@@ -173,6 +173,7 @@ async function send_npo_notice(r: IDonDistPayload) {
     program_name: r.program?.name,
     is_recurring,
     bank_transfer: bank_transfer_name(r.via),
+    received_before: r.via === "stocks" || r.via === "ira_qcd",
     from: {
       full_name: r.from?.name || "Anonymous",
       first_name: r.from?.name ? r.from.name.split(" ")[0] : "Anonymous",

@@ -1,5 +1,5 @@
 import { ArrowDownToLine } from "lucide-react";
-import { Outlet, useSearchParams } from "react-router";
+import { href, Outlet, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { CsvExporter } from "#/components/csv-exporter";
 import { use_table } from "#/hooks/use-table";
@@ -9,7 +9,7 @@ import { default_allocation } from "@/constants/common";
 import type { Route } from "./+types/route";
 import { AllocationButton } from "./allocation";
 import { DonationsTable } from "./donations-table";
-import { type IRow, to_csv_row } from "./helpers";
+import type { IRow } from "./helpers";
 
 const csv_headers: {
   key: keyof IRow;
@@ -49,11 +49,11 @@ export const meta: Route.MetaFunction = ({ matches }) =>
   admin_page_meta("Donations", matches);
 
 export default CacheRoute(Page);
-function Page({ loaderData: page1 }: Route.ComponentProps) {
+function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
   const data = use_admin_data();
   const allocation = data?.endow.allocation ?? default_allocation;
-  const { node, items } = use_table({
+  const { node } = use_table({
     table: (props) => <DonationsTable {...props} allocation={allocation} />,
     page1,
     gen_loader: (load, next) => () => {
@@ -74,7 +74,7 @@ function Page({ loaderData: page1 }: Route.ComponentProps) {
           label="Export CSV"
           classes={`btn btn-secondary ml-auto ${TOUCH_AREA}`}
           headers={csv_headers}
-          data={items.map<IRow>(to_csv_row)}
+          href={`${href("/admin/:id/donations/export", params)}?${search}`}
           filename="received_donations.csv"
         >
           <ArrowDownToLine className="icon-md" />

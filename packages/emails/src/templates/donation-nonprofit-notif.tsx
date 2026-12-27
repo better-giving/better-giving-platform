@@ -18,6 +18,8 @@ export interface IData extends IDonation {
   is_recurring?: boolean;
   from?: IDonor;
   from_private_msg_to_to?: string;
+  /** the gift reached us before `date`, the day staff recorded it */
+  received_before?: boolean;
 }
 
 const item = (d: IData) => {
@@ -41,7 +43,11 @@ function Jsx(d: IData) {
         {d.program_name && <KeyValue label="Program" value={d.program_name} />}
         <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
         <KeyValue
-          label={d.bank_transfer ? "Date recorded" : "Transaction date"}
+          label={
+            d.bank_transfer || d.received_before
+              ? "Date recorded"
+              : "Transaction date"
+          }
           value={<UtcDate>{d.date}</UtcDate>}
         />
       </KeyValues>

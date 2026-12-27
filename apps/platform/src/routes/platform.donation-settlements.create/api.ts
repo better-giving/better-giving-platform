@@ -1,9 +1,10 @@
 import * as v from "valibot";
 import { handle_don_receipt } from "#/routes/api.q-handler.$event/handle-don-receipt";
 import { partition_destinations } from "#/routes/api.q-handler.$event/partition-destinations";
-import type { IDonation, IDonationSettled } from "@/donations";
+import type { IDonation, IDonationSettled, IStock } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
 import { settle_msgs } from "@/donations/settle";
+import { share_count, stock_name, stock_ticker } from "@/donations/stock";
 import { report_error } from "@/errors/report";
 import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
@@ -81,14 +82,20 @@ const schema = v.object({
   ),
   donor_name: text(no_name),
   /** checked after the blank is folded away, so an untouched box still passes
-   * on the house address while a typed one has to be an address */
-  donor_email: v.pipe(text(house_email), v.email()),
+   * on the house address while a typed one has to be an address. lower case,
+   * as account emails are: a donor's own list matches the two exactly */
+  donor_email: v.pipe(text(house_email), v.email(), v.toLowerCase()),
   net: v.optional(v.string()),
   gross: v.optional(v.string()),
   incoming_fee: v.optional(v.string()),
   intermediary_fee: v.optional(v.string()),
-  /** YYYY-MM-DD, the day the bank posted the deposit or a pledged gift came */
+  /** YYYY-MM-DD, the day the bank posted the deposit, or stock or a pledged
+   * gift came */
   received_on: v.optional(v.string()),
+  /** the shares of a stock gift, as they reached our brokerage account */
+  stock_name: v.optional(v.string()),
+  stock_ticker: v.optional(v.string()),
+  stock_shares: v.optional(v.string()),
   /**
    * who a bank gift is receipted to. `donor`: the admin confirmed the named
    * donor gave it directly. `none`: a DAF, another charity, an employer match,
@@ -244,6 +251,21 @@ function received_at(
   return { at: at.toISOString() };
 }
 
+/** the shares a stock gift's receipt names, or why they can't be taken */
+function stock_of(name = "", ticker = "", shares = ""): IStock | string {
+  const named = v.safeParse(stock_name, name);
+  if (!named.success) return named.issues[0].message;
+  const symbol = v.safeParse(stock_ticker, ticker);
+  if (!symbol.success) return `Ticker: ${symbol.issues[0].message}`;
+  const count = v.safeParse(share_count, shares.trim());
+  if (!count.success) return `Shares: ${count.issues[0].message}`;
+  return {
+    name: named.output,
+    ticker: symbol.output,
+    shares: Number(count.output),
+  };
+}
+
 // builds the IInput used by both loader (preview) and action (execute)
 function build_input(
   npo_id: number,
@@ -310,7 +332,8 @@ function build_parent(
   via: string,
   to: ITo,
   parsed: { donor_email: string; donor_name: string; reference: string },
-  given_at = now
+  given_at = now,
+  stock?: IStock
 ): IDonationSettled {
   return {
     id,
@@ -327,6 +350,7 @@ function build_parent(
     from_email: parsed.donor_email,
     from_name: parsed.donor_name,
     from_public: false,
+    stock,
     ...to,
     settlement: {
       id: sttl_id,
@@ -368,12 +392,20 @@ interface IPledged {
 /** the pledge a settlement names, or why it can't take the money */
 async function pledged(
   id: string,
-  npo_id: number | undefined
+  npo_id: number | undefined,
+  from: string | undefined
 ): Promise<IPledged | string> {
   const don = await donation_get(id);
   if (!don) return not_found_msg(id);
   const row = await pledge_get(db, don.id);
   if (!row) return `Donation ${id} is not a stock or IRA pledge.`;
+  // the form opens on Cheque, which asks for no shares
+  const is_stock = row.pledge.method === "stock";
+  if (is_stock !== (from === "stocks")) {
+    return is_stock
+      ? `Donation ${id} is a stock pledge, so set the method to Stocks.`
+      : `Donation ${id} is an IRA pledge, so set the method to Cheque.`;
+  }
   if (npo_id && Number(don.to_id) !== npo_id) {
     return `Donation ${id} is for ${don.to_name}, not the nonprofit picked here.`;
   }
@@ -445,7 +477,7 @@ export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
 
   const pledge_id = bank ? "" : (s.get("pledge_id") ?? "").trim();
   if (pledge_id) {
-    const pledge = await pledged(pledge_id, npo_id);
+    const pledge = await pledged(pledge_id, npo_id, fields.from);
     if (typeof pledge === "string") return none(pledge);
     const { don, row } = pledge;
     if (don.status !== "intent") return none(pledge_closed_msg(don.id));
@@ -578,8 +610,13 @@ export const action = async ({ request }: Route.ActionArgs) => {
   const now = new Date().toISOString();
   const takes_pledge = parsed.from === "cheque" || parsed.from === "stocks";
   const pledge_id = takes_pledge ? parsed.pledge_id.trim() : "";
+  const stock =
+    parsed.from === "stocks"
+      ? stock_of(parsed.stock_name, parsed.stock_ticker, parsed.stock_shares)
+      : undefined;
+  if (typeof stock === "string") return { ok: false as const, error: stock };
   let given_at = now;
-  if (bank || pledge_id) {
+  if (bank || pledge_id || stock) {
     const rec = received_at(parsed.received_on, now);
     if ("error" in rec) return { ok: false as const, error: rec.error };
     given_at = rec.at;
@@ -593,7 +630,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (bank_receipt) {
     const missing_name =
       parsed.donor_name.toLowerCase() === no_name.toLowerCase();
-    const missing_email = parsed.donor_email.toLowerCase() === house_email;
+    const missing_email = parsed.donor_email === house_email;
     if (missing_name && missing_email)
       return {
         ok: false as const,
@@ -650,7 +687,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
   }
 
   const pledge = pledge_id
-    ? await pledged(pledge_id, parsed.npo_id)
+    ? await pledged(pledge_id, parsed.npo_id, parsed.from)
     : undefined;
   if (typeof pledge === "string") return { ok: false as const, error: pledge };
   const send_receipt = bank_receipt || !!pledge;
@@ -698,6 +735,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
         sttl_id,
         now,
         reference: parsed.reference,
+        stock,
       })
     : build_parent(
         parent_id,
@@ -721,7 +759,8 @@ export const action = async ({ request }: Route.ActionArgs) => {
               to_members: gift!.to_members,
             },
         { ...parsed, donor_name: from_name },
-        given_at
+        given_at,
+        stock
       );
 
   // a matched gift settles through the same fan-out the queue runs for the gift

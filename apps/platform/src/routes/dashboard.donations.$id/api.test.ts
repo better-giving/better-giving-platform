@@ -454,3 +454,22 @@ describe("send_receipts - resending a bank gift's receipt", () => {
     expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });
+
+test("a resent stock gift's receipt names its shares and the day they came", async () => {
+  send_email_or_throw.mockClear();
+  store.refund_statuses = [];
+  store.don = {
+    ...fund_don([]),
+    via: "stocks",
+    created_at: "2026-10-03T00:00:00.000Z",
+    stock: { name: "ACME Corporation", ticker: "ACME", shares: 10.5 },
+  };
+
+  await resend();
+
+  expect(send_email_or_throw).toHaveBeenCalledOnce();
+  expect(send_email_or_throw.mock.calls[0]![0].node.props).toMatchObject({
+    stock: "10.5 shares of ACME Corporation (ACME)",
+    received_on: "Oct 3, 2026",
+  });
+});

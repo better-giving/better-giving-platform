@@ -1,3 +1,4 @@
+import { connector_app_names } from "@/connector-apps";
 import { resp } from "@/helpers/https";
 import { list_live_keys } from "$/connector/keys";
 import { problem } from "$/partner/problem";
@@ -19,6 +20,8 @@ export const loader = partner_route(
       id: k.id,
       prefix: k.prefix,
       last4: k.last4,
+      app: k.app,
+      app_name: k.app && connector_app_names[k.app],
       allowed_by: k.allowed_by_name,
       created_at: k.created_at,
       last_used_at: k.last_used_at,

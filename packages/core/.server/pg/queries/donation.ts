@@ -114,6 +114,15 @@ function to_donation(
         ? { asset: don.hold_asset, at: don.held_at }
         : undefined,
 
+    stock:
+      don.stock_name && don.stock_ticker && don.stock_shares
+        ? {
+            name: don.stock_name,
+            ticker: don.stock_ticker,
+            shares: don.stock_shares,
+          }
+        : undefined,
+
     // tribute
     tribute: tribute
       ? {
@@ -239,6 +248,9 @@ export async function donation_put(
       program_id: data.program?.id,
       program_name: data.program?.name,
       campaign_id: data.campaign_id,
+      stock_name: data.stock?.name,
+      stock_ticker: data.stock?.ticker,
+      stock_shares: data.stock?.shares,
       created_at: data.created_at,
       updated_at: data.updated_at,
     };
@@ -465,15 +477,9 @@ export interface IUserDonation {
   recipient_type: "npo" | "fund";
 }
 
-/** paginated donations by donor email, optional status filter */
-export async function user_donations_page(
-  email: string,
-  opts?: { limit?: number; next?: string; status?: string }
-): Promise<IPage<IUserDonation>> {
-  const { limit = 10, next, status } = opts || {};
-  const cursor = decode_date_cursor(next);
-
-  const rows = await db
+/** the donations a donor's list shows, newest first */
+const user_dons = (email: string, status?: string, cursor?: string) =>
+  db
     .select({
       don: {
         id: donations.id,
@@ -512,27 +518,42 @@ export async function user_donations_page(
         cursor ? sql`${donations.created_at} < ${cursor}` : undefined
       )
     )
-    .orderBy(desc(donations.created_at))
-    .limit(limit + 1);
+    .orderBy(desc(donations.created_at));
+
+const to_user_donation = ({
+  don,
+  recip,
+}: Awaited<ReturnType<typeof user_dons>>[number]): IUserDonation => ({
+  ...don,
+  recipient_name: recip.name,
+  recipient_id: String(recip.npo_id ?? recip.fund_id ?? ""),
+  recipient_type: recip.type as "npo" | "fund",
+});
+
+/** every donation by donor email, optional status filter, for the donor's csv
+ * export. one read, not pages joined up: `user_donations_page`'s cursor skips
+ * a row that shares its `created_at` with the last row of a page */
+export async function user_donations_all(
+  email: string,
+  status?: string
+): Promise<IUserDonation[]> {
+  const rows = await user_dons(email, status);
+  return rows.map(to_user_donation);
+}
+
+/** paginated donations by donor email, optional status filter */
+export async function user_donations_page(
+  email: string,
+  opts?: { limit?: number; next?: string; status?: string }
+): Promise<IPage<IUserDonation>> {
+  const { limit = 10, next, status } = opts || {};
+
+  const rows = await user_dons(email, status, decode_date_cursor(next)).limit(
+    limit + 1
+  );
 
   const has_more = rows.length > limit;
-  const items: IUserDonation[] = rows.slice(0, limit).map((r) => ({
-    id: r.don.id,
-    status: r.don.status,
-    dist_status: r.don.dist_status,
-    created_at: r.don.created_at,
-    amount_base: r.don.amount_base,
-    upusd: r.don.upusd,
-    currency: r.don.currency,
-    frequency: r.don.frequency,
-    via: r.don.via,
-    via_extra: r.don.via_extra,
-    program_id: r.don.program_id,
-    program_name: r.don.program_name,
-    recipient_name: r.recip.name,
-    recipient_id: String(r.recip.npo_id ?? r.recip.fund_id ?? ""),
-    recipient_type: r.recip.type as "npo" | "fund",
-  }));
+  const items = rows.slice(0, limit).map(to_user_donation);
 
   return {
     items,
@@ -553,6 +574,7 @@ export async function donation_update(
     tribute,
     amount,
     program,
+    stock,
     // donor fields
     from_email,
     from_name,
@@ -589,6 +611,11 @@ export async function donation_update(
   if (program !== undefined) {
     base_set.program_id = program?.id ?? null;
     base_set.program_name = program?.name ?? null;
+  }
+  if (stock) {
+    base_set.stock_name = stock.name;
+    base_set.stock_ticker = stock.ticker;
+    base_set.stock_shares = stock.shares;
   }
   if (base_rest.upusd !== undefined) base_set.upusd = base_rest.upusd;
   if (base_rest.status !== undefined) base_set.status = base_rest.status;

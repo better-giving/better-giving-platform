@@ -6,7 +6,8 @@ import {
 } from "emails";
 import { bank_transfer_name } from "../donations/helpers";
 import type { IDonation } from "../donations/interfaces";
-import { to_pretty_utc } from "./date";
+import { stock_text } from "../donations/stock";
+import { to_pretty_utc, to_utc_day } from "./date";
 import { amount_decimals, rd_amount, rd2num } from "./decimal/utils";
 
 export const to_amount = (
@@ -84,6 +85,7 @@ type TReceiptDon = Pick<
   | "currency"
   | "program"
   | "via"
+  | "stock"
 >;
 
 /**
@@ -165,6 +167,8 @@ export const to_receipt = (
     paid = upto;
   }
   const total = printed(paid);
+  const is_stock = d.via === "stocks";
+  const is_ira_qcd = d.via === "ira_qcd";
 
   return {
     id: d.id,
@@ -173,8 +177,11 @@ export const to_receipt = (
     to_name,
     is_bg,
     is_fund: d.to_type === "fund",
-    is_securities: d.via === "stocks",
-    is_ira_qcd: d.via === "ira_qcd",
+    stock: d.stock && stock_text(d.stock),
+    is_securities: is_stock && !d.stock,
+    is_ira_qcd,
+    // staff record these with the day they arrived, not the time
+    received_on: d.stock || is_ira_qcd ? to_utc_day(d.created_at) : undefined,
     bank_transfer: bank_transfer_name(d.via),
     tax_receipt_id: ctx.tax_receipt_id,
     from: ctx.from,

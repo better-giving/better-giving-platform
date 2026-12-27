@@ -21,8 +21,6 @@ export interface ISumLine {
   value: ReactNode;
   /** nothing sits between it and its heading, so it takes no rule */
   alone?: boolean;
-  /** the figures' shared right edge */
-  max_width: number;
 }
 
 const body: CSSProperties = { fontSize: 14, lineHeight: "20px" };
@@ -42,16 +40,9 @@ const value_style: Record<Kind, CSSProperties> = {
   total: { ...total, fontSize: 18 },
 };
 
-/** one line of a sum: what it is on the left, the figure on the right edge */
-export function SumLine({
-  kind,
-  label,
-  note,
-  detail,
-  value,
-  alone,
-  max_width,
-}: ISumLine) {
+/** one line of a sum: what it is on the left, the figure on the email's right
+ * edge, where its text and rules end */
+export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
   const ruled = (kind === "subtotal" || kind === "total") && !alone;
   const cell: CSSProperties = {
     verticalAlign: "baseline",
@@ -66,7 +57,7 @@ export function SumLine({
       border={0}
       cellPadding={0}
       cellSpacing={0}
-      style={{ maxWidth: max_width, marginTop: ruled ? 7 : 0 }}
+      style={{ marginTop: ruled ? 7 : 0 }}
     >
       <tbody>
         <tr>
