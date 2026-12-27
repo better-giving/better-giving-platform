@@ -63,7 +63,7 @@ function Jsx(d: IData) {
           constants the receipt and the donation page read — a matching-gift
           form is checked against IRS records, so these three must not be able
           to disagree across the surfaces that print them */}
-      <KeyValues margin="0 0 11px">
+      <KeyValues margin="0 0 14px">
         <KeyValue label="Organization legal name" value={LEGAL_NAME} />
         <KeyValue label="EIN" value={<Code>{EIN}</Code>} />
         <KeyValue label="Organization address" value={ADDRESS} />

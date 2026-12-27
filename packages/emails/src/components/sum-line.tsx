@@ -48,7 +48,9 @@ export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
     verticalAlign: "baseline",
     borderTop: ruled ? `1px solid ${flat_colors.border}` : undefined,
   };
-  const top = ruled ? 11 : 5;
+  const top = ruled ? 8 : 2;
+  // what sits under a label stays nearer to it than to the next line
+  const bottom = note || detail ? 6 : 2;
   return (
     // a table each: the text part starts a new line per table, not per row
     <table
@@ -65,7 +67,7 @@ export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
             style={{
               ...cell,
               ...label_style[kind],
-              padding: `${top}px 24px ${detail ? 0 : 5}px 0`,
+              padding: `${top}px 24px ${detail ? 0 : bottom}px 0`,
             }}
           >
             {label}
@@ -85,7 +87,7 @@ export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
             style={{
               ...cell,
               ...value_style[kind],
-              padding: `${top}px 0 5px`,
+              padding: `${top}px 0 ${bottom}px`,
               textAlign: "right",
               whiteSpace: "nowrap",
               fontVariantNumeric: "tabular-nums",
@@ -98,7 +100,7 @@ export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
             follows its label */}
         {detail && (
           <tr>
-            <td style={{ padding: "0 24px 5px 0" }}>{detail}</td>
+            <td style={{ padding: `0 24px ${bottom}px 0` }}>{detail}</td>
           </tr>
         )}
       </tbody>

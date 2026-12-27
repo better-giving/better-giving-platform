@@ -54,7 +54,7 @@ interface ISubheading {
 
 function Subheading({ children }: ISubheading) {
   return (
-    <h3 style={{ fontSize: 14, fontWeight: 600, margin: "19px 0 3px" }}>
+    <h3 style={{ fontSize: 14, fontWeight: 600, margin: "22px 0 4px" }}>
       {children}
     </h3>
   );
@@ -232,7 +232,7 @@ function Jsx(d: IData) {
         value={<Amount {...d.amount} />}
         alone={extras.length === 0 && !d.is_securities}
       />
-      <KeyValues margin="19px 0 11px">
+      <KeyValues margin="22px 0 14px">
         {d.tax_receipt_id && (
           <KeyValue
             label="Receipt ID"
