@@ -377,9 +377,18 @@ describe("POST /api/partner/v1/recurring", () => {
       state: "pending",
       client: { provider: "paypal", token: "I-SUB1" },
     });
+    // the site's amounts are in cents, paypal's in dollars
     expect(create_subscription.mock.calls[0]![0]).toMatchObject({
       plan_id: "P-MONTHLY",
-      quantity: "20.90",
+      plan: {
+        billing_cycles: [
+          {
+            pricing_scheme: {
+              fixed_price: { currency_code: "USD", value: "20.90" },
+            },
+          },
+        ],
+      },
     });
   });
 

@@ -170,8 +170,7 @@ const RAIL: Record<Rail, IRail> = {
     recurring: true,
     takes: (currency) => currency in paypal_currencies,
     min_usd: MIN_DONATION_USD,
-    // the plan's quantity is the total, and paypal takes under 100,000
-    // (`subscription_quantity`)
+    // our cap on what a paypal cycle bills (`CYCLE_CAP`)
     max: (currency) => ({
       max_recurring_total_minor: to_minor(100_000, currency) - 1,
     }),

@@ -1,6 +1,6 @@
 import { donation_receipt } from "emails";
 
-/** shares given through the donor's broker, part of them for Better Giving */
+/** shares given through the donor's broker */
 const { node } = donation_receipt.template({
   base_url: "https://better.giving",
   id: "TXN-2025-001234",
@@ -15,12 +15,7 @@ const { node } = donation_receipt.template({
     {
       kind: "beneficiary",
       name: "Save The Rainforest Foundation",
-      amount: { value: 1111.05, currency: "USD", value_usd: 1111.05 },
-    },
-    {
-      kind: "tip",
-      name: "Better Giving",
-      amount: { value: 123.45, currency: "USD", value_usd: 123.45 },
+      amount: { value: 1234.5, currency: "USD", value_usd: 1234.5 },
     },
   ],
 });

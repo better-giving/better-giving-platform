@@ -90,9 +90,9 @@ type TReceiptDon = Pick<
 
 /**
  * `whole - part` in the units each figure prints in. printing truncates, so
- * the base, the tip and the fee coverage printed apart can sum a unit short of
- * the total printed whole; taking each as a remainder keeps the rows adding up
- * to it.
+ * the base and the fee coverage printed apart can sum a unit short of the total
+ * printed whole; taking the coverage as a remainder keeps the rows adding up to
+ * it.
  */
 const to_remainder = (
   whole: IAmount,
@@ -107,9 +107,27 @@ const to_remainder = (
     100,
 });
 
+/** the fields a gift's receipt and its tip's both carry */
+const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => {
+  const is_ira_qcd = d.via === "ira_qcd";
+  return {
+    id: d.id,
+    date: to_pretty_utc(d.created_at),
+    is_securities: d.via === "stocks",
+    is_ira_qcd,
+    // staff record these with the day they arrived, not the time
+    received_on: d.stock || is_ira_qcd ? to_utc_day(d.created_at) : undefined,
+    bank_transfer: bank_transfer_name(d.via),
+    tax_receipt_id: ctx.tax_receipt_id,
+    from: ctx.from,
+    base_url: ctx.base_url,
+  };
+};
+
 /**
- * the gift's one receipt: a line per recipient splitting the base, then the tip
- * and the fee coverage, totalling what was charged
+ * the gift's receipt: a line per recipient splitting the base, then the fee
+ * coverage. a tip is on none of its lines and not in its total: it is a
+ * donation to better giving, with a receipt of its own (`to_tip_receipt`)
  */
 export const to_receipt = (
   d: TReceiptDon,
@@ -130,7 +148,7 @@ export const to_receipt = (
     });
   const is_bg = d.to_type === "npo" && +d.to_id === ctx.bg_npo_id;
   const to_name = is_bg ? APP_NAME : d.to_name;
-  const { base, tip, fee_allowance } = d.amount;
+  const { base, fee_allowance } = d.amount;
   const shares = to_amount_shares(
     base,
     base / d.upusd,
@@ -145,48 +163,47 @@ export const to_receipt = (
     msg: npo.receipt_msg ?? undefined,
     program: d.program?.name,
   }));
-  // each payment line is its running total printed less the one before it, so
-  // the last one takes the remainder and the rows sum to the printed total
-  const printed = (x: number) => to_amount(x, x / d.upusd, d.currency);
-  let paid = base;
-  for (const [kind, part] of [
-    ["tip", tip],
-    ["fee", fee_allowance],
-  ] as const) {
-    if (part <= 0) continue;
-    const upto = paid + part;
+  const paid = base + fee_allowance;
+  const total = to_amount(paid, paid / d.upusd, d.currency);
+  if (fee_allowance > 0) {
     lines.push({
-      kind,
+      kind: "fee",
       name: APP_NAME,
       amount: to_remainder(
-        printed(upto),
-        printed(paid),
-        10 ** amount_decimals(upto, upto / d.upusd, d.currency)
+        total,
+        to_amount(base, base / d.upusd, d.currency),
+        10 ** amount_decimals(paid, paid / d.upusd, d.currency)
       ),
     });
-    paid = upto;
   }
-  const total = printed(paid);
-  const is_stock = d.via === "stocks";
-  const is_ira_qcd = d.via === "ira_qcd";
 
   return {
-    id: d.id,
-    date: to_pretty_utc(d.created_at),
+    ...to_shared(d, ctx),
     amount: total,
     to_name,
     is_bg,
     is_fund: d.to_type === "fund",
     stock: d.stock && stock_text(d.stock),
-    is_securities: is_stock && !d.stock,
-    is_ira_qcd,
-    // staff record these with the day they arrived, not the time
-    received_on: d.stock || is_ira_qcd ? to_utc_day(d.created_at) : undefined,
-    bank_transfer: bank_transfer_name(d.via),
-    tax_receipt_id: ctx.tax_receipt_id,
-    from: ctx.from,
-    lines,
-    base_url: ctx.base_url,
+    is_securities: d.via === "stocks" && !d.stock,
     gift_url: ctx.gift_url,
+    lines,
+  };
+};
+
+/** the receipt for a gift's tip: a donation to better giving, without the
+ * employer matching paragraph (`is_tip`) */
+export const to_tip_receipt = (
+  d: TReceiptDon,
+  ctx: IReceiptCtx
+): donation_receipt.IData => {
+  const { tip } = d.amount;
+  const amount = to_amount(tip, tip / d.upusd, d.currency);
+  return {
+    ...to_shared(d, ctx),
+    amount,
+    to_name: APP_NAME,
+    is_bg: true,
+    is_tip: true,
+    lines: [{ kind: "beneficiary", name: APP_NAME, amount }],
   };
 };
