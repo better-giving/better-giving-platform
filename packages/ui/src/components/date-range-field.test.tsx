@@ -28,9 +28,10 @@ async function typeStart(month: string, day: string, year: string) {
     const [end, setEnd] = useState("");
     return (
       <DateRangeField
-        startValue={start}
-        endValue={end}
-        onChange={(s, e) => {
+        label="Date"
+        start={start}
+        end={end}
+        on_change={(s, e) => {
           changes.push(s);
           setStart(s);
           setEnd(e);
@@ -44,11 +45,11 @@ async function typeStart(month: string, day: string, year: string) {
     await segments.nth(index).click();
     await userEvent.keyboard(digits);
   };
-  // the day goes last, so the date only completes (and clamps) on it
+  // the day goes last, so the date only completes on it
   await fill(2, year);
   await expect.element(segments.nth(2)).toHaveTextContent(year);
   await fill(0, month);
-  await expect.element(segments.nth(0)).toHaveTextContent(String(+month));
+  await expect.element(segments.nth(0)).toHaveTextContent(month);
   await fill(1, day);
   await userEvent.tab();
   const shown = () =>
@@ -57,20 +58,32 @@ async function typeStart(month: string, day: string, year: string) {
       .slice(0, 3)
       .map((el) => el.textContent)
       .join("/");
-  return { changes, shown };
+  const invalid = () =>
+    segments
+      .elements()
+      .slice(0, 3)
+      .every((el) => el.getAttribute("aria-invalid") === "true");
+  return { changes, shown, invalid };
 }
 
+/** the two dates a server render writes, and whether each is invalid */
 function server_shown(node: React.ReactElement) {
   const doc = new DOMParser().parseFromString(
     renderToString(node),
     "text/html"
   );
-  return [...doc.querySelectorAll('[role="spinbutton"]')]
-    .map((el) => el.textContent)
-    .join("/");
+  return [...doc.querySelectorAll('[role="group"] [role="group"]')].map(
+    (group) => {
+      const segments = [...group.querySelectorAll('[role="spinbutton"]')];
+      return {
+        date: segments.map((el) => el.textContent).join("/"),
+        invalid: segments.some((el) => el.hasAttribute("aria-invalid")),
+      };
+    }
+  );
 }
 
-describe("DateRangeField maxToday", () => {
+describe("DateRangeField max_today", () => {
   beforeAll(async () => {
     await cdp().send("Emulation.setTimezoneOverride", { timezoneId: ZONE });
   });
@@ -89,55 +102,45 @@ describe("DateRangeField maxToday", () => {
   test("allows the viewer's local today when the UTC date is still yesterday", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
-    const { changes, shown } = await typeStart("03", "15", "2026");
-    await expect.poll(shown).toBe("3/15/2026");
+    const { changes, shown, invalid } = await typeStart("03", "15", "2026");
+    await expect.poll(shown).toBe("03/15/2026");
     expect(changes.at(-1)).toBe("2026-03-15");
+    expect(invalid()).toBe(false);
   });
 
-  test("still clamps a date after the viewer's today down to it", async () => {
+  test("shows a date after the viewer's today as typed, and invalid", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
-    const { shown } = await typeStart("03", "16", "2026");
-    await expect.poll(shown).toBe("3/15/2026");
+    const { shown, invalid } = await typeStart("03", "16", "2026");
+    await expect.poll(invalid).toBe(true);
+    expect(shown()).toBe("03/16/2026");
   });
 
   // a server render has no viewer zone, so the upper bound is the date in UTC+14,
   // the earliest-arriving today on earth. at 10:30Z that is already 03-15 while
-  // UTC+13 is still 03-14, so only the +14 fallback keeps 03-15.
-  describe("server render", () => {
-    const SERVER_NOW = new Date("2026-03-14T10:30:00Z");
-    const render_range = (start: string, end: string, maxToday?: boolean) =>
-      server_shown(
-        <DateRangeField
-          startValue={start}
-          endValue={end}
-          onChange={() => {}}
-          {...(maxToday === undefined ? {} : { maxToday })}
-        />
-      );
-
-    test("keeps a date that is today only in UTC+14", () => {
+  // UTC+13 is still 03-14, so only the +14 fallback keeps 03-15 valid.
+  test.each([
+    { day: "2026-03-15", max_today: true, invalid: false },
+    { day: "2026-03-16", max_today: true, invalid: true },
+    { day: "2026-03-16", max_today: false, invalid: false },
+  ])(
+    "a server render of $day with max_today=$max_today reads invalid: $invalid",
+    ({ day, max_today, invalid }) => {
       vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(SERVER_NOW);
-      expect(render_range("2026-03-15", "2026-03-15")).toBe(
-        "3/15/2026/3/15/2026"
-      );
-    });
-
-    test("clamps a date past UTC+14's today down to it", () => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(SERVER_NOW);
-      expect(render_range("2026-03-16", "2026-03-16")).toBe(
-        "3/15/2026/3/15/2026"
-      );
-    });
-
-    test("maxToday={false} leaves a future date alone", () => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(SERVER_NOW);
-      expect(render_range("2026-03-16", "2026-03-16", false)).toBe(
-        "3/16/2026/3/16/2026"
-      );
-    });
-  });
+      vi.setSystemTime(new Date("2026-03-14T10:30:00Z"));
+      const [, month, date] = day.split("-");
+      const shown = { date: `${month}/${date}/2026`, invalid };
+      expect(
+        server_shown(
+          <DateRangeField
+            label="Date"
+            start={day}
+            end={day}
+            on_change={() => {}}
+            max_today={max_today}
+          />
+        )
+      ).toEqual([shown, shown]);
+    }
+  );
 });

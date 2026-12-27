@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { escape_cell } from "../csv-exporter";
+import { escape_cell } from "../csv";
 
 describe("escape_cell", () => {
   test.each([

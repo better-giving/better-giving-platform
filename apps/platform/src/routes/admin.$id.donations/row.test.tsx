@@ -1,6 +1,7 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { cdp } from "vitest/browser";
 import type { IRow } from "./helpers";
 import { Row } from "./row";
 
@@ -61,6 +62,28 @@ async function mount(row: IRow) {
   ]);
   return render(<Stub initialEntries={["/"]} />);
 }
+
+describe("a row's date", () => {
+  const set_zone = (timezoneId: string) =>
+    cdp().send("Emulation.setTimezoneOverride", { timezoneId });
+  afterEach(() => set_zone(""));
+
+  // the export's file and its date range go by the utc day
+  test.each(["America/Los_Angeles", "Asia/Manila"])(
+    "is the utc day to a reader in %s",
+    async (zone) => {
+      await set_zone(zone);
+      for (const time of ["00:30", "23:30"]) {
+        const screen = await mount({
+          ...refunded,
+          date: `2026-01-02T${time}:00.000Z`,
+        });
+        await expect.element(screen.getByText("Jan 2, 2026")).toBeVisible();
+        await screen.unmount();
+      }
+    }
+  );
+});
 
 describe("a refunded donation row", () => {
   test("nets the same figure the allocation shows", async () => {

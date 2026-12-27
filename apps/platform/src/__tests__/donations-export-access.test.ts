@@ -26,6 +26,7 @@ import { dists } from "$/pg/schema/dist";
 import {
   donation_donors,
   donation_recipients,
+  donation_settlements,
   donations,
 } from "$/pg/schema/donation";
 import { user_npo_memberships } from "$/pg/schema/user";
@@ -68,13 +69,21 @@ let mine: { id: number };
 let member: { id: string; email: string };
 let outsider: { id: string; email: string };
 
-/** a settled gift from `email` to `npo`; its dist is `dist-<id>` */
-async function gift(id: string, npo: number, email: string, date: string) {
+type TStatus = NonNullable<(typeof donations.$inferInsert)["status"]>;
+
+/** a gift from `email` to `npo`; its dist is `dist-<id>` */
+async function gift(
+  id: string,
+  npo: number,
+  email: string,
+  date: string,
+  status: TStatus = "settled"
+) {
   const { db } = test_db.current!;
   await db.insert(donations).values({
     id,
     upusd: 1,
-    status: "settled",
+    status,
     amount_base: 10,
     amount_tip: 0,
     amount_fee_allowance: 0,
@@ -124,6 +133,9 @@ afterAll(async () => {
 
 const twelve = Array.from({ length: 12 }, (_, i) => `don-${i + 1}`).sort();
 
+/** takes in every gift seeded above */
+const DATES = "?date_start=2026-01-01&date_end=2026-12-31";
+
 describe("the nonprofit's donations export", () => {
   const path = () => `/admin/${mine.id}/donations/export`;
 
@@ -135,17 +147,23 @@ describe("the nonprofit's donations export", () => {
     expect((await ids(res)).sort()).toEqual(twelve.map((x) => `dist-${x}`));
   });
 
-  test("refuses a member of another nonprofit", async () => {
-    const res = await get(path(), outsider);
+  test.each(["", DATES])(
+    "refuses a member of another nonprofit, asked with '%s'",
+    async (query) => {
+      const res = await get(path() + query, outsider);
 
-    expect(res.status).toBe(403);
-  });
+      expect(res.status).toBe(403);
+    }
+  );
 
-  test("turns a signed-out visitor away", async () => {
-    const res = await get(path());
+  test.each(["", DATES])(
+    "turns a signed-out visitor away, asked with '%s'",
+    async (query) => {
+      const res = await get(path() + query);
 
-    expect(res.status).toBe(302);
-  });
+      expect(res.status).toBe(302);
+    }
+  );
 });
 
 describe("the donor's donations export", () => {
@@ -157,10 +175,111 @@ describe("the donor's donations export", () => {
     expect(await ids(theirs)).toEqual(["theirs"]);
   });
 
-  test("turns a signed-out visitor away", async () => {
-    const res = await get("/dashboard/donations/export");
+  test("holds none of another's under a filter and dates", async () => {
+    const res = await get(
+      `/dashboard/donations/export${DATES}&status=settled`,
+      outsider
+    );
 
-    expect(res.status).toBe(302);
+    expect(await ids(res)).toEqual(["theirs"]);
+  });
+
+  test.each(["", `${DATES}&status=settled`])(
+    "turns a signed-out visitor away, asked with '%s'",
+    async (query) => {
+      const res = await get(`/dashboard/donations/export${query}`);
+
+      expect(res.status).toBe(302);
+    }
+  );
+});
+
+describe("the dates of an export", () => {
+  let npo: number;
+  let donor: { id: string; email: string };
+  const of_npo = async (query: string) =>
+    ids(await get(`/admin/${npo}/donations/export?${query}`, donor));
+  const of_donor = async (query: string) =>
+    ids(await get(`/dashboard/donations/export?${query}`, donor));
+
+  beforeAll(async () => {
+    const { db } = test_db.current!;
+    npo = (await seed_npo(db, { registration_number: "EIN-DATES" }))!.id;
+    donor = await seed_user(db, "dates@test.com");
+    await db
+      .insert(user_npo_memberships)
+      .values({ user_id: donor.id, npo_id: npo });
+    const { email } = donor;
+    await gift("nov", npo, email, "2025-11-30T23:59:59.500Z");
+    await gift("dec-first", npo, email, "2025-12-01T00:00:00.000Z");
+    // made in December, settled in January
+    await gift("dec-30", npo, email, "2025-12-30T12:00:00.000Z");
+    await gift("dec-last", npo, email, "2025-12-31T23:59:59.500Z");
+    await gift("refund", npo, email, "2026-01-05T12:00:00.000Z", "refunded");
+    await gift("loss", npo, email, "2026-01-06T12:00:00.000Z", "refunded_loss");
+    await db.insert(donation_settlements).values({
+      donation_id: "dec-30",
+      sttl_id: "ch-dec-30",
+      date: "2026-01-02T12:00:00.000Z",
+      currency: "USD",
+      net: 9,
+      fee: 1,
+    });
+  });
+
+  const december = "date_start=2025-12-01&date_end=2025-12-31";
+  const january = "date_start=2026-01-01&date_end=2026-01-31";
+
+  test("a donor's gift goes by the day it was made, both end days whole", async () => {
+    expect(await of_donor(december)).toEqual([
+      "dec-last",
+      "dec-30",
+      "dec-first",
+    ]);
+    expect(await of_donor(january)).toEqual(["loss", "refund"]);
+  });
+
+  test("a nonprofit's gift goes by its settlement day, else the day it was made", async () => {
+    expect(await of_npo(december)).toEqual(["dist-dec-last", "dist-dec-first"]);
+    expect(await of_npo(january)).toEqual([
+      "dist-loss",
+      "dist-refund",
+      "ch-dec-30",
+    ]);
+  });
+
+  test("one date alone leaves the other side open", async () => {
+    expect(await of_donor("date_end=2025-11-30")).toEqual(["nov"]);
+    expect(await of_donor("date_start=2025-12-31")).toEqual([
+      "loss",
+      "refund",
+      "dec-last",
+    ]);
+    expect(await of_npo("date_end=2025-11-30")).toEqual(["dist-nov"]);
+  });
+
+  test("a range may end after today", async () => {
+    const end = `date_end=${new Date().getUTCFullYear() + 1}-12-31`;
+
+    expect(await of_donor(end)).toHaveLength(6);
+    expect((await of_npo(end)).length).toBeGreaterThan(0);
+  });
+
+  test.each(["2025-13-01", "soon"])("%s is no date", async (date) => {
+    const query = `?date_start=${date}`;
+
+    expect(
+      (await get(`/dashboard/donations/export${query}`, donor)).status
+    ).toBe(400);
+    expect(
+      (await get(`/admin/${npo}/donations/export${query}`, donor)).status
+    ).toBe(400);
+  });
+
+  test("a donor's file also keeps to the statuses, Refunded being both kinds", async () => {
+    expect(await of_donor("status=refunded")).toEqual(["loss", "refund"]);
+    expect(await of_donor(`${january}&status=settled`)).toEqual([]);
+    expect(await of_donor("status=settled,refunded")).toHaveLength(6);
   });
 });
 

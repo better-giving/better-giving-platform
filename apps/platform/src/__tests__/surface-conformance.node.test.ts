@@ -296,6 +296,8 @@ describe("the surface model", () => {
       "apps/platform/src/routes/dashboard.subscriptions/route.tsx",
       // a subscription chip, whose dashed edge marks it cancelled
       "apps/platform/src/routes/admin.$id.donors_.$email/route.tsx",
+      // registry-owned: a filter's removable chip, a control's size on gray-3
+      "packages/ui/src/components/filter-chips.tsx",
       // registry-owned: a radio card is a control, so its edge is step 7
       RADIO_CARD,
     ];

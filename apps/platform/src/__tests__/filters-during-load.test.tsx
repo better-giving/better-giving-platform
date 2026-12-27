@@ -124,19 +124,24 @@ async function open_page(
   return { screen, asked, answer: () => answer() };
 }
 
-/** a list of one choice at a time: how to pick one, and where it shows */
+/** a filter's list: how to pick an option, and where the choice shows */
 interface IChoice {
   pick: (s: TScreen, option: string) => Promise<unknown>;
   shows: (s: TScreen, option: string) => Promise<unknown>;
 }
 
-const native_select: IChoice = {
-  pick: (s, option) =>
-    s.getByLabelText("Filter by status").selectOptions(option),
+/** ticks in the list under a column's header, which stays open between them */
+const column_filter: IChoice = {
+  pick: async (s, option) => {
+    const box = s.getByRole("menuitemcheckbox", { name: option, exact: true });
+    if (!box.query())
+      await s.getByRole("button", { name: /^Status filter/ }).click();
+    await box.click();
+  },
   shows: (s, option) =>
     expect
-      .element(s.getByLabelText("Filter by status"))
-      .toHaveDisplayValue(option),
+      .element(s.getByRole("button", { name: `Status filter: ${option}` }))
+      .toBeInTheDocument(),
 };
 const menu: IChoice = {
   pick: async (s, option) => {
@@ -167,7 +172,7 @@ describe("a table filter while the list is still loading", () => {
     [
       "donor donations status",
       DonorDonations,
-      native_select,
+      column_filter,
       {
         first: "Refunded",
         second: "Failed",
@@ -281,6 +286,18 @@ describe("a table filter while the list is still loading", () => {
 
     await expect.element(screen.getByText("the other page")).toBeVisible();
   });
+});
+
+test("Back from filtered donations leaves the page, whatever was ticked", async () => {
+  const { screen, answer } = await open_page(DonorDonations, "/list");
+  await column_filter.pick(screen, "Refunded");
+  await column_filter.pick(screen, "Failed");
+  answer();
+  await lands(screen);
+  await userEvent.keyboard("{Escape}");
+  await screen.getByRole("button", { name: "Back" }).click();
+
+  await expect.element(screen.getByText("the other page")).toBeVisible();
 });
 
 describe("marketplace filters while the list is still loading", () => {

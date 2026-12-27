@@ -43,8 +43,10 @@ const subscribe_midnight = (on_change: () => void) => {
   };
 };
 
-/** the viewer's local date (YYYY-MM-DD) once hydrated, rolling over at local midnight; on the server, the most permissive today for the `bound` it feeds. */
-export function useViewerToday(bound: "min" | "max") {
+/** the viewer's local date (YYYY-MM-DD) once hydrated, rolling over at local
+ *  midnight; on the server, and while hydrating, the most permissive today for
+ *  the `bound` it feeds. */
+export function use_viewer_today(bound: "min" | "max") {
   return useSyncExternalStore(
     subscribe_midnight,
     local_today,

@@ -6,7 +6,7 @@ import { cancelled_note } from "#/components/cancelled-note";
 import { Money } from "#/components/money";
 import { default_allocation } from "@/constants/common";
 import { is_reversed } from "@/donations";
-import { toPP } from "@/helpers/date";
+import { to_utc_day } from "@/helpers/date";
 import { rd2num } from "@/helpers/decimal";
 import { AmountFlow } from "./amount-flow";
 import { Fees } from "./fees";
@@ -17,7 +17,7 @@ export function Row(props: IRow) {
   return (
     <>
       <td className="whitespace-nowrap">
-        {props.date ? toPP(props.date) : <Missing />}
+        {props.date ? to_utc_day(props.date) : <Missing />}
       </td>
       <td>
         {props.program_id ? (

@@ -207,7 +207,7 @@ describe("icon-only controls", () => {
  *  claim. when a `heading` is present it is the headline and the child is the
  *  sentence under it; with no heading the child IS the headline. only literal
  *  text — an interpolated child is a runtime string the sweep cannot read, and
- *  four of these name their filter that way on purpose. */
+ *  some of these name their filter that way on purpose. */
 const empty_states = sources.flatMap((x) =>
   [
     ...x.text.matchAll(
@@ -233,9 +233,13 @@ describe("the empty state", () => {
     // third convention this replaced, and a trailing period is the fourth
     // spelling of the same sentence. which of the two is true stays the call
     // site's call; that it is one of them is not.
-    // one design-approved exception: the manual wires list says what is due
-    // now, which is neither of the two
-    const approved = new Set(["No manual wires due"]);
+    // two design-approved exceptions: the manual wires list says what is due
+    // now, which is neither of the two, and the donor's donations point at
+    // the filter that matched none
+    const approved = new Set([
+      "No manual wires due",
+      "No donations match this filter",
+    ]);
     const offenders = empty_states
       .filter(
         (e) =>

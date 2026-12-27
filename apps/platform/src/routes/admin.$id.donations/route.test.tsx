@@ -3,6 +3,7 @@ import { http } from "msw";
 import { createRoutesStub, RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -27,6 +28,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
+import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { seed_npo } from "$/__tests__/fixtures/funds";
@@ -147,6 +149,7 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
   expect(screen.getByText("donor2@test.com").query()).toBeNull();
 
   await screen.getByRole("button", { name: "Export CSV" }).click();
+  await screen.getByRole("button", { name: "Export", exact: true }).click();
 
   await vi.waitFor(() => expect(files).toHaveLength(1));
   expect(files[0].name).toBe("received_donations.csv");
@@ -158,6 +161,16 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
     "dist-12,2026-01-12T00:00:00.000Z,GBP,20,25,24,Clean water,Card,one-time,Donation Form,form-1,spring,Ana Cruz,Cruz Bakery,donor12@test.com,1 Main St,Austin,TX,78701,United States"
   );
   expect(ids).toEqual(nums.map((i) => `dist-${i}`).reverse());
+
+  // a range narrows the file, and its dates go as typed
+  await screen.getByRole("button", { name: "Export CSV" }).click();
+  await expect
+    .element(screen.getByRole("spinbutton", { name: /month/i }).first())
+    .toHaveFocus();
+  await type_digits("0110202601112026");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(files).toHaveLength(2));
+  expect(csv_of(files[1]).ids).toEqual(["dist-11", "dist-10"]);
 
   // the rest of the table follows its first page, each gift once
   await screen.getByRole("button", { name: /view more/i }).click();

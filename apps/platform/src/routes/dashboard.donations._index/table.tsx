@@ -1,19 +1,22 @@
 import { Button, EmptyRow, ExtLink, LoadMoreRow } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { ArrowDownToLine, InfoIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { href, Link } from "react-router";
 import { cancelled_note } from "#/components/cancelled-note";
 import { Money } from "#/components/money";
 import { PaymentResumer } from "#/pages/user-dashboard/donations/payment-resumer";
 import type { IPaginator } from "#/types/components";
-import { is_cancelled_duplicate, is_reversed, type TStatus } from "@/donations";
+import { is_cancelled_duplicate, is_reversed } from "@/donations";
 import { toPP } from "@/helpers/date";
 import { type IRow, status_label, status_text_color } from "./helpers";
 
 interface Props extends IPaginator<IRow> {
-  /** the active status filter, when one is on. a filtered table that came
-   *  back empty says nothing about whether the account has donations. */
-  status?: TStatus;
+  /** the control in the Status header */
+  status_filter?: ReactNode;
+  /** a status filter is on. a filtered table that came back empty says
+   *  nothing about whether the account has donations. */
+  filtered?: boolean;
 }
 
 export function Table({
@@ -22,7 +25,8 @@ export function Table({
   disabled,
   loading,
   load_next,
-  status,
+  status_filter,
+  filtered,
 }: Props) {
   return (
     <div className={classes}>
@@ -30,19 +34,24 @@ export function Table({
         <thead>
           <tr>
             <th>Date</th>
+            {/* named here, or the filter's button becomes part of the column's
+                name */}
+            <th abbr="Status" aria-label="Status">
+              <span className="inline-flex items-center gap-1">
+                Status
+                {status_filter}
+              </span>
+            </th>
             <th>Recipient</th>
             <th>Amount</th>
             <th>Method</th>
-            <th>Status</th>
             <th />
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
-            status ? (
-              <EmptyRow col_span={6}>
-                No {status_label(status).toLowerCase()} donations found
-              </EmptyRow>
+            filtered ? (
+              <EmptyRow col_span={6}>No donations match this filter</EmptyRow>
             ) : (
               <EmptyRow
                 col_span={6}
@@ -66,6 +75,25 @@ export function Table({
                 <tr key={row.id}>
                   <td className="whitespace-nowrap">
                     {row.date ? toPP(row.date) : "--"}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    <span
+                      className={`text-sm font-medium ${status_text_color(row.status)}`}
+                    >
+                      {status_label(row.status)}
+                    </span>
+                    {duplicate && (
+                      <Tooltip
+                        tip={
+                          <Content className="max-w-xs text-xs">
+                            <Arrow />
+                            {cancelled_note("donor")}
+                          </Content>
+                        }
+                      >
+                        <InfoIcon className="inline ml-1 text-gray-11 icon-sm" />
+                      </Tooltip>
+                    )}
                   </td>
                   <td>
                     {row.recipient_type === "npo" ? (
@@ -104,8 +132,7 @@ export function Table({
                     )}
                   </td>
                   <td>
-                    {row.status === "intent" && !row.amount ? (
-                      // pledged in shares, with no price until it is settled
+                    {row.amount == null ? (
                       "—"
                     ) : (
                       <Money
@@ -123,27 +150,10 @@ export function Table({
                       {row.frequency}
                     </p>
                   </td>
-                  <td className="capitalize">{row.payment_method}</td>
-                  <td>
-                    <span
-                      className={`text-sm font-medium ${status_text_color(row.status)}`}
-                    >
-                      {status_label(row.status)}
-                    </span>
-                    {duplicate && (
-                      <Tooltip
-                        tip={
-                          <Content className="max-w-xs text-xs">
-                            <Arrow />
-                            {cancelled_note("donor")}
-                          </Content>
-                        }
-                      >
-                        <InfoIcon className="inline ml-1 text-gray-11 icon-sm" />
-                      </Tooltip>
-                    )}
+                  <td className="capitalize whitespace-nowrap">
+                    {row.payment_method}
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
                     <RowAction row={row} />
                   </td>
                 </tr>

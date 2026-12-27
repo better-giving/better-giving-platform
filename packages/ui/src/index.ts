@@ -43,6 +43,13 @@ export {
   type ChecklistSection,
   type ChecklistWords,
 } from "./components/checklist";
+// the registry's column filter; design-sync does not publish it, its chips or
+// the description list until they are added to its `entry.tsx` and
+// `config.json`.
+export { ColumnFilter } from "./components/column-filter";
+export { DescriptionList } from "./components/description-list";
+export { FilterChips } from "./components/filter-chips";
+export { BlockNote } from "./components/form/block-note";
 export { FloatingField, FloatingInput } from "./components/form/floating-field";
 export { Fieldset, Form, RmxForm, useRmxForm } from "./components/form/form";
 export type { IMask } from "./components/form/mask-types";
@@ -60,6 +67,7 @@ export {
   MenuScroller,
   MenuSeparator,
 } from "./components/menu";
+export { ModalFoot } from "./components/modal";
 export { type NavGroup, type NavItem, NavList } from "./components/nav-list";
 export { type PageAction, PageHeader } from "./components/page-header";
 export { PageState } from "./components/page-state";

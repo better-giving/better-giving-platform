@@ -1,7 +1,9 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { cdp } from "vitest/browser";
 import type { ISubDist } from "$/pg/queries/subscription";
+import { since_label } from "./helpers";
 import { GiftsTable } from "./table";
 
 const dist = (id: string, amount: number, o: Partial<ISubDist>): ISubDist => ({
@@ -108,4 +110,27 @@ describe("a donor's reversed gifts' note", () => {
       expect(screen.container.textContent).not.toMatch(/Cancelled/);
     }
   );
+});
+
+describe("a gift made just past midnight utc", () => {
+  const set_zone = (timezoneId: string) =>
+    cdp().send("Emulation.setTimezoneOverride", { timezoneId });
+  afterEach(() => set_zone(""));
+
+  test("has one day and one month to a reader west of utc", async () => {
+    await set_zone("America/Los_Angeles");
+    const at = "2026-01-01T00:30:00.000Z";
+    const Stub = createRoutesStub([
+      {
+        path: "/",
+        Component: () => (
+          <GiftsTable dists={[dist("d", 33, { date_created: at })]} subs={[]} />
+        ),
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/"]} />);
+
+    await expect.element(screen.getByText("Jan 1, 2026")).toBeVisible();
+    expect(since_label(at, new Date("2027-03-01"))).toBe("Jan 2026");
+  });
 });

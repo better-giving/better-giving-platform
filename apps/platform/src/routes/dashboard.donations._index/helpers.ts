@@ -9,8 +9,9 @@ export interface IRow {
   /** see `IUserDonation.dist_status` */
   dist_status?: IUserDonation["dist_status"];
   currency: string;
-  amount: number;
-  usd_value: number;
+  /** null for a gift pledged in shares: it has no price until it is settled */
+  amount: number | null;
+  usd_value: number | null;
   payment_method: string;
   frequency: string;
   recipient_id: string;
@@ -22,14 +23,22 @@ export interface IRow {
   via_extra?: string;
 }
 
+const amounts = (x: IUserDonation): Pick<IRow, "amount" | "usd_value"> => {
+  if (x.status === "intent" && !x.amount_base)
+    return { amount: null, usd_value: null };
+  return {
+    amount: x.amount_base,
+    usd_value: x.upusd > 0 ? x.amount_base / x.upusd : 0,
+  };
+};
+
 export const to_row = (x: IUserDonation): IRow => ({
   id: x.id,
   date: new Date(x.created_at).toLocaleDateString(),
   status: x.status as TStatus,
   dist_status: x.dist_status,
   currency: x.currency,
-  amount: x.amount_base,
-  usd_value: x.upusd > 0 ? x.amount_base / x.upusd : 0,
+  ...amounts(x),
   recipient_id: x.recipient_id,
   recipient_name: x.recipient_name,
   recipient_type: x.recipient_type,

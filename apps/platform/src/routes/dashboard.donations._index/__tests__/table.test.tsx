@@ -30,6 +30,27 @@ async function render_table(items: IRow[]) {
   return await render(<Stub initialEntries={["/dashboard/donations"]} />);
 }
 
+test("my donations: the columns, in order", async () => {
+  const screen = await render_table([row({ date: "1/1/2025" })]);
+  await expect.element(screen.getByText("Test NPO")).toBeVisible();
+  const text = (cells: "th" | "td") =>
+    [...screen.container.querySelectorAll(cells)].map((x) => x.textContent);
+
+  expect(text("th")).toEqual([
+    "Date",
+    "Status",
+    "Recipient",
+    "Amount",
+    "Method",
+    "",
+  ]);
+  expect(text("td").slice(0, 3)).toEqual([
+    "Jan 1, 2025",
+    "Settled",
+    "Test NPO",
+  ]);
+});
+
 describe("my donations — the row's receipt control", () => {
   test("a settled row links to its receipt", async () => {
     const screen = await render_table([row({ status: "settled" })]);
@@ -96,7 +117,7 @@ describe("my donations — a refunded gift's amount", () => {
     "a %s row strikes its amount",
     async (status) => {
       const screen = await render_table([row({ status })]);
-      const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(2);
+      const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(3);
       await expect.element(amount).toBeVisible();
       expect(struck(amount.element())).toBe(true);
     }
@@ -104,7 +125,7 @@ describe("my donations — a refunded gift's amount", () => {
 
   test("a settled row does not", async () => {
     const screen = await render_table([row({ status: "settled" })]);
-    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(2);
+    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(3);
     await expect.element(amount).toBeVisible();
     expect(struck(amount.element())).toBe(false);
   });
@@ -113,9 +134,14 @@ describe("my donations — a refunded gift's amount", () => {
 describe("my donations: a pledged gift of stock", () => {
   test("shows no amount until it is settled", async () => {
     const screen = await render_table([
-      row({ status: "intent", via_id: "stocks", amount: 0, usd_value: 0 }),
+      row({
+        status: "intent",
+        via_id: "stocks",
+        amount: null,
+        usd_value: null,
+      }),
     ]);
-    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(2);
+    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(3);
     await expect.element(amount).toHaveTextContent("—one-time");
   });
 });
@@ -126,16 +152,16 @@ describe("my donations: a cancelled duplicate", () => {
       row({ status: "cancelled", dist_status: "refunded" }),
     ]);
     const cells = screen.getByRole("row").nth(1).getByRole("cell");
-    await expect.element(cells.nth(4)).toBeVisible();
-    expect(cells.nth(4).element().firstElementChild?.textContent).toBe(
+    await expect.element(cells.nth(1)).toBeVisible();
+    expect(cells.nth(1).element().firstElementChild?.textContent).toBe(
       "Cancelled"
     );
-    const figure = cells.nth(2).element().querySelector("*") as Element;
+    const figure = cells.nth(3).element().querySelector("*") as Element;
     const struck = [figure, ...figure.querySelectorAll("*")].some((el) =>
       getComputedStyle(el).textDecorationLine.includes("line-through")
     );
     expect(struck).toBe(true);
-    const tip = cells.nth(4).getByRole("button", { name: "More info" });
+    const tip = cells.nth(1).getByRole("button", { name: "More info" });
     await expect.element(tip).toHaveAccessibleDescription(/Recorded twice/);
     await expect.element(tip).toHaveAccessibleDescription(/No refund was made/);
   });
@@ -149,10 +175,10 @@ describe("my donations: a cancelled duplicate", () => {
         row({ status: "cancelled", dist_status }),
       ]);
       const cells = screen.getByRole("row").nth(1).getByRole("cell");
-      await expect.element(cells.nth(4)).toBeVisible();
-      expect(cells.nth(4).element().textContent).toBe("Cancelled");
-      expect(cells.nth(4).element().querySelector("svg")).toBeNull();
-      const figure = cells.nth(2).element().querySelector("*") as Element;
+      await expect.element(cells.nth(1)).toBeVisible();
+      expect(cells.nth(1).element().textContent).toBe("Cancelled");
+      expect(cells.nth(1).element().querySelector("svg")).toBeNull();
+      const figure = cells.nth(3).element().querySelector("*") as Element;
       const struck = [figure, ...figure.querySelectorAll("*")].some((el) =>
         getComputedStyle(el).textDecorationLine.includes("line-through")
       );
@@ -162,7 +188,7 @@ describe("my donations: a cancelled duplicate", () => {
 
   test("a refunded row still says Refunded, with no cancelled note", async () => {
     const screen = await render_table([row({ status: "refunded" })]);
-    const status = screen.getByRole("row").nth(1).getByRole("cell").nth(4);
+    const status = screen.getByRole("row").nth(1).getByRole("cell").nth(1);
     await expect.element(status).toBeVisible();
     expect(status.element().firstElementChild?.textContent).toBe("Refunded");
     expect(status.element().querySelector("svg")).toBeNull();

@@ -1,4 +1,3 @@
-import { ArrowDownToLine } from "lucide-react";
 import { href, Outlet, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { CsvExporter } from "#/components/csv-exporter";
@@ -71,15 +70,11 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
           classes={`${TOUCH_AREA} @5xl/donations:hidden`}
         />
         <CsvExporter
-          label="Export CSV"
-          classes={`btn btn-secondary ml-auto ${TOUCH_AREA}`}
+          classes={`ml-auto ${TOUCH_AREA}`}
           headers={csv_headers}
-          href={`${href("/admin/:id/donations/export", params)}?${search}`}
+          href={href("/admin/:id/donations/export", params)}
           filename="received_donations.csv"
-        >
-          <ArrowDownToLine className="icon-md" />
-          Export CSV
-        </CsvExporter>
+        />
       </div>
       {node}
       {/** edit allocation */}
