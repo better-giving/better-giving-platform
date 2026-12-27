@@ -282,8 +282,9 @@ const clients = () => [
         {
           name: "paypal",
           publishable_key: paypal_client_id,
-          // paypal's sandbox and live client ids each work only with the script
-          // on their own host. https://developer.paypal.com/sdk/js/set-up
+          // paypal's live script refuses a sandbox client id, so the host comes
+          // from the stage's settings. both script addresses:
+          // https://developer.paypal.com/sdk/js/set-up
           sdk_url: `${paypal.web_url}/web-sdk/v6/core`,
         },
       ]

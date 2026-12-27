@@ -978,7 +978,7 @@ const PARTNER_READINESS = {
             type: "string",
             format: "uri",
             description:
-              "The script to load for this client: PayPal's, which Venmo also uses, and Chariot's. PayPal's test and live client ids each work only with their own script, so load the one given here. Left out for Stripe, whose script is the same for test and live keys.",
+              "The script to load for this client. Sent for PayPal, whose script Venmo also uses, and for Chariot. PayPal's live script refuses a test client id, so load the one given here. Left out for Stripe, whose script is the same for test and live keys.",
           },
         },
       },

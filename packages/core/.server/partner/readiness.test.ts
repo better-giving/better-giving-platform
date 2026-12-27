@@ -495,6 +495,7 @@ describe("readiness", () => {
     const urls = await import("@/constants/urls");
     const { CHARIOT_CONNECT_SDK } = await import("@/constants/chariot");
     const { DEDUCTIBILITY_STATEMENT } = await import("@/constants/common");
+    // the live address, so a script fixed to the sandbox fails here
     paypal.web_url = "https://www.paypal.com";
 
     const r = await read(npo_id);
