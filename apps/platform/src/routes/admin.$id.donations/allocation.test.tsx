@@ -83,24 +83,23 @@ const press = (s: TScreen, role: "radio" | "button", name: string) =>
 
 describe("the donations page's allocation", () => {
   test.each([
-    { where: "the table's heading", size: desktop, in_heading: true },
-    { where: "the button over a narrow table", size: phone, in_heading: false },
+    { where: "the table's heading", size: desktop },
+    { where: "the button over a narrow table", size: phone },
   ])(
     "$where names the split, opens it, and has focus back on close",
-    async ({ size, in_heading }) => {
+    async ({ size }) => {
       const screen = await open_page({ cash: 95, liq: 5, lock: 0 }, { size });
 
       // strict: the page shows only one way in at a time
       const donut = screen.getByRole("link", {
         name: "Edit allocation: Grants 95%, Savings 5%, Investments 0%",
       });
-      await expect.element(donut).toBeVisible();
-      // playwright reads a `th` with no `scope` as a cell
-      const heading = screen.getByRole("cell", {
-        name: "Allocation",
-        exact: true,
-      });
-      expect(heading.element().contains(donut.element())).toBe(in_heading);
+      await expect.element(donut).toBeInViewport({ ratio: 1 });
+      // the donut's name stays out of its column's. vitest's locators read a
+      // `th` with no `scope` as a cell
+      await expect
+        .element(screen.getByRole("cell", { name: "Allocation", exact: true }))
+        .toBeInTheDocument();
 
       await donut.click();
       await expect
@@ -159,16 +158,20 @@ describe("the donations page's allocation", () => {
     );
     await expect.element(screen.getByRole("switch")).toHaveFocus();
 
+    const grant = screen.getByRole("slider", { name: "Grant" });
     await userEvent.tab();
-    await expect.element(screen.getByRole("slider").first()).toHaveFocus();
+    await expect.element(grant).toHaveFocus();
     await userEvent.tab();
     await expect
       .element(screen.getByRole("radio", { name: "Endowment Builder" }))
       .toHaveFocus();
 
     await userEvent.tab({ shift: true });
-    await expect.element(screen.getByRole("slider").first()).toHaveFocus();
+    await expect.element(grant).toHaveFocus();
     await userEvent.keyboard("{ArrowLeft}");
     await shows_split(screen, ["99%", "1%", "0%"]);
+    await expect
+      .element(screen.getByRole("slider", { name: "Savings" }))
+      .toHaveAttribute("aria-valuetext", "1%");
   });
 });

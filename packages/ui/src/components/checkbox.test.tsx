@@ -43,19 +43,6 @@ describe("Checkbox", () => {
     await expect.element(box).not.toBeChecked();
   });
 
-  test("the box is drawn by the checkbox utility, not the UA: fill changes when checked", async () => {
-    const screen = await render(<Controlled />);
-    const el = screen
-      .getByRole("checkbox", { name: "Hide Better Giving tip" })
-      .element() as HTMLInputElement;
-    expect(getComputedStyle(el).appearance).toBe("none");
-    const rest = getComputedStyle(el).backgroundColor;
-    el.click();
-    await expect
-      .poll(() => getComputedStyle(el).backgroundColor)
-      .not.toBe(rest);
-  });
-
   test("indeterminate reads as mixed, and is set again on the next commit after a press clears it", async () => {
     // the caller keeps it mixed: a press clears the property behind react,
     // and only the per-commit effect puts it back

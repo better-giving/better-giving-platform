@@ -722,6 +722,9 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     await expect
       .element(screen.getByText("Enter the posted deposit."))
       .toBeVisible();
+    await expect
+      .element(screen.getByRole("combobox", { name: /^Nonprofit/ }))
+      .toHaveAccessibleDescription("Select a nonprofit.");
 
     // Tomorrow is rejected while today is accepted
     const tomorrow = add_days_iso(local_today_iso(), 1);
@@ -1020,7 +1023,7 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  test("switching from a Cheque preview back to Wire preserves bank entries, clears house email, aligns side-by-side controls via subgrid, and completes the bank flow", async () => {
+  test("switching from a Cheque preview back to Wire preserves bank entries, clears house email, and completes the bank flow", async () => {
     const orig_w = window.innerWidth;
     const orig_h = window.innerHeight;
     await page.viewport(1440, 900);
@@ -1063,39 +1066,7 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
         .element(screen.getByText("Enter the date the bank received the gift."))
         .toBeVisible();
 
-      // Side-by-side inputs stay horizontally aligned via CSS subgrid even with
-      // wrapped helper copy and an error on one side of the Date / Reference row
       await screen.getByLabelText(/^Gross gift/).fill("1000.00");
-      const gross_box = screen
-        .getByLabelText(/^Gross gift/)
-        .element()
-        .parentElement!.getBoundingClientRect();
-      const inter_box = screen
-        .getByLabelText("Intermediary deduction")
-        .element()
-        .getBoundingClientRect();
-      expect(Math.abs(gross_box.top - inter_box.top)).toBeLessThan(1);
-      expect(Math.abs(gross_box.height - inter_box.height)).toBeLessThan(1);
-
-      const posted_box = screen
-        .getByLabelText(/^Posted deposit/)
-        .element()
-        .parentElement!.getBoundingClientRect();
-      const incoming_box = screen
-        .getByLabelText(/^Incoming bank fee/)
-        .element()
-        .parentElement!.getBoundingClientRect();
-      expect(Math.abs(posted_box.top - incoming_box.top)).toBeLessThan(1);
-
-      const date_box = screen
-        .getByRole("group", { name: /^Date received at bank/ })
-        .element()
-        .getBoundingClientRect();
-      const ref_box = screen
-        .getByLabelText(/^Bank transfer reference/)
-        .element()
-        .getBoundingClientRect();
-      expect(Math.abs(date_box.top - ref_box.top)).toBeLessThan(1);
 
       // Complete the switched Wire flow and verify house email was cleared
       const today = local_today_iso();

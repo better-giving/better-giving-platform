@@ -1017,7 +1017,9 @@ const FLOWS = {
         });
       } catch (err) {
         const msgs = (
-          await page.locator(".text-destructive-subtle-fg").allInnerTexts()
+          await page
+            .locator(".field-err, .text-destructive-subtle-fg")
+            .allInnerTexts()
         )
           .map((t) => t.trim())
           .filter(Boolean);

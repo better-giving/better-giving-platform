@@ -63,6 +63,12 @@ export function AllocationSlider({
         onValueChange={(e) => onChange(toAlloc(e.value as Boundary))}
         className="group/slider relative flex items-center select-none touch-none mt-2"
         disabled={disabled}
+        // the second thumb's value is grant and savings together; it reads out
+        // the savings share its row shows
+        aria-label={["Grant", "Savings"]}
+        getAriaValueText={({ index, value }) =>
+          `${index === 0 ? value : value - boundary[0]}%`
+        }
       >
         <Slider.Control className="flex w-full items-center">
           <Slider.Track
@@ -83,8 +89,8 @@ export function AllocationSlider({
           />
           <Slider.Thumb
             index={1}
-            // at 100% grants neither side is free to it, and the slider hands
-            // its focus back to the first thumb: a stop here would hold Tab
+            // at 100% grants this thumb can't move either way, and the slider
+            // hands its focus back to the first: a stop here would trap Tab
             tabIndex={boundary[0] === 100 ? -1 : undefined}
             className="block size-5 rounded-full bg-surface shadow-track-fill border-2 border-gray-11 group-aria-disabled/slider:bg-gray-11"
           />

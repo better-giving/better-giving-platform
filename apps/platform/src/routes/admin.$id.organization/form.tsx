@@ -261,9 +261,6 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
               page.errors.overview?.length?.message
             }
           />
-          <p className="static field-error text-destructive-subtle-fg -mt-4 empty:hidden">
-            {page.errors.overview?.message}
-          </p>
         </Fieldset>
         <Fieldset disabled={page.busy} className="contents">
           <SaveButton

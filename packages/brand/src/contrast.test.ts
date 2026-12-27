@@ -731,38 +731,14 @@ const pairings: Pairing[] = [
     24.9,
     min.hairline
   ),
-  p(
-    "slider grant (--primary) beside investment (--success)",
-    colors.primary,
-    colors.success,
-    0,
-    min.hairline,
-    "they touch only at 0% savings, where both thumbs sit on the boundary"
-  ),
-  // a thumb's gray-11 edge on the track. a control boundary, so the spot floor
-  // binds.
+  // a thumb's gray-11 edge on the savings segment, the one part of the track it
+  // clears. a control boundary, so the spot floor binds.
   p(
     "slider thumb edge (gray-11) on savings (--warning)",
     colors.gray_11,
     colors.warning,
     35.7,
     min.spot
-  ),
-  p(
-    "slider thumb edge (gray-11) on grant (--primary)",
-    colors.gray_11,
-    colors.primary,
-    0,
-    min.spot,
-    "the thumb stands 6px past the track above and below, on the popover, where the same edge is gray-11 on gray-1"
-  ),
-  p(
-    "slider thumb edge (gray-11) on investment (--success)",
-    colors.gray_11,
-    colors.success,
-    8.8,
-    min.spot,
-    "identified past the track, as on grant"
   ),
 ];
 

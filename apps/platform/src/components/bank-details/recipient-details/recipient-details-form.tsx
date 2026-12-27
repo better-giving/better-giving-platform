@@ -264,18 +264,9 @@ export function RecipientDetailsForm({
               aria-invalid={invalid}
               className="grid gap-2"
             >
-              <div className="flex gap-3 items-center">
-                <Label id={label_id} required={labelRequired}>
-                  {f.name}
-                </Label>
-                <ErrorMessage
-                  errors={errors}
-                  name={f.key}
-                  as="p"
-                  id={err_id(f.key)}
-                  className="field-err empty:hidden"
-                />
-              </div>
+              <Label id={label_id} required={labelRequired}>
+                {f.name}
+              </Label>
               <div className="flex items-center gap-2">
                 {f.valuesAllowed?.map((v) => (
                   <div
@@ -308,6 +299,13 @@ export function RecipientDetailsForm({
                   </div>
                 ))}
               </div>
+              <ErrorMessage
+                errors={errors}
+                name={f.key}
+                as="p"
+                id={err_id(f.key)}
+                className="field-err -mt-1 empty:hidden"
+              />
             </div>
           );
         }

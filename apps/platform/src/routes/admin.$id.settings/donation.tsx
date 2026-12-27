@@ -7,13 +7,7 @@ import { $, MAX_RECEIPT_MSG_CHAR } from "@/npo/schema";
 import { SaveAlert } from "./helpers";
 
 const schema = v.object({
-  receipt_msg: v.pipe(
-    $,
-    v.maxLength(
-      MAX_RECEIPT_MSG_CHAR,
-      ({ requirement }) => `cannot exceed ${requirement} characters`
-    )
-  ),
+  receipt_msg: v.pipe($, v.maxLength(MAX_RECEIPT_MSG_CHAR)),
   hide_bg_tip: v.boolean(),
   donor_address_required: v.boolean(),
 });
@@ -37,7 +31,7 @@ export function DonationTab({
     reset,
     register,
     handleSubmit,
-    formState: { isSubmitting, isDirty, errors },
+    formState: { isSubmitting, isDirty },
     watch,
   } = useForm<FV>({
     resolver: valibotResolver(schema),
@@ -82,7 +76,6 @@ export function DonationTab({
           }}
           label="Tax receipt message for donors"
           placeholder="Your nonprofit's message to all donors"
-          error={errors.receipt_msg?.message}
         />
         <p className="text-sm text-gray-11 mt-1">
           This is an optional message that can be included on all tax receipts

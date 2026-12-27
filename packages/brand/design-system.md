@@ -1306,10 +1306,10 @@ and the components beside them. `n/a` means the state does not apply to that con
    the first one appears.
 4. The registry `Switch` takes no `error`: a switch is a setting, not an answer
    a form refuses, so it has no invalid paint. The checkbox and a lone radio
-   paint `aria-invalid` with the `--destructive` edge and say the predicate under
-   the row in `--gray-12`. A refused group (`RadioGroup`, or `check-group` on a
-   fieldset of checkboxes) keeps every control's own edge and says it once, under
-   the legend, in `--destructive-subtle-fg`.
+   paint `aria-invalid` with the `--destructive` edge, and the checkbox says the
+   predicate under the row in `--gray-12`. A refused group (`RadioGroup`, or
+   `check-group` on a fieldset of checkboxes) keeps every control's own edge and
+   says it once, under the legend, in `--destructive-subtle-fg`.
 5. Rest here is a pair, not one state: off and `:checked`.
 6. Plus `data-[state=open]`, which the other controls have no equivalent of.
 7. `data-highlighted` is the keyboard equivalent of `:hover` and both are
@@ -1366,8 +1366,8 @@ Two things the table shows and no single component would:
   or ink; every field, and every unchecked checkbox and every radio, firms
   its edge (`--input` to `--input-hover`); a checked or indeterminate
   checkbox instead steps fill and edge to `--primary-hover`, on a fine
-  pointer only. An invalid field, checkbox or radio withholds the edge firm
-  and keeps its `--destructive` edge, and a disabled one withholds it too;
+  pointer only. An invalid field, checkbox or lone radio withholds the edge
+  firm and keeps its `--destructive` edge, and a disabled one withholds it too;
   the checked checkbox's fill step is gated on disabled alone, so it still
   runs on an invalid checked box. The registry `Switch`
   steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
@@ -2105,7 +2105,7 @@ in the same three.
 | grant (cash) | `--primary` |
 | savings (liq) | `--warning` |
 | investment (lock) | `--success` |
-| disabled | `gray-4`, the track's own fill: the inline gradient that paints grant and investment is left out |
+| disabled | `gray-4`, the track's own fill, for grant and investment, whose inline gradient is left out; savings keeps `--warning` |
 
 **No mint.** The three are documented **fills**, which is the only role used
 here: no ink lands on the track. A set of allocation colors would be the
@@ -2113,23 +2113,20 @@ parallel-semantic-palette this file refuses elsewhere, spent on one control. The
 gradient is an inline `backgroundImage`, which a class-scoped sweep cannot see,
 so a literal color written there fails nothing.
 
-The donut steps each slice to its hover fill (`--primary-hover`,
-`--warning-hover`, `--success-hover`) under the pointer and on a press.
-
 Adjacent-segment contrast on the token values, the lower of the two polarities:
 grant↔savings **Lc 33.1**, savings↔investment **Lc 24.9**. The second is under
 the Lc 30 of semantic non-text, and that is fine rather than overlooked: that
 floor binds a graphic *required to understand the content*, and each segment's
 value is printed as text in the legend directly above, so the bands are
-redundant and owe only the Lc 15 both clear. Grant↔investment is **Lc 0.0**, an
-accepted miss: the two touch only at 0% savings, where both thumbs sit on the
+redundant and owe only the Lc 15 both clear. Grant↔investment misses it, and
+that is accepted: the two touch only at 0% savings, where both thumbs sit on the
 boundary.
 
 **The thumbs.** Thumb 0 is a `gray-11` solid. Thumb 1 is `--surface` with a 2px
 `gray-11` edge. Each is a control identified by its edge, which owes Lc 30. The
 thumb is 20px on an 8px track, so the edge is read above and below the track, on
-`--popover`, at **Lc 77.7**. On the track itself it is **Lc 35.7** on savings,
-**Lc 8.8** on investment and **Lc 0.0** on grant, the last two accepted misses.
+`--popover`, at **Lc 77.7**. On the track itself it is **Lc 35.7** on savings
+and misses the floor on investment and grant, which is accepted.
 An ink step as an edge is off role on purpose: steps 7/8 are a resting control's
 edge on the neutral ramp and do not clear Lc 30 on `--warning`.
 

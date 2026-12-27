@@ -24,6 +24,7 @@ interface Props {
   required?: boolean;
   value: INpoOpt | undefined;
   on_change: (opt: INpoOpt) => void;
+  error?: string;
 }
 
 export function NpoSelector(p: Props) {
@@ -39,6 +40,7 @@ export function NpoSelector(p: Props) {
       value={p.value}
       // the control offers no clear trigger, so undefined never arrives
       on_change={(o) => o && p.on_change(o)}
+      error={p.error}
     />
   );
 }
