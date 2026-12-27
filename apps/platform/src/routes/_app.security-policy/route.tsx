@@ -21,7 +21,7 @@ export default function SecurityPolicy() {
         <strong>{app_name} Security Policy</strong>
       </h1>
       <p className="text-center">
-        <em>Last updated: December 27, 2026</em>
+        <em>Last updated: December 28, 2026</em>
       </p>
       <p>
         At {app_name}, safeguarding donor and member data is central to our
