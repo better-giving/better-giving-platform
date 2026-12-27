@@ -520,7 +520,7 @@ const to_user_donation = ({
 
 /** every donation by donor email, optional status filter, for the donor's csv
  * export. one read, not pages joined up: `user_donations_page`'s cursor skips
- * a row that shares its date with the last row of a page */
+ * a row that shares its `created_at` with the last row of a page */
 export async function user_donations_all(
   email: string,
   status?: string

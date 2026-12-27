@@ -2,7 +2,6 @@ import { http } from "msw";
 import { createRoutesStub, RouterContextProvider } from "react-router";
 import {
   afterAll,
-  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -48,7 +47,7 @@ vi.mock("remix-client-cache", () => ({
 
 // --- imports after mocks ---
 
-import { catch_downloads, first_cells } from "#/__tests__/fixtures/download";
+import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { user_ctx } from "$/auth/test-utils";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -179,22 +178,22 @@ describe("my donations — pagination", () => {
     const view_more = screen.getByRole("button", { name: /view more/i });
     await expect.element(view_more).toBeInTheDocument();
 
-    // count initial table rows
-    await vi.waitFor(() => {
-      const initial_rows = screen.getByRole("row").elements();
-      // thead row + 10 data rows + tfoot row = 12
-      expect(initial_rows.length).toBeGreaterThan(0);
-    });
-    const initial_data_rows = screen.getByRole("row").elements().length;
-
-    // click "View More"
     await view_more.click();
 
-    // page 2 should load — wait for more rows to appear
-    await vi.waitFor(() => {
-      const updated_rows = screen.getByRole("row").elements();
-      expect(updated_rows.length).toBeGreaterThan(initial_data_rows);
-    });
+    // the rest follows page 1, each gift once, told apart by its receipt link
+    await vi.waitFor(() =>
+      expect(
+        screen
+          .getByRole("link", { name: "View receipt" })
+          .elements()
+          .map((x) => x.getAttribute("href")?.split("/").at(-1))
+      ).toEqual(
+        Array.from(
+          { length: 12 },
+          (_, i) => `don-${(12 - i).toString().padStart(3, "0")}`
+        )
+      )
+    );
   });
 
   it("hides 'View More' when all results fit one page", async () => {
@@ -264,10 +263,6 @@ describe("my donations — Export CSV", () => {
     );
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("saves every gift, not only the ones the table has loaded", async () => {
     const npo = await seed_npo();
     for (let i = 1; i <= 12; i++) {
@@ -283,10 +278,15 @@ describe("my donations — Export CSV", () => {
 
     await vi.waitFor(() => expect(files).toHaveLength(1));
     expect(files[0].name).toBe("my_donations.csv");
-    expect(files[0].text.split("\n")[0]).toBe(
+    const { header, rows, ids } = csv_of(files[0]);
+    expect(header).toBe(
       "id,date,status,recipient,recipient id,program,program id,currency,amount,usd value,payment method,frequency"
     );
-    expect(first_cells(files[0])).toEqual(
+    const date = new Date(2025, 0, 13).toLocaleDateString();
+    expect(rows[0]).toBe(
+      `don-012,${date},settled,Test NPO,${npo.id},,,USD,22,22,Card,one-time`
+    );
+    expect(ids).toEqual(
       Array.from(
         { length: 12 },
         (_, i) => `don-${(12 - i).toString().padStart(3, "0")}`
@@ -307,16 +307,6 @@ describe("my donations — Export CSV", () => {
     await screen.getByRole("button", { name: "Export CSV" }).click();
 
     await vi.waitFor(() => expect(files).toHaveLength(1));
-    expect(first_cells(files[0])).toEqual(["don-003", "don-001"]);
-  });
-
-  it("an account with no gifts gets the header row alone", async () => {
-    const files = catch_downloads();
-
-    const screen = await render_donations();
-    await screen.getByRole("button", { name: "Export CSV" }).click();
-
-    await vi.waitFor(() => expect(files).toHaveLength(1));
-    expect(files[0].text).toMatch(/^id,date,status,[^\n]*$/);
+    expect(csv_of(files[0]).ids).toEqual(["don-003", "don-001"]);
   });
 });

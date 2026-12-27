@@ -6,7 +6,7 @@ import { npo_donations_all } from "$/pg/queries/dist";
 import type { Route } from "./+types/admin.$id.donations_.export";
 import { to_csv_row } from "./admin.$id.donations/helpers";
 
-/** every row of the nonprofit's Export CSV, under the page's own query */
+/** every row of the nonprofit's Export CSV, within the dates in the page's url */
 export const loader = async ({ context, url }: Route.LoaderArgs) => {
   const id = context.get(admin_ctx);
 

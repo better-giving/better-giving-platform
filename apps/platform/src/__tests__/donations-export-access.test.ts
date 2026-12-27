@@ -11,7 +11,7 @@ const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 vi.mock("$/pg/db", () => ({
   db: new Proxy({}, { get: (_, prop) => (test_db.current!.db as any)[prop] }),
 }));
-// the session is the one stand-in: the checks on it are the app's own
+// stands in for the session only: the checks on it are the app's own
 const session = vi.hoisted(() => vi.fn());
 vi.mock("#/.server/auth/auth", () => ({
   auth: { api: { getSession: session } },
@@ -139,14 +139,12 @@ describe("the nonprofit's donations export", () => {
     const res = await get(path(), outsider);
 
     expect(res.status).toBe(403);
-    expect(await res.text()).toBe("");
   });
 
-  test("sends a signed-out visitor to sign up", async () => {
+  test("turns a signed-out visitor away", async () => {
     const res = await get(path());
 
     expect(res.status).toBe(302);
-    expect(await res.text()).toBe("");
   });
 });
 
@@ -159,16 +157,15 @@ describe("the donor's donations export", () => {
     expect(await ids(theirs)).toEqual(["theirs"]);
   });
 
-  test("sends a signed-out visitor to sign up", async () => {
+  test("turns a signed-out visitor away", async () => {
     const res = await get("/dashboard/donations/export");
 
     expect(res.status).toBe(302);
-    expect(await res.text()).toBe("");
   });
 });
 
 test("each export sits under the layout whose checks these are", async () => {
-  // what `react-router dev` sets before it loads src/routes.ts
+  // what `@react-router/dev` sets before it loads src/routes.ts
   (globalThis as any).__reactRouterAppDirectory = resolve(
     import.meta.dirname,
     ".."

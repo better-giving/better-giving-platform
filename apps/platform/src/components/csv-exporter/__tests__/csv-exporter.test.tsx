@@ -1,7 +1,6 @@
-import { Toaster } from "@better-giving/ui";
-import { clear_toasts } from "@better-giving/ui";
+import { clear_toasts, Toaster } from "@better-giving/ui";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { catch_downloads } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
@@ -31,13 +30,8 @@ const render_exporter = () =>
     </Toaster>
   );
 
-beforeEach(() => {
-  report_mock.mockReset();
-});
-
 afterEach(() => {
   clear_toasts();
-  vi.restoreAllMocks();
 });
 
 describe("CsvExporter", () => {
@@ -63,8 +57,8 @@ describe("CsvExporter", () => {
       expect(files).toEqual([
         {
           name: "testfile.csv",
-          // the blob's text drops the byte order mark
-          text: "Key1,Key2\nvalue11,value12\nvalue21,value22",
+          // the byte order mark is what has excel read accented names right
+          text: "\uFEFFKey1,Key2\nvalue11,value12\nvalue21,value22",
         },
       ])
     );
@@ -92,17 +86,15 @@ describe("CsvExporter", () => {
     (button.element() as HTMLElement).click();
     release();
 
-    await vi.waitFor(() => expect(files).toHaveLength(1));
-    expect(calls).toBe(1);
     await expect.element(button).not.toHaveAttribute("aria-busy");
+    await button.click();
+    await vi.waitFor(() => expect(files).toHaveLength(2));
+    expect(calls).toBe(2);
   });
 
   test.each([
     ["a server error", () => new HttpResponse("oops", { status: 500 })],
-    [
-      "the page a signed-out visitor is sent to",
-      () => HttpResponse.html("<p>Sign up</p>"),
-    ],
+    ["a dropped connection", () => HttpResponse.error()],
     [
       "an answer cut off partway",
       () =>
@@ -115,7 +107,8 @@ describe("CsvExporter", () => {
     const files = catch_downloads();
 
     const screen = await render_exporter();
-    await screen.getByRole("button").first().click();
+    const button = screen.getByRole("button", { name: "Export donations" });
+    await button.click();
 
     await expect
       .element(
@@ -125,5 +118,7 @@ describe("CsvExporter", () => {
     expect(files).toEqual([]);
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(report_mock).toHaveBeenCalledOnce();
+    // the message asks for another try, so the button takes one
+    await expect.element(button).not.toHaveAttribute("aria-busy");
   });
 });

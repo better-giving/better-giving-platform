@@ -1,6 +1,6 @@
 import { http } from "msw";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -26,7 +26,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
-import { catch_downloads, first_cells } from "#/__tests__/fixtures/download";
+import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { admin_ctx } from "$/auth/test-utils";
@@ -42,10 +42,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await test_db.current?.client.close();
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 test("Export CSV saves every gift, not only the ones the table has loaded", async () => {
@@ -118,8 +114,21 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
 
   await vi.waitFor(() => expect(files).toHaveLength(1));
   expect(files[0].name).toBe("received_donations.csv");
-  expect(files[0].text.split("\n")[0]).toBe(
+  const { header, rows, ids } = csv_of(files[0]);
+  expect(header).toBe(
     "id,date,currency,amount,usd_value,net_usd,program,payment method,frequency,donation origin,form id,form tag,donor name,donor company,donor email,street,city,state,zip code,country"
   );
-  expect(first_cells(files[0])).toEqual(nums.map((i) => `dist-${i}`).reverse());
+  expect(rows[0]).toBe(
+    "dist-12,2026-01-12T00:00:00.000Z,USD,10,10,9,,Card,one-time,Marketplace,,,,,donor12@test.com,,,,,"
+  );
+  expect(ids).toEqual(nums.map((i) => `dist-${i}`).reverse());
+
+  // the rest of the table follows its first page, each gift once
+  await screen.getByRole("button", { name: /view more/i }).click();
+  await expect.element(screen.getByText("donor2@test.com")).toBeVisible();
+  for (const i of nums) {
+    expect(
+      screen.getByText(`donor${i}@test.com`, { exact: true }).elements()
+    ).toHaveLength(1);
+  }
 });

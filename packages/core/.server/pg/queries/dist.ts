@@ -464,9 +464,9 @@ const npo_dists = (
     )
     .orderBy(desc(dists.date_created));
 
-/** every donation received by npo, for its csv export. one read, not pages
- * joined up: `npo_donations`' cursor skips a row that shares its date with the
- * last row of a page */
+/** every donation received by npo, optional date range, for its csv export.
+ * one read, not pages joined up: `npo_donations`' cursor skips a row that
+ * shares its `date_created` with the last row of a page */
 export async function npo_donations_all(
   npo_id: number,
   range: TDateRange = {}
