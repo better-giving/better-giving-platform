@@ -124,7 +124,7 @@ async function open_page(
   return { screen, asked, answer: () => answer() };
 }
 
-/** a list of one choice at a time: how to pick one, and where it shows */
+/** a filter's list: how to pick an option, and where the choice shows */
 interface IChoice {
   pick: (s: TScreen, option: string) => Promise<unknown>;
   shows: (s: TScreen, option: string) => Promise<unknown>;
@@ -286,6 +286,18 @@ describe("a table filter while the list is still loading", () => {
 
     await expect.element(screen.getByText("the other page")).toBeVisible();
   });
+});
+
+test("Back from filtered donations leaves the page, whatever was ticked", async () => {
+  const { screen, answer } = await open_page(DonorDonations, "/list");
+  await column_filter.pick(screen, "Refunded");
+  await column_filter.pick(screen, "Failed");
+  answer();
+  await lands(screen);
+  await userEvent.keyboard("{Escape}");
+  await screen.getByRole("button", { name: "Back" }).click();
+
+  await expect.element(screen.getByText("the other page")).toBeVisible();
 });
 
 describe("marketplace filters while the list is still loading", () => {

@@ -24,13 +24,14 @@ const MONTH_LABELS = [
 
 export function Stewardship({ subs, dists }: IProps) {
   const now = new Date();
-  const year = now.getFullYear();
-  const current_month = now.getMonth();
+  // utc months, as the gifts' dates are
+  const year = now.getUTCFullYear();
+  const current_month = now.getUTCMonth();
   const settled = dists.filter((d) => d.status === "settled");
 
   const data = Array.from({ length: 12 }, (_, mi) => {
-    const m_start = new Date(year, mi, 1).getTime();
-    const m_end = new Date(year, mi + 1, 1).getTime();
+    const m_start = Date.UTC(year, mi, 1);
+    const m_end = Date.UTC(year, mi + 1, 1);
 
     let billed = 0;
     let pending = 0;
@@ -124,7 +125,7 @@ interface ITooltipProps {
 
 function MonthTooltip({ active, label, payload }: ITooltipProps) {
   if (!active || !payload?.length) return null;
-  const current_month = new Date().getMonth();
+  const current_month = new Date().getUTCMonth();
   const month_idx = MONTH_LABELS.indexOf(label ?? "");
   const is_future = month_idx > current_month;
   const billed = payload.find((p) => p.dataKey === "billed")?.value ?? 0;

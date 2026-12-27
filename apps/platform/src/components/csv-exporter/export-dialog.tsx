@@ -10,7 +10,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { report_error } from "@/errors/report";
 import { json_ok } from "@/helpers/https";
 import { type IHeader, save_csv } from "./csv";
-import { is_segment, type Side, typed_dates } from "./typed-dates";
+import {
+  is_segment,
+  next_segment,
+  type Side,
+  typed_dates,
+} from "./typed-dates";
 
 interface IExportDialog {
   href: string;
@@ -64,6 +69,17 @@ export function ExportDialog({
   useEffect(() => () => request.current?.abort(), []);
 
   const error = checked ? date_error(unfinished, start, end) : undefined;
+
+  const on_enter = (at: HTMLElement) => {
+    // a touch keyboard's Enter key is labelled "Next" in a date: it goes on to
+    // the next segment, and exports from the last
+    const next = fine_pointer() ? null : next_segment(at, dates.current);
+    if (next) return next.focus();
+    export_button.current?.focus();
+    // the date takes a one-digit month or day as whole once focus has left it,
+    // and shows it a render later
+    requestAnimationFrame(() => export_csv());
+  };
 
   /** drops a side once it is finished or cleared. a date half-way through
    *  being typed is only judged on Export, so this adds none */
@@ -167,10 +183,7 @@ export function ExportDialog({
           onKeyDown={(e) => {
             if (e.key !== "Enter" || !is_segment(e.target)) return;
             e.preventDefault();
-            export_button.current?.focus();
-            // the date takes a one-digit month or day as whole once focus has
-            // left it, and shows it a render later
-            requestAnimationFrame(() => export_csv());
+            on_enter(e.target);
           }}
           onKeyUp={recheck}
         >

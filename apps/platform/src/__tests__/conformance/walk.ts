@@ -36,11 +36,11 @@ function k(file: string, family: string, value: string) {
 
 /** registry-owned spellings in the copied files (packages/ui/bg-design.json,
  *  items `app-shell`, `nav-list`, `top-bar`, `menu`, `avatar`, `input`,
- *  `file-dropzone`, `ext-link`, `progress`), as `file token` pairs: the
- *  registry changes them by a release, so a sweep that disagrees with one
- *  reports a registry gap to the design-system PM and not drift here. a pair
- *  that stops being spelled is dead weight, so each sweep fails on an unused
- *  one. */
+ *  `file-dropzone`, `filter-chips`, `ext-link`, `progress`), as `file token`
+ *  pairs: the registry changes them by a release, so a sweep that disagrees
+ *  with one reports a registry gap to the design-system PM and not drift here.
+ *  a pair that stops being spelled is dead weight, so each sweep fails on an
+ *  unused one. */
 export const REGISTRY_SPELLINGS = {
   // the ladder has no 1.375 / 2.75 / 2.875 rung and the shell uses calc()
   spacing: [

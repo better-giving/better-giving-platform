@@ -13,8 +13,14 @@ interface ITyped {
 
 const SEGMENT = "[role=spinbutton]";
 
-export const is_segment = (x: EventTarget) =>
-  x instanceof Element && x.matches(SEGMENT);
+export const is_segment = (x: EventTarget): x is HTMLElement =>
+  x instanceof HTMLElement && x.matches(SEGMENT);
+
+/** the segment after `at`, across both dates; null after the last */
+export const next_segment = (at: HTMLElement, root: HTMLElement | null) => {
+  const all = [...(root?.querySelectorAll<HTMLElement>(SEGMENT) ?? [])];
+  return all[all.indexOf(at) + 1] ?? null;
+};
 
 /** both dates as a `DateRangeField` inside `root` shows them. what the field
  *  reports differs: a part-typed date is an empty one, day 31 typed in april is

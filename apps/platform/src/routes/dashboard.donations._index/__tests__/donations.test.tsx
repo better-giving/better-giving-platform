@@ -372,6 +372,21 @@ describe("my donations: the status filter", () => {
     expect(screen.getByText("Clear filters").query()).toBeNull();
   });
 
+  it("Clear filters shows every gift again", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1);
+    await seed_donation(npo.id, 2, { status: "created" });
+
+    const screen = await render_donations(
+      "/dashboard/donations?status=settled,failed"
+    );
+    await vi.waitFor(() => expect(statuses(screen)).toEqual(["Settled"]));
+    await screen.getByRole("button", { name: "Clear filters" }).click();
+
+    await vi.waitFor(() => expect(statuses(screen)).toHaveLength(2));
+    expect(at()).toBe("");
+  });
+
   it("a status no gift has is no filter", async () => {
     const npo = await seed_npo();
     await seed_donation(npo.id, 1);

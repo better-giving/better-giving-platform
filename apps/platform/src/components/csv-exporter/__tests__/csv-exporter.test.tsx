@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads } from "#/__tests__/fixtures/download";
+import { settle_frames } from "#/__tests__/fixtures/layer-ready";
 import { mswWorker } from "#/setup-tests-browser";
 
 const report_mock = vi.hoisted(() => vi.fn());
@@ -159,6 +160,8 @@ describe("Export CSV", () => {
     const asked = serve(rows(ITEMS));
     const { dialog } = await open_export();
     const calendar = dialog.getByRole("button", { name: "Choose dates" });
+    // the field focuses its first date again a frame after focus lands in it
+    await settle_frames();
     (calendar.element() as HTMLElement).focus();
     await expect.element(calendar).toHaveFocus();
 
@@ -261,16 +264,43 @@ describe("on a touch screen", () => {
     return () => vi.restoreAllMocks();
   });
 
-  test("no date is focused, on opening or for its error: that brings the keyboard up", async () => {
-    serve(rows(ITEMS));
+  async function open_on_touch() {
     const screen = await render(
       <CsvExporter href="/rows" headers={headers} filename="testfile.csv" />
     );
     await screen.getByRole("button", { name: "Export CSV" }).click();
     const dialog = screen.getByRole("dialog", { name: "Export CSV" });
     await expect.element(dialog.getByRole("heading")).toHaveFocus();
+    const months = dialog.getByRole("spinbutton", { name: /month/i });
+    return { dialog, start_month: months.first(), end_month: months.last() };
+  }
 
-    await dialog.getByRole("spinbutton").first().click();
+  test("Next goes on through the dates and exports from the last segment", async () => {
+    const asked = serve(rows(ITEMS));
+    const { start_month, end_month } = await open_on_touch();
+    await start_month.click();
+    await type_digits("1");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(start_month).toHaveTextContent("01");
+    await type_digits("1");
+    await userEvent.keyboard("{Enter}");
+    await type_digits("2026");
+    await expect.element(end_month).toHaveFocus();
+    await type_digits("1231202");
+    expect(asked).toEqual([]);
+    await type_digits("6");
+
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(asked).toEqual(["?date_start=2026-01-01&date_end=2026-12-31"])
+    );
+  });
+
+  test("no date is focused, on opening or for its error: that brings the keyboard up", async () => {
+    serve(rows(ITEMS));
+    const { dialog, start_month } = await open_on_touch();
+    await start_month.click();
     await type_digits("01");
     const submit = dialog.getByRole("button", { name: "Export" });
     await submit.click();
@@ -375,7 +405,9 @@ describe("while an export runs", () => {
     await expect.element(start_month).toHaveAttribute("aria-disabled", "true");
 
     await userEvent.keyboard("{Enter}{Escape}");
-    await expect.element(dialog).toBeVisible();
+    // a closing dialog is still visible while it leaves
+    await settle_frames();
+    expect(dialog.element().getAttribute("data-state")).toBe("open");
 
     release();
     await vi.waitFor(() => expect(files).toHaveLength(1));
