@@ -167,6 +167,7 @@ describe("GET /api/partner/v1/readiness", () => {
         {
           name: "paypal",
           publishable_key: "test-only-not-a-real-paypal-public-client-id",
+          sdk_url: "https://www.sandbox.paypal.com/web-sdk/v6/core",
         },
         {
           name: "chariot",

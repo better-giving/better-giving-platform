@@ -28,7 +28,7 @@ import type { IMsg } from "@/queue/types";
 import type { DonateMethodId, TFrequency } from "@/schemas";
 import { connect_status, mirror_of } from "@/stripe-connect/readiness";
 import { is_deposit_chain } from "../deposit-addr";
-import { base_url, nowpayments } from "../env";
+import { base_url, nowpayments, paypal } from "../env";
 import { open_coins } from "../open-coins";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
@@ -278,7 +278,16 @@ const coins = (is_open: IsOpen) =>
 const clients = () => [
   ...(stripe_pk ? [{ name: "stripe", publishable_key: stripe_pk }] : []),
   ...(paypal_client_id
-    ? [{ name: "paypal", publishable_key: paypal_client_id }]
+    ? [
+        {
+          name: "paypal",
+          publishable_key: paypal_client_id,
+          // paypal's live script refuses a sandbox client id, so the host comes
+          // from the stage's settings. both script addresses:
+          // https://developer.paypal.com/sdk/js/set-up
+          sdk_url: `${paypal.web_url}/web-sdk/v6/core`,
+        },
+      ]
     : []),
   ...(chariot_connect_id
     ? [

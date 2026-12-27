@@ -85,9 +85,10 @@ const { save_stripe_currencies } = await import("./currencies");
 const { mint_key } = await import("./keys");
 const { fingerprint_of, readiness } = await import("./readiness");
 const env = await import("@/constants/env");
-const { base_url, nowpayments: np } = await import("../env");
-// declared read-only; the rail reads it per call, so a test swaps it
+const { base_url, nowpayments: np, paypal: pp } = await import("../env");
+// declared read-only; readiness reads them per call, so a test swaps them
 const nowpayments = np as { api_key: string | undefined };
+const paypal = pp as { web_url: string };
 
 type Db = Parameters<typeof mint_key>[0];
 // pglite's drizzle handle differs from neon's only in the result-type HKT
@@ -96,11 +97,13 @@ const as_db = (x: unknown) => x as Db;
 let t: Awaited<ReturnType<typeof create_test_db>>;
 let real_pub: typeof pub;
 let real_np_key: string | undefined;
+let real_paypal_web: string;
 
 beforeAll(async () => {
   t = await create_test_db();
   real_pub = { ...pub };
   real_np_key = nowpayments.api_key;
+  real_paypal_web = paypal.web_url;
 }, 30_000);
 
 afterAll(async () => {
@@ -111,6 +114,7 @@ beforeEach(async () => {
   Object.assign(pub, real_pub);
   Object.assign(swap, { legal_name: undefined, privacy_path: undefined });
   nowpayments.api_key = real_np_key;
+  paypal.web_url = real_paypal_web;
   await t.db.delete(config);
   await t.db.delete(currency_rates);
   await t.db.delete(partner_keys);
@@ -491,12 +495,18 @@ describe("readiness", () => {
     const urls = await import("@/constants/urls");
     const { CHARIOT_CONNECT_SDK } = await import("@/constants/chariot");
     const { DEDUCTIBILITY_STATEMENT } = await import("@/constants/common");
+    // the live address, so a script fixed to the sandbox fails here
+    paypal.web_url = "https://www.paypal.com";
 
     const r = await read(npo_id);
 
     expect(r.clients).toEqual([
       { name: "stripe", publishable_key: env.stripe_pk },
-      { name: "paypal", publishable_key: env.paypal_client_id },
+      {
+        name: "paypal",
+        publishable_key: env.paypal_client_id,
+        sdk_url: "https://www.paypal.com/web-sdk/v6/core",
+      },
       {
         name: "chariot",
         publishable_key: env.chariot_connect_id,
