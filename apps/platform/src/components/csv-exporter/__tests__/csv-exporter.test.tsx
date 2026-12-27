@@ -89,6 +89,8 @@ describe("CsvExporter", () => {
     await expect.element(button).not.toHaveAttribute("aria-busy");
     await button.click();
     await vi.waitFor(() => expect(files).toHaveLength(2));
+    // the button frees up last, so a request that slipped by is counted
+    await expect.element(button).not.toHaveAttribute("aria-busy");
     expect(calls).toBe(2);
   });
 

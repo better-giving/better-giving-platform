@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { http } from "msw";
 import { createRoutesStub, RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -32,6 +33,7 @@ import { seed_npo } from "$/__tests__/fixtures/funds";
 import { admin_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
+import { forms } from "$/pg/schema/form";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader as export_loader } from "../admin.$id.donations_.export";
 import DonationsPage, { loader } from "./route";
@@ -81,6 +83,40 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
       net: 9,
     }))
   );
+  // the newest gift fills every column, no two alike
+  await db.insert(forms).values({
+    id: "form-1",
+    owner_npo_id: npo.id,
+    name: "Spring form",
+    tag: "spring",
+  });
+  await db
+    .update(donations)
+    .set({
+      source: "bg-widget",
+      form_id: "form-1",
+      program_id: "prog-1",
+      program_name: "Clean water",
+    })
+    .where(eq(donations.id, "don-12"));
+  await db
+    .update(donation_donors)
+    .set({
+      name: "Ana Cruz",
+      company_name: "Cruz Bakery",
+      addr: {
+        street: "1 Main St",
+        city: "Austin",
+        state: "TX",
+        zip_code: "78701",
+        country: "United States",
+      },
+    })
+    .where(eq(donation_donors.donation_id, "don-12"));
+  await db
+    .update(dists)
+    .set({ amount: 20, amount_usd: 25, amount_denom: "GBP", net: 24 })
+    .where(eq(dists.id, "dist-12"));
   mswWorker.use(
     http.get("*/admin/:id/donations/export", ({ request, params }) => {
       const context = new RouterContextProvider();
@@ -119,7 +155,7 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
     "id,date,currency,amount,usd_value,net_usd,program,payment method,frequency,donation origin,form id,form tag,donor name,donor company,donor email,street,city,state,zip code,country"
   );
   expect(rows[0]).toBe(
-    "dist-12,2026-01-12T00:00:00.000Z,USD,10,10,9,,Card,one-time,Marketplace,,,,,donor12@test.com,,,,,"
+    "dist-12,2026-01-12T00:00:00.000Z,GBP,20,25,24,Clean water,Card,one-time,Donation Form,form-1,spring,Ana Cruz,Cruz Bakery,donor12@test.com,1 Main St,Austin,TX,78701,United States"
   );
   expect(ids).toEqual(nums.map((i) => `dist-${i}`).reverse());
 

@@ -265,9 +265,17 @@ describe("my donations — Export CSV", () => {
 
   it("saves every gift, not only the ones the table has loaded", async () => {
     const npo = await seed_npo();
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= 11; i++) {
       await seed_donation(npo.id, i);
     }
+    // the newest gift fills every column, no two alike
+    await seed_donation(npo.id, 12, {
+      amount_base: 20,
+      upusd: 0.8,
+      currency: "GBP",
+      program_id: "prog-1",
+      program_name: "Clean water",
+    });
     const files = catch_downloads();
 
     const screen = await render_donations();
@@ -284,7 +292,7 @@ describe("my donations — Export CSV", () => {
     );
     const date = new Date(2025, 0, 13).toLocaleDateString();
     expect(rows[0]).toBe(
-      `don-012,${date},settled,Test NPO,${npo.id},,,USD,22,22,Card,one-time`
+      `don-012,${date},settled,Test NPO,${npo.id},Clean water,prog-1,GBP,20,25,Card,one-time`
     );
     expect(ids).toEqual(
       Array.from(
