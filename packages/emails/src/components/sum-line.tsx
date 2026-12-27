@@ -87,7 +87,7 @@ export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
             style={{
               ...cell,
               ...value_style[kind],
-              padding: `${top}px 0 ${bottom}px`,
+              padding: `${top}px 0 2px`,
               textAlign: "right",
               whiteSpace: "nowrap",
               fontVariantNumeric: "tabular-nums",
