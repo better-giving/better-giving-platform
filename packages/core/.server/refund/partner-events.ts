@@ -1,7 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { IMsg } from "@/queue/types";
 import { guarded, whole_of } from "../partner/events";
-import { emit_reversal_event } from "../partner/payment-events";
+import {
+  emit_reversal_event,
+  write_reversal_event,
+} from "../partner/payment-events";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { type ITake, takes_of } from "../pg/queries/take";
 import {
@@ -61,13 +64,14 @@ export async function emit_take_events(
 
 /** a refund that failed, once its take is undone. a dispute lost beside it was
  * told only what the refund had left, so one that now takes more is told
- * again */
+ * again. they are written together or not at all: the sweep finds the lost ones
+ * by the missing `payment.refund_failed` */
 export async function emit_refund_failed(
   tx: DbOrTx,
   r: { donation_id: string; ref: string; share: number }
 ): Promise<IMsg[]> {
   return guarded(tx, async (tx) => {
-    const msgs = await emit_reversal_event(tx, {
+    const msgs = await write_reversal_event(tx, {
       donation_id: r.donation_id,
       type: "payment.refund_failed",
       kind: "refund_failed",
@@ -82,7 +86,7 @@ export async function emit_refund_failed(
       // one whose close is past the 90 days events are kept isn't told again
       if (!told) continue;
       msgs.push(
-        ...(await emit_reversal_event(tx, {
+        ...(await write_reversal_event(tx, {
           donation_id: r.donation_id,
           type: "payment.dispute_closed",
           kind: "dispute_lost",

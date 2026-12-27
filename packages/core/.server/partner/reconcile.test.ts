@@ -442,30 +442,60 @@ describe("refunds and disputes a failed write lost", () => {
     });
   });
 
-  test("a refund that failed after a dispute was lost is told, and the loss again with all it now takes", async () => {
+  /** a refund fails after a dispute on its gift was lost, and none of what the
+   * failure tells is written */
+  const failed_after_loss = async () => {
     const { npo_id, id } = await seed("settled");
     await take(id, { ref: "re_1", share: 0.4 });
     await reconcile_events(db());
     await dispute(id, { status: "lost", closed_at: days_ago(15) });
     await chargeback(id, 1);
     await reconcile_events(db());
-    // the refund fails, and its event writes are lost
     await t.db
       .update(donation_takes)
       .set({ status: "undone" })
       .where(eq(donation_takes.ref, "re_1"));
+    return npo_id;
+  };
+  const FAILED_AFTER_LOSS = [
+    ["payment.refunded", { gift: 3600 }],
+    ["payment.disputed", { gift: 5400 }],
+    ["payment.dispute_closed", { gift: 5400 }],
+    ["payment.refund_failed", { gift: 3600 }],
+    ["payment.dispute_closed", { gift: 9000 }],
+  ];
+
+  test("a refund that failed after a dispute was lost is told, and the loss again with all it now takes", async () => {
+    const npo_id = await failed_after_loss();
 
     await reconcile_events(db());
     await reconcile_events(db());
 
     const evs = await reversals(npo_id);
-    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject([
-      ["payment.refunded", { gift: 3600 }],
-      ["payment.disputed", { gift: 5400 }],
-      ["payment.dispute_closed", { gift: 5400 }],
-      ["payment.refund_failed", { gift: 3600 }],
-      ["payment.dispute_closed", { gift: 9000 }],
-    ]);
+    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject(
+      FAILED_AFTER_LOSS
+    );
+  });
+
+  test("a failed refund whose lost dispute can't be told again is told later, together with it", async () => {
+    const npo_id = await failed_after_loss();
+    await t.db.execute(
+      sql`alter table partner_events add constraint no_close check (type <> 'payment.dispute_closed') not valid`
+    );
+    try {
+      await reconcile_events(db());
+    } finally {
+      await t.db.execute(
+        sql`alter table partner_events drop constraint no_close`
+      );
+    }
+
+    await reconcile_events(db());
+
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject(
+      FAILED_AFTER_LOSS
+    );
   });
 
   test.each(["won", "lost", "accepted"] as const)(
