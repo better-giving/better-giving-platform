@@ -20,7 +20,7 @@ export function DonateFrequencies({
         Donation frequency
       </Fieldset.Legend>
       <input ref={ref} className="sr-only" />
-      <p className="text-destructive-subtle-fg text-xs mb-2 empty:hidden">
+      <p className="field-err text-destructive-subtle-fg mb-2 empty:hidden">
         {p.error}
       </p>
       {/* the box is a container (hairline); each row is a whole label, so the
