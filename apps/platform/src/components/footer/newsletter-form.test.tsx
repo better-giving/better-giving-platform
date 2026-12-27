@@ -29,6 +29,8 @@ interface HarnessMount {
   submit: HTMLInputElement;
   set_field_value: ReturnType<typeof vi.fn>;
   set_submit_text: ReturnType<typeof vi.fn>;
+  /** what HubSpot's form could read as it was created */
+  cookies: string;
   trigger_ready: () => void;
   trigger_fetch_error: () => void;
 }
@@ -116,6 +118,7 @@ function install_hubspot_stub(mode: StubMode = "ready") {
       submit,
       set_field_value,
       set_submit_text,
+      cookies: document.cookie,
       trigger_ready: mount_dom,
       trigger_fetch_error: () =>
         options.onFormDefinitionFetchError?.(new Error("blocked")),
@@ -153,8 +156,23 @@ function install_hubspot_stub(mode: StubMode = "ready") {
   };
 }
 
+const TRACKING_COOKIES = ["hubspotutk", "__hstc", "__hssc", "__hssrc"];
+
+/** leaves the cookies HubSpot's tracking script sets on an ordinary page */
+const track_earlier = (max_age = 60) => {
+  for (const name of TRACKING_COOKIES) {
+    // oxlint-disable-next-line unicorn/no-document-cookie -- the form reads these cookies
+    document.cookie = `${name}=earlier-visit; path=/; max-age=${max_age}`;
+  }
+};
+
 function make_stub() {
   return createRoutesStub([
+    {
+      path: "/about-us",
+      Component: NewsletterForm,
+      HydrateFallback: () => null,
+    },
     {
       path: "/",
       Component: () => (
@@ -180,6 +198,8 @@ function make_stub() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  track_earlier(0);
+  delete window._hsq;
   for (const s of document.querySelectorAll("script[data-bg-hubspot-v2]")) {
     s.remove();
   }
@@ -583,5 +603,48 @@ describe("newsletter modal flow", () => {
     } finally {
       challenge_wrap.remove();
     }
+  });
+
+  test("on a donation page, hides HubSpot's tracking cookies from the form and leaves nothing for its tracking script", async () => {
+    const hs = install_hubspot_stub("ready");
+    track_earlier();
+    const Stub = make_stub();
+    const screen = await render(<Stub initialEntries={["/about-us"]} />);
+    await screen
+      .getByRole("button", { name: "Subscribe to our newsletter" })
+      .click();
+    await vi.waitFor(() => {
+      expect(hs.mounts[0]?.email.placeholder).toBe("you@nonprofit.org");
+    });
+    expect(hs.mounts[0].cookies).not.toContain("earlier-visit");
+
+    window._hsq = [["trackFormView", EXPECTED_FORM_ID]];
+    await layer_ready();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    expect(window._hsq).toBeUndefined();
+  });
+
+  test("on an ordinary page, leaves HubSpot's tracking as the visitor accepted it", async () => {
+    const hs = install_hubspot_stub("ready");
+    track_earlier();
+    const Stub = make_stub();
+    const screen = await render(<Stub />);
+    await screen
+      .getByRole("button", { name: "Subscribe to our newsletter" })
+      .click();
+    await vi.waitFor(() => {
+      expect(hs.mounts[0]?.email.placeholder).toBe("you@nonprofit.org");
+    });
+    for (const name of TRACKING_COOKIES) {
+      expect(hs.mounts[0].cookies).toContain(`${name}=earlier-visit`);
+    }
+
+    const queue = [["trackFormView", EXPECTED_FORM_ID]];
+    window._hsq = queue;
+    await layer_ready();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    expect(window._hsq).toBe(queue);
   });
 });
