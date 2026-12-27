@@ -974,7 +974,12 @@ const PARTNER_READINESS = {
         properties: {
           name: { type: "string", enum: ["stripe", "paypal", "chariot"] },
           publishable_key: { type: "string" },
-          sdk_url: { type: "string", format: "uri" },
+          sdk_url: {
+            type: "string",
+            format: "uri",
+            description:
+              "The script to load for this client: PayPal's, which Venmo also uses, and Chariot's. PayPal's test and live client ids each work only with their own script, so load the one given here. Left out for Stripe, whose script is the same for test and live keys.",
+          },
         },
       },
     },
