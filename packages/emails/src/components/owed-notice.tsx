@@ -76,9 +76,6 @@ export interface IOwedParty {
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-/** the label column, and room for the figures beside it */
-const SUM_WIDTH = 240;
-
 const owed_total = (n: IOwedNotice) =>
   n.received_usd + n.fee_processing_usd + n.fee_dispute_usd;
 
@@ -202,7 +199,6 @@ function Figure({ kind = "label", label, usd: n }: IFigure) {
       kind={kind}
       label={label}
       value={`${n < 0 ? "-" : ""}${usd(Math.abs(n))}`}
-      max_width={SUM_WIDTH}
     />
   );
 }

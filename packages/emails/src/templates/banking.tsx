@@ -38,7 +38,7 @@ function Jsx({ action, account_summary, rejection_reason }: IData) {
     <PublicLayout>
       <Text>Hi,</Text>
       <Text>Thank you for submitting your bank details.</Text>
-      <KeyValues margin={reason ? "11px 0 0" : undefined}>
+      <KeyValues margin={reason ? "14px 0 0" : undefined}>
         {account_summary && (
           <KeyValue label="Account" value={account_summary} />
         )}
@@ -47,7 +47,7 @@ function Jsx({ action, account_summary, rejection_reason }: IData) {
 
       {reason && (
         <>
-          <div style={{ ...label_text, padding: "5px 0" }}>
+          <div style={{ ...label_text, padding: "2px 0 6px" }}>
             Reason
             <TextColon />
           </div>

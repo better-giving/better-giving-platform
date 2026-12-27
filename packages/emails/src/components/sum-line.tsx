@@ -21,8 +21,6 @@ export interface ISumLine {
   value: ReactNode;
   /** nothing sits between it and its heading, so it takes no rule */
   alone?: boolean;
-  /** the figures' shared right edge */
-  max_width: number;
 }
 
 const body: CSSProperties = { fontSize: 14, lineHeight: "20px" };
@@ -42,22 +40,17 @@ const value_style: Record<Kind, CSSProperties> = {
   total: { ...total, fontSize: 18 },
 };
 
-/** one line of a sum: what it is on the left, the figure on the right edge */
-export function SumLine({
-  kind,
-  label,
-  note,
-  detail,
-  value,
-  alone,
-  max_width,
-}: ISumLine) {
+/** one line of a sum: what it is on the left, the figure on the email's right
+ * edge, where its text and rules end */
+export function SumLine({ kind, label, note, detail, value, alone }: ISumLine) {
   const ruled = (kind === "subtotal" || kind === "total") && !alone;
   const cell: CSSProperties = {
     verticalAlign: "baseline",
     borderTop: ruled ? `1px solid ${flat_colors.border}` : undefined,
   };
-  const top = ruled ? 11 : 5;
+  const top = ruled ? 8 : 2;
+  // what sits under a label stays nearer to it than to the next line
+  const bottom = note || detail ? 6 : 2;
   return (
     // a table each: the text part starts a new line per table, not per row
     <table
@@ -66,7 +59,7 @@ export function SumLine({
       border={0}
       cellPadding={0}
       cellSpacing={0}
-      style={{ maxWidth: max_width, marginTop: ruled ? 7 : 0 }}
+      style={{ marginTop: ruled ? 7 : 0 }}
     >
       <tbody>
         <tr>
@@ -74,7 +67,7 @@ export function SumLine({
             style={{
               ...cell,
               ...label_style[kind],
-              padding: `${top}px 24px ${detail ? 0 : 5}px 0`,
+              padding: `${top}px 24px ${detail ? 0 : bottom}px 0`,
             }}
           >
             {label}
@@ -94,7 +87,7 @@ export function SumLine({
             style={{
               ...cell,
               ...value_style[kind],
-              padding: `${top}px 0 5px`,
+              padding: `${top}px 0 2px`,
               textAlign: "right",
               whiteSpace: "nowrap",
               fontVariantNumeric: "tabular-nums",
@@ -107,7 +100,7 @@ export function SumLine({
             follows its label */}
         {detail && (
           <tr>
-            <td style={{ padding: "0 24px 5px 0" }}>{detail}</td>
+            <td style={{ padding: `0 24px ${bottom}px 0` }}>{detail}</td>
           </tr>
         )}
       </tbody>

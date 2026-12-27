@@ -48,16 +48,13 @@ export interface IData extends Omit<IDonation, "program_name"> {
   lines: IReceiptLine[];
 }
 
-/** wide enough for a long nonprofit name, with the figure still near it */
-const SUM_WIDTH = 426;
-
 interface ISubheading {
   children: string;
 }
 
 function Subheading({ children }: ISubheading) {
   return (
-    <h3 style={{ fontSize: 14, fontWeight: 600, margin: "19px 0 3px" }}>
+    <h3 style={{ fontSize: 14, fontWeight: 600, margin: "22px 0 4px" }}>
       {children}
     </h3>
   );
@@ -71,7 +68,6 @@ function Line({ kind, name, program, amount }: IReceiptLine) {
       note={kind === "tip" ? "Tip" : undefined}
       detail={program && <Program name={program} />}
       value={<Amount {...amount} />}
-      max_width={SUM_WIDTH}
     />
   );
 }
@@ -193,8 +189,9 @@ function Jsx(d: IData) {
       <SectionHeading under_rule={messages.length === 0}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </SectionHeading>
-      <KeyValues margin="0">
-        <KeyValue label="Non-profit Organization" value={APP_NAME} />
+      {/* the gift's line is a group of its own, also with no heading over it */}
+      <KeyValues margin={n_grants > 0 ? "0" : "0 0 20px"}>
+        <KeyValue label="Nonprofit" value={APP_NAME} />
         <KeyValue label="Full name" value={d.from.full_name} />
         {d.from.address && <KeyValue label="Address" value={d.from.address} />}
         <KeyValue
@@ -235,9 +232,8 @@ function Jsx(d: IData) {
         label="Total"
         value={<Amount {...d.amount} />}
         alone={extras.length === 0 && !d.is_securities}
-        max_width={SUM_WIDTH}
       />
-      <KeyValues margin="19px 0 11px">
+      <KeyValues margin="22px 0 14px">
         {d.tax_receipt_id && (
           <KeyValue
             label="Receipt ID"
