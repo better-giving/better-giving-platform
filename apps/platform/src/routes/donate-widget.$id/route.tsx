@@ -23,7 +23,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d, location: l }) => {
 };
 
 export default function Page({ loaderData }: Route.ComponentProps) {
-  const { endow, program, user, base_url } = loaderData;
+  const { endow, program, user, base_url, site_form } = loaderData;
   const [search] = useSearchParams();
 
   /** Hide the Intercom chatbot */
@@ -58,6 +58,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
     >
       <Content
         base_url={base_url}
+        site_form={site_form}
         npo={endow}
         user={user}
         program={

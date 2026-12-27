@@ -2,13 +2,28 @@ import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { parent_origin, Steps, type TDonation } from "#/components/donation";
 import { BG_RECIPIENT_ID } from "#/components/donation/types";
+import { SiteForm } from "#/components/site-form";
 import { donor_fv_blank } from "@/donations/schema";
 import type { IForm } from "@/forms/interfaces";
 import type { Route } from "./+types/route";
 
 export { headers, loader } from "./api";
 
-export default function Page({ loaderData, params }: Route.ComponentProps) {
+export default function Page(props: Route.ComponentProps) {
+  const [sp] = useSearchParams();
+  const { site_form, recipient_details } = props.loaderData;
+  if (!site_form) return <PlatformForm {...props} />;
+  return (
+    <SiteForm
+      url={site_form}
+      embed_id={props.params.id}
+      name={recipient_details.name}
+      host_origin={parent_origin(sp.get("parent_origin"))}
+    />
+  );
+}
+
+function PlatformForm({ loaderData, params }: Route.ComponentProps) {
   const { recipient_details: rd, base_url, ...d } = loaderData;
   // read off the live url rather than the loader: this response is shared-
   // cached (`s-maxage`), and a loader-borne value is frozen into the cached

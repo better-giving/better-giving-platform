@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { forms } from "$/pg/schema/form";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import type { TestDb } from "$/pg/test-utils/pglite";
+import type { ILoader } from "./api";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 
@@ -19,7 +21,7 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const { loader } = await import("./api");
+const { headers, loader } = await import("./api");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 
 beforeAll(async () => {
@@ -57,10 +59,10 @@ describe("public form loader", () => {
       recipient_npo_id: npo.id,
     });
 
-    const d = await loader({
+    const d = (await loader({
       ...doc_args(new Request("https://x/forms/form-1")),
       params: { id: "form-1" },
-    } as any);
+    } as any)) as ILoader;
 
     expect(d.recipient_details).toEqual({
       name: "Recipient",
@@ -90,10 +92,10 @@ describe("public form loader", () => {
       ltd_count: 42,
     });
 
-    const d = await loader({
+    const d = (await loader({
       ...doc_args(new Request("https://x/forms/form-keys")),
       params: { id: "form-keys" },
-    } as any);
+    } as any)) as ILoader;
 
     expect(Object.keys(d).sort()).toEqual(
       [
@@ -115,5 +117,67 @@ describe("public form loader", () => {
         "success_redirect",
       ].sort()
     );
+  });
+});
+
+describe("public form loader once old forms moved to the hosted site", () => {
+  const load = (id: string) =>
+    loader({
+      ...doc_args(new Request(`https://x/forms/${id}`)),
+      params: { id },
+    } as any) as Promise<any>;
+
+  const seed_moved = async (
+    id: string,
+    form: Partial<typeof forms.$inferInsert> = {}
+  ) => {
+    const db = test_db.current!.db;
+    const [npo] = await db
+      .insert(npos)
+      .values({
+        registration_number: `EIN-${id}`,
+        name: "Moved",
+        endow_designation: "Charity",
+        overview_pt: "[]",
+        hq_country: "United States",
+      })
+      .returning();
+    await db.insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: id,
+      state: "live",
+      ready_at: new Date().toISOString(),
+      forms_moved_at: new Date().toISOString(),
+    });
+    await db.insert(forms).values({
+      id,
+      name: "Old form",
+      owner_npo_id: npo.id,
+      recipient_npo_id: npo.id,
+      ...form,
+    });
+  };
+
+  it("names the site's paired form, and is never cached", async () => {
+    await seed_moved("moved-form", { site_form_id: "frm_paired" });
+
+    const res = await load("moved-form");
+
+    expect(res.data.site_form).toBe(
+      "https://moved-form.better.giving/forms/frm_paired"
+    );
+    const loaderHeaders = new Headers(res.init.headers);
+    expect(headers({ loaderHeaders } as any)).toEqual({
+      "cache-control": "private, no-store",
+    });
+  });
+
+  it("keeps a disabled form disabled", async () => {
+    await seed_moved("moved-off", { status: "inactive" });
+
+    const d = await load("moved-off");
+
+    expect(d.status).toBe("inactive");
+    expect(d.site_form).toBeUndefined();
   });
 });
