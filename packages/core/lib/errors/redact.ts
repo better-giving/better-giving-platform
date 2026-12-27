@@ -1,15 +1,18 @@
-// photo upload (`/photo-upload?token=<token>`) and password reset
+// photo upload (`/photo-upload?token=<token>`), bank request confirm
+// (`/bank-confirm?token=<token>`) and password reset
 // (`/login/reset?...&token=<token>`) urls carry live credentials, so no log
 // line or error report of ours may carry them. legacy path forms
 // (`/photo-upload/<token>`, `https://<site>/photo/<token>`,
 // `/api/auth/reset-password/<token>`) stay redacted too so old breadcrumbs,
-// in-flight links and hosted-site errors cannot leak them; only a full url
-// matches `/photo/`, so a source path stays readable.
+// in-flight links and hosted-site errors cannot leak them. a donor's private
+// gift page on a hosted site (`https://<site>/gift/<token>`) is redacted too,
+// since its token alone opens the gift. only a full url matches `/photo/` and
+// `/gift/`, so a source path stays readable.
 const PATH_TOKEN =
-  /(\/photo-upload\/(?!_\.data(?=[?#\s"'<>\\]|$))|\/api\/auth\/reset-password\/|https?:\/\/[^/\s"'<>]+\/photo\/)[^/?#\s"'<>\\]+/gi;
+  /(\/photo-upload\/(?!_\.data(?=[?#\s"'<>\\]|$))|\/api\/auth\/reset-password\/|https?:\/\/[^/\s"'<>]+\/(?:photo|gift)\/)[^/?#\s"'<>\\]+/gi;
 
 const TOKEN_QUERY_URL =
-  /(\/(?:photo-upload|login\/reset)(?:\/(?:_\.data)?|\.data)?\?)([^#\s"'<>\\]+)/gi;
+  /(\/(?:photo-upload|bank-confirm|login\/reset)(?:\/(?:_\.data)?|\.data)?\?)([^#\s"'<>\\]+)/gi;
 
 const is_token_param = (name: string): boolean => {
   try {

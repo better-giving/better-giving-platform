@@ -68,6 +68,8 @@ export interface IReceiptCtx {
   bg_npo_id: number;
   /** the sending environment's origin the receipt's links are built on */
   base_url: string;
+  /** the donor's page for the gift on the nonprofit's own site, when it has one */
+  gift_url?: string;
 }
 
 type TReceiptDon = Pick<
@@ -172,10 +174,12 @@ export const to_receipt = (
     is_bg,
     is_fund: d.to_type === "fund",
     is_securities: d.via === "stocks",
+    is_ira_qcd: d.via === "ira_qcd",
     bank_transfer: bank_transfer_name(d.via),
     tax_receipt_id: ctx.tax_receipt_id,
     from: ctx.from,
     lines,
     base_url: ctx.base_url,
+    gift_url: ctx.gift_url,
   };
 };

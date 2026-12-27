@@ -21,6 +21,7 @@ import {
   type TSupporterCampaignStatus,
 } from "@/campaign/supporter";
 import { to_text } from "@/helpers/portable-text";
+import { fund_open } from "../../hosting/public";
 import { db } from "../db";
 import { is_unique_violation } from "../errors";
 import { user } from "../schema/auth";
@@ -85,12 +86,21 @@ const by_npo = (id: number) => eq(supporter_campaigns.npo_id, id);
 const by_id = (id: string) => eq(supporter_campaigns.id, id);
 
 async function lock_npo(tx: Tx, id: number) {
-  const [row] = await tx
-    .select({ published: npos.published, fund_opt_in: npos.fund_opt_in })
+  await tx
+    .select({ id: npos.id })
     .from(npos)
     .where(eq(npos.id, id))
     .for("no key update");
-  return row;
+}
+
+/** whether the nonprofit takes a new request. read after `lock_npo`, not in
+ * it: a locking read that waited still sees `hosted_sites` as it was before */
+async function takes_requests(tx: Tx, id: number): Promise<boolean> {
+  const rows = await tx
+    .select({ id: npos.id })
+    .from(npos)
+    .where(and(eq(npos.id, id), npos.published, fund_open()));
+  return rows.length > 0;
 }
 
 /** the live campaign of an approved row; undefined once it has ended, by hand
@@ -205,8 +215,8 @@ export async function sc_send(
         return { request_id };
       }
 
-      const npo = await lock_npo(tx, row.npo_id);
-      if (!npo?.published || !npo.fund_opt_in) return "npo_closed";
+      await lock_npo(tx, row.npo_id);
+      if (!(await takes_requests(tx, row.npo_id))) return "npo_closed";
       if (await campaign_slug_taken(row.npo_id, page.slug, id, tx)) {
         return "slug_taken";
       }
@@ -749,7 +759,7 @@ export interface ISupporterNpo {
   open: boolean;
 }
 
-const npo_open = sql<boolean>`(${npos.active} AND ${npos.published} AND ${npos.fund_opt_in})`;
+const npo_open = sql<boolean>`(${npos.active} AND ${npos.published} AND ${fund_open()})`;
 
 const npo_query = () => {
   // joined, since drizzle drops table names from the columns of a select

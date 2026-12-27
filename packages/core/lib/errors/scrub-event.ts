@@ -18,7 +18,9 @@ const SAFE_HEADERS = new Set([
 ]);
 
 // a query parameter whose name has one of these words in it is a credential:
-// `access_token`, `apiKey`, `x-vercel-protection-bypass`, an OAuth `code`
+// `access_token`, `apiKey`, `x-vercel-protection-bypass`, an OAuth `code` or
+// `state`. `realm` stands for Intuit's `realmId`: it names the QuickBooks
+// company a nonprofit connects, so it is that nonprofit's data
 const SECRET_PARAM_WORDS = new Set([
   "token",
   "secret",
@@ -31,6 +33,8 @@ const SECRET_PARAM_WORDS = new Set([
   "password",
   "session",
   "code",
+  "state",
+  "realm",
   "jwt",
   "otp",
   "bypass",

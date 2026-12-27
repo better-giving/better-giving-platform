@@ -363,6 +363,38 @@ describe("refunds list — non-stripe donation", () => {
   });
 });
 
+describe("donations list — a pledged gift", () => {
+  it("names the donation staff settle it by, until it is settled", async () => {
+    const npo = await seed_npo();
+    const ira = await seed_donation(npo.id, npo.name, {
+      donation: { via: "ira_qcd", status: "intent", amount_base: 5000 },
+    });
+    const settled = await seed_donation(npo.id, npo.name, {
+      donation: { via: "stocks" },
+    });
+
+    const screen = await render_list(undefined, "?status=all");
+
+    await expect.element(screen.getByText(ira)).toBeVisible();
+    await expect.element(screen.getByText("5,000.00")).toBeVisible();
+    await expect.element(screen.getByText("Stocks")).toBeVisible();
+    expect(screen.getByText(settled).query()).toBeNull();
+  });
+
+  it("of stock shows no amount", async () => {
+    const npo = await seed_npo();
+    const id = await seed_donation(npo.id, npo.name, {
+      donation: { via: "stocks", status: "intent", amount_base: 0 },
+    });
+
+    const screen = await render_list(undefined, "?status=awaiting");
+
+    await expect.element(screen.getByText(id)).toBeVisible();
+    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(4);
+    await expect.element(amount).toHaveTextContent("—");
+  });
+});
+
 describe("refunds list — filtering", () => {
   const seed_three = async () => {
     const npo = await seed_npo();

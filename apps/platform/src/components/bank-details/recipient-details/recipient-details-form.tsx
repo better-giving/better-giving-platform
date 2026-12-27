@@ -1,12 +1,4 @@
-import {
-  FileDropzone,
-  type FileOutput,
-  Form,
-  Label,
-  Select,
-  use_ask_prompt,
-} from "@better-giving/ui";
-import { fileOutput } from "@better-giving/ui/helpers";
+import { Form, Label, Select, use_ask_prompt } from "@better-giving/ui";
 import { ErrorMessage } from "@hookform/error-message";
 import {
   type RefObject,
@@ -17,15 +9,15 @@ import {
 } from "react";
 import { Controller, get, useController, useForm } from "react-hook-form";
 import { safeParse } from "valibot";
+import { DocUpload } from "#/components/upload/doc-upload";
+import { type UploadValue, upload_value } from "#/components/upload/types";
 import { error_prompt } from "#/helpers/error-prompt";
-import { upload_document } from "#/helpers/upload-file";
 import type {
   CreateRecipientRequest,
   Group,
   V1RecipientAccount,
   ValidationContent,
 } from "#/types/bank-details";
-import { doc_href } from "@/docs";
 import { report_error } from "@/errors/report";
 import type { IFormButtons, OnSubmit } from "../types";
 import { bank_statement_spec } from "./spec";
@@ -44,7 +36,7 @@ type Props = {
 };
 
 interface FV extends Record<string, any> {
-  bankStatement: FileOutput;
+  bankStatement: UploadValue;
 }
 
 /**
@@ -119,7 +111,7 @@ export function RecipientDetailsForm({
     name: "bankStatement",
     rules: {
       validate(value?: string) {
-        const val = safeParse(fileOutput({ required: true }), value);
+        const val = safeParse(upload_value({ required: true }), value);
         return verified ? (val.issues?.[0].message ?? true) : true;
       },
     },
@@ -438,22 +430,15 @@ export function RecipientDetailsForm({
       })}
 
       {verified && (
-        <FileDropzone
-          dropzone_name="Bank statement"
-          label={
-            <Label required className="mb-2">
-              Bank statement
-            </Label>
-          }
-          specs={bank_statement_spec}
-          disabled={disabled}
+        <DocUpload
           ref={bankStatement.ref}
+          label="Bank statement"
+          required
           value={bankStatement.value}
-          onChange={bankStatement.onChange}
+          on_change={bankStatement.onChange}
+          spec={bank_statement_spec}
+          disabled={disabled || isSubmitting}
           error={errors.bankStatement?.message?.toString()}
-          upload={upload_document}
-          view_href={doc_href}
-          report_error={report_error}
         />
       )}
 

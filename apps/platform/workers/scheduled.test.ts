@@ -46,7 +46,7 @@ test("producer failure reaches the scheduler", async () => {
   ).rejects.toThrow(/queue unavailable/);
   expect(scope).toHaveBeenCalledWith(ctx, expect.any(Function));
 });
-test("staging partner errors reach the scheduler", async () => {
+test("partner errors reach the scheduler", async () => {
   partner_events_tick.mockResolvedValueOnce(false);
   await expect(run_scheduled(PARTNER_CRON, ctx)).rejects.toThrow(
     /a pass failed/

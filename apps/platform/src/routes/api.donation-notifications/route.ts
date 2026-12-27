@@ -2,7 +2,6 @@ import { donation_transfer_notif } from "emails";
 import { type ActionFunction, href } from "react-router";
 import * as v from "valibot";
 import { get_session } from "#/.server/auth";
-import { emails } from "@/constants/common";
 import { to_id } from "@/donations/schema";
 import { report_null } from "@/errors/report";
 import { client_ip } from "$/auth/rate-limit";
@@ -10,6 +9,7 @@ import { to_fn } from "$/donation-recipient";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { campaign_by_id } from "$/pg/queries/campaign";
+import { to_staff } from "$/staff-mail";
 import { TURNSTILE_ERROR_MSG, verify_turnstile } from "$/turnstile";
 
 const positive_decimal = v.pipe(
@@ -59,7 +59,7 @@ const seen = new Map<string, number>();
 // the caller names *which* recipient, never what the recipient is called or
 // where it lives. this route is unauthenticated by necessity — the stocks and
 // ira/qcd rails record no donation to bind a caller to, and anonymous donors
-// are real — so every field it does accept ends up in a mail to the whole team
+// are real — so every field it does accept ends up in a mail to staff
 // under the platform's own sender. a caller-supplied `recipient_url` in that
 // mail is a phishing link wearing our provenance; a caller-supplied
 // `recipient_name` is a fabricated recipient. both are derivable from the id,
@@ -178,7 +178,7 @@ export const action: ActionFunction = async ({ request }) => {
       : {}),
   });
 
-  await send_email({ node, subject, to: Object.values(emails) }).catch(
+  await send_email({ node, ...to_staff("activity", subject) }).catch(
     report_null
   );
 

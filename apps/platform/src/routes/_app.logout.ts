@@ -16,7 +16,7 @@ export const action: ActionFunction = async ({ request, url }) => {
   const to = back ? login_url(back) : href("/marketplace");
 
   const session = await auth.api.getSession({ headers: request.headers });
-  // already signed out (another tab): same destination, no cookie to clear
+  // already signed out (another tab): same destination, no cookie to clear.
   // not to_auth: its sign-in returns to /logout, which has no loader
   if (!session) return redirect(to);
 

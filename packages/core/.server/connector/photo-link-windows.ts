@@ -2,9 +2,9 @@
 // `./photo-links`: the partner api's worker loads `./keys` but can't load what
 // `./photo-links` reaches (the site's own secrets, `$/env-site`)
 
-/** how long past its expiry a classic link still counts: one that saved a
- * photo shows it until then, and the sweep deletes one that saved nothing
- * after it */
+/** how long past its expiry the page of a classic link still shows the photo
+ * it saved, and how long past its expiry the sweep keeps one that saved
+ * nothing */
 export const PHOTO_LINK_KEEP_MS = 24 * 60 * 60 * 1000;
 /** how long Platform waits on a hosted site's photo endpoint */
 export const HOSTED_UPLOAD_TIMEOUT_MS = 25_000;

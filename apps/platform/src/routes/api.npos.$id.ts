@@ -2,7 +2,8 @@ import * as v from "valibot";
 import { api_error } from "@/helpers/api-error";
 import { resp } from "@/helpers/https";
 import { npo_ref } from "@/npo/schema";
-import { donate_url_of } from "$/hosting/public";
+import { donate_url_of, hosted_site_of } from "$/hosting/public";
+import { db } from "$/pg/db";
 import { npo_by_slug, npo_get, npo_public } from "$/pg/queries/npo";
 import { public_api_route, read_only } from "$/public-api";
 import type { Route } from "./+types/api.npos.$id";
@@ -18,8 +19,9 @@ export const loader = public_api_route(async ({ params }: Route.LoaderArgs) => {
   if (!npo || npo.active === false) {
     return api_error("not_found", "No nonprofit has this id.");
   }
+  const site = await hosted_site_of(db, npo.id);
   return resp.json(
-    { ...npo_public(npo), donate_url: donate_url_of(npo.id) },
+    { ...npo_public(npo), donate_url: donate_url_of(npo.id, site) },
     200,
     { "cache-control": cache }
   );

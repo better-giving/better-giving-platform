@@ -6,10 +6,10 @@ export { check_email_url, request_login_link } from "./login-link";
 export {
   type AuthUser,
   admin_ctx,
+  admin_layout_mdlwr,
   admin_mdlwr,
   auth_mdlwr,
   login_mdlwr,
-  npo_admin_mdlwr,
   user_ctx,
 } from "./middleware";
 export {

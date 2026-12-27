@@ -89,8 +89,8 @@ async function call<T>(
     response: problem("unprocessable", {
       detail:
         res.status === 422
-          ? "Wise refused these bank details. Fix the listed fields and retry."
-          : "Wise refused this request. Check the currency, quote and details, then retry.",
+          ? "These bank details weren't accepted. Fix the listed fields and try again."
+          : "This request wasn't accepted. Check the currency and bank details, then try again.",
       errors,
     }),
   };

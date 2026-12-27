@@ -1,11 +1,16 @@
-import { msg } from "@/queue";
+import { type IBankingPayload, msg } from "@/queue";
 import { enqueue } from "../kit/queue";
+import { type Db, db as pool } from "../pg/db";
+import {
+  lock_npo_bank_accounts,
+  npo_open_bank_request_count,
+} from "../pg/queries/bank-change-requests";
 import { bapp_get, bapp_put, npo_bapp_count } from "../pg/queries/banking";
 import type { DbOrTx } from "../pg/queries/helpers";
 
 /** a nonprofit files at most this many bank accounts */
 export const MAX_BANK_ACCOUNTS = 10;
-export const MAX_BANK_ACCOUNTS_MSG = `Max ${MAX_BANK_ACCOUNTS} payout methods allowed`;
+export const MAX_BANK_ACCOUNTS_MSG = `You can have up to ${MAX_BANK_ACCOUNTS} bank accounts.`;
 
 export interface IBankFiling {
   wise_recipient_id: string;
@@ -18,7 +23,11 @@ export interface IFilingRefusal {
   message: string;
 }
 
-export type FilingOutcome = { ok: true } | { refusal: IFilingRefusal };
+/** `notice` is the team's "banking-new" notice, for the caller to send once
+ * its transaction commits: a rolled-back filing must announce nothing */
+export type FilingOutcome =
+  | { ok: true; notice: IBankingPayload }
+  | { refusal: IFilingRefusal };
 
 const refused = (
   status: IFilingRefusal["status"],
@@ -52,15 +61,23 @@ export function filed_conflict(
 
 /**
  * files a bank account for review, by the rules the banking page files one
- * with: the cap, one filing per Wise recipient, and the reviewers' notice.
- * the caller has already checked who asks and that the statement is theirs
+ * with: the cap, one filing per Wise recipient, and the team's notice.
+ * the cap counts the nonprofit's open bank requests too, except one for this
+ * same account, so confirming a request doesn't count it against itself. the
+ * caller has already checked who asks and that the statement is theirs,
+ * holds `lock_npo_bank_accounts` in `tx`, and sends `notice` after commit
  */
 export async function file_bank_application(
-  db: DbOrTx,
+  tx: DbOrTx,
   npo_id: number,
   x: IBankFiling
 ): Promise<FilingOutcome> {
-  const count = await npo_bapp_count(npo_id, db);
+  const filed_count = await npo_bapp_count(npo_id, tx);
+  const open_count = await npo_open_bank_request_count(
+    npo_id,
+    tx,
+    x.wise_recipient_id
+  );
   const row = {
     id: x.wise_recipient_id,
     npo_id,
@@ -70,10 +87,11 @@ export async function file_bank_application(
     status: "under-review" as const,
     date_created: new Date().toISOString(),
   };
-  const filed = count < MAX_BANK_ACCOUNTS && (await bapp_put(db, row));
+  const filed =
+    filed_count + open_count < MAX_BANK_ACCOUNTS && (await bapp_put(tx, row));
   let filed_account: Pick<typeof row, "date_created" | "bank_summary"> = row;
   if (!filed) {
-    const existing = await bapp_get(x.wise_recipient_id, db);
+    const existing = await bapp_get(x.wise_recipient_id, tx);
     if (!existing) {
       return { refusal: refused(400, MAX_BANK_ACCOUNTS_MSG) };
     }
@@ -81,14 +99,35 @@ export async function file_bank_application(
     if (conflict) return { refusal: conflict };
     filed_account = existing;
   }
-  // the dedupe key names the account, so a retry's second notice is collapsed
-  await enqueue(
-    msg("banking-new", {
+  return {
+    ok: true,
+    notice: {
       npo_id,
       bank_id: row.id,
       bank_summary: filed_account.bank_summary,
       changed_at: filed_account.date_created,
-    })
-  );
-  return { ok: true };
+      under_review: true,
+    },
+  };
+}
+
+/** the team's notice of a committed filing. the dedupe key names the account
+ * and its stored `date_created`, so a retry's second notice is collapsed */
+export async function send_filing_notice(notice: IBankingPayload) {
+  await enqueue(msg("banking-new", notice));
+}
+
+/** files from the banking page: under the nonprofit's account lock, so it
+ * and a bank request being confirmed can't both pass the cap */
+export async function file_from_page(
+  npo_id: number,
+  x: IBankFiling,
+  db: Db = pool
+): Promise<FilingOutcome> {
+  const filed = await db.transaction(async (tx) => {
+    await lock_npo_bank_accounts(tx, npo_id);
+    return file_bank_application(tx, npo_id, x);
+  });
+  if ("ok" in filed) await send_filing_notice(filed.notice);
+  return filed;
 }

@@ -4,7 +4,6 @@ import { chains } from "@better-giving/crypto";
 import { PayPalApiError } from "@better-giving/paypal";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import Stripe from "stripe";
-import { MIN_DONATION_USD } from "@/constants/common";
 import { to_from } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
@@ -20,16 +19,21 @@ import {
 import { stripe_create } from "$/donation-intents/stripe";
 import type { Ctx, IntentResult } from "$/donation-intents/types";
 import { to_fn } from "$/donation-recipient";
+import { site_host } from "$/hosting/label";
 import { paypal } from "$/kit/paypal";
-import { push_events } from "$/partner/events";
+import { push_events, whole_of } from "$/partner/events";
+import { min_gift_minor, to_major } from "$/partner/money";
 import { emit_payment_event } from "$/partner/payment-events";
-import { payment_of, SUPERSEDED } from "$/partner/payment-read";
-import type {
-  Interval,
-  Method,
-  PaymentRequest,
-  RecurringRequest,
+import { asked_in_usd, payment_of, SUPERSEDED } from "$/partner/payment-read";
+import {
+  type Interval,
+  is_pledge_method,
+  type Method,
+  type PaymentRequest,
+  type PledgeMethod,
+  type RecurringRequest,
 } from "$/partner/payment-schema";
+import { PLEDGE_VIA, transfer_of } from "$/partner/pledge";
 import {
   below_minimum,
   problem,
@@ -40,9 +44,11 @@ import { readiness } from "$/partner/readiness";
 import type { Db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { campaign_accepts, campaign_by_id } from "$/pg/queries/campaign";
-import { donation_tribute_upsert } from "$/pg/queries/donation";
+import { donation_put, donation_tribute_upsert } from "$/pg/queries/donation";
+import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_program_get } from "$/pg/queries/program";
 import { donations } from "$/pg/schema/donation";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import {
   type IPartnerAmount,
   type IPartnerAttribution,
@@ -52,6 +58,7 @@ import {
   partner_recurring,
 } from "$/pg/schema/partner";
 import { crypto_create } from "./crypto";
+import { pledge_refusal, to_pledge } from "./pledge";
 
 /** per donor address (or email, when the site sends none), so one donor
  * can't spend a site's whole key quota */
@@ -60,9 +67,18 @@ export const DONOR_IP_QUOTA: Quota = { max: 20, window_s: 60 };
 /** a claim with no session after this long belongs to a request that died */
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 
+/** a `gift_id` sent again with another request's body: `fingerprint_of` and
+ * `same_choice` say what a body must repeat */
+const GIFT_ID_REUSED =
+  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, interval, donor page, donor, authorization or contribution choice.";
+
+/** the methods whose session a checkout rail makes: crypto makes its deposit in
+ * `./crypto`, and a pledge has no session */
+type SessionMethod = Exclude<Method, "crypto" | PledgeMethod>;
+
 /** the checkout rail each method rides: wallets are card payments, venmo is
- * paypal's, a DAF gift rides chariot. crypto makes its deposit in `./crypto` */
-const VIA: Record<Exclude<Method, "crypto">, Ctx["via"]> = {
+ * paypal's, a DAF gift rides chariot */
+const VIA: Record<SessionMethod, Ctx["via"]> = {
   card: "card",
   apple_pay: "card",
   google_pay: "card",
@@ -90,8 +106,16 @@ export const fingerprint_of = (r: PaymentRequest, plan?: Plan): string =>
       // a repeat names the same donor, and the same authorization on a DAF
       r.donor.email.toLowerCase(),
       r.method === "daf" ? r.authorized_session_id : null,
-      // last, and only on crypto, so every other method's hash is unchanged
+      // a method's own, and only on it, so every other method's hash is unchanged
       ...(r.method === "crypto" ? [r.coin ?? null] : []),
+      ...(r.method === "stock"
+        ? [
+            r.stock?.ticker ?? null,
+            r.stock?.shares ?? null,
+            r.stock?.contribution_shares ?? null,
+          ]
+        : []),
+      ...(r.method === "ira_qcd" ? [r.custodian ?? null] : []),
       // a recurring gift's own, so a payment and a recurring gift under one
       // gift id never match
       ...(plan ? ["recurring", plan.interval, plan.donor_page_url] : []),
@@ -118,25 +142,32 @@ const FREQUENCY: Record<Interval, Ctx["intent"]["frequency"]> = {
 
 /** the recurring gift's id: its order's, so a retry that finds the order
  * names the same gift */
-export const recurring_id_of = (order_id: string) => `rec_${order_id}`;
+export const recurring_id_of = (order_id: string) => `${REC}${order_id}`;
+const REC = "rec_";
+/** the donation an answer is for: a recurring gift's is its order */
+const donation_of = (answer_id: string) =>
+  answer_id.startsWith(REC) ? answer_id.slice(REC.length) : answer_id;
 
 /** checkout's lines in major units: the gift is `base`, the contribution is
- * the tip, and both fee covers are the fee allowance. usd only, so a cent is
- * a hundredth */
-export const to_checkout_amount = (a: IPartnerAmount) => ({
-  base: a.gift / 100,
-  tip: a.contribution / 100,
-  fee_allowance: (a.gift_fee_cover + a.contribution_fee_cover) / 100,
+ * the tip, and both fee covers are the fee allowance */
+export const to_checkout_amount = (a: IPartnerAmount, currency: string) => ({
+  base: to_major(a.gift, currency),
+  tip: to_major(a.contribution, currency),
+  fee_allowance: to_major(
+    a.gift_fee_cover + a.contribution_fee_cover,
+    currency
+  ),
 });
 
-/** the smallest gift in the request's currency, in minor units */
-const minimum_minor = (r: Refusal): number =>
-  Math.ceil((r.minimum_usd ?? MIN_DONATION_USD) * (r.upusd ?? 1) * 100);
-
-const refusal_response = (r: Refusal): Response => {
+const refusal_response = (r: Refusal, currency: string): Response => {
   switch (r.kind) {
     case "below_minimum":
-      return below_minimum(r.processor ? undefined : minimum_minor(r), r.copy);
+      return below_minimum(
+        r.processor
+          ? undefined
+          : min_gift_minor(currency, r.upusd ?? 1, r.minimum_usd),
+        r.copy
+      );
     case "above_maximum":
       return problem("above_maximum", { detail: r.copy });
     case "unsupported":
@@ -149,11 +180,11 @@ const refusal_response = (r: Refusal): Response => {
 };
 
 const answer_of = (
-  method: Method,
+  via: Ctx["via"],
   result: IntentResult
 ): IPartnerPaymentAnswer => {
   const b = result.body;
-  switch (VIA[method as Exclude<Method, "crypto">]) {
+  switch (via) {
     case "chariot":
       return {
         id: result.don_id,
@@ -206,15 +237,23 @@ async function order_voided(
   return order !== null && order.status === "VOIDED";
 }
 
-/** a kept answer holds a deposit's network by its code alone: the name is added
- * on every send, so a replay carries it too */
-const send = ({ deposit, ...answer }: IPartnerPaymentAnswer) =>
+/** a kept answer holds a deposit's network by its code alone, a pledge without
+ * where to send it, and neither the gift's parts in usd nor its rate: all are
+ * added on every send, so a replay carries them too. the rate is the donation
+ * row's. the parts are the payment row's, which a pledge's arrival restates */
+const send = async (
+  db: Db,
+  npo_id: number,
+  { deposit, pledge, ...answer }: IPartnerPaymentAnswer
+) =>
   resp.json(
     {
       ...answer,
+      ...(await asked_in_usd(db, npo_id, donation_of(answer.id))),
       ...(deposit && {
         deposit: { ...deposit, network_name: chains[deposit.network].name },
       }),
+      ...(pledge && { transfer: transfer_of(pledge) }),
     },
     200,
     { "cache-control": "no-store" }
@@ -286,6 +325,7 @@ async function claim(
         amount: req.amount,
         attribution,
         contribution_row: req.contribution_offered,
+        gift_url: req.gift_url,
         claim_id: crypto.randomUUID(),
         // minted here so a retry of a request that died finds its own
         // donation and processor objects
@@ -359,10 +399,7 @@ async function claim(
   if (held.fingerprint !== fingerprint || !same_choice(held, req)) {
     return {
       kind: "refused",
-      response: problem("idempotency_conflict", {
-        detail:
-          "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
-      }),
+      response: problem("idempotency_conflict", { detail: GIFT_ID_REUSED }),
     };
   }
   if (held.response) return { kind: "replay", answer: held.response };
@@ -439,6 +476,7 @@ async function takeover_by_session(
         method: req.method,
         currency: req.currency,
         amount: req.amount,
+        gift_url: req.gift_url ?? null,
         claimed_at: sql`now()`,
         claim_id: crypto.randomUUID(),
       })
@@ -551,6 +589,11 @@ export function idempotency_key_of(request: Request): string | null | Response {
   return key;
 }
 
+const not_accepting = () =>
+  problem("unsupported", {
+    detail: "This nonprofit isn't accepting donations right now.",
+  });
+
 const key_conflict = () =>
   problem("idempotency_conflict", {
     detail:
@@ -623,16 +666,13 @@ async function create_gift(
   // a gift id already used for another request is a conflict whatever the
   // nonprofit's settings say now, so it is answered before any of them is read
   if (held && (held.fingerprint !== fingerprint || !same_choice(held, req))) {
-    return problem("idempotency_conflict", {
-      detail:
-        "This gift_id was already used with a different amount, currency, method, donor, authorization or contribution choice.",
-    });
+    return problem("idempotency_conflict", { detail: GIFT_ID_REUSED });
   }
   let voided: IPartnerPaymentAnswer | null = null;
   if (held?.response) {
     // a recurring gift's answer names no order
     if (plan || !(await order_voided(db, held.response, held.created_at))) {
-      return send(held.response);
+      return send(db, npo_id, held.response);
     }
     voided = held.response;
   }
@@ -651,9 +691,23 @@ async function create_gift(
   if (limited) return limited;
 
   const ready = await readiness(db, npo_id);
-  if (!ready.currencies.includes(req.currency)) {
+  const terms = ready.currency_options.find((c) => c.code === req.currency);
+  if (!terms) {
     return problem("unsupported", {
       detail: `${req.currency} is not accepted.`,
+    });
+  }
+  const limits = terms.methods[method];
+  if (!limits) {
+    return problem("unsupported", {
+      detail: `${method} does not take ${req.currency}.`,
+    });
+  }
+  const largest =
+    (plan && limits.max_recurring_total_minor) ?? limits.max_total_minor;
+  if (largest !== undefined && whole_of(req.amount) > largest) {
+    return problem("above_maximum", {
+      detail: `${method} takes at most ${to_major(largest, req.currency)} ${req.currency}${plan ? " at a time on a recurring gift" : ""}.`,
     });
   }
   if (!ready.rails[method].offered) {
@@ -675,6 +729,22 @@ async function create_gift(
           message: "The form did not offer a contribution.",
         },
       ],
+    });
+  }
+  if (req.gift_url && !(await on_own_site(db, npo_id, req.gift_url))) {
+    return problem("invalid_request", {
+      errors: [
+        {
+          path: "gift_url",
+          message: "Must be on this nonprofit's own hosted site.",
+        },
+      ],
+    });
+  }
+  if (is_pledge_method(method)) {
+    return create_pledge(db, npo_id, { ...req, method }, fingerprint, {
+      key: claim_key,
+      held: held?.attribution,
     });
   }
   if (method === "daf" && !req.authorized_session_id) {
@@ -703,14 +773,10 @@ async function create_gift(
 
   const via: Ctx["via"] = method === "crypto" ? "crypto" : VIA[method];
   const wrong_currency = currency_refusal(via, req.currency);
-  if (wrong_currency) return refusal_response(wrong_currency);
+  if (wrong_currency) return refusal_response(wrong_currency, req.currency);
 
   const to = await to_fn(npo_id, { open_at: new Date() });
-  if (!to) {
-    return problem("unsupported", {
-      detail: "This nonprofit isn't accepting donations right now.",
-    });
-  }
+  if (!to) return not_accepting();
 
   // the campaign and program the donation row carries, so settlement credits
   // them. resolved before any claim, so a refusal leaves the gift id free. a
@@ -775,11 +841,11 @@ async function create_gift(
       return true;
     });
     await push_events(expired_msgs);
-    if (closed === false) return send(voided);
+    if (closed === false) return send(db, npo_id, voided);
   }
 
   const claimed = await claim(db, npo_id, req, fingerprint, claim_key);
-  if (claimed.kind === "replay") return send(claimed.answer);
+  if (claimed.kind === "replay") return send(db, npo_id, claimed.answer);
   if (claimed.kind === "refused") return claimed.response;
   const hold = claimed;
 
@@ -821,7 +887,7 @@ async function create_gift(
         }
       : {}),
     intent: {
-      amount: to_checkout_amount(req.amount),
+      amount: to_checkout_amount(req.amount, req.currency),
       currency: req.currency,
       source: "partner-api",
       frequency: plan ? FREQUENCY[plan.interval] : "one-time",
@@ -879,9 +945,9 @@ async function create_gift(
     }
     if (is_refusal(made)) {
       await release(db, npo_id, req.gift_id, hold.claim_id, hold.donation_id);
-      return refusal_response(made);
+      return refusal_response(made, req.currency);
     }
-    answer = answer_of(method, made);
+    answer = answer_of(via, made);
   }
 
   // the tribute notice goes out with the receipt, from the donation's tribute
@@ -971,7 +1037,101 @@ async function create_gift(
   if (recorded.length === 0) {
     return still_being_made();
   }
-  return send(answer);
+  return send(db, npo_id, answer);
+}
+
+/** a pledge's donation and its answer, written in one transaction. no processor
+ * is asked, so a request that dies here leaves only its claim, which the same
+ * request takes over once it is stale */
+async function create_pledge(
+  db: Db,
+  npo_id: number,
+  req: PaymentRequest & { method: PledgeMethod },
+  fingerprint: string,
+  gift: {
+    /** the `Idempotency-Key` to claim under */
+    key: string | null;
+    /** what a claim that never answered was made with */
+    held: IPartnerAttribution | undefined;
+  }
+): Promise<Response> {
+  const refusal = pledge_refusal(req);
+  if (refusal) return problem("invalid_request", { errors: [refusal] });
+  const to = await to_fn(npo_id);
+  if (!to) return not_accepting();
+  const credit = await credit_of(
+    npo_id,
+    req,
+    !!gift.held && gift.held.campaign?.id === req.campaign?.id
+  );
+  if (credit instanceof Response) return credit;
+
+  const claimed = await claim(db, npo_id, req, fingerprint, gift.key);
+  if (claimed.kind === "replay") return send(db, npo_id, claimed.answer);
+  if (claimed.kind === "refused") return claimed.response;
+
+  const id = claimed.donation_id ?? crypto.randomUUID();
+  const pledge = to_pledge(
+    req,
+    (credit.campaign_id && req.campaign?.name) || to.to_name
+  );
+  const answer: IPartnerPaymentAnswer = {
+    id,
+    client: { provider: "pledge", token: id },
+    pledge,
+  };
+  const mine = and(
+    eq(partner_payments.npo_id, npo_id),
+    eq(partner_payments.gift_id, req.gift_id),
+    eq(partner_payments.claim_id, claimed.claim_id)
+  );
+  const now = new Date().toISOString();
+  const recorded = await db.transaction(async (tx) => {
+    const [held] = await tx
+      .select({ gift_id: partner_payments.gift_id })
+      .from(partner_payments)
+      .where(mine)
+      .for("update");
+    if (!held) return false;
+    await donation_put(tx, {
+      id,
+      status: "intent",
+      via: PLEDGE_VIA[req.method],
+      via_extra: pledge.reference,
+      upusd: 1,
+      created_at: now,
+      updated_at: now,
+      amount: to_checkout_amount(req.amount, req.currency),
+      currency: req.currency,
+      source: "partner-api",
+      frequency: "one-time",
+      ...to,
+      ...to_from({ ...req.donor, email: req.donor.email.toLowerCase() }),
+      ...credit,
+    });
+    if (req.tribute) await write_tribute(tx, id, req.tribute);
+    await tx
+      .update(partner_payments)
+      .set({ donation_id: id, response: answer })
+      .where(mine);
+    return true;
+  });
+  if (!recorded) return still_being_made();
+  return send(db, npo_id, answer);
+}
+
+/** whether `gift_url` is on the nonprofit's own hosted site. the site's state is
+ * left out: one whose repair failed can still be taking gifts */
+async function on_own_site(
+  db: Db,
+  npo_id: number,
+  gift_url: string
+): Promise<boolean> {
+  const [site] = await db
+    .select({ label: hosted_sites.label })
+    .from(hosted_sites)
+    .where(eq(hosted_sites.npo_id, npo_id));
+  return !!site && new URL(gift_url).host === site_host(site.label);
 }
 
 /** the campaign and program a request names, as the donation row holds them,
@@ -1024,7 +1184,7 @@ const to_ctx_tribute = (
 });
 
 async function write_tribute(
-  db: Db,
+  db: DbOrTx,
   donation_id: string,
   tribute: NonNullable<PaymentRequest["tribute"]>
 ) {

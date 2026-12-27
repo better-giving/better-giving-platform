@@ -116,7 +116,7 @@ const WORKERS = {
     name: "better-giving-platform",
     rate_limit_prefix: 28310,
     queue_dlq: "better-giving-platform-dlq",
-    crons: [...CRON_SCHEDULES],
+    crons: [...CRON_SCHEDULES, PARTNER_CRON],
     custom_domain_only: false,
     secrets: [...SECRETS, ...PRODUCTION_SECRETS],
   },

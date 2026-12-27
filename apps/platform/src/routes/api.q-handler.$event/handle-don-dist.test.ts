@@ -39,9 +39,8 @@ const npo_admins = vi.hoisted(() =>
 );
 vi.mock("$/pg/queries/user", () => ({ npo_admins }));
 // the handler mails through the throwing variant: a refusal has to reach it
-const send_email = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
-vi.mock("$/email", () => ({ send_email, send_email_or_throw }));
+vi.mock("$/email", () => ({ send_email_or_throw }));
 const report_error = vi.hoisted(() => vi.fn());
 const report_degraded = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error, report_degraded }));
@@ -391,19 +390,6 @@ describe("handle_don_dist hook status", () => {
   });
 });
 
-describe("handle_don_dist npo notification", () => {
-  test("dates the donation in the pretty-utc form the template prints", async () => {
-    query_webhooks.mockResolvedValue([]);
-
-    await handle_don_dist(app_db, eur_gift);
-
-    expect(send_email).not.toHaveBeenCalled();
-    expect(send_email_or_throw).toHaveBeenCalledOnce();
-    const { node } = send_email_or_throw.mock.calls[0]![0];
-    expect(node.props.date).toBe("2026-09-21 10:00:00 (UTC)");
-  });
-});
-
 describe("handle_don_dist redelivery", () => {
   const one_hook = [
     { id: "hook-1", npo_id: 42, url: "https://hooks.zapier.com/hooks/1" },
@@ -466,10 +452,24 @@ describe("handle_don_dist redelivery", () => {
     await handle_don_dist(app_db, eur_gift);
 
     expect(send_email_or_throw).toHaveBeenCalledOnce();
+    // the admins and staff share one mail, so its subject is the nonprofit's
     expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
       to: ["admin@whales.org"],
-      bcc: ["hi@better.giving"],
+      bcc: ["inbox@staff.test"],
+      subject: "Donation to Save the Whales",
     });
+  });
+
+  test("staff alone get the notice, under the staff subject, when the npo has no admin", async () => {
+    query_webhooks.mockResolvedValue([]);
+
+    await handle_don_dist(app_db, eur_gift);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const [mail] = send_email_or_throw.mock.calls[0]!;
+    expect(mail.to).toEqual(["inbox@staff.test"]);
+    expect(mail.bcc).toBeUndefined();
+    expect(mail.subject).toBe("[Test] Donation to Save the Whales");
   });
 
   test("a metric write that throws fails the run, and the redelivery counts once without mailing again", async () => {
@@ -751,7 +751,7 @@ describe("handle_don_dist redelivery", () => {
   });
 });
 
-describe("handle_don_dist bank gift notice", () => {
+describe("handle_don_dist npo notification", () => {
   const notice_text = async (via: string) => {
     query_webhooks.mockResolvedValue([]);
     await handle_don_dist(app_db, { ...eur_gift, via });
@@ -772,8 +772,11 @@ describe("handle_don_dist bank gift notice", () => {
     }
   );
 
-  test("a card gift's notice is unchanged", async () => {
+  test("a card gift's notice gives its amount, id and settlement date, and mentions no payout", async () => {
     const text = await notice_text("stripe:card");
+    expect(text).toMatch(/Quantity: 100 EUR\s+approx\. 108\.50 USD/);
+    expect(text).toContain("Transaction ID: don-1");
+    expect(text).toContain("Transaction date: 2026-09-21 10:00:00 UTC");
     expect(text).toContain("Online donation");
     expect(text).not.toContain("payout");
   });

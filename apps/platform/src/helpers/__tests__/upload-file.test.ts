@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { upload_document, uploadFile } from "../upload-file";
+import { uploadFile } from "../upload-file";
 
 const sent = vi.fn<typeof fetch>();
 
@@ -42,18 +42,26 @@ describe("uploadFile", () => {
     }
   );
 
+  test("aborting ends the request", async () => {
+    sent.mockImplementation(
+      (_, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
+        })
+    );
+    const abort = new AbortController();
+    const upload = uploadFile(new File(["x"], "a.png"), "image", abort.signal);
+    abort.abort("cancelled");
+    await expect(upload).rejects.toBe("cancelled");
+  });
+
   test("throws the response when the server refuses the file", async () => {
     const refusal = new Response("nope", { status: 415 });
     sent.mockResolvedValue(refusal);
     await expect(uploadFile(new File(["x"], "a.svg"), "document")).rejects.toBe(
       refusal
     );
-  });
-});
-
-describe("upload_document", () => {
-  test("is an upload of kind document", async () => {
-    await upload_document(new File(["x"], "id.pdf"));
-    expect(request().url.searchParams.get("kind")).toBe("document");
   });
 });

@@ -82,14 +82,6 @@ describe("ProgressIndicator", () => {
     expect((await render_at(4, "other", 4)).current).toContain("Banking");
   });
 
-  it("highlights review at url step 5 for a 501(c)(3)", async () => {
-    expect((await render_at(5, "501c3", 5)).current).toContain("Review");
-  });
-
-  it("highlights review at url step 5 for an international org", async () => {
-    expect((await render_at(5, "other", 5)).current).toContain("Review");
-  });
-
   it("highlights contact at url step 1", async () => {
     expect((await render_at(1, "501c3", 1)).current).toContain(
       "Contact Details"

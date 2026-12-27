@@ -11,6 +11,8 @@ import {
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+/** the session the mocked auth answers with */
+const account = vi.hoisted(() => ({ session: null as any }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -32,15 +34,14 @@ vi.mock("$/kit/queue", () => ({
 
 // the real middleware is under test; only the session it reads is faked
 vi.mock("#/.server/auth/auth", () => ({
-  auth: { api: { getSession: vi.fn() } },
+  auth: { api: { getSession: vi.fn(async () => account.session) } },
 }));
 vi.mock("#/.server/auth/to-auth", () => ({ to_auth: vi.fn() }));
 vi.mock("#/.server/auth", async () => {
   const m = await import("#/.server/auth/middleware");
   return {
     admin_ctx: m.admin_ctx,
-    user_ctx: m.user_ctx,
-    npo_admin_mdlwr: m.npo_admin_mdlwr,
+    admin_layout_mdlwr: m.admin_layout_mdlwr,
   };
 });
 
@@ -50,8 +51,9 @@ vi.mock("#/.server/toast", () => ({
 }));
 
 import { and, eq } from "drizzle-orm";
-import { npo_admin_mdlwr, user_ctx } from "#/.server/auth";
+import { admin_layout_mdlwr } from "#/.server/auth";
 import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
+import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { campaigns } from "$/pg/schema/campaign";
 import { fund_members, funds } from "$/pg/schema/fund";
@@ -109,14 +111,8 @@ async function setup() {
   return { npo, other, admin, outsider, supporter };
 }
 
-/** the args a route action gets; the context carries the signed-in user */
-function args_for(
-  npo_id: number,
-  who: { id: string; role?: string | null },
-  body: Record<string, string>
-) {
-  const context = new RouterContextProvider();
-  context.set(user_ctx, who as any);
+/** the args the router hands the access check and the action */
+function args_for(npo_id: number, body: Record<string, string>) {
   const form = new FormData();
   for (const [k, v] of Object.entries(body)) {
     // a test's `intent: "feature"` posts the star's own field, as the row does
@@ -127,24 +123,27 @@ function args_for(
     );
   }
   return {
-    request: new Request(`http://x/admin/${npo_id}/funds`, {
-      method: "POST",
-      body: form,
-    }),
+    ...doc_args(
+      new Request(`http://x/admin/${npo_id}/funds`, {
+        method: "POST",
+        body: form,
+      })
+    ),
     params: { id: String(npo_id) },
-    context,
+    context: new RouterContextProvider(),
   } as any;
 }
 
 /** the route as the router runs it: the access check, then the action */
 const post = async (
   npo_id: number,
-  who: { id: string; role?: string | null },
+  who: { id: string; email: string; role?: string | null },
   body: Record<string, string>
 ) => {
-  const args = args_for(npo_id, who, body);
+  account.session = { user: who };
+  const args = args_for(npo_id, body);
   let result: any;
-  await npo_admin_mdlwr(args, async () => {
+  await admin_layout_mdlwr(args, async () => {
     result = await action(args);
     return result;
   });
@@ -309,11 +308,10 @@ describe("featuring a supporter campaign", () => {
     const fund = await supporter(1);
 
     await expect(
-      post(
-        npo.id,
-        { id: outsider.id, role: "user" },
-        { feature_fund_id: fund.id, featured: "true" }
-      )
+      post(npo.id, outsider, {
+        feature_fund_id: fund.id,
+        featured: "true",
+      })
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();
   });
@@ -327,11 +325,10 @@ describe("featuring a supporter campaign", () => {
       .values({ user_id: rival.id, npo_id: other.id });
 
     await expect(
-      post(
-        npo.id,
-        { id: rival.id, role: "user" },
-        { feature_fund_id: fund.id, featured: "true" }
-      )
+      post(npo.id, rival, {
+        feature_fund_id: fund.id,
+        featured: "true",
+      })
     ).rejects.toMatchObject({ status: 403 });
     expect(await featured_of(npo.id)).toBeNull();
   });

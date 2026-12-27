@@ -196,6 +196,7 @@ export const useConsent = (enabled: boolean) => {
     if (path.startsWith("/donate-widget")) return;
     // these urls carry live tokens; no third-party script may read them
     if (path.startsWith("/photo-upload")) return;
+    if (path.startsWith("/bank-confirm")) return;
     if (path.startsWith("/login/reset")) return;
 
     // initialize dataLayer

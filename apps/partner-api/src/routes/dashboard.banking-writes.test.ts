@@ -501,7 +501,7 @@ describe("/dashboard/banking/requirements", () => {
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
     expect(r.body.detail).toBe(
-      "Wise refused this request. Check the currency, quote and details, then retry."
+      "This request wasn't accepted. Check the currency and bank details, then try again."
     );
     expect(r.body.errors).toEqual([
       { path: "targetCurrency", message: "This route is not supported" },
@@ -719,7 +719,7 @@ describe("POST /dashboard/banking/documents", () => {
 });
 
 describe("POST /dashboard/banking/applications", () => {
-  test("wise records the recipient, and a request waits 72 hours for the member: nothing is filed or sent", async () => {
+  test("wise records the recipient, and a request waits 72 hours for the member: nothing is filed, the member's link is queued", async () => {
     const id = await hosted();
     const doc = await uploaded(id);
     recipient_is(4242, "000123456789");
@@ -768,7 +768,13 @@ describe("POST /dashboard/banking/applications", () => {
       },
     ]);
     expect(await bapps_of(id)).toHaveLength(0);
-    expect(enqueue).not.toHaveBeenCalled();
+    // the link is minted when the queue sends it, so no token rides along
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "bank-request-confirm",
+        payload: { id: r.body.application.id },
+      })
+    );
 
     // the banking read lists it, and leaves the statement and the asker out
     const read = await json(
@@ -781,10 +787,16 @@ describe("POST /dashboard/banking/applications", () => {
 
   test("the banking read lists only open requests, newest first", async () => {
     const id = await hosted();
+    const other = await hosted();
     const doc = await uploaded(id);
     const request = (
       wise_recipient_id: string,
-      o: { created_at: string; expires_at: string; confirmed_at?: string }
+      o: {
+        created_at: string;
+        expires_at: string;
+        confirmed_at?: string;
+        npo_id?: number;
+      }
     ) =>
       db()
         .insert(bank_change_requests)
@@ -804,6 +816,12 @@ describe("POST /dashboard/banking/applications", () => {
       created_at: "2026-11-24T10:00:00.000Z",
       expires_at: "2026-11-27T10:00:00.000Z",
       confirmed_at: "2026-11-24T11:00:00.000Z",
+    });
+    // open, but another nonprofit's
+    await request("703", {
+      npo_id: other,
+      created_at: NOW,
+      expires_at: IN_72H,
     });
     recipient_is(4242);
     const older = await json(await apply(id, body_for(doc), { idem: "a" }));
@@ -889,6 +907,31 @@ describe("POST /dashboard/banking/applications", () => {
     expect(again.body).toEqual(first.body);
     expect(wise_fetch).toHaveBeenCalledTimes(1);
     expect(await requests_of(id)).toHaveLength(1);
+    // the replay asks for the link again: the queue's dedupe and the sender's
+    // hold-off keep it to one email
+    const asked = expect.objectContaining({
+      id: "bank-request-confirm",
+      payload: { id: first.body.application.id },
+    });
+    expect(enqueue.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      asked,
+      asked,
+    ]);
+  });
+
+  test("a queue that refuses the link is reported, and the request still stands", async () => {
+    const id = await hosted();
+    const doc = await uploaded(id);
+    recipient_is(4242);
+    enqueue.mockRejectedValueOnce(new Error("queue down"));
+
+    const r = await json(await apply(id, body_for(doc)));
+
+    expect(r.status).toBe(201);
+    expect(await requests_of(id)).toHaveLength(1);
+    expect(report.report_error).toHaveBeenCalledWith(expect.any(Error), {
+      during: "bank request confirm enqueue",
+    });
   });
 
   test("the same key with another body is a conflict", async () => {
@@ -998,7 +1041,7 @@ describe("POST /dashboard/banking/applications", () => {
 
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
-    expect(r.body.detail).toBe("Max 10 payout methods allowed");
+    expect(r.body.detail).toBe("You can have up to 10 bank accounts.");
     expect(wise_fetch).not.toHaveBeenCalled();
   });
 
@@ -1015,7 +1058,7 @@ describe("POST /dashboard/banking/applications", () => {
 
     expect(rs.map((r) => r.status).sort()).toEqual([201, 422]);
     expect(rs.find((r) => r.status === 422)?.body.detail).toBe(
-      "Max 10 payout methods allowed"
+      "You can have up to 10 bank accounts."
     );
     expect(await requests_of(id)).toHaveLength(1);
     expect(wise_fetch).toHaveBeenCalledTimes(1);
@@ -1036,6 +1079,18 @@ describe("POST /dashboard/banking/applications", () => {
       created_at: "2026-11-20T10:00:00.000Z",
       expires_at: "2026-11-23T10:00:00.000Z",
     });
+    // another nonprofit's open request takes none of this one's room
+    await db()
+      .insert(bank_change_requests)
+      .values({
+        npo_id: await hosted(),
+        wise_recipient_id: "888",
+        bank_summary: "EUR account",
+        bank_statement_url: "r2://private/x",
+        requested_by: "pat@example.org",
+        created_at: NOW,
+        expires_at: IN_72H,
+      });
     const doc = await uploaded(id);
     recipient_is(4242);
 
@@ -1121,7 +1176,7 @@ describe("POST /dashboard/banking/applications", () => {
     expect(r.status).toBe(422);
     expect(r.body.code).toBe("unprocessable");
     expect(r.body.detail).toBe(
-      "Wise refused these bank details. Fix the listed fields and retry."
+      "These bank details weren't accepted. Fix the listed fields and try again."
     );
     expect(r.body.errors).toEqual([{ path: "iban", message: "Invalid IBAN" }]);
     expect(await requests_of(id)).toHaveLength(0);
@@ -1289,7 +1344,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       })
     );
 
-  test("an account that is not the default goes", async () => {
+  test("an account that is not the default goes, and the removal is announced", async () => {
     const id = await hosted();
     await bapp(id, "401", "default");
     await bapp(id, "402", "approved");
@@ -1302,9 +1357,35 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       body: { deleted: true },
     });
     expect((await bapps_of(id)).map((x) => x.id)).toEqual(["401"]);
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "banking-deleted",
+        payload: {
+          npo_id: id,
+          bank_id: "402",
+          bank_summary: "Bank ****0402",
+          changed_at: NOW,
+        },
+      })
+    );
   });
 
-  test("the default stays while an approved one could take its place", async () => {
+  test("a queue that refuses the notice is reported, and the account is still answered deleted", async () => {
+    const id = await hosted();
+    await bapp(id, "402", "approved");
+    enqueue.mockRejectedValueOnce(new Error("queue down"));
+
+    const r = await json(await remove(id, "402"));
+
+    expect(r).toMatchObject({ status: 200, body: { deleted: true } });
+    expect(await bapps_of(id)).toHaveLength(0);
+    expect(report.report_error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: "queue down" }),
+      { during: "banking deleted enqueue" }
+    );
+  });
+
+  test("the default stays while an approved one could take its place, and nothing is announced", async () => {
     const id = await hosted();
     await bapp(id, "401", "default");
     await bapp(id, "402", "approved");
@@ -1317,6 +1398,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       "Kindly set another payout method as default before deleting"
     );
     expect(await bapps_of(id)).toHaveLength(2);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   test("the default with none to take its place goes, as on the page", async () => {
@@ -1329,7 +1411,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
     expect(await bapps_of(id)).toHaveLength(0);
   });
 
-  test("another nonprofit's account, a missing one and a bad id are 404, and nothing goes", async () => {
+  test("another nonprofit's account, a missing one and a bad id are 404, and nothing goes or is announced", async () => {
     const id = await hosted();
     const other = await hosted();
     await bapp(other, "403", "approved");
@@ -1340,6 +1422,7 @@ describe("DELETE /dashboard/banking/{bank_id}", () => {
       expect(r.body.code).toBe("not_found");
     }
     expect(await bapps_of(other)).toHaveLength(1);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 });
 

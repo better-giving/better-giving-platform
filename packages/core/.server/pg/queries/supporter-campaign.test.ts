@@ -50,6 +50,7 @@ import { connector_photo_links } from "../schema/connector";
 import { dists } from "../schema/dist";
 import { donation_donors, donations } from "../schema/donation";
 import { fund_members, funds } from "../schema/fund";
+import { hosted_sites } from "../schema/hosted-sites";
 import { npos } from "../schema/npo";
 import { create_test_db } from "../test-utils/pglite";
 import {
@@ -83,6 +84,8 @@ import {
   sc_get_for_supporter,
   sc_list_for_npo,
   sc_list_for_supporter,
+  sc_npo,
+  sc_npo_choices,
   sc_save,
   sc_send,
   sc_waiting_count,
@@ -182,6 +185,19 @@ async function changed(over: Partial<ISupporterPage>) {
   return { id, request_id: sent.request_id };
 }
 
+const host = (
+  npo_id: number,
+  site: Partial<typeof hosted_sites.$inferInsert> = {}
+) =>
+  db()
+    .insert(hosted_sites)
+    .values({ npo_id, label: "riverside", ...site });
+
+const SITES = [
+  ["still being set up", { state: "requested" }],
+  ["ready", { state: "live", ready_at: "2026-01-31T00:00:00.000Z" }],
+] as const;
+
 const pass_end_date = (id: string) =>
   db()
     .update(campaigns)
@@ -228,6 +244,34 @@ beforeEach(async () => {
   const b = (await seed_user(db(), "bo@test.com", "Bo", "Lind"))!;
   ines = { id: i.id, name: "Ines Calder" };
   bo = { id: b.id, name: "Bo Lind" };
+});
+
+describe("the nonprofits to choose from", () => {
+  const choices = async () => {
+    const found = await sc_npo_choices({ user_id: maren, query: "", page: 1 });
+    return { names: found.items.map((n) => n.name), total: found.total };
+  };
+
+  test("are all open while none has its own site", async () => {
+    expect(await choices()).toEqual({
+      names: ["Eastgate Shelter", "Riverside Food Bank"],
+      total: 2,
+    });
+    expect((await sc_npo(npo))?.open).toBe(true);
+  });
+
+  test.each(SITES)(
+    "leave out one whose own site is %s, and it reads as not open",
+    async (_, site) => {
+      await host(npo, site);
+      expect(await choices()).toEqual({
+        names: ["Eastgate Shelter"],
+        total: 1,
+      });
+      expect((await sc_npo(npo))?.open).toBe(false);
+      expect((await sc_npo(other_npo))?.open).toBe(true);
+    }
+  );
 });
 
 describe("a draft", () => {
@@ -330,6 +374,31 @@ describe("a first send", () => {
     await db().update(npos).set(set).where(eq(npos.id, npo));
     expect(await sc_send(maren, id, page())).toBe("npo_closed");
     expect((await stored(id)).state).toBe("draft");
+  });
+
+  test.each(SITES)(
+    "is refused while the nonprofit's own site is %s, and stays a draft",
+    async (_, site) => {
+      const id = await sc_create({
+        npo_id: npo,
+        supporter_id: maren,
+        page: page(),
+      });
+      await host(npo, site);
+      expect(await sc_send(maren, id, page())).toBe("npo_closed");
+      expect(await stored(id)).toMatchObject({
+        state: "draft",
+        page: page(),
+        request_id: null,
+        sent_at: null,
+      });
+    }
+  );
+
+  test("goes to a nonprofit with no site while another has one", async () => {
+    await host(other_npo);
+    const { id } = await waiting();
+    expect((await stored(id)).state).toBe("waiting");
   });
 
   test("is refused when its end date has passed", async () => {
@@ -602,6 +671,18 @@ describe("changes to a live page", () => {
     });
     expect(await campaign_public("riverside", "winter-meals")).toEqual(before);
     expect(before?.name).toBe("Winter Meals");
+  });
+
+  test("are still sent once the nonprofit has its own site", async () => {
+    const id = await live();
+    await host(npo);
+    const sent = await sc_send(maren, id, page({ name: "Bigger" }));
+    expect(sent).toHaveProperty("request_id");
+    expect(await stored(id)).toMatchObject({
+      state: "approved",
+      page: { name: "Bigger" },
+      ...(sent as { request_id: string }),
+    });
   });
 
   test("are not sent when nothing differs", async () => {

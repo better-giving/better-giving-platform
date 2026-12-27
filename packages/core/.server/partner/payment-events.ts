@@ -9,8 +9,15 @@ import {
   partner_payments,
 } from "../pg/schema/partner";
 import { settlements } from "../pg/schema/payout";
-import { emit_event, guarded, restate_amount, split_amount } from "./events";
+import {
+  emit_event,
+  guarded,
+  restate_amount,
+  whole_of,
+  write_event,
+} from "./events";
 import { payment_of, REPEAT } from "./payment-read";
+import { no_parts, reversal_parts } from "./reversal-parts";
 
 /** the nonprofit and gift a donation was made for, when a partner site made it */
 async function partner_of(tx: DbOrTx, donation_id: string) {
@@ -159,6 +166,7 @@ export async function settle_repeat(
       amount,
       attribution: first.attribution,
       contribution_row: first.contribution_row,
+      gift_url: first.gift_url,
       donation_id: a.donation_id,
       response: {
         id: a.donation_id,
@@ -203,67 +211,78 @@ export interface IReversalArgs {
   /** names this change, so a repeated delivery of it writes nothing. defaults
    * to the type and ref */
   dedupe?: string;
-  /** usd, major units; the whole payment when absent */
-  amount_usd?: number;
+  /** its part of the charge; the whole charge when absent */
+  share?: number;
   occurred_at?: string;
   reason?: string;
   respond_by?: string;
+  /** writes nothing when the parts come to this total, in minor units */
+  unless_total?: number;
 }
 
-/** a reversal event for a partner donation: the payment's four parts, or the
- * share of them `amount_usd` takes, in proportion. a reversal that takes none
- * of the gift or its fee cover moves nothing on the site, and says so */
-export async function emit_reversal_event(
+/** a reversal event for a partner donation, last in the caller's transaction:
+ * what `share` of the charge takes of the payment as it settled
+ * (`reversal_parts`). a reversal that takes none of the gift or its fee cover
+ * moves nothing on the site, and says so. a donation that is not a partner's
+ * writes nothing, and it never throws */
+export const emit_reversal_event = (
   tx: DbOrTx,
   a: IReversalArgs
+): Promise<IMsg[]> => guarded(tx, (tx) => reversal_event(tx, a, emit_event));
+
+/** `emit_reversal_event` for events that are told together or not at all: one
+ * that can't be written throws */
+export const write_reversal_event = (
+  tx: DbOrTx,
+  a: IReversalArgs
+): Promise<IMsg[]> => reversal_event(tx, a, write_event);
+
+async function reversal_event(
+  tx: DbOrTx,
+  a: IReversalArgs,
+  write: typeof emit_event
 ): Promise<IMsg[]> {
-  return guarded(tx, async (tx) => {
-    const p = await partner_of(tx, a.donation_id);
-    if (!p) return [];
-    const pay = await payment_of(tx, p.npo_id, a.donation_id);
-    if (!pay) return [];
-    const whole =
-      p.amount.gift +
-      p.amount.gift_fee_cover +
-      p.amount.contribution +
-      p.amount.contribution_fee_cover;
-    // a close that moved nothing states no part of the payment
-    const amount =
-      a.kind === "nothing_moved"
-        ? {
-            gift: 0,
-            gift_fee_cover: 0,
-            contribution: 0,
-            contribution_fee_cover: 0,
-          }
-        : split_amount(
-            p.amount,
-            a.amount_usd === undefined ? whole : Math.round(a.amount_usd * 100)
-          );
-    const moved = amount.gift + amount.gift_fee_cover > 0;
-    // loaded on use: recurring.ts reaches the env-built db client at import,
-    // which this file's importers must not need
-    const { charged_before_reversal } = await import("./recurring");
-    const charged = await charged_before_reversal(tx, a.donation_id);
-    const reversal = await emit_event(tx, {
-      npo_id: p.npo_id,
-      type: a.type,
-      dedupe_key: a.dedupe ?? `${a.type}:${a.ref}`,
-      ref: a.ref,
-      data: {
-        id: a.ref,
-        payment_id: a.donation_id,
-        gift_id: pay.gift_id,
-        kind: moved ? a.kind : "nothing_moved",
-        amount,
-        currency: p.currency,
-        occurred_at: a.occurred_at ?? new Date().toISOString(),
-        ...(a.reason ? { reason: a.reason } : {}),
-        ...(a.respond_by ? { respond_by: a.respond_by } : {}),
-      },
-    });
-    return [...charged, ...reversal];
+  const p = await partner_of(tx, a.donation_id);
+  if (!p) return [];
+  const pay = await payment_of(tx, p.npo_id, a.donation_id);
+  if (!pay) return [];
+  // a close that moved nothing states no part of the payment
+  const { amount, amount_usd } =
+    a.kind === "nothing_moved"
+      ? no_parts()
+      : await reversal_parts(tx, {
+          npo_id: p.npo_id,
+          donation_id: a.donation_id,
+          ref: a.ref,
+          share: a.share ?? 1,
+          undone: a.kind === "refund_failed" || a.kind === "dispute_won",
+          whole: { amount: pay.amount, amount_usd: pay.amount_usd },
+        });
+  if (whole_of(amount) === a.unless_total) return [];
+  const moved = amount.gift + amount.gift_fee_cover > 0;
+  // loaded on use: recurring.ts reaches the env-built db client at import,
+  // which this file's importers must not need
+  const { charged_before_reversal } = await import("./recurring");
+  const charged = await charged_before_reversal(tx, a.donation_id);
+  const reversal = await write(tx, {
+    npo_id: p.npo_id,
+    type: a.type,
+    dedupe_key: a.dedupe ?? `${a.type}:${a.ref}`,
+    ref: a.ref,
+    data: {
+      id: a.ref,
+      payment_id: a.donation_id,
+      gift_id: pay.gift_id,
+      kind: moved ? a.kind : "nothing_moved",
+      amount,
+      currency: pay.currency,
+      amount_usd,
+      occurred_at: a.occurred_at ?? new Date().toISOString(),
+      ...(a.reason ? { reason: a.reason } : {}),
+      ...(a.respond_by ? { respond_by: a.respond_by } : {}),
+    },
   });
+  return [...charged, ...reversal];
 }
 
 const usd_minor = (usd: number) => Math.round(usd * 100);

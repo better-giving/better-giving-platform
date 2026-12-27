@@ -23,6 +23,20 @@ const agents = [
 ];
 
 describe("org_jsonld", () => {
+  test("a hosted nonprofit's donate action targets its own site", () => {
+    const node = org_jsonld({
+      base_url: BASE,
+      id: 42,
+      url: "https://www.better.giving/org/acme",
+      name: "Acme",
+      donate_url: "https://acme.better.giving",
+    }) as { potentialAction: { target: { urlTemplate: string }[] } };
+
+    expect(node.potentialAction.target[0].urlTemplate).toBe(
+      "https://acme.better.giving"
+    );
+  });
+
   test("a published 501(c)(3) with every field filled", () => {
     expect(
       org_jsonld({

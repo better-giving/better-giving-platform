@@ -110,6 +110,16 @@ describe("my donations — a refunded gift's amount", () => {
   });
 });
 
+describe("my donations: a pledged gift of stock", () => {
+  test("shows no amount until it is settled", async () => {
+    const screen = await render_table([
+      row({ status: "intent", via_id: "stocks", amount: 0, usd_value: 0 }),
+    ]);
+    const amount = screen.getByRole("row").nth(1).getByRole("cell").nth(2);
+    await expect.element(amount).toHaveTextContent("—one-time");
+  });
+});
+
 describe("my donations: a cancelled duplicate", () => {
   test("strikes its amount and tells the donor no refund was made", async () => {
     const screen = await render_table([

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { seed_site_key } from "#/__tests__/fixtures/hosted-site";
 import { seed_fund } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { encode_date_cursor } from "$/pg/queries/helpers";
@@ -8,6 +9,7 @@ import { campaigns } from "$/pg/schema/campaign";
 import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
 import { donation_messages } from "$/pg/schema/donation-message";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npo_media, npos } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import { user_npo_memberships } from "$/pg/schema/user";
@@ -46,6 +48,7 @@ const npo_queries = await import("$/pg/queries/npo");
 const program_queries = await import("$/pg/queries/program");
 const campaign_queries = await import("$/pg/queries/campaign");
 const funds_queries = await import("#/.server/funds");
+const hosting_queries = await import("$/hosting/public");
 const { NPO_PUBLIC_KEYS } = npo_queries;
 const message_queries = await import("$/pg/queries/donation-message");
 const { donation_message_list } = message_queries;
@@ -218,6 +221,58 @@ const thrown = (p: ReturnType<typeof load>) =>
   );
 
 describe("public npo profile loader", () => {
+  it("carries the donate site only for a hosted nonprofit whose site is ready", async () => {
+    const ready = await seed_npo({
+      registration_number: "EIN-SITE-1",
+      slug: "site-ready",
+    });
+    const pending = await seed_npo({
+      registration_number: "EIN-SITE-2",
+      slug: "site-pending",
+    });
+    await seed_npo({
+      registration_number: "EIN-SITE-3",
+      slug: "site-plain",
+    });
+    await test_db.current!.db.insert(hosted_sites).values([
+      {
+        npo_id: ready.id,
+        label: "site-ready",
+        state: "live",
+        ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(test_db.current!.db, ready.id),
+      },
+      { npo_id: pending.id, label: "site-pending", state: "live" },
+    ]);
+
+    expect((await load("site-ready")).donate_url).toBe(
+      "https://site-ready.better.giving"
+    );
+    expect((await load("site-pending")).donate_url).toBeUndefined();
+    expect((await load("site-plain")).donate_url).toBeUndefined();
+  });
+
+  it("still serves the profile, and reports, when the site lookup fails", async () => {
+    const npo = await seed_npo();
+    await db().insert(hosted_sites).values({
+      npo_id: npo.id,
+      label: "lookup-down",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const down = new Error("site lookup down");
+    vi.spyOn(hosting_queries, "hosted_site_of").mockRejectedValueOnce(down);
+    report_error.mockClear();
+
+    const d = await load(npo.slug!);
+    await Promise.all([d.funds, d.media, d.programs]);
+
+    expect(d.npo.id).toBe(npo.id);
+    expect(d.donate_url).toBeUndefined();
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
+  });
+
   it("sends the npo's profile fields and none of its private columns", async () => {
     const [npo] = await test_db
       .current!.db.insert(npos)

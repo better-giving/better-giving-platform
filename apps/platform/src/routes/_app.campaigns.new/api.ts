@@ -2,6 +2,7 @@ import { data, href, redirect, replace } from "react-router";
 import { get_session, to_auth } from "#/.server/auth";
 import { replaceWithSuccess } from "#/.server/toast";
 import { story_links } from "#/components/supporter-campaign/page";
+import { UPLOAD_FAILED } from "#/components/upload/types";
 import { slug_taken_message } from "#/routes/admin.$id.campaigns/copy";
 import type { ISupporterPage } from "@/campaign/supporter";
 import { report_error, report_undefined } from "@/errors/report";
@@ -26,7 +27,6 @@ import {
   check_page,
   edit_href,
   type IRefusal,
-  PHOTO_FAILURE,
   type TIntent,
   UNSAVED,
 } from "./schema";
@@ -103,7 +103,7 @@ export async function read_submission(request: Request) {
   const read = intent && check_page(body.page, intent === "send");
   if (!read) throw resp.status(400);
   if ("page" in read && read.page.banner && !own_photo(read.page.banner)) {
-    return { intent, errors: { banner: PHOTO_FAILURE.failure! } };
+    return { intent, errors: { banner: UPLOAD_FAILED } };
   }
   return { intent, ...read };
 }

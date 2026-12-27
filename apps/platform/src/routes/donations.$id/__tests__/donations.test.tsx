@@ -459,6 +459,18 @@ describe("Page — a visitor who is not the donor", () => {
       .not.toBeInTheDocument();
   });
 
+  it("is pointed to the nonprofit's own site for a gift made there, with nothing to fill in", async () => {
+    const screen = await render_page(
+      make_public_loader_data({ site_url: "https://hope.better.giving" })
+    );
+
+    await expect
+      .element(screen.getByRole("link", { name: "hope.better.giving" }))
+      .toHaveAttribute("href", "https://hope.better.giving");
+    expect(screen.getByRole("button").query()).toBeNull();
+    expect(screen.getByRole("textbox").query()).toBeNull();
+  });
+
   it("leaves the donor every control", async () => {
     const screen = await render_page(make_loader_data());
 
@@ -1610,7 +1622,9 @@ describe("Integration — action", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     // never the beneficiary nonprofit — we are the filing entity, so we are the
     // ones an employer verifies with
-    expect(send_email_mock.mock.calls[0][0].to).toEqual(["hi@better.giving"]);
+    const mail = send_email_mock.mock.calls[0][0];
+    expect(mail.to).toEqual(["inbox@staff.test"]);
+    expect(mail.subject).toBe("[Test] Match claim filed: employer not given");
   });
 
   it("filed: a second submit mails nothing and keeps the first stamp", async () => {

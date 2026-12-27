@@ -35,6 +35,7 @@ import {
   is_partner_donation,
 } from "$/partner/payment-events";
 import {
+  collection_upusd,
   ended_by,
   hold_stop_if_ended,
   recurring_charged,
@@ -1960,7 +1961,7 @@ export async function action({ request }: Route.ActionArgs) {
           transaction_fee,
           receivable_amount,
           amount: sale_amount,
-          exchange_rate: rate, // unit per usd
+          exchange_rate: rate, // usd per unit of the sale's currency
           state,
         } = sale;
         if (!state || !SETTLEABLE_SALE.has(state))
@@ -2085,6 +2086,7 @@ export async function action({ request }: Route.ActionArgs) {
                   +sale_amount.total,
                   don.currency
                 ),
+                upusd: await collection_upusd(tx, don),
                 settlement: sttl_record,
                 subs_id,
                 new_id: crypto.randomUUID(),

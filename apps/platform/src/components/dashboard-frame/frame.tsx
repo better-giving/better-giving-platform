@@ -129,7 +129,7 @@ export function DashboardFrame({
             negative margins give back the shell's own page padding: every view
             still spells its own gutter (`px-4 md:px-10`), so keeping both
             would double it. a view that drops its gutter retires the margins.
-            the last class is for the shared fields (`ImgEditor`, `FileDropzone`)
+            the last class is for the shared fields (`ImgEditor`, `DocUpload`)
             that offset an anchored landing by 24 for a sticky header: public
             pages keep it, and here the page itself leaves the room under the
             phone's bar (`[data-shell-bar]` in

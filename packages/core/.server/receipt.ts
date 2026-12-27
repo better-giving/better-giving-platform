@@ -3,6 +3,7 @@ import { type IDonation, tax_receipt_id } from "@/donations";
 import { to_receipt } from "@/helpers/email";
 import { app, base_url } from "./env";
 import { npo_get } from "./pg/queries/npo";
+import { partner_gift_url } from "./pg/queries/partner-payment";
 
 export class NpoNotFoundError extends Error {
   constructor(npo_id: string) {
@@ -30,6 +31,7 @@ export async function build_receipt(
       : await tax_receipt_id(d.id),
     bg_npo_id: +app.npo_id,
     base_url,
+    gift_url: (await partner_gift_url(d.id)) ?? undefined,
   };
 
   if (d.to_type === "npo") {

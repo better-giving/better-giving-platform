@@ -101,11 +101,20 @@ export interface IBankingPayload {
   npo_id: number;
   bank_summary?: string;
   rejection_reason?: string;
-  /** an account added or made the default. this and `changed_at` are absent
-   * on a message sent before they were recorded */
+  /** the account. absent on a message sent before it was recorded */
   bank_id?: string;
-  /** iso, when the change was saved */
+  /** iso, when an add, a new default or a removal was saved. a staff decision
+   * leaves it out: its key is the account alone */
   changed_at?: string;
+  /** an added account staff have yet to decide on. one filed with a
+   * nonprofit's application is accepted with it, so it has none */
+  under_review?: boolean;
+}
+
+export interface IBankRequestConfirmPayload {
+  /** the `bank_change_requests` row; the handler re-reads it and mints the
+   * link's token at send time, so no token rides the queue */
+  id: string;
 }
 
 export interface IFundMemberRemovedPayload {
@@ -152,6 +161,11 @@ export interface IPaypalOrderCapturePayload {
 
 /** how long the fallback capture holds before its first attempt */
 export const PAYPAL_CAPTURE_DELAY_S = 5 * 60;
+
+/** the pledge's donation; the handler reads everything else at send time */
+export interface IPledgeToldPayload {
+  id: string;
+}
 
 export interface IRegCreatedPayload {
   id: string;
@@ -277,6 +291,7 @@ export type Payloads = {
   "banking-deleted": IBankingPayload;
   "banking-new": IBankingPayload;
   "banking-rejected": IBankingPayload;
+  "bank-request-confirm": IBankRequestConfirmPayload;
   "connect-transfer": IConnectTransferPayload;
   "don-dist": IDonDistPayload;
   "don-fund-receipt": IDonFundReceiptPayload;
@@ -292,6 +307,7 @@ export type Payloads = {
   "owed-notice": IOwedNoticePayload;
   "partner-event": IPartnerEventPayload;
   "paypal-order-capture": IPaypalOrderCapturePayload;
+  "pledge-told": IPledgeToldPayload;
   "reg-created": IRegCreatedPayload;
   "reg-doc-sent": IRegDocSentPayload;
   "reg-updated": IReg;
@@ -327,19 +343,19 @@ export type Handlers = {
   [K in Kind]: (payload: Payloads[K], attempt: IAttempt) => Promise<unknown>;
 };
 
+/** one per change: a second change to an account inside the dedupe window is
+ * its own notice, as `changed_at` differs. a staff decision has none, so two
+ * people deciding one account at once send one email */
+const bank_change_key = (event: string, p: IBankingPayload) =>
+  `banking.${event}_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}${p.changed_at ? `_${p.changed_at.replace(/:/g, "")}` : ""}`;
+
 const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
-  "banking-approved": (p) => `banking.approved_${p.npo_id}`,
-  // one per change: a second change inside the dedupe window is its own notice.
-  // an account is added once, but can become the default again
-  "banking-default": (p) =>
-    `banking.default_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}${p.changed_at ? `_${p.changed_at.replace(/:/g, "")}` : ""}`,
-  // receive-only, and so no delivery entry: nothing sends it. kept so a
-  // "bank account removed" notice queued by the build before this one is
-  // acknowledged and dropped; remove once none can be in flight.
-  "banking-deleted": (p) => `banking.deleted_${p.npo_id}`,
-  "banking-new": (p) =>
-    `banking.new_${p.npo_id}${p.bank_id ? `_${p.bank_id}` : ""}`,
-  "banking-rejected": (p) => `banking.rejected_${p.npo_id}`,
+  "banking-approved": (p) => bank_change_key("approved", p),
+  "banking-default": (p) => bank_change_key("default", p),
+  "banking-deleted": (p) => bank_change_key("deleted", p),
+  "banking-new": (p) => bank_change_key("new", p),
+  "banking-rejected": (p) => bank_change_key("rejected", p),
+  "bank-request-confirm": (p) => `bank-request.confirm_${p.id}`,
   "connect-transfer": (p) =>
     `connect.transfer_${p.dist_id}${p.release ? `_${p.release}` : ""}`,
   "don-dist": (p) => `don.dist_${p.id}_${p.to_id}`,
@@ -364,6 +380,7 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
   "owed-notice": (p) => `owed.notice_${p.id}`,
   "partner-event": (p) => `partner.event_${p.id}`,
   "paypal-order-capture": (p) => `paypal.order-capture_${p.order_id}`,
+  "pledge-told": (p) => `pledge.told_${p.id}`,
   "reg-created": (p) => `reg.created_${p.id}`,
   // one per send: a document sent again is its own mail
   "reg-doc-sent": (p) =>
@@ -410,8 +427,12 @@ const dedupe: { [K in Kind]: (p: Payloads[K]) => string } = {
 const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   "banking-approved": { retries: 3 },
   "banking-default": { retries: 3 },
+  "banking-deleted": { retries: 3 },
   "banking-new": { retries: 3 },
   "banking-rejected": { retries: 3 },
+  // a send that throws takes its token back first, so the retry mails a link
+  // that works; one that went out holds the next send off for ten minutes
+  "bank-request-confirm": { retries: 3 },
   // a redelivery never pays twice: one finding the transfer stored only
   // reverses the refunds that came before it (which can throw and retry), and
   // one before the store reaches stripe on the same idempotency key. the last
@@ -447,6 +468,7 @@ const delivery: Partial<{ [K in Kind]: IDelivery }> = {
   // notice still unsent past its lease is enqueued again by the owed-notices
   // cron, so these retries only have to cover a failed send
   "owed-notice": { retries: 3 },
+  "pledge-told": { retries: 3 },
   // only the welcome mail; registration's update side is `reg-updated`.
   "reg-created": { retries: 3 },
   "reg-doc-sent": { retries: 3 },

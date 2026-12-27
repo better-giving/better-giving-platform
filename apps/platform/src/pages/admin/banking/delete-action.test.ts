@@ -5,14 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const q = vi.hoisted(() => ({
   bapp_get: vi.fn(),
   bapp_delete_guarded: vi.fn(),
-  enqueue: vi.fn(),
 }));
+const enqueue = vi.hoisted(() => vi.fn());
 
-vi.mock("$/pg/queries/banking", () => ({
-  bapp_get: q.bapp_get,
-  bapp_delete_guarded: q.bapp_delete_guarded,
-}));
-vi.mock("$/kit/queue", () => ({ enqueue: q.enqueue }));
+vi.mock("$/pg/queries/banking", () => q);
+vi.mock("$/kit/queue", () => ({ enqueue }));
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
@@ -40,8 +37,8 @@ const call = () =>
   });
 
 beforeEach(() => {
+  enqueue.mockReset();
   q.bapp_get.mockReset();
-  q.enqueue.mockReset();
   q.bapp_delete_guarded.mockReset();
   q.bapp_delete_guarded.mockResolvedValue("deleted");
 });
@@ -54,10 +51,15 @@ describe("delete payout method", () => {
     const res = await call();
 
     expect(res).toEqual({ error: expect.stringMatching(/not found/i) });
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
-  it("deletes a method of the member's own nonprofit", async () => {
-    q.bapp_get.mockResolvedValue({ id: String(BANK_ID), npo_id: OWN_NPO });
+  it("deletes a method of the member's own nonprofit and tells its people which", async () => {
+    q.bapp_get.mockResolvedValue({
+      id: String(BANK_ID),
+      npo_id: OWN_NPO,
+      bank_summary: "USD account ending in 4417",
+    });
 
     const res: Response = await call();
 
@@ -66,7 +68,22 @@ describe("delete payout method", () => {
       String(BANK_ID),
       OWN_NPO
     );
-    expect(q.enqueue).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "banking-deleted",
+        dedupe: expect.stringMatching(
+          new RegExp(
+            `^banking\\.deleted_${OWN_NPO}_${BANK_ID}_\\d{4}-\\d{2}-\\d{2}T`
+          )
+        ),
+        payload: {
+          npo_id: OWN_NPO,
+          bank_id: String(BANK_ID),
+          bank_summary: "USD account ending in 4417",
+          changed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        },
+      })
+    );
   });
 
   it("refuses the default while another method is approved", async () => {
@@ -78,6 +95,7 @@ describe("delete payout method", () => {
     expect(res).toEqual({
       error: expect.stringMatching(/another payout method as default/i),
     });
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("tells the admin another nonprofit's method is not found and deletes nothing", async () => {

@@ -43,7 +43,6 @@ export {
   type ChecklistSection,
   type ChecklistWords,
 } from "./components/checklist";
-export type { FileOutput, FileSpec } from "./components/file-dropzone/types";
 export { FloatingField, FloatingInput } from "./components/form/floating-field";
 export { Fieldset, Form, RmxForm, useRmxForm } from "./components/form/form";
 export type { IMask } from "./components/form/mask-types";

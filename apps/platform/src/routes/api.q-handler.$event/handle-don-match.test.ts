@@ -7,6 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import type { IDonMatchPayload } from "@/queue";
 import {
   donation_donors,
@@ -149,6 +150,18 @@ describe("handle_don_match — first delivery", () => {
     expect(send_email).toHaveBeenCalledTimes(1);
     const sent = send_email.mock.calls[0]![0];
     expect(sent.to).toEqual(["donor@test.com"]);
+    expect(sent.subject).toBe("Your donation details for a matching-gift form");
+  });
+
+  test("staff get the pack when the donor's address never came", async () => {
+    const { payload } = await seed_donation({ email: PLACEHOLDER_EMAIL });
+
+    await handle_don_match(payload);
+
+    expect(send_email.mock.calls[0]![0]).toMatchObject({
+      to: ["inbox@staff.test"],
+      subject: "[Test] Your donation details for a matching-gift form",
+    });
   });
 });
 

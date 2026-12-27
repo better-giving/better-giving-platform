@@ -3,18 +3,28 @@ import { handle_don_receipt } from "#/routes/api.q-handler.$event/handle-don-rec
 import { partition_destinations } from "#/routes/api.q-handler.$event/partition-destinations";
 import type { IDonation, IDonationSettled } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
+import { settle_msgs } from "@/donations/settle";
 import { report_error } from "@/errors/report";
 import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
 import { npo_share, settled_parts } from "@/settlement/plan";
 import type { IInput } from "@/types/donation-dist";
 import { enqueue } from "$/kit/queue";
+import { push_events } from "$/partner/events";
+import {
+  type IPledgeRow,
+  pledge_get,
+  has_pledges,
+  settle_pledge,
+  settled_pledge,
+} from "$/partner/pledge";
 import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
 import { donation_get, donation_put } from "$/pg/queries/donation";
 import { claim_match_arrival, match_event_get } from "$/pg/queries/match";
 import { nav_ltd } from "$/pg/queries/nav";
 import { npo_get } from "$/pg/queries/npo";
+import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { DONATION_SETTLEMENTS_STTL_ID_IDX } from "$/pg/schema/donation";
 import type { MatchEvent } from "$/pg/schema/match";
 import type { ISettlementPreview } from "$/settlement/preview";
@@ -77,7 +87,7 @@ const schema = v.object({
   gross: v.optional(v.string()),
   incoming_fee: v.optional(v.string()),
   intermediary_fee: v.optional(v.string()),
-  /** YYYY-MM-DD, the day the bank posted the deposit */
+  /** YYYY-MM-DD, the day the bank posted the deposit or a pledged gift came */
   received_on: v.optional(v.string()),
   /**
    * who a bank gift is receipted to. `donor`: the admin confirmed the named
@@ -92,10 +102,14 @@ const schema = v.object({
    * cheque that names nothing is still money that has to be recorded.
    */
   for_donation_id: v.optional(v.string(), ""),
+  /** the donation of the stock or IRA pledge this money settles. the pledge
+   * names its nonprofit and donor, and the donor gets a tax receipt */
+  pledge_id: v.optional(v.string(), ""),
   /**
    * minted by the client when the preview opens, so a confirm whose response
    * was lost replays under the same key. the settlement's ids derive from it,
-   * and the donation's primary key refuses the second write.
+   * and the donation's primary key refuses the second write; a pledge, whose
+   * donation exists already, is known by the settlement id it holds.
    *
    * required, with no server-minted fallback: a key minted here is fresh on
    * every post, so the page that lost its response would settle twice. the
@@ -118,6 +132,9 @@ const schema = v.object({
  * recorded. caught immediately outside the transaction; never propagates.
  */
 class MatchRefusedError extends Error {}
+
+/** thrown to roll the settlement back when its pledge is settled already */
+class PledgeClosedError extends Error {}
 
 interface IPayment {
   gross: number;
@@ -340,6 +357,29 @@ const no_destinations_msg = (gift: {
 
 const not_found_msg = (id: string) => `Donation ${id} not found`;
 
+const pledge_closed_msg = (id: string) =>
+  `Donation ${id} is already recorded, so nothing was added.`;
+
+interface IPledged {
+  don: IDonation;
+  row: IPledgeRow;
+}
+
+/** the pledge a settlement names, or why it can't take the money */
+async function pledged(
+  id: string,
+  npo_id: number | undefined
+): Promise<IPledged | string> {
+  const don = await donation_get(id);
+  if (!don) return not_found_msg(id);
+  const row = await pledge_get(db, don.id);
+  if (!row) return `Donation ${id} is not a stock or IRA pledge.`;
+  if (npo_id && Number(don.to_id) !== npo_id) {
+    return `Donation ${id} is for ${don.to_name}, not the nonprofit picked here.`;
+  }
+  return { don, row };
+}
+
 /**
  * read from both steps, for the same reason `no_destinations_msg` is.
  *
@@ -360,7 +400,18 @@ const inactive_npo_msg = (npo: { name: string }) =>
 const fund_gift_npo_msg = (gift: { id: string; to_name: string }) =>
   `Donation ${gift.id} went to ${gift.to_name} — a match follows the fund the gift was given to, not a nonprofit picked beside it`;
 
-export const loader = async ({ url }: Route.LoaderArgs) => {
+interface ILoaded {
+  preview: ISettlementPreview | null;
+  previews: ISettlementPreview[];
+  error: string | null;
+  /** a pledge's, who its receipt goes to */
+  donor?: { name: string; email: string };
+  /** read as the dialog opens: the form asks for a pledge once one was made. a
+   * settled one counts, so that staff can still name it, and be refused */
+  has_pledges?: boolean;
+}
+
+export const loader = async ({ url }: Route.LoaderArgs): Promise<ILoaded> => {
   const { searchParams: s } = url;
   const npo_id = Number(s.get("npo_id"));
   const fields = Object.fromEntries(s);
@@ -378,14 +429,46 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
    * its own is a dead end, since the form has nothing to transition to and
    * nothing to show. null while the admin has simply not asked for anything yet.
    */
-  const none = (error: string | null = null) => ({
+  const none = (error: string | null = null): ILoaded => ({
     preview: null,
-    previews: [] as ISettlementPreview[],
+    previews: [],
     error,
   });
-  if (typeof money === "string") return none(bank ? money : null);
+  if (typeof money === "string") {
+    return {
+      ...none(bank ? money : null),
+      has_pledges: await has_pledges(db),
+    };
+  }
 
   const now = new Date().toISOString();
+
+  const pledge_id = bank ? "" : (s.get("pledge_id") ?? "").trim();
+  if (pledge_id) {
+    const pledge = await pledged(pledge_id, npo_id);
+    if (typeof pledge === "string") return none(pledge);
+    const { don, row } = pledge;
+    if (don.status !== "intent") return none(pledge_closed_msg(don.id));
+    const { destinations } = await partition_destinations(
+      settled_pledge(don, row, {
+        usd: money.net,
+        received_at: now,
+        sttl_id: "preview",
+        now,
+        reference: "",
+      })
+    );
+    const preview = destinations[0]
+      ? await preview_settlement(destinations[0])
+      : null;
+    if (!preview) return none(inactive_npo_msg({ name: don.to_name }));
+    return {
+      preview,
+      previews: [preview],
+      error: null,
+      donor: { name: don.from_name || no_name, email: don.from_email },
+    };
+  }
 
   const gift = for_id ? await donation_get(for_id) : undefined;
   if (for_id && !gift) return none(not_found_msg(for_id));
@@ -493,8 +576,10 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (typeof money === "string") return { ok: false as const, error: money };
 
   const now = new Date().toISOString();
+  const takes_pledge = parsed.from === "cheque" || parsed.from === "stocks";
+  const pledge_id = takes_pledge ? parsed.pledge_id.trim() : "";
   let given_at = now;
-  if (bank) {
+  if (bank || pledge_id) {
     const rec = received_at(parsed.received_on, now);
     if ("error" in rec) return { ok: false as const, error: rec.error };
     given_at = rec.at;
@@ -504,8 +589,8 @@ export const action = async ({ request }: Route.ActionArgs) => {
       ok: false as const,
       error: "Choose whether to send the donor a tax receipt.",
     };
-  const send_receipt = bank && parsed.receipt_to === "donor";
-  if (send_receipt) {
+  const bank_receipt = bank && parsed.receipt_to === "donor";
+  if (bank_receipt) {
     const missing_name =
       parsed.donor_name.toLowerCase() === no_name.toLowerCase();
     const missing_email = parsed.donor_email.toLowerCase() === house_email;
@@ -534,6 +619,9 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (for_id && !gift) {
     return { ok: false as const, error: not_found_msg(for_id) };
   }
+  // read before the money moves: a failed read after the commit would show the
+  // admin a failure for a settlement that worked
+  const gift_url = gift && (await partner_gift_url(gift.id));
 
   // the match follows the gift, not the form: an employer matches the donation
   // they were shown, so the beneficiary is the original's. a form that names a
@@ -561,12 +649,20 @@ export const action = async ({ request }: Route.ActionArgs) => {
     return { ok: false as const, error: fund_gift_npo_msg(gift) };
   }
 
+  const pledge = pledge_id
+    ? await pledged(pledge_id, parsed.npo_id)
+    : undefined;
+  if (typeof pledge === "string") return { ok: false as const, error: pledge };
+  const send_receipt = bank_receipt || !!pledge;
+
   // a fund gift resolves to no single nonprofit; its members are found below
   const npo_id = gift
     ? gift.to_type === "npo"
       ? Number(gift.to_id)
       : undefined
-    : parsed.npo_id;
+    : pledge
+      ? Number(pledge.don.to_id)
+      : parsed.npo_id;
   if (!gift && npo_id == null) {
     return { ok: false as const, error: "Select a nonprofit" };
   }
@@ -590,44 +686,53 @@ export const action = async ({ request }: Route.ActionArgs) => {
   const from_name = gift
     ? gift.from_company_name || parsed.reference
     : parsed.donor_name;
-  const parent_id = parsed.idempotency_key;
+  const parent_id = pledge?.don.id ?? parsed.idempotency_key;
   const sttl_id = bank
     ? await bank_settlement_id(parsed.reference)
     : `${parsed.from}-${parsed.idempotency_key}`;
 
-  const parent_don = build_parent(
-    parent_id,
-    sttl_id,
-    money,
-    now,
-    via,
-    npo
-      ? {
-          to_id: npo.id.toString(),
-          to_name: npo.name,
-          to_type: "npo",
-          to_tip_allowed: npo.hide_bg_tip ?? false,
-          to_members: [],
-        }
-      : {
-          to_id: gift!.to_id,
-          to_name: gift!.to_name,
-          to_type: gift!.to_type,
-          to_tip_allowed: gift!.to_tip_allowed,
-          to_members: gift!.to_members,
-        },
-    { ...parsed, donor_name: from_name },
-    given_at
-  );
+  const parent_don = pledge
+    ? settled_pledge(pledge.don, pledge.row, {
+        usd: money.net,
+        received_at: given_at,
+        sttl_id,
+        now,
+        reference: parsed.reference,
+      })
+    : build_parent(
+        parent_id,
+        sttl_id,
+        money,
+        now,
+        via,
+        npo
+          ? {
+              to_id: npo.id.toString(),
+              to_name: npo.name,
+              to_type: "npo",
+              to_tip_allowed: npo.hide_bg_tip ?? false,
+              to_members: [],
+            }
+          : {
+              to_id: gift!.to_id,
+              to_name: gift!.to_name,
+              to_type: gift!.to_type,
+              to_tip_allowed: gift!.to_tip_allowed,
+              to_members: gift!.to_members,
+            },
+        { ...parsed, donor_name: from_name },
+        given_at
+      );
 
   // a matched gift settles through the same fan-out the queue runs for the gift
-  // itself, so a fund's match reaches each of its active members. cheque, DAF,
-  // stocks and a match naming no donation keep their single npo destination.
+  // itself, so a fund's match reaches each of its active members. a pledge goes
+  // through it too, so its contribution is split off. every other settlement
+  // keeps its single npo destination.
   //
   // resolved before the transaction opens: it is all reads, and they run on the
   // shared connection rather than the tx handle.
   let inputs: IInput[];
-  if (gift) {
+  if (gift || pledge) {
     inputs = (await partition_destinations(parent_don)).destinations;
   } else {
     // only this branch prices in nav — `partition_destinations` fetches its own
@@ -654,7 +759,10 @@ export const action = async ({ request }: Route.ActionArgs) => {
   // refused rather than recorded against no recipient: an employer's row with
   // no distribution behind it is a credit nobody can be shown to have received.
   if (inputs.length === 0) {
-    return { ok: false as const, error: no_destinations_msg(gift!) };
+    return {
+      ok: false as const,
+      error: gift ? no_destinations_msg(gift) : inactive_npo_msg(npo!),
+    };
   }
 
   /**
@@ -666,10 +774,23 @@ export const action = async ({ request }: Route.ActionArgs) => {
    */
   let matched: MatchEvent | null;
   let msgs: IMsg[];
+  let events: IMsg[] = [];
   try {
     ({ matched, msgs } = await db.transaction(async (tx) => {
-      await donation_put(tx, parent_don);
       const msgs: IMsg[] = [];
+      if (pledge) {
+        const r = await settle_pledge(tx, pledge.row, parent_don);
+        if (r.kind !== "settled") throw new PledgeClosedError(r.kind);
+        events = r.events;
+        // the split runs here and the receipt is queued below
+        msgs.push(
+          ...settle_msgs(parent_don, { match: true }).filter(
+            (m) => m.id === "don-match"
+          )
+        );
+      } else {
+        await donation_put(tx, parent_don);
+      }
       // every destination's msgs, not just the last: a fund's match settles
       // several nonprofits and each is owed its own `don-dist`
       for (const i of inputs) msgs.push(...(await settle_npo(tx, i)).msgs);
@@ -682,10 +803,11 @@ export const action = async ({ request }: Route.ActionArgs) => {
       return { matched: row, msgs };
     }));
   } catch (err) {
-    // the parent donation row is the transaction's first write and is keyed by
-    // the idempotency key, so a replay fails there and rolls back before any
-    // credit. reported as the success it already was: a refusal sends the admin
-    // back to preview again under a new key, which settles the money twice.
+    // the parent donation row is the transaction's first write and, but for a
+    // pledge's, is keyed by the idempotency key, so a replay fails there and
+    // rolls back before any credit. reported as the success it already was: a
+    // refusal sends the admin back to preview again under a new key, which
+    // settles the money twice.
     if (is_unique_violation(err, "donations_pkey")) {
       return { ok: true as const, replayed: true as const };
     }
@@ -695,6 +817,11 @@ export const action = async ({ request }: Route.ActionArgs) => {
         error:
           "A donation with this bank transfer reference is already recorded.",
       };
+    }
+    if (err instanceof PledgeClosedError) {
+      return err.message === "replayed"
+        ? { ok: true as const, replayed: true as const }
+        : { ok: false as const, error: pledge_closed_msg(parent_id) };
     }
     if (!(err instanceof MatchRefusedError)) throw err;
     // the claim gates on two things and says which by way of the row it left
@@ -717,7 +844,10 @@ export const action = async ({ request }: Route.ActionArgs) => {
   // the employer gets nothing at all — no receipt, no acknowledgement. they are
   // not the donor, we hold no address or consent for them, and the gift is not
   // theirs to deduct. that is deliberate; it is not an omission to fix.
-  if (matched && gift) await send_match_arrived(gift, money.net);
+  if (matched && gift) {
+    await send_match_arrived(gift, money.net, gift_url ?? undefined);
+  }
+  await push_events(events);
 
   /**
    * the same handover the queue path makes after settling a nonprofit: without

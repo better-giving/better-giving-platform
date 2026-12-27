@@ -1,4 +1,6 @@
 import { Text } from "react-email";
+import { Code } from "../components/code";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME } from "../constants";
@@ -27,14 +29,14 @@ function Jsx({
     <PublicLayout>
       <Text>Hi {donor_first_name},</Text>
 
-      <Text style={{ marginBottom: 0 }}>
+      <Text>
         Thank you for your {is_recurring && "recurring "}donation to{" "}
-        {nonprofit_name}
-        {program_name && `'s program: ${program_name}`} through Better Giving!
+        {nonprofit_name} through Better Giving!
       </Text>
-      <Text style={{ marginTop: 0 }}>
-        Your donation's Reference ID is: <strong>{transaction_id}</strong>
-      </Text>
+      <KeyValues>
+        {program_name && <KeyValue label="Program" value={program_name} />}
+        <KeyValue label="Reference ID" value={<Code>{transaction_id}</Code>} />
+      </KeyValues>
 
       <Text>
         If you would like to receive a tax receipt, you can provide some

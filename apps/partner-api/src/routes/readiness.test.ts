@@ -132,7 +132,11 @@ describe("GET /api/partner/v1/readiness", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     // the coin list is the committed token catalog, too long to spell out: it
     // is pinned by one entry, the rest of the body whole
-    const { coins, ...body } = await res.json();
+    // the currencies' terms are the readiness tests' own (`$/partner`)
+    const { coins, currency_options, ...body } = await res.json();
+    expect(currency_options).toMatchObject([
+      { code: "USD", usd_per_unit: "1" },
+    ]);
     expect(coins).toContainEqual({
       coin: "BTC",
       ticker: "BTC",
@@ -179,6 +183,8 @@ describe("GET /api/partner/v1/readiness", () => {
         venmo: { state: "active", offered: true },
         daf: { state: "unrequested", offered: false },
         crypto: { state: "unrequested", offered: false },
+        stock: { state: "unrequested", offered: false },
+        ira_qcd: { state: "unrequested", offered: false },
       },
       intervals: {
         card: ["monthly"],
@@ -189,6 +195,8 @@ describe("GET /api/partner/v1/readiness", () => {
         venmo: [],
         daf: [],
         crypto: [],
+        stock: [],
+        ira_qcd: [],
       },
       fee_rules: {
         card: { percent: 0.022, fixed_minor: 30, round_up_minor: 1 },
@@ -204,6 +212,8 @@ describe("GET /api/partner/v1/readiness", () => {
         venmo: { percent: 0.0199, fixed_minor: 49 },
         daf: { percent: 0.029, fixed_minor: 0, round_up_minor: 100 },
         crypto: { percent: 0.01, fixed_minor: 0 },
+        stock: { percent: 0, fixed_minor: 0 },
+        ira_qcd: { percent: 0, fixed_minor: 0 },
       },
       contribution: { options: [0.1, 0.15, 0.2], starts_at: null },
       wallet_hosts: [],

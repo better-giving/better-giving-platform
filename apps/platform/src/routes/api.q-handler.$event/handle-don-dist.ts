@@ -1,6 +1,5 @@
 import { getWeek } from "date-fns";
 import { donation_nonprofit_notif } from "emails";
-import { emails } from "@/constants/common";
 import { bank_transfer_name } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
@@ -9,7 +8,7 @@ import type { IDonDistPayload } from "@/queue";
 import { is_zapier_hook_url } from "@/zapier/hook-url";
 import { new_donation_item } from "@/zapier/new-donation";
 import { send_email_or_throw } from "$/email";
-import { base_url } from "$/env";
+import { base_url, staff_mail } from "$/env";
 import {
   country_metrics_time_get,
   country_time_update,
@@ -26,6 +25,7 @@ import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_get } from "$/pg/queries/npo";
 import { npo_admins } from "$/pg/queries/user";
 import { delete_webhook, query_webhooks } from "$/pg/queries/webhook";
+import { to_staff } from "$/staff-mail";
 
 function YYWW(iso: string): number {
   const date = new Date(iso);
@@ -193,10 +193,9 @@ async function send_npo_notice(r: IDonDistPayload) {
 
   const res = await send_email_or_throw({
     node,
-    subject,
     ...(admin_emails.length === 0
-      ? { to: [emails.hi] }
-      : { to: admin_emails, bcc: [emails.hi] }),
+      ? to_staff("inbox", subject)
+      : { subject, to: admin_emails, bcc: staff_mail.inbox }),
   });
   console.info("sent npo notif", res);
 }

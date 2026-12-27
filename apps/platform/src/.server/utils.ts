@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import type {
   ActionFunctionArgs,
   LoaderFunctionArgs,
@@ -9,7 +8,7 @@ import { get_session, to_auth } from "#/.server/auth";
 import { resp } from "@/helpers/https";
 import { $int_gte1 } from "@/npo/schema";
 import { db } from "$/pg/db";
-import { user_npo_memberships } from "$/pg/schema/user";
+import { user_reaches_npo } from "$/pg/queries/npo-access";
 
 interface IChecked {
   req: Request;
@@ -20,6 +19,8 @@ interface IChecked {
   is_admin: boolean;
 }
 
+/** the check for an api route that serves a nonprofit's admin data: staff,
+ * or an account that reaches the nonprofit */
 export const admin_checks = async ({
   request,
   params,
@@ -32,18 +33,7 @@ export const admin_checks = async ({
   if (!user) return to_auth(url);
 
   if (user.role !== "admin") {
-    const [membership] = await db
-      .select({ npo_id: user_npo_memberships.npo_id })
-      .from(user_npo_memberships)
-      .where(
-        and(
-          eq(user_npo_memberships.user_id, user.id),
-          eq(user_npo_memberships.npo_id, id)
-        )
-      )
-      .limit(1);
-
-    if (!membership) return resp.status(403);
+    if (!(await user_reaches_npo(db, user.id, id))) return resp.status(403);
   }
 
   return {

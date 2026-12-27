@@ -5,6 +5,7 @@ import {
   type IUser,
   Steps,
 } from "#/components/donation";
+import { SiteForm } from "#/components/site-form";
 import type { IWidgetSearchObj } from "#/types/widget";
 import type { IIncrement } from "@/schemas";
 import type { INpoPublic } from "$/pg/queries/npo";
@@ -16,6 +17,8 @@ type Props = {
   user: IUser | undefined;
   classes?: string;
   base_url: string;
+  /** the hosted site's main form, shown in place of the widget's own */
+  site_form?: string;
 };
 
 export function Content({
@@ -24,6 +27,7 @@ export function Content({
   program,
   user,
   base_url,
+  site_form,
   classes = "",
 }: Props) {
   const recipient: DonationRecipient = {
@@ -67,16 +71,24 @@ export function Content({
             "Select your preferred payment option from our comprehensive donation choices and get an immediate tax receipt for your records."}
         </p>
       )}
-      <Steps
-        base_url={base_url}
-        source="bg-widget"
-        mode="live"
-        classes="w-full border rounded-card"
-        recipient={recipient}
-        config={c}
-        user={user}
-        program={program}
-      />
+      {site_form ? (
+        <SiteForm
+          url={site_form}
+          embed_id={npo.id.toString()}
+          name={npo.name}
+        />
+      ) : (
+        <Steps
+          base_url={base_url}
+          source="bg-widget"
+          mode="live"
+          classes="w-full border rounded-card"
+          recipient={recipient}
+          config={c}
+          user={user}
+          program={program}
+        />
+      )}
     </div>
   );
 }

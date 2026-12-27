@@ -15,10 +15,17 @@ import type { INposPage, INpoWithRegNum } from "@/npo/interfaces";
 import type { INposSearchObj } from "@/npo/schema";
 import type { IIncrement } from "@/schemas";
 import type { IBalanceDeltas } from "@/types/donation";
-import { donate_url_of } from "../../hosting/public";
+import {
+  donate_url_of,
+  fund_open,
+  hosted_sites_of,
+  not_awaiting_site,
+} from "../../hosting/public";
 import { db } from "../db";
 import { finite } from "../schema/columns";
+import { hosted_sites } from "../schema/hosted-sites";
 import { npo_slug_history, npos } from "../schema/npo";
+import { partner_members } from "../schema/partner";
 import { user_npo_memberships } from "../schema/user";
 import { v_contributions } from "../schema/views";
 import { to_target } from "./fmt";
@@ -347,8 +354,9 @@ export async function npos_by_regnums(
  *
  * deliberately not `npo_by_regnum`: that one matches any imported listing,
  * owned or not. membership is the only thing that means somebody can actually
- * invite the registrant in. the comparison folds case and trims —
- * registration input is lowercased on the way in while
+ * invite the registrant in; for a hosted nonprofit a stored member list naming
+ * someone with money access counts the same. the comparison folds case and
+ * trims — registration input is lowercased on the way in while
  * `npos.registration_number` is stored verbatim.
  */
 export async function npo_owned_by_regnum(
@@ -366,11 +374,30 @@ export async function npo_owned_by_regnum(
         ),
         eq(sql`LOWER(BTRIM(${npos.hq_country}))`, country.trim().toLowerCase()),
         not_project_key,
-        exists(
-          db
-            .select({ x: sql`1` })
-            .from(user_npo_memberships)
-            .where(eq(user_npo_memberships.npo_id, npos.id))
+        or(
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(user_npo_memberships)
+              .where(eq(user_npo_memberships.npo_id, npos.id))
+          ),
+          // a hosted nonprofit whose site has sent someone with money access:
+          // it has someone behind it even with no membership row
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(partner_members)
+              .innerJoin(
+                hosted_sites,
+                eq(hosted_sites.npo_id, partner_members.npo_id)
+              )
+              .where(
+                and(
+                  eq(partner_members.npo_id, npos.id),
+                  sql`exists (select 1 from jsonb_array_elements(${partner_members.members}) mem_o where mem_o->'permissions' @> '["money"]'::jsonb)`
+                )
+              )
+          )
         )
       )
     );
@@ -602,6 +629,7 @@ export async function npo_name_search(query: string): Promise<INpoNameHit[]> {
     .where(
       and(
         eq(npos.active, true),
+        not_awaiting_site(),
         or(exact, all_words, sql`${sim} >= ${NAME_MATCH_MIN}`)
       )
     )
@@ -628,7 +656,8 @@ export async function npo_search(
 ): Promise<INposPage> {
   const { query: q, page = 1, ...p } = params;
 
-  const conditions: SQL[] = [eq(npos.active, true)];
+  // a nonprofit whose site is being set up, paused or failed is not listed
+  const conditions: SQL[] = [eq(npos.active, true), not_awaiting_site()];
 
   if (p.published?.length)
     conditions.push(inArray(npos.published, p.published));
@@ -636,8 +665,9 @@ export async function npo_search(
     conditions.push(inArray(npos.endow_designation, p.endow_designation));
   if (p.kyc_only?.length)
     conditions.push(inArray(npos.kyc_donors_only, p.kyc_only));
+  // a hosted nonprofit reads as not opted in, whatever its setting says
   if (p.fund_opt_in?.length)
-    conditions.push(inArray(npos.fund_opt_in, p.fund_opt_in));
+    conditions.push(inArray(fund_open(), p.fund_opt_in));
   if (p.sdgs?.length)
     conditions.push(
       sql`${npos.sdgs} && ARRAY[${sql.join(
@@ -692,7 +722,7 @@ export async function npo_search(
       kyc_donors_only: npos.kyc_donors_only,
       published: npos.published,
       active: npos.active,
-      fund_opt_in: npos.fund_opt_in,
+      fund_opt_in: fund_open(),
       target_number: npos.target_number,
       target_smart: npos.target_smart,
       ...contributions,
@@ -706,13 +736,18 @@ export async function npo_search(
     .offset((page - 1) * HITS_PER_PAGE);
 
   const total = rows[0]?.total ?? 0;
+  const sites = await hosted_sites_of(
+    db,
+    rows.map((r) => r.id)
+  );
+
   return {
     items: rows.map((r) => {
       const { target_number, target_smart, total: _, ...rest } = r;
       return {
         ...rest,
         target: to_target(target_number, target_smart),
-        donate_url: donate_url_of(r.id),
+        donate_url: donate_url_of(r.id, sites.get(r.id)),
       };
     }),
     page,

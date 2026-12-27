@@ -1,7 +1,8 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { IPayout, PayoutStatus } from "@/payouts";
 import { PayoutsTable } from "./payouts-table";
 
@@ -185,5 +186,38 @@ describe("payouts table — reversed payout", () => {
     expect(
       screen.getByText("Bounced", { exact: true }).elements()
     ).toHaveLength(2);
+  });
+});
+
+describe("payouts table — narrow", () => {
+  afterEach(reset_viewport);
+
+  test("at 375 it keeps every column and scrolls inside its own box, not widening the page", async () => {
+    await page.viewport(375, 800);
+    const screen = await render_table(ITEMS);
+    for (const name of ["Amount", "From", "Date", "Status"]) {
+      await expect
+        .element(screen.getByText(name, { exact: true }))
+        .toBeVisible();
+    }
+    expect(
+      screen.container.querySelectorAll("tbody tr:first-child td")
+    ).toHaveLength(5);
+
+    const wrap = screen.container.querySelector(".table-scroll")!;
+    expect(wrap.scrollWidth).toBeGreaterThan(wrap.clientWidth);
+    const root = document.documentElement;
+    expect(root.scrollWidth).toBe(root.clientWidth);
+  });
+
+  test("at 375 the empty row spans the table", async () => {
+    await page.viewport(375, 800);
+    const screen = await render_table([]);
+    const empty = screen.getByText("No payouts yet", { exact: true });
+    await expect.element(empty).toBeVisible();
+    const wrap = screen.container.querySelector(".table-scroll")!;
+    expect(
+      empty.element().closest("td")!.getBoundingClientRect().width
+    ).toBeGreaterThan(wrap.clientWidth - 4);
   });
 });

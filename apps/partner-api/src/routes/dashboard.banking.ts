@@ -9,6 +9,7 @@ import {
 import { problem } from "$/partner/problem";
 import { held_money_net } from "$/payouts/held-net";
 import { db } from "$/pg/db";
+import { npo_open_bank_requests } from "$/pg/queries/bank-change-requests";
 import {
   npo_bapp_in_review,
   npo_bapps,
@@ -19,7 +20,6 @@ import { connect_card_status } from "$/stripe-connect/card-status";
 import { no_store } from "../partner/dashboard/page";
 import { type IPartnerArgs, partner_route } from "../partner/gate";
 import { open_member } from "../partner/member-gate";
-import { npo_open_bank_requests } from "../pg/queries/bank-change-requests";
 
 /** the banking page: the bank accounts filed (the page's first ten), the
  * stripe card where routing is on, and what waits for a bank */

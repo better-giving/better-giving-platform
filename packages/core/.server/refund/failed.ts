@@ -11,7 +11,7 @@ import { refund_failed_ref } from "../pg/queries/owed-refund";
 import { type ITake, take_add, take_undo, takes_of } from "../pg/queries/take";
 import { donations } from "../pg/schema/donation";
 import { loss_logs } from "../pg/schema/revenue";
-import { emit_share_event } from "./partner-events";
+import { emit_refund_failed } from "./partner-events";
 import {
   fee_processing_usd,
   past_cut,
@@ -110,7 +110,7 @@ export async function refund_failed(
     : { ...res, status: "credited", credited };
 }
 
-/** `events`: the partner event's pushes, to send after the commit */
+/** `events`: the partner events' pushes, to send after the commit */
 async function credit_failed(
   r: RefundFailed,
   don: IDonation
@@ -210,10 +210,8 @@ async function credit_failed(
         `$${humanize(back)} credited back to ${party_name(party, ds)}; outstanding now $${humanize(row.outstanding_usd ?? 0)}`
       );
     }
-    const events = await emit_share_event(tx, {
+    const events = await emit_refund_failed(tx, {
       donation_id: don.id,
-      type: "payment.refund_failed",
-      kind: "refund_failed",
       ref: take.ref,
       share: take.share,
     });

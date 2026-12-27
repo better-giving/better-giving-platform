@@ -3,6 +3,7 @@ import type { IDonation } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
 import { send_email_or_throw } from "$/email";
 import { build_receipt } from "$/receipt";
+import { to_donor } from "$/staff-mail";
 
 export const send_receipt = async (d: IDonation) => {
   const donor: IDonor = {
@@ -24,6 +25,10 @@ export const send_receipt = async (d: IDonation) => {
   const x = await build_receipt(d, donor);
 
   const { node, subject } = donation_receipt.template(x);
-  const res = await send_email_or_throw({ node, subject, to: [d.from_email] });
-  console.info("sent receipt:", res.id, x);
+  const res = await send_email_or_throw({
+    node,
+    ...to_donor(d.from_email, subject),
+  });
+  // ids only: the receipt can hold the donor's private gift link
+  console.info("sent receipt:", res.id, d.id);
 };

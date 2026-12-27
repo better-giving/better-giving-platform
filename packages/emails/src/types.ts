@@ -1,7 +1,10 @@
-export interface IAmount {
+export interface IMoney {
   /** already rounded */
   value: number;
   currency: string;
+}
+
+export interface IAmount extends IMoney {
   value_usd: number;
 }
 

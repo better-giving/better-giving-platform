@@ -263,6 +263,12 @@ describe("GET /api/partner/v1/reversals/{id}", () => {
         contribution_fee_cover: 100,
       },
       currency: "USD",
+      amount_usd: {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      },
       occurred_at: "2026-11-02T00:00:00.000Z",
     });
 

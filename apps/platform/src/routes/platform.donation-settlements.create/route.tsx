@@ -1,6 +1,10 @@
 import { CheckCircle2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher, useNavigate } from "react-router";
+import {
+  type ShouldRevalidateFunction,
+  useFetcher,
+  useNavigate,
+} from "react-router";
 import { RouteModal } from "#/components/route-modal";
 import { humanize } from "@/helpers/decimal";
 import type { Route } from "./+types/route";
@@ -13,10 +17,22 @@ import {
 } from "./bank-amounts";
 import { SettleForm } from "./form";
 import { Preview } from "./preview";
-import { type IFormValues, is_bank_method, type TBankStep } from "./types";
+import {
+  type IFormValues,
+  is_bank_method,
+  type TBankStep,
+  takes_pledge,
+} from "./types";
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
+
+/** the dialog reads the preview it confirmed until it closes, and a pledge has
+ * none to load once it is settled */
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  formMethod,
+  defaultShouldRevalidate,
+}) => formMethod !== "POST" && defaultShouldRevalidate;
 
 type Step = "form" | "preview" | "done";
 
@@ -33,7 +49,11 @@ const defaults: IFormValues = {
   receipt_to: "",
   reference: "",
   for_donation_id: "",
+  pledge_id: "",
 };
+
+const pledge_of = (form: IFormValues) =>
+  takes_pledge(form.from) ? form.pledge_id.trim() : "";
 
 /** exactly what the confirm posts, less the key — so the key can be found by it */
 const confirm_body = (form: IFormValues): Record<string, string> => {
@@ -54,6 +74,7 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
       for_donation_id: "",
     };
   }
+  const pledge_id = pledge_of(form);
   return {
     from: form.from,
     npo_id: form.npo?.id.toString() ?? "",
@@ -62,6 +83,7 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
     net: form.net,
     reference: form.reference,
     for_donation_id: form.for_donation_id,
+    ...(pledge_id && { pledge_id, received_on: form.received_on }),
   };
 };
 type IConfirmBody = ReturnType<typeof confirm_body>;
@@ -106,11 +128,12 @@ function release_key(body: IConfirmBody) {
 
 interface IContentProps {
   on_close: () => void;
+  has_pledges: boolean;
   submit_fetcher: ReturnType<typeof useFetcher<typeof action>>;
   submitting: boolean;
 }
 
-export default function Page(_: Route.ComponentProps) {
+export default function Page({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const submit_fetcher = useFetcher<typeof action>();
   const submitting = submit_fetcher.state !== "idle";
@@ -123,6 +146,7 @@ export default function Page(_: Route.ComponentProps) {
     <RouteModal size="lg" classes="bg-popover" busy={submitting}>
       <Content
         on_close={close}
+        has_pledges={!!loaderData.has_pledges}
         submit_fetcher={submit_fetcher}
         submitting={submitting}
       />
@@ -130,7 +154,12 @@ export default function Page(_: Route.ComponentProps) {
   );
 }
 
-function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
+function Content({
+  on_close,
+  has_pledges,
+  submit_fetcher,
+  submitting,
+}: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
   const [step, set_step] = useState<Step>("form");
@@ -186,6 +215,8 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
         next_form.from === "match" ? next_form.for_donation_id.trim() : "";
       params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
+      const pledge_id = pledge_of(next_form);
+      if (pledge_id) params.set("pledge_id", pledge_id);
     }
     awaiting_preview.current = true;
     preview_fetcher.load(`?${params}`);
@@ -246,6 +277,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
     return (
       <Preview
         form={form}
+        pledge_donor={preview_fetcher.data?.donor}
         previews={previews}
         submitting={submitting}
         error={
@@ -285,6 +317,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
   return (
     <SettleForm
       defaults={form}
+      has_pledges={has_pledges}
       initial_step={bank_step}
       focus_reference={focus_reference}
       on_reference_focused={() => set_focus_reference(false)}

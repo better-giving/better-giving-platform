@@ -22,6 +22,7 @@ const base_wire: IFormValues = {
   receipt_to: "",
   reference: "TRANSFER-401",
   for_donation_id: "",
+  pledge_id: "",
 };
 
 describe("derive_bank_amounts", () => {

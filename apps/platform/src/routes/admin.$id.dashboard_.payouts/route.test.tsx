@@ -240,6 +240,19 @@ const no_wise = (screen: Awaited<ReturnType<typeof render_page>>) =>
   expect(screen.container.textContent).not.toMatch(/\bwise\b|money-transfer/i);
 
 describe("the payouts page", () => {
+  test("reads Dashboard › Payouts", async () => {
+    await npo();
+
+    const screen = await render_page();
+
+    await expect
+      .element(screen.getByRole("heading", { level: 1, name: "Payouts" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: "Dashboard", exact: true }))
+      .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
+  });
+
   test("a nonprofit not on Connect still has the empty payouts table", async () => {
     await npo();
 
@@ -555,7 +568,7 @@ describe("the payouts page", () => {
     const table = screen.getByRole("region", { name: "Payouts", exact: true });
     await expect.element(table.getByText("$77.00")).toBeVisible();
     expect(table.getByText("Pending").query()).toBeNull();
-    expect(table.getByRole("row").elements()).toHaveLength(2);
+    expect(table.element().querySelectorAll("tbody tr")).toHaveLength(1);
     // no bank on file: the heading stays over the paid history, the lead
     // promising a bank payout does not
     expect(screen.getByText(BANK_SUBHEAD).query()).toBeNull();

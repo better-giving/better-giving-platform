@@ -38,6 +38,7 @@ import * as members from "./routes/members";
 import * as notification_address from "./routes/notification-address";
 import * as payments from "./routes/payments";
 import * as payment from "./routes/payments.$id";
+import * as payment_told from "./routes/payments.$id.told";
 import * as readiness from "./routes/readiness";
 import * as recurring from "./routes/recurring";
 import * as recurring_gift from "./routes/recurring.$id";
@@ -74,6 +75,7 @@ const ROUTES: Record<string, IPartnerRoute> = {
   "/notification-address": notification_address,
   "/payments": payments,
   "/payments/:id": payment,
+  "/payments/:id/told": payment_told,
   "/readiness": readiness,
   "/recurring": recurring,
   "/recurring/:id": recurring_gift,

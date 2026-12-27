@@ -200,4 +200,13 @@ describe("public org page", () => {
     // the first page was the last
     expect(rendered.props?.on_more_messages).toBeUndefined();
   });
+
+  test("sends the donate button of a hosted nonprofit to its own site", async () => {
+    const screen = await mount_with({
+      donate_url: "https://acme.better.giving",
+    });
+    await expect.element(screen.getByText("cover layout")).toBeInTheDocument();
+
+    expect(rendered.props?.donate_to).toBe("https://acme.better.giving");
+  });
 });

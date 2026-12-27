@@ -103,7 +103,12 @@ export const stripe_create = async ({
             ...(card_only && { card_only }),
             descriptor_suffix,
           })
-        : await setup_intent(don.id, customer_id, don.currency, bank_only);
+        : await setup_intent(
+            don.id,
+            customer_id,
+            don.currency,
+            bank_only ? "bank" : card_only ? "card" : undefined
+          );
   } catch (err) {
     // no intent exists, so nothing can ever pay this row. left as `created` it
     // would read as a checkout that might still be paid, and keep its campaign

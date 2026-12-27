@@ -39,6 +39,14 @@ describe("reserved labels", () => {
   });
 });
 
+// each names a host the platform runs or keeps
+test.each(["auth", "cf-bounce", "connector", "docs", "notify"])(
+  "no site is ever named %s",
+  (word) => {
+    expect(pick(word)).toBe(`${word}-2`);
+  }
+);
+
 describe("slugify", () => {
   test("lower-cases, and turns dots, underscores, tildes and spaces into hyphens", () => {
     expect(slugify("Hope.Water_Fund~Now Inc")).toBe("hope-water-fund-now-inc");

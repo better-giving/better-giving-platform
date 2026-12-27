@@ -1,5 +1,8 @@
 import { flat_colors } from "@better-giving/brand/flat";
+import type { CSSProperties } from "react";
 import { Text } from "react-email";
+import { Code } from "../components/code";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { PlatformLayout } from "../components/platform-layout";
 
 /** taken from the npo's grant for a gift it owes on; negative when the gift
@@ -31,37 +34,28 @@ export interface IData {
   low_balance: boolean;
 }
 
-const th: React.CSSProperties = {
-  border: `1px solid ${flat_colors.border}`,
-  padding: "8px",
+const th: CSSProperties = {
   whiteSpace: "nowrap",
-  textAlign: "left",
   backgroundColor: flat_colors.gray_3,
   // tinted surface carries its own ink; inheritance loses in clients that
   // force their own text color onto an explicit background
-  color: flat_colors.gray_12,
-  fontWeight: 600,
-  fontSize: 13,
+  color: flat_colors.gray_11,
+  fontWeight: 400,
+  fontSize: 12,
+  lineHeight: "16px",
+  textAlign: "left",
 };
+const th_right: CSSProperties = { ...th, textAlign: "right" };
 
-const td: React.CSSProperties = {
-  border: `1px solid ${flat_colors.border}`,
-  padding: "8px",
-  fontSize: 13,
-  lineHeight: "20px",
-};
-
-const td_right: React.CSSProperties = {
-  ...td,
+const figure: CSSProperties = {
   textAlign: "right",
   whiteSpace: "nowrap",
+  fontSize: 13,
+  lineHeight: "20px",
+  fontVariantNumeric: "tabular-nums",
 };
-const th_right: React.CSSProperties = { ...th, textAlign: "right" };
 
-const row_style: Partial<Record<IRow["effect"], React.CSSProperties>> = {
-  skipped: { color: flat_colors.gray_11 },
-  manual_wire: { backgroundColor: flat_colors.accent_2 },
-};
+const rule = `1px solid ${flat_colors.border}`;
 
 const usd = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -72,6 +66,92 @@ const signed = (deducted: number) =>
     : deducted < 0
       ? `+${usd(-deducted)}`
       : usd(0);
+
+interface IGrant {
+  row: IRow;
+  /** the run nets what npos owe, so its Owed and Net columns show */
+  nets: boolean;
+}
+
+/** a nonprofit over three lines of the table: its name, its id and what the
+ * run does with it, then its figures */
+function Grant({ row: r, nets }: IGrant) {
+  const wire = r.effect === "manual_wire";
+  const n_cols = nets ? 4 : 2;
+  const color =
+    r.effect === "skipped" ? flat_colors.gray_11 : flat_colors.gray_12;
+  const tr = wire ? { backgroundColor: flat_colors.accent_2 } : undefined;
+  const td: CSSProperties = { ...figure, padding: "6px 8px 10px 0", color };
+  /** the figure a wire is sent from */
+  const wired: CSSProperties = wire ? { ...td, fontWeight: 600 } : td;
+  const width = `${100 / n_cols}%`;
+  return (
+    <>
+      <tr style={tr}>
+        <td
+          colSpan={n_cols}
+          style={{
+            borderTop: rule,
+            padding: "10px 8px 0",
+            fontSize: 14,
+            lineHeight: "20px",
+            color,
+          }}
+        >
+          {r.name}
+        </td>
+      </tr>
+      <tr style={tr}>
+        <td
+          colSpan={n_cols - 1}
+          style={{
+            padding: "2px 8px 0",
+            verticalAlign: "baseline",
+            fontSize: 12,
+            lineHeight: "20px",
+            color: flat_colors.gray_11,
+          }}
+        >
+          ID{" "}
+          <code style={{ fontFamily: "monospace", fontSize: 12 }}>{r.id}</code>
+        </td>
+        <td
+          align="right"
+          style={{
+            padding: "2px 8px 0 0",
+            verticalAlign: "baseline",
+            textAlign: "right",
+            whiteSpace: "nowrap",
+            fontSize: 13,
+            lineHeight: "20px",
+            color,
+            fontWeight: wire ? 600 : undefined,
+          }}
+        >
+          {wire ? "manual wire" : r.effect}
+        </td>
+      </tr>
+      <tr style={tr}>
+        <td align="right" width={width} style={nets ? td : wired}>
+          {usd(r.amount)}
+        </td>
+        {nets && (
+          <td align="right" width={width} style={td}>
+            {signed((r.deductions ?? []).reduce((a, d) => a + d.usd, 0))}
+          </td>
+        )}
+        {nets && (
+          <td align="right" width={width} style={wired}>
+            {r.net === undefined ? "—" : usd(r.net)}
+          </td>
+        )}
+        <td align="right" width={width} style={td}>
+          {usd(r.min)}
+        </td>
+      </tr>
+    </>
+  );
+}
 
 function Jsx({
   rows,
@@ -94,92 +174,68 @@ function Jsx({
           : "Grants Schedule"}
       </Text>
 
-      <Text style={{ margin: "4px 0" }}>Period: {report_period}</Text>
-      <Text style={{ margin: "4px 0" }}>
-        Grant total: <strong>{usd(total_grant)}</strong>
-      </Text>
-      <Text
-        style={{
-          margin: "4px 0",
-          color: low_balance ? flat_colors.destructive : undefined,
-        }}
-      >
-        Wise USD balance: <strong>{usd(wise_usd_balance)}</strong>
-      </Text>
-      {wires.length > 0 && (
-        <Text style={{ margin: "4px 0" }}>
-          Manual wires: <strong>{usd(wires_total)}</strong> · {wires.length}{" "}
-          {wires.length === 1 ? "nonprofit" : "nonprofits"}
-        </Text>
-      )}
+      <KeyValues>
+        <KeyValue label="Period" value={<Code>{report_period}</Code>} />
+        <KeyValue label="Grant total" value={usd(total_grant)} />
+        <KeyValue
+          label="Wise USD balance"
+          value={
+            low_balance ? (
+              <span style={{ color: flat_colors.destructive, fontWeight: 600 }}>
+                {usd(wise_usd_balance)}
+              </span>
+            ) : (
+              usd(wise_usd_balance)
+            )
+          }
+        />
+        {wires.length > 0 && (
+          <KeyValue
+            label="Manual wires"
+            value={usd(wires_total)}
+            note={`${wires.length} ${wires.length === 1 ? "nonprofit" : "nonprofits"}`}
+          />
+        )}
+      </KeyValues>
 
       {/* react-email's text conversion lays this out as rows and columns;
       unmarked, every cell runs into the next */}
       <table
         data-text-format="dataTable"
-        style={{
-          borderCollapse: "collapse",
-          width: "100%",
-          marginTop: 16,
-        }}
+        cellPadding={0}
+        cellSpacing={0}
+        style={{ borderCollapse: "collapse", width: "100%", marginTop: 19 }}
       >
         <thead>
           <tr>
-            <th style={th}>ID</th>
-            <th style={th}>Name</th>
-            <th style={th_right}>Grant</th>
-            {nets && <th style={th_right}>Owed</th>}
-            {nets && <th style={th_right}>Net</th>}
-            <th style={th_right}>Min</th>
-            <th style={th}>Effect</th>
+            <th
+              colSpan={nets ? 3 : 1}
+              align="left"
+              style={{ ...th, padding: "8px 8px 0" }}
+            >
+              Name
+            </th>
+            <th align="right" style={{ ...th_right, padding: "8px 8px 0 0" }}>
+              Effect
+            </th>
+          </tr>
+          <tr>
+            {(nets ? ["Grant", "Owed", "Net", "Min"] : ["Grant", "Min"]).map(
+              (h) => (
+                <th
+                  key={h}
+                  align="right"
+                  style={{ ...th_right, padding: "8px 8px 8px 0" }}
+                >
+                  {h}
+                </th>
+              )
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.id} style={row_style[r.effect]}>
-              <td style={td}>{r.id}</td>
-              <td style={td}>{r.name}</td>
-              <td
-                style={
-                  !nets && r.effect === "manual_wire"
-                    ? { ...td_right, fontWeight: 600 }
-                    : td_right
-                }
-              >
-                {usd(r.amount)}
-              </td>
-              {nets && (
-                <td style={td_right}>
-                  {signed((r.deductions ?? []).reduce((a, d) => a + d.usd, 0))}
-                </td>
-              )}
-              {nets && (
-                <td
-                  style={
-                    r.effect === "manual_wire"
-                      ? { ...td_right, fontWeight: 600 }
-                      : td_right
-                  }
-                >
-                  {r.net === undefined ? "—" : usd(r.net)}
-                </td>
-              )}
-              <td style={td_right}>{usd(r.min)}</td>
-              {r.effect === "manual_wire" ? (
-                <td
-                  style={{
-                    ...td,
-                    whiteSpace: "nowrap",
-                    color: flat_colors.accent_11,
-                    fontWeight: 600,
-                  }}
-                >
-                  manual wire
-                </td>
-              ) : (
-                <td style={td}>{r.effect}</td>
-              )}
-            </tr>
+            <Grant key={r.id} row={r} nets={nets} />
           ))}
         </tbody>
       </table>
@@ -206,21 +262,70 @@ function Jsx({
           </Text>
           <table
             data-text-format="dataTable"
-            style={{ borderCollapse: "collapse", width: "100%" }}
+            cellPadding={0}
+            cellSpacing={0}
+            style={{
+              borderCollapse: "collapse",
+              width: "100%",
+              tableLayout: "fixed",
+            }}
           >
             <thead>
               <tr>
-                <th style={th}>Gift</th>
-                <th style={th}>NPO ID</th>
-                <th style={th_right}>Amount</th>
+                <th align="left" style={{ ...th, padding: "8px" }}>
+                  Gift
+                </th>
+                <th
+                  align="left"
+                  style={{ width: 60, ...th, padding: "8px 8px 8px 0" }}
+                >
+                  NPO ID
+                </th>
+                <th
+                  align="right"
+                  style={{ width: 84, ...th_right, padding: "8px 8px 8px 0" }}
+                >
+                  Amount
+                </th>
               </tr>
             </thead>
             <tbody>
               {deductions.map((d) => (
                 <tr key={`${d.npo_id}:${d.donation_id}`}>
-                  <td style={td}>{d.donation_id}</td>
-                  <td style={td}>{d.npo_id}</td>
-                  <td style={td_right}>{signed(d.usd)}</td>
+                  <td
+                    style={{
+                      borderTop: rule,
+                      padding: "8px",
+                      verticalAlign: "baseline",
+                      lineHeight: "18px",
+                      overflowWrap: "anywhere",
+                      // for clients that don't know "anywhere"
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    <Code>{d.donation_id}</Code>
+                  </td>
+                  <td
+                    style={{
+                      borderTop: rule,
+                      padding: "8px 8px 8px 0",
+                      verticalAlign: "baseline",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <Code>{d.npo_id}</Code>
+                  </td>
+                  <td
+                    align="right"
+                    style={{
+                      ...figure,
+                      borderTop: rule,
+                      padding: "8px 8px 8px 0",
+                      verticalAlign: "baseline",
+                    }}
+                  >
+                    {signed(d.usd)}
+                  </td>
                 </tr>
               ))}
             </tbody>

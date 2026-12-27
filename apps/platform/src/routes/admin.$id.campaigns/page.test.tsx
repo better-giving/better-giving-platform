@@ -10,7 +10,7 @@ vi.mock("#/.server/auth", () => ({
   admin_ctx: Symbol("admin"),
   user_ctx: Symbol("user"),
   auth_mdlwr: vi.fn(),
-  npo_admin_mdlwr: vi.fn(),
+  admin_layout_mdlwr: vi.fn(),
   account_of: vi.fn(),
 }));
 vi.mock("#/.server/toast", async () => {

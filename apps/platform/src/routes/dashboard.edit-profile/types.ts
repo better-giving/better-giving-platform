@@ -1,10 +1,10 @@
 import * as v from "valibot";
-import { img_output } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 
 export const schema = v.object({
   first_name: v.pipe(v.string("required"), v.nonEmpty("required")),
   last_name: v.pipe(v.string("required"), v.nonEmpty("required")),
-  avatar_url: img_output(),
+  avatar_url: upload_value(),
 });
 
 export interface FV extends v.InferOutput<typeof schema> {}

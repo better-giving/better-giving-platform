@@ -1,4 +1,5 @@
 import { and, eq, gt, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import type { IMsg } from "@/queue/types";
 import type { Db } from "../pg/db";
@@ -13,7 +14,9 @@ import {
   partner_recurring,
 } from "../pg/schema/partner";
 import { subscriptions } from "../pg/schema/subscription";
-import { emit_event, push_events, REBUILD_MS } from "./events";
+import { unit_per_usd } from "../unit-per-usd";
+import { emit_event, push_events, REBUILD_MS, restate_amount } from "./events";
+import { to_minor } from "./money";
 import { CHARGE, payment_of } from "./payment-read";
 import { problem } from "./problem";
 import { hold_stop, type IStop, try_stop } from "./recurring-stop";
@@ -35,7 +38,10 @@ const iso = (t: string | Date | null) =>
 /** the wire's *Recurring gift* */
 async function body_of(tx: DbOrTx, rec: Row) {
   const [plan] = await tx
-    .select({ amount: partner_payments.amount })
+    .select({
+      amount: partner_payments.amount,
+      currency: partner_payments.currency,
+    })
     .from(partner_payments)
     .where(
       and(
@@ -50,6 +56,7 @@ async function body_of(tx: DbOrTx, rec: Row) {
     state: rec.state,
     interval: rec.interval,
     amount: plan?.amount,
+    currency: plan?.currency,
     next_charge_at: iso(rec.next_charge_at),
     latest_payment_id: rec.latest_payment_id,
     ended_at: iso(rec.ended_at),
@@ -255,6 +262,23 @@ async function recurring_of(tx: DbOrTx, of: Of): Promise<Row | null> {
 export const is_partner_recurring = async (tx: DbOrTx, of: Of) =>
   (await recurring_of(tx, of)) !== null;
 
+/** units per usd today, for a later collection of a partner's recurring gift:
+ * each states its own rate. undefined for a gift in usd and for any other
+ * order, whose collections keep the order's, and when there is no rate to read,
+ * which must not hold back the settle */
+export async function collection_upusd(
+  tx: DbOrTx,
+  order: { id: string; currency: string }
+): Promise<number | undefined> {
+  if (order.currency === "USD") return;
+  if (!(await is_partner_recurring(tx, { order_id: order.id }))) return;
+  try {
+    return await unit_per_usd(order.currency, tx);
+  } catch (err) {
+    report_error(err, { where: "partner-collection-rate", id: order.id });
+  }
+}
+
 /** the partner gift on `order_id` when the site had ended it by `at`; null
  * for a live gift or any other order */
 export async function ended_by(
@@ -364,6 +388,27 @@ export async function recurring_charged(
           )
         );
       if (!plan?.response) return none;
+      // paypal can add a failed collection's amount to the next one, so the
+      // payment states what its donation was charged, not the plan's amount
+      const [paid] = await tx
+        .select({
+          base: donations.amount_base,
+          tip: donations.amount_tip,
+          fee_allowance: donations.amount_fee_allowance,
+        })
+        .from(donations)
+        .where(eq(donations.id, a.donation_id));
+      if (!paid) return none;
+      const minor = (major: number) => to_minor(major, plan.currency);
+      const amount = {
+        // the donation holds both fee covers as one figure: split as the plan's
+        ...restate_amount(
+          { ...plan.amount, gift: 0, contribution: 0 },
+          minor(paid.fee_allowance)
+        ),
+        gift: minor(paid.base),
+        contribution: minor(paid.tip),
+      };
       await tx
         .insert(partner_payments)
         .values({
@@ -372,9 +417,13 @@ export async function recurring_charged(
           fingerprint: plan.fingerprint,
           method: plan.method,
           currency: plan.currency,
-          amount: plan.amount,
+          amount,
           attribution: plan.attribution,
           contribution_row: plan.contribution_row,
+          // the link is the same page for every collection of the gift, so it
+          // names this one by its payment id
+          gift_url:
+            plan.gift_url && `${plan.gift_url}?payment=${a.donation_id}`,
           donation_id: a.donation_id,
           recurring_id: rec.id,
           response: { id: a.donation_id, client: plan.response.client },

@@ -223,6 +223,9 @@ function Row({ payment: c }: { payment: PaymentRow }) {
   const method = c.via.startsWith("crypto:") ? c.via : via_name(c.via);
   const can_refund = c.status === "settled" && c.via.startsWith("stripe:");
   const tag = donation_tag(c.status, c.via);
+  // a stock or IRA gift its donor pledged: staff settle it by its donation id
+  const pledged =
+    c.status === "intent" && (c.via === "stocks" || c.via === "ira_qcd");
   return (
     <tr className="text-sm">
       <td className="whitespace-nowrap">
@@ -238,9 +241,21 @@ function Row({ payment: c }: { payment: PaymentRow }) {
         {c.npo_name ?? "—"}
       </td>
       <td className="font-medium whitespace-nowrap">
-        <Money amount={c.amount_base} currency={c.currency} />
+        {pledged && !c.amount_base ? (
+          // pledged in shares, with no price until it is settled
+          "—"
+        ) : (
+          <Money amount={c.amount_base} currency={c.currency} />
+        )}
       </td>
-      <td className="whitespace-nowrap">{method}</td>
+      <td className="whitespace-nowrap">
+        {method}
+        {pledged && (
+          <div className="text-xs text-gray-11 font-mono select-all">
+            {c.donation_id}
+          </div>
+        )}
+      </td>
       <td className="whitespace-nowrap">
         {c.amount_tip ? (
           <Money amount={c.amount_tip} currency={c.currency} />

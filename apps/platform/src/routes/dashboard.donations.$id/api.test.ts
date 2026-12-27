@@ -51,6 +51,9 @@ vi.mock("$/pg/queries/donation", () => ({
 vi.mock("$/pg/queries/npo", () => ({
   npo_get: async (id: number) => store.npos.find((n) => n.id === id),
 }));
+vi.mock("$/pg/queries/partner-payment", () => ({
+  partner_gift_url: async () => null,
+}));
 vi.mock("$/pg/queries/user", () => ({ user_get: async () => undefined }));
 vi.mock("$/pg/queries/dist", () => ({
   donation_refund_started: async () =>

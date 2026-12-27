@@ -859,8 +859,22 @@
     {
       "idx": 122,
       "version": "7",
-      "when": 1798274575939,
-      "tag": "0122_connector_app",
+      "when": 1798273484848,
+      "tag": "0122_partner_gift_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798275210377,
+      "tag": "0123_partner_pledges",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798344056937,
+      "tag": "0124_connector_app",
       "breakpoints": true
     }
   ]

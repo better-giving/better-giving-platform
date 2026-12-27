@@ -199,7 +199,7 @@ describe("reversal events", () => {
         type: "payment.refunded",
         kind: "refund",
         ref: "re_half",
-        amount_usd: 50,
+        share: 0.5,
       })
     );
 
@@ -248,13 +248,15 @@ describe("reversal events", () => {
 });
 
 describe("a repeat deposit to a partner payment's address", () => {
+  const GIFT_URL = "https://hope.better.giving/gift/tok_1";
+
   test.each([true, false, null])(
-    "its own payment carries the first one's contribution row (%s), null included",
+    "its own payment carries the first one's gift page and contribution row (%s), null included",
     async (row) => {
       const { id } = await seed();
       await t.db
         .update(partner_payments)
-        .set({ contribution_row: row })
+        .set({ contribution_row: row, gift_url: GIFT_URL })
         .where(eq(partner_payments.donation_id, id));
       // the repeat deposit's own donation, written before it settles
       await t.db.insert(donations).values({
@@ -282,10 +284,13 @@ describe("a repeat deposit to a partner payment's address", () => {
       });
 
       const [repeat] = await t.db
-        .select({ row: partner_payments.contribution_row })
+        .select({
+          row: partner_payments.contribution_row,
+          gift_url: partner_payments.gift_url,
+        })
         .from(partner_payments)
         .where(eq(partner_payments.donation_id, "don-repeat"));
-      expect(repeat).toEqual({ row });
+      expect(repeat).toEqual({ row, gift_url: GIFT_URL });
       const [first] = await t.db
         .select({ row: partner_payments.contribution_row })
         .from(partner_payments)

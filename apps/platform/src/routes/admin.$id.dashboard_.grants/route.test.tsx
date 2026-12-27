@@ -184,6 +184,14 @@ async function render_page() {
 }
 
 describe("the npo's grant history", () => {
+  it("leads back to Dashboard", async () => {
+    const screen = await render_page();
+
+    await expect
+      .element(screen.getByRole("link", { name: "Dashboard", exact: true }))
+      .toHaveAttribute("href", `/admin/${npo_id}/dashboard`);
+  });
+
   const owed_table = (screen: Awaited<ReturnType<typeof render_page>>) =>
     screen
       .getByRole("region", { name: "Amounts owed" })

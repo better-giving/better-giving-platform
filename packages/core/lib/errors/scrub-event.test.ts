@@ -110,6 +110,12 @@ describe("scrub_url", () => {
     ).toBe(`/a?accessToken=${F}&clientSecret=${F}&sessionId=${F}&pageSize=20`);
   });
 
+  test("filters everything Intuit sends back with a QuickBooks connection", () => {
+    expect(
+      scrub_url("/quickbooks/callback?code=v&state=hope-house.v&realmId=934")
+    ).toBe(`/quickbooks/callback?code=${F}&state=${F}&realmId=${F}`);
+  });
+
   test("returns a url with no query string as it is", () => {
     for (const url of [
       "https://www.better.giving/donate/123",

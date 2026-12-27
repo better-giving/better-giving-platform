@@ -74,13 +74,14 @@ vi.mock("@/constants/urls", async (orig) => {
   };
 });
 
-const { config } = await import("../pg/schema/country");
+const { config, currency_rates } = await import("../pg/schema/country");
 const { npos } = await import("../pg/schema/npo");
 const { user } = await import("../pg/schema/auth");
 const { partner_events, partner_keys, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { refresh_open_coins } = await import("../open-coins");
+const { save_stripe_currencies } = await import("./currencies");
 const { mint_key } = await import("./keys");
 const { fingerprint_of, readiness } = await import("./readiness");
 const env = await import("@/constants/env");
@@ -111,6 +112,7 @@ beforeEach(async () => {
   Object.assign(swap, { legal_name: undefined, privacy_path: undefined });
   nowpayments.api_key = real_np_key;
   await t.db.delete(config);
+  await t.db.delete(currency_rates);
   await t.db.delete(partner_keys);
   await t.db.delete(partner_tenants);
   await t.db.delete(npos);
@@ -144,6 +146,16 @@ const seed_tenant = async (
 
 const read = (npo_id: number) => readiness(as_db(t.db), npo_id);
 
+/** units per usd, as the platform's schedule saves them */
+const save_rates = (rates: Record<string, number>) =>
+  t.db
+    .insert(currency_rates)
+    .values({ base_currency: "USD", rates })
+    .onConflictDoUpdate({
+      target: currency_rates.base_currency,
+      set: { rates },
+    });
+
 /** the test db, running `before` ahead of every transaction it opens and
  * counting them */
 const watched = (before: () => Promise<unknown> = async () => {}) => {
@@ -172,6 +184,8 @@ const RAIL_METHOD: Record<Rail, DonateMethodId> = {
   venmo: "stripe",
   daf: "daf",
   crypto: "crypto",
+  stock: "stocks",
+  ira_qcd: "ira_qcd",
 };
 const RAIL_NAMES = Object.keys(RAIL_METHOD) as Rail[];
 
@@ -232,6 +246,8 @@ describe("readiness", () => {
       ach: [],
       daf: [],
       crypto: [],
+      stock: [],
+      ira_qcd: [],
     });
     expect(r.coins).toEqual(
       accepted_coins().map((c) => ({ ...c, memo_required: false }))
@@ -269,6 +285,8 @@ describe("readiness", () => {
       // chariot grants whole dollars, so checkout tops the total up to one
       daf: { percent: fee_terms.daf.rate, fixed_minor: 0, round_up_minor: 100 },
       crypto: { percent: fee_terms.crypto.rate, fixed_minor: 0 },
+      stock: { percent: 0, fixed_minor: 0 },
+      ira_qcd: { percent: 0, fixed_minor: 0 },
     });
     expect(r.charges_enabled).toBe(true);
   });
@@ -302,7 +320,7 @@ describe("readiness", () => {
     const r = await read(npo_id);
 
     expect(new Set(Object.values(RAIL_METHOD))).toEqual(
-      new Set(all_method_ids.filter((m) => m !== "stocks" && m !== "ira_qcd"))
+      new Set(all_method_ids)
     );
     for (const rail of RAIL_NAMES) {
       expect(r.rails[rail], rail).toEqual({ state: "active", offered: true });
@@ -318,6 +336,8 @@ describe("readiness", () => {
       venmo: [],
       daf: [],
       crypto: [],
+      stock: [],
+      ira_qcd: [],
     });
   });
 
@@ -384,6 +404,16 @@ describe("readiness", () => {
     expect(r.rails.card).toEqual({ state: "unrequested", offered: false });
     expect(r.charges_enabled).toBe(false);
     expect(Object.values(r.intervals).flat()).toEqual([]);
+  });
+
+  test("stock and ira gifts alone are offered, and charge no donor online", async () => {
+    const npo_id = await seed_tenant({ donate_methods: ["stocks", "ira_qcd"] });
+
+    const r = await read(npo_id);
+
+    expect(r.rails.stock).toEqual({ state: "active", offered: true });
+    expect(r.rails.ira_qcd).toEqual({ state: "active", offered: true });
+    expect(r.charges_enabled).toBe(false);
   });
 
   test("without paypal's client id, paypal and venmo are inactive and its client is not served", async () => {
@@ -517,7 +547,14 @@ describe("readiness", () => {
 });
 
 const STRIPE_RAILS = ["card", "ach", "apple_pay", "google_pay"] as const;
-const OTHER_RAILS = ["paypal", "venmo", "daf", "crypto"] as const;
+const OTHER_RAILS = [
+  "paypal",
+  "venmo",
+  "daf",
+  "crypto",
+  "stock",
+  "ira_qcd",
+] as const;
 
 describe("rails on the connected stripe account", () => {
   const states_of = async (over: Parameters<typeof seed_npo>[1]) => {
@@ -785,7 +822,8 @@ describe("revision", () => {
     const first = await read(npo_id);
     await read(npo_id);
 
-    expect(await events()).toEqual([{ seq: 1, data: first }]);
+    const { currency_options: _, ...sent } = first;
+    expect(await events()).toEqual([{ seq: 1, data: sent }]);
     expect(schedule).toHaveBeenCalledTimes(1);
 
     await t.db
@@ -811,7 +849,8 @@ describe("revision", () => {
       .select({ seq: partner_events.seq, data: partner_events.data })
       .from(partner_events)
       .where(eq(partner_events.npo_id, npo_id));
-    expect(events).toEqual([{ seq: 1, data: r }]);
+    const { currency_options: _, ...sent } = r;
+    expect(events).toEqual([{ seq: 1, data: sent }]);
     expect(schedule).not.toHaveBeenCalled();
   });
 
@@ -836,6 +875,85 @@ describe("revision", () => {
     expect(third.revision).toBe(2);
     expect(third.rails.daf.offered).toBe(true);
     expect(fourth.revision).toBe(2);
+  });
+
+  describe("the currencies", () => {
+    const events_of = (npo_id: number) =>
+      t.db
+        .select({ type: partner_events.type, data: partner_events.data })
+        .from(partner_events)
+        .where(eq(partner_events.npo_id, npo_id))
+        .orderBy(partner_events.seq);
+
+    test("a new rate is in the next answer under the same revision, with no event", async () => {
+      const npo_id = await seed_tenant();
+      await save_stripe_currencies(as_db(t.db), ["usd", "eur"]);
+      await save_rates({ EUR: 0.93423 });
+      const before = await read(npo_id);
+      const stored = await tenant_row(npo_id);
+      schedule.mockClear();
+
+      await save_rates({ EUR: 0.94 });
+      const { db, seen } = watched();
+      const after = await readiness(db, npo_id);
+
+      expect(after.currency_options[1]).toMatchObject({
+        code: "EUR",
+        usd_per_unit: "1.06382978723404",
+      });
+      expect(after).toEqual({
+        ...before,
+        currency_options: after.currency_options,
+      });
+      expect(seen.transactions).toBe(0);
+      expect(await tenant_row(npo_id)).toEqual(stored);
+      expect(await events_of(npo_id)).toHaveLength(1);
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ["a new code", ["usd", "eur"], ["usd", "eur", "jpy"]],
+      ["a removed code", ["usd", "eur", "jpy"], ["usd", "eur"]],
+    ])(
+      "%s is one new revision, with one event that has the codes and not their terms",
+      async (_, from, to) => {
+        const npo_id = await seed_tenant();
+        await save_rates({ EUR: 0.93423, JPY: 161.87489999 });
+        await save_stripe_currencies(as_db(t.db), from);
+        const before = await read(npo_id);
+
+        await save_stripe_currencies(as_db(t.db), to);
+        const after = await read(npo_id);
+        const again = await read(npo_id);
+
+        const codes = to.map((x) => x.toUpperCase());
+        expect(after.revision).toBe(before.revision + 1);
+        expect(after.currencies).toEqual(codes);
+        expect(after.currency_options.map((x) => x.code)).toEqual(codes);
+        expect(again).toEqual(after);
+        const { currency_options: _terms, ...sent } = after;
+        const events = await events_of(npo_id);
+        expect(events).toHaveLength(2);
+        expect(events[1]).toEqual({ type: "availability.changed", data: sent });
+      }
+    );
+
+    test("a rate that moves while another input's change is settled is in that answer", async () => {
+      const npo_id = await seed_tenant({ donate_methods: ["stripe"] });
+      await save_stripe_currencies(as_db(t.db), ["usd", "eur"]);
+      await save_rates({ EUR: 0.93423 });
+      const before = await read(npo_id);
+      await t.db
+        .update(npos)
+        .set({ donate_methods: ["stripe", "daf"] })
+        .where(eq(npos.id, npo_id));
+
+      const { db } = watched(() => save_rates({ EUR: 0.94 }));
+      const after = await readiness(db, npo_id);
+
+      expect(after.revision).toBe(before.revision + 1);
+      expect(after.currency_options[1]!.usd_per_unit).toBe("1.06382978723404");
+    });
   });
 
   describe("rises once for a change in each input of the body", () => {
@@ -1105,5 +1223,81 @@ describe("revision", () => {
 
     await expect(read(npo_id)).rejects.toThrow(/no partner tenant/);
     expect(await t.db.select().from(partner_tenants)).toEqual([]);
+  });
+});
+
+describe("the currencies a gift can be made in", () => {
+  const option = async (npo_id: number, code: string) =>
+    (await read(npo_id)).currency_options.find((c) => c.code === code);
+
+  test("usd alone until stripe's list is saved, with every method", async () => {
+    const npo_id = await seed_tenant();
+    await save_rates({ USD: 1, EUR: 0.93423 });
+
+    const r = await read(npo_id);
+
+    expect(r.currencies).toEqual(["USD"]);
+    const card = { min_gift_minor: 200, max_total_minor: 999_999_999_999 };
+    const paypal = {
+      min_gift_minor: 200,
+      max_recurring_total_minor: 9_999_999,
+    };
+    expect(r.currency_options).toEqual([
+      {
+        code: "USD",
+        decimals: 2,
+        usd_per_unit: "1",
+        methods: {
+          card,
+          apple_pay: card,
+          google_pay: card,
+          ach: { min_gift_minor: 200, max_total_minor: 99_999_999 },
+          paypal,
+          venmo: { min_gift_minor: 200 },
+          daf: { min_gift_minor: 200 },
+          crypto: {},
+          stock: {},
+          ira_qcd: {},
+        },
+      },
+    ]);
+  });
+
+  test("each code stripe takes that has a rate, with the methods that take it", async () => {
+    const npo_id = await seed_tenant();
+    await save_stripe_currencies(as_db(t.db), ["jpy", "usd", "huf", "bob"]);
+    // no rate for the boliviano, and stripe does not list the dinar
+    await save_rates({ USD: 1, JPY: 161.87489999, HUF: 360.5, KWD: 0.30785 });
+
+    expect((await read(npo_id)).currencies).toEqual(["USD", "HUF", "JPY"]);
+    const yen = { min_gift_minor: 324, max_total_minor: 999_999_999_999 };
+    expect(await option(npo_id, "JPY")).toEqual({
+      code: "JPY",
+      decimals: 0,
+      usd_per_unit: "0.00617760999427197",
+      methods: {
+        card: yen,
+        apple_pay: yen,
+        google_pay: yen,
+        paypal: { min_gift_minor: 324, max_recurring_total_minor: 99_999 },
+      },
+    });
+    // stripe counts the forint in hundredths, and it is charged whole
+    expect((await option(npo_id, "HUF"))!.methods.card).toEqual({
+      min_gift_minor: 721,
+      max_total_minor: 9_999_999_999,
+    });
+  });
+
+  test("a code paypal does not take has no paypal", async () => {
+    const npo_id = await seed_tenant();
+    await save_stripe_currencies(as_db(t.db), ["usd", "inr"]);
+    await save_rates({ USD: 1, INR: 85.1 });
+
+    expect(Object.keys((await option(npo_id, "INR"))!.methods)).toEqual([
+      "card",
+      "apple_pay",
+      "google_pay",
+    ]);
   });
 });

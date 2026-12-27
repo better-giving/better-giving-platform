@@ -4,10 +4,8 @@ import {
   Button,
   DateField,
   Field,
-  FileDropzone,
   Form,
   Honeypot,
-  Image,
   Increments,
   show_toast,
 } from "@better-giving/ui";
@@ -17,7 +15,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useController, useFieldArray, useForm } from "react-hook-form";
 import {
@@ -30,9 +27,10 @@ import {
   useNavigation,
 } from "react-router";
 import { GoalSelector } from "#/components/goal-selector";
+import { ImgEditor, type ImgSpec } from "#/components/img-editor";
 import { MoneyField } from "#/components/money-field";
 import { RichText } from "#/components/rich-text";
-import { uploadFile } from "#/helpers/upload-file";
+import { use_hydrated } from "#/hooks/use-hydrated";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { Videos } from "#/pages/funds/common/videos";
 import { SLUG_LOCK_NOTE } from "#/routes/admin.$id.campaigns/copy";
@@ -54,7 +52,6 @@ import {
   edit_href,
   type FV,
   type IRefusal,
-  PHOTO_FAILURE,
   type TFieldErrors,
   type TIntent,
   to_form,
@@ -81,14 +78,10 @@ export interface ISupporterForm {
   };
 }
 
-const no_subscription = () => () => {};
-/** false on the server and while its html hydrates */
-export const use_hydrated = () =>
-  useSyncExternalStore(
-    no_subscription,
-    () => true,
-    () => false
-  );
+const photo_spec: ImgSpec = {
+  types: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
+  max_size: 4e6,
+};
 
 /** a request that fails outright leaves the person on the form. redirects and
  * refused requests stay the router's to handle */
@@ -157,9 +150,10 @@ function control_in(field: HTMLElement): HTMLElement | null {
 /** moves to the first field with a message. the story's editor loads on its own
  * time, so the move waits for it while the person has not gone elsewhere */
 function focus_first_error(form: HTMLElement): (() => void) | undefined {
-  const field = form.querySelector<HTMLElement>(
+  const marked = form.querySelectorAll<HTMLElement>(
     '[aria-invalid="true"], [data-invalid]'
   );
+  const field = [...marked].find((x) => !x.closest("[data-accepted]"));
   if (!field) return;
   const move = () => {
     const control = control_in(field);
@@ -260,7 +254,7 @@ function CampaignForm({
     if (answer.draft_id) {
       leaving.current = true;
       const carry: ICarried = {
-        values: getValues(),
+        values: settled(getValues()),
         errors,
         closed: answer.closed,
         limited: answer.limited,
@@ -330,15 +324,13 @@ function CampaignForm({
     const fv = getValues();
     const read = check_page(to_page(settled(fv), send), send);
     const found = read && "errors" in read ? read.errors : {};
-    const photo = PHOTO_FAILURE[fv.banner];
-    if (photo) found.banner = photo;
     if (Object.keys(found).length > 0) return refuse({ errors: found });
     set_errors({});
     post(send ? "send" : "save", fv);
   };
 
   const change_npo = async () => {
-    if (busy) return;
+    if (held) return;
     const fv = settled(getValues());
     const read = check_page(to_page(fv, false), false);
     if (read && "page" in read) return post("move", fv);
@@ -382,8 +374,8 @@ function CampaignForm({
           {!live && (
             <button
               type="button"
-              className="link justify-self-start text-sm font-semibold"
-              aria-disabled={busy || undefined}
+              className="link justify-self-start text-sm font-semibold aria-disabled:text-gray-11 aria-disabled:cursor-not-allowed"
+              aria-disabled={held || undefined}
               onClick={change_npo}
             >
               Change nonprofit
@@ -437,33 +429,31 @@ function CampaignForm({
         <Videos {...(videos as any)} no_hint />
         <p className="field-err mt-1 empty:hidden">{errors.videos}</p>
       </div>
-      <FileDropzone
-        ref={banner.ref}
-        label={
-          <>
-            <p className="label mb-2">Photo</p>
-            {photo && (
-              <Image
-                src={photo}
-                className="mb-3 aspect-video w-full max-w-104 rounded object-cover"
-              />
-            )}
-          </>
-        }
-        dropzone_name="Photo"
-        document_hint="Leave this empty to use the nonprofit image."
-        empty_hint
-        replace_label="Replace photo"
-        value={banner.value}
-        onChange={banner.onChange}
-        specs={{
-          mbLimit: 4,
-          mimeTypes: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"],
-        }}
-        upload={(file) => uploadFile(file, "image")}
-        report_error={report_error}
-        error={errors.banner}
-      />
+      {/* the box marks itself invalid over a file it refused, which never
+          reached the form. `data-accepted` keeps the move to the first error
+          off this field unless the form itself has a message for it */}
+      <div className="min-w-0" data-accepted={errors.banner ? undefined : ""}>
+        <ImgEditor
+          ref={banner.ref}
+          label="Photo"
+          hint={
+            photo || uploading
+              ? undefined
+              : "Leave this empty to use the nonprofit image."
+          }
+          add="Add photo"
+          spec={photo_spec}
+          value={banner.value}
+          saved={saved.banner}
+          clearable
+          on_change={banner.onChange}
+          // a first save, a send or a move can leave this page, and an upload
+          // can't follow it. saving a stored draft stays here
+          disabled={busy && !(stored && intent === "save")}
+          error={errors.banner}
+          classes="max-w-104"
+        />
+      </div>
       <div>
         <GoalSelector value={goal_type.value} onChange={goal_type.onChange} />
         {goal_type.value === "fixed" && (

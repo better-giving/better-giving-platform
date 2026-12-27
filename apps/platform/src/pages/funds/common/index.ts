@@ -1,7 +1,7 @@
 import type { ImgSpec } from "#/components/img-editor";
 
 export const img_spec = (aspect: [number, number]): ImgSpec => ({
-  type: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"],
+  types: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
   aspect: aspect,
   max_size: 4e6,
 });

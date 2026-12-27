@@ -40,6 +40,8 @@ const LABELS: Record<string, string> = {
 
 interface IPreviewProps {
   form: IFormValues;
+  /** the donor of the pledge being settled, who the receipt goes to */
+  pledge_donor?: { name: string; email: string };
   /** one per destination — a gift to a fund settles across its nonprofits */
   previews: ISettlementPreview[];
   submitting: boolean;
@@ -55,6 +57,7 @@ interface IPreviewProps {
 
 export function Preview({
   form,
+  pledge_donor,
   previews,
   submitting,
   error,
@@ -114,9 +117,21 @@ export function Preview({
             label="Nonprofit"
             value={previews.map((p) => p.npo_name).join(", ")}
           />
-          <KV label="Donor" value={form.donor_name || "Anonymous"} />
-          <KV label="Email" value={form.donor_email} />
+          <KV
+            label="Donor"
+            value={pledge_donor?.name ?? (form.donor_name || "Anonymous")}
+          />
+          <KV label="Email" value={pledge_donor?.email ?? form.donor_email} />
           <KV label="Reference" value={form.reference} />
+          {pledge_donor && (
+            <>
+              <KV label="Received" value={format_iso_day(form.received_on)} />
+              <KV
+                label="Tax receipt"
+                value="Emailed to the donor with this date"
+              />
+            </>
+          )}
         </RecordSection>
 
         {single ? (
