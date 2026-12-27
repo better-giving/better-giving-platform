@@ -60,9 +60,6 @@ export interface IData extends Omit<IDonation, "program_name"> {
   lines: IReceiptLine[];
 }
 
-/** wide enough for a long nonprofit name, with the figure still near it */
-const SUM_WIDTH = 426;
-
 interface ISubheading {
   children: string;
 }
@@ -83,7 +80,6 @@ function Line({ kind, name, program, amount }: IReceiptLine) {
       note={kind === "tip" ? "Tip" : undefined}
       detail={program && <Program name={program} />}
       value={<Amount {...amount} />}
-      max_width={SUM_WIDTH}
     />
   );
 }
@@ -216,7 +212,7 @@ function Jsx(d: IData) {
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </SectionHeading>
       <KeyValues margin="0">
-        <KeyValue label="Non-profit Organization" value={APP_NAME} />
+        <KeyValue label="Nonprofit" value={APP_NAME} />
         <KeyValue label="Full name" value={d.from.full_name} />
         {d.from.address && <KeyValue label="Address" value={d.from.address} />}
         <KeyValue
@@ -258,16 +254,12 @@ function Jsx(d: IData) {
         label={d.stock ? "Sale amount" : "Total"}
         value={<Amount {...d.amount} />}
         alone={extras.length === 0 && !d.is_securities}
-        max_width={SUM_WIDTH}
       />
       {d.stock && (
-        <div style={{ maxWidth: SUM_WIDTH }}>
-          <Note>
-            This is the amount we received when we sold the shares, not the
-            value of your gift. IRS Publication 561 explains how to work out
-            that value.
-          </Note>
-        </div>
+        <Note>
+          This is the amount we received when we sold the shares, not the value
+          of your gift. IRS Publication 561 explains how to work out that value.
+        </Note>
       )}
       <KeyValues margin="19px 0 11px">
         {d.tax_receipt_id && (
