@@ -281,8 +281,11 @@ describe("settle donation — full flow", () => {
 
     // back on form
     await expect
-      .element(screen.getByText("New settlement"))
-      .toBeInTheDocument();
+      .element(screen.getByLabelText("Net amount (USD)"))
+      .toHaveValue(500);
+    await expect
+      .element(screen.getByLabelText("Reference / Grant ID"))
+      .toHaveValue("ref-back-test");
   });
 
   it("shows Anonymous when donor name is left empty", async () => {

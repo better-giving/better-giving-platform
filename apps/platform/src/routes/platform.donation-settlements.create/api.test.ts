@@ -1557,7 +1557,7 @@ describe("settlement create — the shares of a stock gift", () => {
     );
   });
 
-  test("are on the donor's list when staff typed the email in capitals", async () => {
+  test("the gift is on the donor's list when staff typed the email in capitals", async () => {
     await settle({
       from: "stocks",
       donor_email: "Donor@Example.org",

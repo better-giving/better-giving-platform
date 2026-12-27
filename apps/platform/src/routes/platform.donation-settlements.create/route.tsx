@@ -171,6 +171,9 @@ function Content({
 }: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
   const awaiting_preview = useRef(false);
+  /** what the fetcher held when Preview was pressed. it still reads idle with
+   * this for a render or more before the new load shows */
+  const last_preview = useRef(preview_fetcher.data);
   const [step, set_step] = useState<Step>("form");
   const [bank_step, set_bank_step] = useState<TBankStep>("bank");
   const [focus_reference, set_focus_reference] = useState(false);
@@ -195,6 +198,7 @@ function Content({
   useEffect(() => {
     if (!awaiting_preview.current || preview_fetcher.state !== "idle") return;
     if (!preview_fetcher.data) return;
+    if (preview_fetcher.data === last_preview.current) return;
     awaiting_preview.current = false;
     if (!preview_fetcher.data.preview) return;
     set_idempotency_key(held_key(confirm_body(form)));
@@ -231,6 +235,7 @@ function Content({
       }
     }
     awaiting_preview.current = true;
+    last_preview.current = preview_fetcher.data;
     preview_fetcher.load(`?${params}`);
   };
 

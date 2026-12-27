@@ -89,6 +89,9 @@ function setup(opts?: {
   fail_first_500?: boolean;
   duplicate_first_ref?: boolean;
   preview_error?: string;
+  /** refuses the first preview with this and lets the next through. both wait:
+   * an instant load can end before the page renders with the last answer */
+  preview_error_once?: string;
   preview_data?: ISettlementPreview;
   preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
@@ -102,6 +105,7 @@ function setup(opts?: {
   const preview_params: Record<string, string>[] = [];
   let fail_500 = opts?.fail_first_500 ?? true;
   let dup_ref = opts?.duplicate_first_ref ?? false;
+  let error_once = opts?.preview_error_once;
   const active_preview = opts?.preview_data ?? legacy_preview;
 
   const Stub = createRoutesStub([
@@ -119,7 +123,7 @@ function setup(opts?: {
           Component: Page as any,
           ErrorBoundary,
           shouldRevalidate,
-          loader: ({ request }) => {
+          loader: async ({ request }) => {
             const sp = new URL(request.url).searchParams;
             const net = Number(sp.get("net"));
             if (net > 0) {
@@ -127,6 +131,14 @@ function setup(opts?: {
               // a pledge that is settled has nothing left to preview
               if (sp.has("pledge_id") && posted.length > 0) {
                 return { preview: null, previews: [], error: "Recorded." };
+              }
+              if (opts?.preview_error_once) {
+                await new Promise((r) => setTimeout(r, 200));
+              }
+              if (error_once) {
+                const error = error_once;
+                error_once = undefined;
+                return { preview: null, previews: [], error };
               }
               if (opts?.preview_error) {
                 return {
@@ -495,6 +507,38 @@ describe("settlement create — source-specific fields", () => {
       .toBeVisible();
     expect(posted).toMatchObject([
       { from: "stocks", pledge_id: "pledge-1", stock_shares: "9.5" },
+    ]);
+  });
+
+  test("a pledge refused under the wrong method previews in one press once the method is right", async () => {
+    const refusal =
+      "Donation pledge-1 is a stock pledge, so set the method to Stocks.";
+    const { Stub, preview_params } = setup({
+      has_pledges: true,
+      preview_error_once: refusal,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("Schwab #7");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+    await expect.element(screen.getByText(refusal)).toBeVisible();
+
+    await choose_method(screen, "Stocks");
+    await screen.getByLabelText("Company").fill("ACME Corp");
+    await screen.getByLabelText("Ticker").fill("ACME");
+    await screen.getByLabelText("Shares received").fill("9.5");
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    expect(preview_params).toMatchObject([
+      { from: "cheque" },
+      { from: "stocks" },
     ]);
   });
 
