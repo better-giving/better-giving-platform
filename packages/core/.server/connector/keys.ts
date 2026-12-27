@@ -12,7 +12,10 @@ import {
 import { hosted_photo_links } from "../pg/schema/hosted-sites";
 import { npos } from "../pg/schema/npo";
 import { user_npo_memberships } from "../pg/schema/user";
-import { HOSTED_UPLOAD_WINDOW_MS, PHOTO_LINK_KEEP_MS } from "./photo-links";
+import {
+  HOSTED_UPLOAD_WINDOW_MS,
+  PHOTO_LINK_KEEP_MS,
+} from "./photo-link-windows";
 
 class MembershipGone extends Error {
   constructor() {

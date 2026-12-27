@@ -451,11 +451,15 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
   );
 
   it.each([
-    ["approved", handle_banking_approved, []],
-    ["rejected", handle_banking_rejected, ["Reason: Statement is unreadable"]],
+    ["approved", handle_banking_approved, /Status: Approved/],
+    [
+      "rejected",
+      handle_banking_rejected,
+      /Status: Rejected\s+Reason:\s+Statement is unreadable/,
+    ],
   ] as const)(
     "tells the money team which account was %s",
-    async (verdict, send, reason_lines) => {
+    async (verdict, send, status) => {
       const npo = await nonprofit(true);
       const former = await person("former@hope.test");
       await hold(former.id, npo.id);
@@ -479,10 +483,8 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       const { node, to } = mail.mock.calls[0]![0];
       expect(to).toEqual(["money@hope.test"]);
       const text = await render(node as never, { plainText: true });
-      expect(text).toContain(
-        `UPDATE: USD account ending in 1234 has been ${verdict}.`
-      );
-      for (const line of reason_lines) expect(text).toContain(line);
+      expect(text).toContain("Account: USD account ending in 1234");
+      expect(text).toMatch(status);
     }
   );
 
