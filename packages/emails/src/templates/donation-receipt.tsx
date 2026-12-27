@@ -61,7 +61,8 @@ function Row({ label, value }: IRow) {
   );
 }
 
-/** a non-usd amount's worth in dollars is gray, so it isn't read as the amount */
+/** a non-usd amount's worth in dollars is gray, so it isn't read as the amount
+ * given */
 function Money(a: IAmount) {
   return (
     <>
@@ -81,7 +82,14 @@ function Money(a: IAmount) {
 /** as the nonprofit typed it, line breaks included */
 function Message({ children }: { children: string }) {
   return (
-    <Text style={{ marginTop: 4 }}>
+    <Text
+      style={{
+        marginTop: 4,
+        overflowWrap: "anywhere",
+        // for clients that don't know "anywhere"
+        wordBreak: "break-word",
+      }}
+    >
       {children
         .trim()
         .split(/\r\n|\r|\n/)

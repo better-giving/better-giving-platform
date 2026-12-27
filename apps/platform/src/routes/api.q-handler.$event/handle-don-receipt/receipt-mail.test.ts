@@ -123,7 +123,21 @@ describe("donation receipt mail", () => {
       "Covered processing fee: 0.0006 ETH (approx. 1.90 USD)"
     );
     expect(text).toContain("Total: 0.0168 ETH (approx. 57.28 USD)");
+    expect(text).toContain("Transaction ID: don-123");
   });
+
+  test.each(["Example Shelter", "Example Shelter, Inc."])(
+    "the thank-you line ends in one period after '%s'",
+    async (to_name) => {
+      const text = await render(dr.template({ ...data, to_name }).node, {
+        plainText: true,
+      });
+
+      expect(text).toMatch(
+        /via Better Giving to Example Shelter(, Inc)?\.\s+Your/
+      );
+    }
+  );
 
   test("a gift to Better Giving itself reads as a donation, with no grant", async () => {
     const text = await render(dr.template({ ...data, is_bg: true }).node, {
