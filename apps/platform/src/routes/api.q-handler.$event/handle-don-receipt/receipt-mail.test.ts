@@ -92,6 +92,7 @@ describe("donation receipt mail", () => {
     const text = await render(
       dr.template({
         ...data,
+        from: { ...data.from, address: "1 Main St, Springfield" },
         amount: eth(0.0159, 54.21),
         lines: [
           {
@@ -111,12 +112,13 @@ describe("donation receipt mail", () => {
     expect(text).toMatch(
       /A MESSAGE FROM FREEGAN FOOD FOUNDATION\s+You filled forty plates\.\nCome cook with us\./
     );
-    expect(text).toMatch(
-      /GRANT BENEFICIARY\s+Freegan Food Foundation: 0\.0153 ETH \(approx\. 52\.31 USD\)/
-    );
+    expect(text).toContain("Donor: Jane Doe");
+    expect(text).toContain("Donor address: 1 Main St, Springfield");
+    expect(text).toContain("Grant Beneficiary: Freegan Food Foundation");
     expect(text).toContain("Program: Pantry");
-    expect(text).toMatch(
-      /PAYMENT\s+Covered processing fee: 0\.0006 ETH \(approx\. 1\.90 USD\)/
+    expect(text).toContain("Donation: 0.0153 ETH (approx. 52.31 USD)");
+    expect(text).toContain(
+      "Covered processing fee: 0.0006 ETH (approx. 1.90 USD)"
     );
     expect(text).toContain("Total: 0.0159 ETH (approx. 54.21 USD)");
     expect(text).toContain("Transaction ID: don-123");
@@ -135,13 +137,14 @@ describe("donation receipt mail", () => {
     }
   );
 
-  test("a gift to Better Giving itself reads as a donation, with no grant", async () => {
+  test("a gift to Better Giving itself names no grant", async () => {
     const text = await render(dr.template({ ...data, is_bg: true }).node, {
       plainText: true,
     });
 
-    expect(text).toMatch(/^Donation: 100\.00 USD$/m);
-    expect(text).not.toContain("GRANT BENEFICIARY");
+    expect(text).toContain("Total: 100.00 USD");
+    expect(text).not.toContain("via Better Giving to");
+    expect(text).not.toContain("Grant Beneficiary");
     expect(text).not.toContain("then grants the donation");
   });
 

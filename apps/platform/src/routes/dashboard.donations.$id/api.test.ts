@@ -55,6 +55,7 @@ vi.mock("$/pg/queries/dist", () => ({
   donation_refund_started: async () => store.refund_statuses.length > 0,
 }));
 
+import { redirectWithSuccess } from "#/.server/toast";
 import { send_receipts } from "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt";
 import { action, loader } from "./api";
 
@@ -129,6 +130,7 @@ describe("send_receipts - resending a fund gift's receipt", () => {
       [["Climate Fund", "100.00"]],
       [["Better Giving", "5.00"]],
     ]);
+    expect(redirectWithSuccess).toHaveBeenLastCalledWith("..", "Receipts sent");
     // links in the mail point at this deployment, not production
     expect(send_email_or_throw.mock.calls[0]![0].node.props.base_url).toBe(
       "https://staging.example"
@@ -315,7 +317,7 @@ describe("the resend and the queue send", () => {
     ["a tipped nonprofit gift to a program", npo_don("12", "Gamma"), "Gamma"],
     [
       "a tipped gift to better giving itself",
-      npo_don("1", "Better Giving"),
+      npo_don("1", "Better Giving Inc"),
       "Better Giving",
     ],
   ])("%s gets the same two receipts either way", async (_, d, to_name) => {

@@ -1,6 +1,6 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
-import { Fragment, type ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 import { Text } from "react-email";
 import { Code } from "../components/code";
 import { Hr } from "../components/hr";
@@ -46,21 +46,37 @@ export interface IData extends Omit<IDonation, "program_name"> {
   lines: IReceiptLine[];
 }
 
-const subheading_style = { fontSize: 14, marginBottom: 0 };
-
 interface IRow {
   label: string;
   value: ReactNode;
+  /** first of its group: the space above it is what sets the group apart */
+  opens?: boolean;
+  /** `total` is the one line that stands out, `reference` is there to look up */
+  kind?: "total" | "reference";
 }
 
 /** a fact as one line of text, not a `KeyValue`, by the owner's choice */
-function Row({ label, value }: IRow) {
+function Row({ label, value, opens, kind }: IRow) {
   return (
-    <Text style={{ margin: "2px 0" }}>
-      <strong style={{ fontSize: 14 }}>{label}</strong>: <span>{value}</span>
+    <Text
+      style={{
+        margin: opens ? "20px 0 2px" : "2px 0",
+        ...(kind && row_styles[kind]),
+      }}
+    >
+      <strong>{label}</strong>: {value}
     </Text>
   );
 }
+
+const row_styles = {
+  total: { fontSize: 18, lineHeight: "28px", fontWeight: 600 },
+  reference: {
+    fontSize: 12,
+    lineHeight: "20px",
+    color: flat_colors.gray_11,
+  },
+} satisfies Record<NonNullable<IRow["kind"]>, CSSProperties>;
 
 /** a non-usd amount's worth in dollars is gray, so it isn't read as the amount
  * given */
@@ -71,7 +87,14 @@ function Money(a: IAmount) {
       {a.currency !== "USD" && (
         <>
           {" "}
-          <span style={{ color: flat_colors.gray_11, whiteSpace: "nowrap" }}>
+          <span
+            style={{
+              fontSize: 14,
+              fontWeight: 400,
+              color: flat_colors.gray_11,
+              whiteSpace: "nowrap",
+            }}
+          >
             ({approx_usd(a)})
           </span>
         </>
@@ -106,7 +129,6 @@ function Message({ children }: { children: string }) {
 
 function Jsx(d: IData) {
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
-  const fees = d.lines.filter((l) => l.kind === "fee");
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
   return (
@@ -182,70 +204,83 @@ function Jsx(d: IData) {
       <h2 style={{ fontSize: 16, marginTop: 20 }}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </h2>
+      {/* who */}
       <Row label="Issued by" value={APP_NAME} />
       <Row label="Donor" value={d.from.full_name} />
       {d.from.address && <Row label="Donor address" value={d.from.address} />}
+
+      {/* what, and when */}
+      {n_grants > 0 &&
+        beneficiaries.map((l, i) => (
+          <Fragment key={i}>
+            <Row
+              opens={i === 0}
+              label={d.is_fund ? "Fund" : "Grant Beneficiary"}
+              value={l.name}
+            />
+            {l.program && <Row label="Program" value={l.program} />}
+          </Fragment>
+        ))}
       <Row
+        opens={n_grants === 0}
         label="Item"
         value={
           d.bank_transfer ? `Donation by ${d.bank_transfer}` : "Online donation"
         }
       />
-      {n_grants > 0 && (
-        <h3 style={subheading_style}>
-          {d.is_fund
-            ? "Fund"
-            : n_grants === 1
-              ? "Grant Beneficiary"
-              : "Grant Beneficiaries"}
-        </h3>
-      )}
-      {beneficiaries.map((l, i) => (
-        <Fragment key={`${l.kind}-${i}`}>
-          <Row
-            label={d.is_bg ? "Donation" : l.name}
-            value={<Money {...l.amount} />}
-          />
-          {l.program && (
-            <Text
-              style={{
-                margin: "2px 0",
-                fontSize: 12,
-                color: flat_colors.gray_11,
-              }}
-            >
-              Program: {l.program}
-            </Text>
-          )}
-        </Fragment>
-      ))}
-      <Hr />
-      {/* a sibling of the beneficiaries heading, so the rows below leave its outline scope */}
-      <h3 style={subheading_style}>Payment</h3>
       {d.is_securities && (
         <Row
           label="Gift type"
           value="Securities (stock), sold — amount shown is the sale proceeds"
         />
       )}
-      {fees.map((l, i) => (
-        <Row
-          key={`${l.kind}-${i}`}
-          label="Covered processing fee"
-          value={<Money {...l.amount} />}
-        />
-      ))}
-      {fees.length > 0 && <Hr />}
-      <Row label="Total" value={<Money {...d.amount} />} />
-      {d.tax_receipt_id && (
-        <Row label="Receipt ID" value={<Code>{d.tax_receipt_id}</Code>} />
-      )}
-      <Row label="Transaction ID" value={<Code>{d.id}</Code>} />
       <Row label="Transaction date" value={d.date} />
+
+      {/* how much: one amount is its own total */}
+      {d.lines.length > 1 && (
+        <>
+          {d.lines.map((l, i) => (
+            <Row
+              key={i}
+              opens={i === 0}
+              label={
+                l.kind === "fee"
+                  ? "Covered processing fee"
+                  : beneficiaries.length > 1
+                    ? l.name
+                    : "Donation"
+              }
+              value={<Money {...l.amount} />}
+            />
+          ))}
+          <Hr style={{ margin: "4px 0" }} />
+        </>
+      )}
+      <Row
+        opens={d.lines.length === 1}
+        kind="total"
+        label="Total"
+        value={<Money {...d.amount} />}
+      />
+
+      {d.tax_receipt_id && (
+        <Row
+          opens
+          kind="reference"
+          label="Receipt ID"
+          value={<Code>{d.tax_receipt_id}</Code>}
+        />
+      )}
+      <Row
+        opens={!d.tax_receipt_id}
+        kind="reference"
+        label="Transaction ID"
+        value={<Code>{d.id}</Code>}
+      />
 
       <Text
         style={{
-          marginTop: 10,
+          marginTop: 20,
           fontSize: 12,
           color: flat_colors.gray_11,
           lineHeight: 1.4,

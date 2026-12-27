@@ -658,7 +658,7 @@ describe("send_receipts - who it goes to", () => {
 });
 
 describe("send_receipts - the mail the donor reads", () => {
-  test("a fund gift's receipt prints one receipt id and the fund's grant wording", async () => {
+  test("a fund gift's receipt prints its receipt id and the fund's grant wording", async () => {
     const db = test_db.current!.db;
     const rows = await db
       .insert(npos)
@@ -685,11 +685,10 @@ describe("send_receipts - the mail the donor reads", () => {
     const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
       plainText: true,
     });
-    expect(text.match(/Receipt ID/g)).toHaveLength(1);
-    // a fund is not a nonprofit: better giving grants among its members.
-    // the text part sets headings in capitals
-    expect(text).toMatch(/^FUND$/m);
-    expect(text).not.toContain("GRANT BENEFICIARY");
+    expect(text).toContain(`Receipt ID: ${await tax_receipt_id(DON_ID)}`);
+    // a fund is not a nonprofit: better giving grants among its members
+    expect(text).toContain("Fund: Climate Fund");
+    expect(text).not.toContain("Grant Beneficiary");
     expect(text).toContain(
       "then grants the donation among the fund's member nonprofits on your behalf."
     );

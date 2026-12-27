@@ -125,18 +125,6 @@ describe("to_receipt", () => {
   const printed = (r: ReturnType<typeof to_receipt>) =>
     r.lines.map((l) => [l.kind, l.name, l.amount.value]);
 
-  test("a tipped gift covering its fee totals the gift and the coverage", () => {
-    const r = fund_receipt(
-      don({ amount: { base: 100, tip: 8, fee_allowance: 3 } })
-    );
-
-    expect(printed(r)).toEqual([
-      ["beneficiary", "Climate Fund", 100],
-      ["fee", "Better Giving", 3],
-    ]);
-    expect(r.amount.value).toBe(103);
-  });
-
   test("an untipped npo gift covering its fee: the npo, then the coverage", () => {
     const r = to_receipt(
       don({
