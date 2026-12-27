@@ -46,7 +46,7 @@ const send_email = vi.hoisted(() =>
 vi.mock("$/email", () => ({ send_email_or_throw: send_email }));
 vi.mock(
   "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt",
-  () => ({ send_receipt: async () => {} })
+  () => ({ send_receipts: async () => {} })
 );
 vi.mock("$/unit-per-usd", () => ({ unit_per_usd: async () => 1 }));
 vi.mock("$/donation-intents/stripe/customer-with-currency", () => ({

@@ -76,7 +76,7 @@ import {
   partner_recurring,
 } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { build_receipt } from "$/receipt";
+import { build_receipts } from "$/receipt";
 import { emit_share_event } from "$/refund/partner-events";
 import { handle_intent_failed } from "./intent-failed";
 import { handle_intent_succeeded } from "./intent-suceeded";
@@ -380,7 +380,7 @@ describe("handle_intent_succeeded - a rebill is recorded at what it charged", ()
     await seed_nav_log(db, "2025-12-01T00:00:00.000Z");
     await settle_donation(db as any, dist_msg.payload);
     const [dist] = await db.select().from(dists);
-    const receipt = await build_receipt(receipt_msg.payload, {
+    const [receipt] = await build_receipts(receipt_msg.payload, {
       first_name: "Ada",
       full_name: "Ada Lovelace",
       address: "",
@@ -390,7 +390,7 @@ describe("handle_intent_succeeded - a rebill is recorded at what it charged", ()
       tip: row!.amount_tip,
       fee_allowance: row!.amount_fee_allowance,
     };
-    return { recorded, dist: dist!, receipt };
+    return { recorded, dist: dist!, receipt: receipt! };
   }
 
   // some subscriptions bill their order's total in whole units, without the cents
