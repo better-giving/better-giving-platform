@@ -113,5 +113,5 @@ export function use_table<I, F = Page<I>>({
     loading: state !== "idle",
   });
 
-  return { node, loading: state !== "idle", load, items };
+  return { node, loading: state !== "idle", load };
 }
