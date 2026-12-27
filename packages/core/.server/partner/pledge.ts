@@ -1,7 +1,7 @@
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { BROKERAGE, emails } from "@/constants/common";
-import type { IDonation, IDonationSettled } from "@/donations";
+import type { IDonation, IDonationSettled, IStock } from "@/donations";
 import type { IMsg } from "@/queue/types";
 import {
   donation_settle_state_locked,
@@ -104,6 +104,8 @@ interface IReceived {
   /** iso, when staff record it */
   now: string;
   reference: string;
+  /** the shares that arrived, which can differ from the pledged ones */
+  stock?: IStock;
 }
 
 /** the pledge's donation as it reads once `got` is recorded on it. the day it
@@ -120,6 +122,7 @@ export function settled_pledge(
     created_at: got.received_at,
     updated_at: got.now,
     via_extra: got.reference,
+    stock: got.stock,
     amount: {
       base: parts.gift / 100,
       tip: parts.contribution / 100,
@@ -162,6 +165,7 @@ export async function settle_pledge(
     status: next.status,
     amount: next.amount,
     via_extra: next.via_extra,
+    stock: next.stock,
     settlement: next.settlement,
   });
   await tx

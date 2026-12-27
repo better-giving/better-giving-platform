@@ -23,6 +23,9 @@ const base_wire: IFormValues = {
   reference: "TRANSFER-401",
   for_donation_id: "",
   pledge_id: "",
+  stock_name: "",
+  stock_ticker: "",
+  stock_shares: "",
 };
 
 describe("derive_bank_amounts", () => {

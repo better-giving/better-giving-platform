@@ -14,6 +14,7 @@ import {
   TableIcon,
   XIcon,
 } from "lucide-react";
+import { stock_text } from "@/donations/stock";
 import { humanize } from "@/helpers/decimal";
 import {
   derive_bank_amounts,
@@ -123,14 +124,24 @@ export function Preview({
           />
           <KV label="Email" value={pledge_donor?.email ?? form.donor_email} />
           <KV label="Reference" value={form.reference} />
+          {form.from === "stocks" && (
+            <KV
+              label="Shares"
+              value={stock_text({
+                name: form.stock_name,
+                ticker: form.stock_ticker,
+                shares: Number(form.stock_shares),
+              })}
+            />
+          )}
+          {(pledge_donor || form.from === "stocks") && (
+            <KV label="Received" value={format_iso_day(form.received_on)} />
+          )}
           {pledge_donor && (
-            <>
-              <KV label="Received" value={format_iso_day(form.received_on)} />
-              <KV
-                label="Tax receipt"
-                value="Emailed to the donor with this date"
-              />
-            </>
+            <KV
+              label="Tax receipt"
+              value="Emailed to the donor with this date"
+            />
           )}
         </RecordSection>
 

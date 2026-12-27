@@ -18,7 +18,7 @@ import { doc_args } from "$/__tests__/fixtures/route-args";
 import { list_donations } from "$/connector/reads";
 import { db } from "$/pg/db";
 import { npo_donations } from "$/pg/queries/dist";
-import { user_donations_page } from "$/pg/queries/donation";
+import { donation_get, user_donations_page } from "$/pg/queries/donation";
 import { held_money } from "$/pg/queries/held-money";
 import { user } from "$/pg/schema/auth";
 import { bal_txs } from "$/pg/schema/bal-tx";
@@ -301,6 +301,10 @@ type Fields = {
   for_donation_id?: string;
   /** the pledge the money settles; `received_on` has no default beside it */
   pledge_id?: string;
+  /** a stock gift's; default to 10 shares of ACME received today */
+  stock_name?: string;
+  stock_ticker?: string;
+  stock_shares?: string;
   /** a bank gift's; default to today and no receipt, dropped when null */
   received_on?: string | null;
   receipt_to?: string | null;
@@ -332,6 +336,15 @@ function settle(f: Fields) {
     const today = new Date().toISOString().slice(0, 10);
     if (f.received_on !== null) body.set("received_on", f.received_on ?? today);
     if (f.receipt_to !== null) body.set("receipt_to", f.receipt_to ?? "none");
+  }
+  if (f.from === "stocks") {
+    body.set("stock_name", f.stock_name ?? "ACME Corporation");
+    body.set("stock_ticker", f.stock_ticker ?? "ACME");
+    body.set("stock_shares", f.stock_shares ?? "10");
+    if (f.received_on !== null) {
+      const today = new Date().toISOString().slice(0, 10);
+      body.set("received_on", f.received_on ?? today);
+    }
   }
   if (f.pledge_id) {
     body.set("pledge_id", f.pledge_id);
@@ -1520,6 +1533,40 @@ describe("settlement create — fees on a manual settlement", () => {
   });
 });
 
+describe("settlement create — the shares of a stock gift", () => {
+  test("are kept with the day they arrived, for the donor's receipt", async () => {
+    const res = await settle({
+      from: "stocks",
+      stock_name: " Acme Corp ",
+      stock_ticker: " acme ",
+      stock_shares: "10.5",
+      received_on: "2026-11-30",
+    });
+
+    expect(res).toEqual({ ok: true });
+    const [row] = await dons();
+    expect(await donation_get(row!.id)).toMatchObject({
+      created_at: expect.stringMatching(/^2026-11-30/),
+      stock: { name: "Acme Corp", ticker: "ACME", shares: 10.5 },
+    });
+  });
+
+  test.each([
+    ["no company", { stock_name: " " }, /company/],
+    ["no ticker", { stock_ticker: " " }, /ticker/i],
+    ["a ticker with a space in it", { stock_ticker: "AC ME" }, /ticker/i],
+    ["no shares", { stock_shares: "" }, /shares/i],
+    ["zero shares", { stock_shares: "0.0" }, /shares/i],
+    ["no received date", { received_on: null }, /date/],
+  ])("%s is refused, and writes nothing", async (_, fields, error) => {
+    expect(await settle({ from: "stocks", ...fields })).toEqual({
+      ok: false,
+      error: expect.stringMatching(error),
+    });
+    expect(await dons()).toEqual([]);
+  });
+});
+
 describe("settlement create — a stock or IRA pledge arrives", () => {
   const NO_PARTS: IPartnerAmount = {
     gift: 0,
@@ -1715,6 +1762,38 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     expect(html).toContain(`href="${gift_url}"`);
     expect(html).not.toContain(`/donations/${pledge_id}`);
   });
+
+  test("a stock pledge's receipt names the shares that arrived, not the pledged ones", async () => {
+    const pledge_id = await seed_pledge("stock");
+    await settle({
+      from: "stocks",
+      pledge_id,
+      stock_shares: "9.5",
+      received_on: "2026-11-30",
+    });
+
+    const stock = { name: "ACME Corporation", ticker: "ACME", shares: 9.5 };
+    expect(enqueued("don-sttl-receipt")[0]!.payload.stock).toEqual(stock);
+    // the donor's copy reads the donation again
+    expect((await donation_get(pledge_id))!.stock).toEqual(stock);
+  });
+
+  test.each([
+    ["stock", "cheque", "Stocks"],
+    ["ira_qcd", "stocks", "Cheque"],
+  ] as const)(
+    "a %s pledge recorded as %s is sent to the other method, before and after the preview",
+    async (method, from, right) => {
+      const input = { from, net: "50", pledge_id: await seed_pledge(method) };
+      const { error } = await preview(input);
+      expect(error).toContain(`Set the method to ${right}.`);
+      expect(await settle({ ...input, received_on: "2026-11-30" })).toEqual({
+        ok: false,
+        error,
+      });
+      expect(await dist_rows()).toHaveLength(0);
+    }
+  );
 
   test("a second settlement of the same pledge is refused and adds nothing", async () => {
     const pledge_id = await seed_pledge("stock");

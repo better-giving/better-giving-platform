@@ -340,7 +340,56 @@ describe("settlement create — source-specific fields", () => {
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByLabelText("Reference / Grant ID"))
-      .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
+      .toHaveAttribute("placeholder", "e.g. Schwab transfer #123");
+  });
+
+  test("a stock gift asks for its shares and the day they came, shows them to confirm, and sends them", async () => {
+    const { Stub, posted } = setup({ fail_first_500: false });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await expect
+      .element(screen.getByRole("heading", { name: "New settlement" }))
+      .toBeVisible();
+    expect(screen.getByLabelText("Shares received").query()).toBeNull();
+
+    await choose_method(screen, "Stocks");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("Schwab #7");
+    press(screen, "Preview");
+    for (const missing of [
+      "Enter the company name.",
+      "Enter the ticker.",
+      "Enter the number of shares.",
+      "Enter the date the gift was received.",
+    ]) {
+      await expect.element(screen.getByText(missing)).toBeVisible();
+    }
+
+    await screen.getByLabelText("Company").fill(" ACME Corp ");
+    await screen.getByLabelText("Ticker").fill("acme");
+    await screen.getByLabelText("Shares received").fill("10.5");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByText("10.5 shares of ACME Corp (ACME)"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted).toMatchObject([
+      {
+        from: "stocks",
+        stock_name: "ACME Corp",
+        stock_ticker: "ACME",
+        stock_shares: "10.5",
+        received_on: "2026-11-30",
+      },
+    ]);
   });
 
   test("before any pledge was made, a cheque or a stock gift is asked for none", async () => {
@@ -374,13 +423,10 @@ describe("settlement create — source-specific fields", () => {
     await expect
       .element(screen.getByLabelText("Pledge donation ID"))
       .toBeVisible();
-    await choose_method(screen, "Stocks");
-    await expect
-      .element(screen.getByText("Date received"))
-      .not.toBeInTheDocument();
+    expect(screen.getByText("Date received").query()).toBeNull();
     await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
     await screen.getByLabelText("Net amount (USD)").fill("1234.50");
-    await screen.getByLabelText("Reference / Grant ID").fill("ACME 10 shares");
+    await screen.getByLabelText("Reference / Grant ID").fill("Check #7");
 
     press(screen, "Preview");
     await expect
@@ -395,6 +441,7 @@ describe("settlement create — source-specific fields", () => {
     await expect.element(screen.getByText("ada@example.org")).toBeVisible();
     await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
     expect(preview_params.at(-1)).toMatchObject({
+      from: "cheque",
       net: "1234.50",
       pledge_id: "pledge-1",
     });
@@ -403,7 +450,7 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByRole("heading", { name: "Settlement created" }))
       .toBeVisible();
     expect(posted).toMatchObject([
-      { from: "stocks", pledge_id: "pledge-1", received_on: "2026-11-30" },
+      { from: "cheque", pledge_id: "pledge-1", received_on: "2026-11-30" },
     ]);
     await expect
       .element(screen.getByText("Settlement for $1,234.50 to Test NPO"))

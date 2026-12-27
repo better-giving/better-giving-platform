@@ -46,6 +46,9 @@ const defaults: IFormValues = {
   gross_manual: false,
   incoming_fee: "",
   received_on: "",
+  stock_name: "",
+  stock_ticker: "",
+  stock_shares: "",
   receipt_to: "",
   reference: "",
   for_donation_id: "",
@@ -84,6 +87,12 @@ const confirm_body = (form: IFormValues): Record<string, string> => {
     reference: form.reference,
     for_donation_id: form.for_donation_id,
     ...(pledge_id && { pledge_id, received_on: form.received_on }),
+    ...(form.from === "stocks" && {
+      received_on: form.received_on,
+      stock_name: form.stock_name,
+      stock_ticker: form.stock_ticker,
+      stock_shares: form.stock_shares,
+    }),
   };
 };
 type IConfirmBody = ReturnType<typeof confirm_body>;
@@ -216,7 +225,10 @@ function Content({
       params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
       const pledge_id = pledge_of(next_form);
-      if (pledge_id) params.set("pledge_id", pledge_id);
+      if (pledge_id) {
+        params.set("from", next_form.from);
+        params.set("pledge_id", pledge_id);
+      }
     }
     awaiting_preview.current = true;
     preview_fetcher.load(`?${params}`);
