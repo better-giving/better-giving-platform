@@ -189,7 +189,8 @@ function Jsx(d: IData) {
       <SectionHeading under_rule={messages.length === 0}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </SectionHeading>
-      <KeyValues margin="0">
+      {/* the gift's line is a group of its own, also with no heading over it */}
+      <KeyValues margin={n_grants > 0 ? "0" : "0 0 20px"}>
         <KeyValue label="Nonprofit" value={APP_NAME} />
         <KeyValue label="Full name" value={d.from.full_name} />
         {d.from.address && <KeyValue label="Address" value={d.from.address} />}
