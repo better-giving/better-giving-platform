@@ -6,7 +6,7 @@ import { cancelled_note } from "#/components/cancelled-note";
 import { Money } from "#/components/money";
 import { app_name } from "@/constants/env";
 import { is_cancelled_duplicate } from "@/donations";
-import { toPP } from "@/helpers/date";
+import { to_utc_day } from "@/helpers/date";
 import { humanize } from "@/helpers/decimal";
 import type { ISub } from "@/subscriptions";
 import type { ISubDist } from "$/pg/queries/subscription";
@@ -108,7 +108,7 @@ export function GiftsTable({ dists, subs }: IProps) {
           return (
             <tr key={d.id}>
               <td className="w-px whitespace-nowrap pr-0">
-                {toPP(d.sttl_date ?? d.date_created)}
+                {to_utc_day(d.sttl_date ?? d.date_created)}
               </td>
               <td className="w-px whitespace-nowrap px-1 border-l-0">
                 {m && (

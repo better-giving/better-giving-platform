@@ -445,6 +445,7 @@ describe("my donations — Export CSV", () => {
       via: "stocks",
       amount_base: 0,
     });
+    await seed_donation(npo.id, 2, { status: "intent" });
     const files = catch_downloads();
 
     const screen = await render_donations();
@@ -452,7 +453,10 @@ describe("my donations — Export CSV", () => {
     await screen.getByRole("button", { name: "Export", exact: true }).click();
 
     await vi.waitFor(() => expect(files).toHaveLength(1));
-    expect(csv_of(files[0]).rows[0]).toContain(",USD,,,");
+    const { rows } = csv_of(files[0]);
+    // awaiting payment too, but priced
+    expect(rows[0]).toContain(",USD,12,12,");
+    expect(rows[1]).toContain(",USD,,,");
   });
 
   it("saves only the gifts under the status filter", async () => {

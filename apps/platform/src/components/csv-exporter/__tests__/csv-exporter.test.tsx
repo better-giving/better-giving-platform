@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
@@ -71,6 +71,17 @@ async function open_export(statuses?: string[]) {
   };
 }
 
+type TDialog = Awaited<ReturnType<typeof open_export>>["dialog"];
+/** an error on the dates: under the field, and in what is read out */
+const shows_error = async (dialog: TDialog, error: string) => {
+  await expect.element(dialog.getByText(error).first()).toBeVisible();
+  await expect
+    .element(dialog.getByRole("status").filter({ hasText: error }))
+    .toBeInTheDocument();
+};
+/** the user is done with the date and takes a while to reach Export */
+const pause = () => new Promise((r) => setTimeout(r, 400));
+
 const RANGE_ERROR = "The end date must be on or after the start date.";
 const FAILED = "We couldn't export the CSV.";
 
@@ -116,6 +127,47 @@ describe("Export CSV", () => {
     expect(asked.pop()).toBe("?date_end=2026-12-31");
   });
 
+  test("Enter right after a one-digit day exports the date as it is then shown", async () => {
+    const asked = serve(rows(ITEMS));
+    const { start_month } = await open_export();
+    await type_digits("01152026");
+    await start_month.click();
+    await userEvent.keyboard("{ArrowRight}");
+    await type_digits("2");
+
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() => expect(asked).toEqual(["?date_start=2026-01-02"]));
+  });
+
+  test("day 31 in a month of 30 exports the last day, as shown", async () => {
+    const asked = serve(rows(ITEMS));
+    const { dialog, end_month, submit } = await open_export();
+    await end_month.click();
+    await type_digits("04302026");
+    const day = dialog.getByRole("spinbutton", { name: /day/i }).last();
+    await day.click();
+    await type_digits("31");
+    await expect.element(day).toHaveTextContent("30");
+
+    await submit.click();
+
+    await vi.waitFor(() => expect(asked).toEqual(["?date_end=2026-04-30"]));
+  });
+
+  test("Enter on the calendar's button opens the calendar and exports nothing", async () => {
+    const asked = serve(rows(ITEMS));
+    const { dialog } = await open_export();
+    const calendar = dialog.getByRole("button", { name: "Choose dates" });
+    (calendar.element() as HTMLElement).focus();
+    await expect.element(calendar).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+
+    await expect.element(page.getByRole("grid").first()).toBeVisible();
+    expect(asked).toEqual([]);
+  });
+
   test("shows the statuses its href narrows the file to", async () => {
     const asked = serve(rows(ITEMS));
     const files = catch_downloads();
@@ -145,10 +197,11 @@ describe("dates an export is refused for", () => {
     const files = catch_downloads();
     const { dialog, submit } = await open_export();
     await type_digits(keys);
+    await pause();
 
     await submit.click();
 
-    await expect.element(dialog.getByText(error)).toBeVisible();
+    await shows_error(dialog, error);
     // focus is on what is left to type
     expect(document.activeElement?.getAttribute("role")).toBe("spinbutton");
     expect(document.activeElement?.getAttribute("aria-label")).toMatch(/year/i);
@@ -163,15 +216,11 @@ describe("dates an export is refused for", () => {
     await end_month.click();
     await type_digits("12");
     await submit.click();
-    await expect
-      .element(dialog.getByText("Finish both dates, or clear them."))
-      .toBeVisible();
+    await shows_error(dialog, "Finish both dates, or clear them.");
 
     await end_month.click();
     await userEvent.keyboard("{Backspace}{Backspace}");
-    await expect
-      .element(dialog.getByText("Finish the start date, or clear it."))
-      .toBeVisible();
+    await shows_error(dialog, "Finish the start date, or clear it.");
     await start_month.click();
     await type_digits("01012026");
     await expect.element(dialog.getByText(/^Finish/)).not.toBeInTheDocument();
@@ -186,8 +235,9 @@ describe("dates an export is refused for", () => {
     await type_digits("1231202601012026");
     // not judged before Export
     expect(dialog.getByText(RANGE_ERROR).query()).toBeNull();
+    await pause();
     await submit.click();
-    await expect.element(dialog.getByText(RANGE_ERROR)).toBeVisible();
+    await shows_error(dialog, RANGE_ERROR);
     await expect.element(end_month).toHaveFocus();
     expect(asked).toEqual([]);
 
@@ -197,6 +247,36 @@ describe("dates an export is refused for", () => {
     await vi.waitFor(() =>
       expect(asked).toEqual(["?date_start=2026-12-31&date_end=2026-12-31"])
     );
+  });
+});
+
+describe("on a touch screen", () => {
+  beforeEach(() => {
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query === "(pointer: fine)"
+        ? ({ matches: false } as MediaQueryList)
+        : real(query)
+    );
+    return () => vi.restoreAllMocks();
+  });
+
+  test("no date is focused, on opening or for its error: that brings the keyboard up", async () => {
+    serve(rows(ITEMS));
+    const screen = await render(
+      <CsvExporter href="/rows" headers={headers} filename="testfile.csv" />
+    );
+    await screen.getByRole("button", { name: "Export CSV" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Export CSV" });
+    await expect.element(dialog.getByRole("heading")).toHaveFocus();
+
+    await dialog.getByRole("spinbutton").first().click();
+    await type_digits("01");
+    const submit = dialog.getByRole("button", { name: "Export" });
+    await submit.click();
+
+    await shows_error(dialog, "Finish the start date, or clear it.");
+    await expect.element(submit).toHaveFocus();
   });
 });
 

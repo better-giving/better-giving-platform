@@ -16,18 +16,19 @@ const SEGMENT = "[role=spinbutton]";
 export const is_segment = (x: EventTarget) =>
   x instanceof Element && x.matches(SEGMENT);
 
-/** both dates as a `DateRangeField` inside `root` shows them. the field reports
- *  a part-typed date as an empty one, and reports a frame late: this tells the
- *  two apart, as of now. */
+/** both dates as a `DateRangeField` inside `root` shows them. what the field
+ *  reports differs: a part-typed date is an empty one, day 31 typed in april is
+ *  `04-31` though it shows 04/30, and each report comes a frame late. */
 export function typed_dates(root: HTMLElement): [ITyped, ITyped] {
   const groups = root.querySelectorAll('[data-part="segment-group"]');
   const read = (side: Side, index: number): ITyped => {
-    const value =
-      root.querySelector<HTMLInputElement>(`input[name=${side}_date]`)?.value ??
-      "";
     const segments = [
       ...(groups[index]?.querySelectorAll<HTMLElement>(SEGMENT) ?? []),
     ];
+    const text = (type: string) =>
+      segments.find((s) => s.dataset.type === type)?.textContent ?? "";
+    const typed = `${text("year")}-${text("month")}-${text("day")}`;
+    const value = /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : "";
     const empty = segments.filter((s) =>
       s.hasAttribute("data-placeholder-shown")
     );

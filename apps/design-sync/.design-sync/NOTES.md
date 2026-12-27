@@ -272,7 +272,7 @@ fallback.
 - **The capture harness pins the clock to 2024-05-15** (`page.clock.setFixedTime` in
   `.ds-sync/package-capture.mjs`). `DateField` with `minToday`/`maxToday` silently clamps its value
   segment-by-segment to that date, and `DateRangeField`, whose `max_today` defaults to true, draws
-  a later date as invalid. It looks like a wrong card, not an error. Preview
+  a later date as invalid. Either way the card is wrong and nothing fails. Preview
   dates for those two components are chosen to respect the fixed clock, which is why they don't
   carry the brand's usual `Nov 14, 2025` sample. Bump the fixed time if you need current dates;
   don't remove it (it's there for determinism).

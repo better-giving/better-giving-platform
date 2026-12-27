@@ -34,7 +34,9 @@ export function Table({
         <thead>
           <tr>
             <th>Date</th>
-            <th>
+            {/* named here, or the filter's button becomes part of the column's
+                name */}
+            <th abbr="Status" aria-label="Status">
               <span className="inline-flex items-center gap-1">
                 Status
                 {status_filter}

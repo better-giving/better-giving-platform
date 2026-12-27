@@ -118,7 +118,7 @@ describe("DateRangeField max_today", () => {
 
   // a server render has no viewer zone, so the upper bound is the date in UTC+14,
   // the earliest-arriving today on earth. at 10:30Z that is already 03-15 while
-  // UTC+13 is still 03-14, so only the +14 fallback keeps 03-15.
+  // UTC+13 is still 03-14, so only the +14 fallback keeps 03-15 valid.
   test.each([
     { day: "2026-03-15", max_today: true, invalid: false },
     { day: "2026-03-16", max_today: true, invalid: true },

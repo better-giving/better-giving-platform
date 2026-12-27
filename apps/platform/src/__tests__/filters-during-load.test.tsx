@@ -130,13 +130,18 @@ interface IChoice {
   shows: (s: TScreen, option: string) => Promise<unknown>;
 }
 
-const native_select: IChoice = {
-  pick: (s, option) =>
-    s.getByLabelText("Filter by status").selectOptions(option),
+/** ticks in the list under a column's header, which stays open between them */
+const column_filter: IChoice = {
+  pick: async (s, option) => {
+    const box = s.getByRole("menuitemcheckbox", { name: option, exact: true });
+    if (!box.query())
+      await s.getByRole("button", { name: /^Status filter/ }).click();
+    await box.click();
+  },
   shows: (s, option) =>
     expect
-      .element(s.getByLabelText("Filter by status"))
-      .toHaveDisplayValue(option),
+      .element(s.getByRole("button", { name: `Status filter: ${option}` }))
+      .toBeInTheDocument(),
 };
 const menu: IChoice = {
   pick: async (s, option) => {
@@ -167,7 +172,7 @@ describe("a table filter while the list is still loading", () => {
     [
       "donor donations status",
       DonorDonations,
-      native_select,
+      column_filter,
       {
         first: "Refunded",
         second: "Failed",

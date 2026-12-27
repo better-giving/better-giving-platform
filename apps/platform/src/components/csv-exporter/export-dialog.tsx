@@ -86,7 +86,9 @@ export function ExportDialog({
     set_unfinished(part_typed.map((d) => d.side));
     if (date_error([], from.value, to.value) || part_typed.length > 0) {
       const at = part_typed[0]?.unfinished ?? to.first;
-      if (fine_pointer()) at?.focus();
+      // a date segment's own `focus()` can be dropped while focus is on
+      // Export: see `guard_segment_focus`
+      if (at && fine_pointer()) HTMLElement.prototype.focus.call(at);
       return;
     }
 
@@ -166,7 +168,9 @@ export function ExportDialog({
             if (e.key !== "Enter" || !is_segment(e.target)) return;
             e.preventDefault();
             export_button.current?.focus();
-            export_csv();
+            // the date takes a one-digit month or day as whole once focus has
+            // left it, and shows it a render later
+            requestAnimationFrame(() => export_csv());
           }}
           onKeyUp={recheck}
         >
@@ -187,6 +191,10 @@ export function ExportDialog({
           />
         </div>
       </div>
+      {/* the date field shows its error but does not announce it */}
+      <p role="status" className="sr-only">
+        {error}
+      </p>
       <BlockNote
         id={failed_id}
         tone="error"

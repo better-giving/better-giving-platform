@@ -133,7 +133,7 @@ afterAll(async () => {
 
 const twelve = Array.from({ length: 12 }, (_, i) => `don-${i + 1}`).sort();
 
-/** takes in every seeded gift */
+/** takes in every gift seeded above */
 const DATES = "?date_start=2026-01-01&date_end=2026-12-31";
 
 describe("the nonprofit's donations export", () => {
