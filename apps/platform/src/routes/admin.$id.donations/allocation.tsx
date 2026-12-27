@@ -34,9 +34,9 @@ export function AllocationDonut({ allocation, classes }: Props) {
   );
 }
 
-/** the donut with its word, for a page too narrow to show the table's heading.
- *  a `Link`: `Button`'s link form takes neither `replace` nor
- *  `preventScrollReset` */
+/** the donut with its word, for a page too narrow to show the table's
+ *  allocation column at once. a `Link`: `Button`'s link form takes neither
+ *  `replace` nor `preventScrollReset` */
 export function AllocationButton({ allocation, classes = "" }: Props) {
   return (
     <Link

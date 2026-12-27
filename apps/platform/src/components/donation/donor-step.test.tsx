@@ -89,10 +89,12 @@ describe("DonorStep: address required", () => {
     // submit with empty address — validation errors
     await screen.getByRole("button", { name: /continue/i }).click();
     expect(on_change).not.toHaveBeenCalled();
-    await vi.waitFor(() => {
-      const errors = screen.container.querySelectorAll('[data-error="true"]');
-      expect(errors.length).toBeGreaterThan(0);
-    });
+    await expect
+      .element(screen.getByLabelText(/street/i))
+      .toHaveAccessibleDescription("required");
+    await expect
+      .element(screen.getByRole("combobox", { name: /country/i }))
+      .toHaveAccessibleDescription("required");
 
     // fill address fields
     await screen.getByLabelText(/street/i).fill("123 Main St");

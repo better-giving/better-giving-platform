@@ -387,6 +387,13 @@ export function SettleForm({
                 required={!from_gift && !from_pledge}
                 value={npo_field.value}
                 on_change={npo_field.onChange}
+                error={
+                  // an id below makes this optional, but its error stays until the
+                  // next submit
+                  from_gift || from_pledge
+                    ? undefined
+                    : legacy_errors.npo?.message
+                }
               />
               {from_gift && (
                 <p className="text-gray-11 text-sm mt-1">
@@ -397,11 +404,6 @@ export function SettleForm({
               {from_pledge && (
                 <p className="text-gray-11 text-sm mt-1">
                   The pledge below decides the nonprofit and the donor.
-                </p>
-              )}
-              {legacy_errors.npo && (
-                <p className="field-err text-destructive-subtle-fg mt-1">
-                  {legacy_errors.npo.message}
                 </p>
               )}
             </div>
@@ -564,12 +566,8 @@ export function SettleForm({
                       on_clear_preview_error?.();
                       set_bank_errors((prev) => ({ ...prev, npo: undefined }));
                     }}
+                    error={bank_errors.npo}
                   />
-                  {bank_errors.npo && (
-                    <p className="field-err text-destructive-subtle-fg mt-1">
-                      {bank_errors.npo}
-                    </p>
-                  )}
                 </div>
               </div>
 
