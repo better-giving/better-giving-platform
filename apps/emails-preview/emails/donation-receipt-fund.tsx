@@ -6,7 +6,7 @@ const { node } = donation_receipt.template({
   base_url: "https://better.giving",
   id: "TXN-2025-004871",
   date: "December 17, 2025",
-  amount: usd(170.12),
+  amount: usd(155.12),
   to_name: "Clean Water for East Africa Fund",
   is_fund: true,
   from: {
@@ -22,7 +22,6 @@ const { node } = donation_receipt.template({
       name: "Clean Water for East Africa Fund",
       amount: usd(150),
     },
-    { kind: "tip", name: "Better Giving", amount: usd(15) },
     { kind: "fee", name: "Better Giving", amount: usd(5.12) },
   ],
 });

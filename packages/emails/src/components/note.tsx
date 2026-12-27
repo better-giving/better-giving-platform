@@ -11,7 +11,7 @@ export function Note({ children }: INote) {
   return <div style={{ ...note_text, marginBottom: 4 }}>{children}</div>;
 }
 
-export const note_text: CSSProperties = {
+const note_text: CSSProperties = {
   marginTop: 2,
   fontSize: 12,
   lineHeight: "16px",
