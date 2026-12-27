@@ -3,6 +3,7 @@ import { mint_key } from "$/partner/keys";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { donations } from "$/pg/schema/donation";
 import {
+  type IPartnerAmount,
   partner_events,
   partner_payments,
   partner_recurring,
@@ -12,11 +13,18 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 type Db = TestDb["db"];
 
 /** a partner site's tenant for `npo_id` and its payment for `donation_id`:
- * what makes the donation a partner's, so its changes write events. the
- * parts sum to $100.00 */
+ * what makes the donation a partner's, so its changes write events. by
+ * default the parts sum to $100.00 */
 export async function seed_partner(
   db: Db,
-  p: { npo_id: number; donation_id: string; gift_id?: string }
+  p: {
+    npo_id: number;
+    donation_id: string;
+    gift_id?: string;
+    method?: string;
+    currency?: string;
+    amount?: IPartnerAmount;
+  }
 ) {
   await mint_key(db as unknown as DbOrTx, {
     npo_id: p.npo_id,
@@ -26,9 +34,9 @@ export async function seed_partner(
     npo_id: p.npo_id,
     gift_id: p.gift_id ?? `gift-${p.donation_id}`,
     fingerprint: "fp",
-    method: "card",
-    currency: "USD",
-    amount: {
+    method: p.method ?? "card",
+    currency: p.currency ?? "USD",
+    amount: p.amount ?? {
       gift: 9000,
       gift_fee_cover: 500,
       contribution: 400,

@@ -23,12 +23,16 @@ import { donations } from "../pg/schema/donation";
 import { partner_events, partner_payments } from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
-import { emit_dispute_close, emit_share_event } from "../refund/partner-events";
-import { emit_event, push_events, REBUILD_MS } from "./events";
+import {
+  emit_dispute_close,
+  emit_refund_failed,
+} from "../refund/partner-events";
+import { emit_event, push_events, REBUILD_MS, revised_part } from "./events";
 import {
   emit_payment_event,
   emit_payout_returned,
   emit_payout_settled,
+  emit_reversal_event,
 } from "./payment-events";
 import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 
@@ -290,14 +294,14 @@ async function refunds(db: DbOrTx): Promise<IMsg[]> {
     // as a refund the failure has already undone
     const [now] = await refund_rows(tx, r);
     if (!now) return [];
-    const active = now.status === "active";
-    return emit_share_event(tx, {
+    if (now.status !== "active") return emit_refund_failed(tx, now);
+    return emit_reversal_event(tx, {
       donation_id: now.donation_id,
-      type: active ? "payment.refunded" : "payment.refund_failed",
-      kind: active ? "refund" : "refund_failed",
+      type: "payment.refunded",
+      kind: "refund",
       ref: now.ref,
       share: now.share,
-      ...(active && now.refunded_at ? { occurred_at: now.refunded_at } : {}),
+      ...(now.refunded_at ? { occurred_at: now.refunded_at } : {}),
     });
   });
 }
@@ -387,7 +391,7 @@ async function disputes(db: DbOrTx): Promise<IMsg[]> {
   const opened = await per_gift(db, await opened_rows(db), async (tx, d0) => {
     const [d] = await opened_rows(tx, d0.id);
     if (!d) return [];
-    return emit_share_event(tx, {
+    return emit_reversal_event(tx, {
       donation_id: d.donation_id,
       type: "payment.disputed",
       kind: "dispute_opened",
@@ -633,6 +637,6 @@ export async function availability_recover(
     npo_id,
     type: "availability.changed",
     dedupe_key: key,
-    data: body,
+    data: revised_part(body),
   });
 }

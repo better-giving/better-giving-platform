@@ -16,7 +16,7 @@ import { enqueue } from "$/kit/queue";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
-import { recurring_charged } from "$/partner/recurring";
+import { collection_upusd, recurring_charged } from "$/partner/recurring";
 import { db } from "$/pg/db";
 import {
   donation_by_sttl_id,
@@ -158,6 +158,7 @@ export async function handle_intent_succeeded({
               from_stripe_amount(intent.amount_received, intent.currency),
               prior.currency
             ),
+            upusd: await collection_upusd(tx, prior),
             settlement: { ...settlement, date: inv_ctx.date },
             subs_id: inv_ctx.subs_id,
             via,

@@ -17,6 +17,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import type { DbOrTx } from "$/pg/queries/helpers";
@@ -129,6 +130,7 @@ const {
   donation_settlements,
   donations,
 } = await import("$/pg/schema/donation");
+const { currency_rates } = await import("$/pg/schema/country");
 const { npos } = await import("$/pg/schema/npo");
 const { user } = await import("$/pg/schema/auth");
 const { campaign_members, campaigns } = await import("$/pg/schema/campaign");
@@ -484,6 +486,36 @@ beforeEach(async () => {
 });
 
 describe("PAYMENT.CAPTURE.COMPLETED", () => {
+  it("settles a capture in yen at the dollars paypal exchanged it for", async () => {
+    await seed_donation({
+      currency: "JPY",
+      upusd: 150,
+      amount: { base: 10_000, tip: 0, fee_allowance: 0 },
+    });
+    const yen = (value: string) => ({ value, currency_code: "JPY" });
+
+    await deliver_capture({
+      ...capture_copy(),
+      amount: yen("10000"),
+      seller_receivable_breakdown: {
+        gross_amount: yen("10000"),
+        paypal_fee: yen("490"),
+        net_amount: yen("9510"),
+        receivable_amount: { value: "63.40", currency_code: "USD" },
+        exchange_rate: {
+          value: "0.0066666667",
+          source_currency: "JPY",
+          target_currency: "USD",
+        },
+      },
+    });
+
+    const { settlement } = (await donation_get(ORDER_ID))!;
+    expect(settlement!.currency).toBe("USD");
+    expect(settlement!.net).toBeCloseTo(63.4, 4);
+    expect(settlement!.fee).toBeCloseTo(3.2667, 4);
+  });
+
   it("settles one capture once when two deliveries race", async () => {
     await seed_donation();
 
@@ -2112,6 +2144,60 @@ describe("refunds and reversals", () => {
       expect((await donation_get(ORDER_ID))?.status).toBe("refunded_loss");
     });
 
+    it.each(["capture", "sale"] as const)(
+      "tells a partner site the $60 that completes a %s, not the whole gift again",
+      async (charge) => {
+        await grant_paid(charge);
+        await seed_partner(db(), { npo_id, donation_id: ORDER_ID });
+        const refund = (id: string, value: string, total: string) =>
+          charge === "capture"
+            ? refund_ev(id, value, total)
+            : {
+                ...sale_refund_ev(),
+                id: `WH-${id}`,
+                resource: {
+                  ...sale_refund_ev().resource,
+                  id,
+                  amount: { total: value, currency: "USD" },
+                },
+              };
+        const charge_is = (whole: boolean) => {
+          paypal_capture_is(whole ? "REFUNDED" : "PARTIALLY_REFUNDED");
+          get_sale_mock.mockResolvedValue({
+            ...sale_copy(),
+            state: whole ? "refunded" : "partially_refunded",
+          });
+        };
+
+        charge_is(false);
+        await deliver(refund("REF-40", "40.00", "40.00"));
+        charge_is(true);
+        await deliver(refund("REF-60", "60.00", "100.00"));
+
+        const events = await events_of(db(), npo_id);
+        expect(events.map((e) => [e.type, e.data.amount])).toEqual([
+          [
+            "payment.refunded",
+            {
+              gift: 3600,
+              gift_fee_cover: 200,
+              contribution: 160,
+              contribution_fee_cover: 40,
+            },
+          ],
+          [
+            "payment.refunded",
+            {
+              gift: 5400,
+              gift_fee_cover: 300,
+              contribution: 240,
+              contribution_fee_cover: 60,
+            },
+          ],
+        ]);
+      }
+    );
+
     it("records a redelivered partial refund once, its notice under one key", async () => {
       await grant_paid();
       paypal_capture_is("PARTIALLY_REFUNDED");
@@ -2620,6 +2706,81 @@ describe("subscription lifecycle", () => {
         id: rec_id,
         state: "active",
         latest_payment_id: second.payment.id,
+      });
+    });
+
+    it("a collection in yen takes the rate of its own charge, and is told in yen", async () => {
+      await seed_donation({
+        frequency: "monthly",
+        amount: { base: 9000, tip: 400, fee_allowance: 600 },
+      });
+      await db()
+        .update(donations)
+        .set({ currency: "JPY", upusd: 161.87489999 })
+        .where(eq(donations.id, ORDER_ID));
+      await seed_rec();
+      await db().update(partner_payments).set({ currency: "JPY" });
+      await db()
+        .insert(currency_rates)
+        .values({ base_currency: "USD", rates: { USD: 1, JPY: 150 } });
+      onTestFinished(async () => {
+        await db().delete(currency_rates);
+      });
+      const yen = {
+        transaction_fee: { value: "490" },
+        amount: { total: "10000", currency: "JPY" },
+        receivable_amount: { value: "63.40", currency: "USD" },
+        exchange_rate: "0.0066666667",
+      };
+      get_sale_mock.mockResolvedValue({ ...sale_copy(), ...yen });
+      await deliver(sale_ev());
+      get_sale_mock.mockResolvedValue({
+        ...sale_copy(),
+        ...yen,
+        id: "sale-2",
+      });
+      await deliver({
+        ...sale_ev(),
+        id: "WH-SALE-2",
+        resource: { id: "sale-2", billing_agreement_id: SUBS_ID },
+      });
+
+      const [first, second] = (await events_of(db(), npo_id)).map(
+        (e) => e.data as any
+      );
+      const amount = {
+        gift: 9000,
+        gift_fee_cover: 500,
+        contribution: 400,
+        contribution_fee_cover: 100,
+      };
+      expect(first.payment).toMatchObject({
+        amount,
+        usd_per_unit: "0.00617760999427197",
+      });
+      expect(second.payment).toMatchObject({
+        amount,
+        currency: "JPY",
+        usd_per_unit: "0.00666666666666667",
+        amount_usd: {
+          gift: 6000,
+          gift_fee_cover: 333,
+          contribution: 267,
+          contribution_fee_cover: 67,
+        },
+      });
+      // settled at what paypal's own exchange came to
+      const charged = (await donation_get(second.payment.id))!;
+      expect(charged.upusd).toBe(150);
+      expect(charged.settlement).toMatchObject({ net: 63.4, currency: "USD" });
+      expect(charged.settlement!.fee).toBeCloseTo(3.2667, 4);
+      expect(enqueue_mock.mock.calls.at(-1)![0]).toMatchObject({
+        id: "don-sttl-dist",
+        payload: {
+          id: second.payment.id,
+          upusd: 150,
+          settlement: { net: 63.4 },
+        },
       });
     });
 

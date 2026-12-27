@@ -185,6 +185,13 @@ describe("POST /payments, a pledge", () => {
     const answer = await res.json();
     expect(answer).toEqual({
       id: expect.any(String),
+      amount_usd: {
+        gift: 0,
+        gift_fee_cover: 0,
+        contribution: 0,
+        contribution_fee_cover: 0,
+      },
+      usd_per_unit: "1",
       client: { provider: "pledge", token: answer.id },
       transfer: {
         // no campaign and no `reference`: the nonprofit's name

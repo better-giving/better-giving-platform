@@ -53,7 +53,8 @@ const send_email = vi.hoisted(() =>
   vi.fn(async (_mail: { to: string[] }) => ({ id: "mail-1" }))
 );
 vi.mock("$/email", () => ({ send_email_or_throw: send_email }));
-vi.mock("$/unit-per-usd", () => ({ unit_per_usd: async () => 1 }));
+const upusd = vi.hoisted(() => vi.fn(async (_: string) => 1));
+vi.mock("$/unit-per-usd", () => ({ unit_per_usd: upusd }));
 vi.mock("$/donation-intents/stripe/customer-with-currency", () => ({
   customer_with_currency,
 }));
@@ -73,6 +74,8 @@ const { partner_keys, partner_payments, partner_tenants } =
   await import("$/pg/schema/partner");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
+const { config, currency_rates } = await import("$/pg/schema/country");
+const { save_stripe_currencies } = await import("$/partner/currencies");
 const { mint_key } = await import("$/partner/keys");
 const { events_of } = await import("$/__tests__/fixtures/partner");
 const { DONOR_IP_QUOTA, fingerprint_of } = await import("../partner/payments");
@@ -189,6 +192,8 @@ describe("POST /api/partner/v1/payments", () => {
       const answer = await res.json();
       expect(answer).toEqual({
         id: expect.any(String),
+        amount_usd: body().amount,
+        usd_per_unit: "1",
         client: { provider: "stripe", token: "pi_1_secret_x" },
       });
       // the sum as sent: 5000 + 150 + 750 + 30 cents
@@ -208,6 +213,8 @@ describe("POST /api/partner/v1/payments", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
         id: expect.any(String),
+        amount_usd: body().amount,
+        usd_per_unit: "1",
         client: { provider: "paypal", token: "ORDER-1" },
       });
       expect(create_order).toHaveBeenCalledTimes(1);
@@ -386,7 +393,7 @@ describe("POST /api/partner/v1/payments", () => {
 
     const [row] = await db().select().from(partner_payments);
     expect(row!.donation_id).toBe(winner.id);
-    expect(row!.response).toEqual(winner);
+    expect(row!.response).toEqual({ id: winner.id, client: winner.client });
     // the loser's failure must not close the donation the winner is using
     const [don] = await db()
       .select()
@@ -1464,6 +1471,56 @@ describe("POST /api/partner/v1/payments", () => {
     });
   });
 
+  test("a repeat of a stored payment answers its usd parts, and makes no second one", async () => {
+    const { key, mine } = await seed();
+    const id = crypto.randomUUID();
+    await db().insert(donations).values({
+      id,
+      upusd: 1,
+      status: "created",
+      amount_base: 50,
+      amount_tip: 7.5,
+      amount_fee_allowance: 1.8,
+      currency: "USD",
+      frequency: "one-time",
+      source: "partner-api",
+      via: "stripe",
+    });
+    const client = { provider: "stripe" as const, token: "pi_old_secret" };
+    await db()
+      .insert(partner_payments)
+      .values({
+        npo_id: mine.id,
+        gift_id: "gift-1",
+        // written out: stored rows hold this hash of `body()`, and a repeat
+        // whose hash differs from its row's is refused
+        fingerprint:
+          "6413fc6694c3120a5cd6fc15b5ec1ee4cf3a265a735fde22bb9dfec73aa266d5",
+        method: "card",
+        currency: "USD",
+        amount: body().amount,
+        attribution: {
+          form: { id: "form-1", name: "Give" },
+          contribution_offered: true,
+          deployment_origin: "https://giving.example.org",
+        },
+        claim_id: "done",
+        donation_id: id,
+        response: { id, client },
+      });
+
+    const res = await post(key.key, body());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id,
+      amount_usd: body().amount,
+      usd_per_unit: "1",
+      client,
+    });
+    expect(pi_create).not.toHaveBeenCalled();
+  });
+
   test("a gift_id is unique per tenant, not across them", async () => {
     const { key, other } = await seed();
 
@@ -1516,6 +1573,30 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await post(key.key, body())).status).toBe(200);
   });
 
+  test("a total over the method's largest is 422 above_maximum, and the gift_id stays free", async () => {
+    const { key } = await seed();
+    const ach = (gift: number) =>
+      body({
+        method: "ach",
+        amount: {
+          gift,
+          gift_fee_cover: 0,
+          contribution: 1,
+          contribution_fee_cover: 0,
+        },
+      });
+
+    const res = await post(key.key, ach(99_999_999));
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: "above_maximum",
+      detail: "ach takes at most 999999.99 USD.",
+    });
+    expect(pi_create).not.toHaveBeenCalled();
+    expect((await post(key.key, ach(99_999_998))).status).toBe(200);
+  });
+
   test("a rail the nonprofit did not enable is 422 unsupported", async () => {
     const { key } = await seed();
     await db()
@@ -1524,15 +1605,6 @@ describe("POST /api/partner/v1/payments", () => {
       .where(eq(npos.registration_number, "EIN-MINE"));
 
     const res = await post(key.key, body({ method: "ach" }));
-
-    expect(res.status).toBe(422);
-    expect((await res.json()).code).toBe("unsupported");
-  });
-
-  test("a currency the nonprofit does not take is 422 unsupported", async () => {
-    const { key } = await seed();
-
-    const res = await post(key.key, body({ currency: "EUR" }));
 
     expect(res.status).toBe(422);
     expect((await res.json()).code).toBe("unsupported");
@@ -1697,6 +1769,8 @@ describe("GET /api/partner/v1/payments/{id}", () => {
         contribution_fee_cover: 30,
       },
       currency: "USD",
+      amount_usd: body().amount,
+      usd_per_unit: "1",
       fee: null,
       net_usd: null,
       fees_usd: null,
@@ -2218,5 +2292,155 @@ describe("the gift's page on the nonprofit's own site", () => {
 
     expect(res.status).toBe(400);
     expect(await donation_rows()).toHaveLength(0);
+  });
+});
+
+describe("a gift in another currency", () => {
+  const RATES: Record<string, number> = {
+    USD: 1,
+    EUR: 0.93423,
+    JPY: 161.87489999,
+    INR: 85.1,
+    KWD: 0.30785,
+  };
+  const amount = {
+    gift: 5000,
+    gift_fee_cover: 150,
+    contribution: 750,
+    contribution_fee_cover: 22,
+  };
+
+  beforeEach(async () => {
+    await save_stripe_currencies(db() as never, ["usd", "eur", "jpy", "inr"]);
+    await db()
+      .insert(currency_rates)
+      .values({ base_currency: "USD", rates: RATES });
+    upusd.mockImplementation(async (c: string) => RATES[c]!);
+    return async () => {
+      upusd.mockImplementation(async () => 1);
+      await db().delete(config);
+      await db().delete(currency_rates);
+    };
+  });
+
+  test.each([
+    [
+      "EUR",
+      5922,
+      { base: 50, tip: 7.5, fee_allowance: 1.72 },
+      "1.07040022264325",
+      [5351, 161, 803, 24],
+    ],
+    [
+      "JPY",
+      5922,
+      { base: 5000, tip: 750, fee_allowance: 172 },
+      "0.00617760999427197",
+      [3088, 93, 463, 14],
+    ],
+  ] as const)(
+    "%s is charged as sent, and answered in usd at the rate stored with it",
+    async (currency, charged, major, usd_per_unit, usd) => {
+      const { key } = await seed();
+      const sent = body({ currency, amount });
+
+      const res = await post(key.key, sent);
+
+      expect(res.status).toBe(200);
+      const answer = await res.json();
+      expect(pi_create.mock.calls[0]![0]).toMatchObject({
+        amount: charged,
+        currency: expect.stringMatching(new RegExp(currency, "i")),
+      });
+      const [row] = await donation_rows();
+      expect(row).toMatchObject({
+        currency,
+        amount_base: major.base,
+        amount_tip: major.tip,
+        amount_fee_allowance: major.fee_allowance,
+        upusd: RATES[currency],
+      });
+      const amount_usd = {
+        gift: usd[0],
+        gift_fee_cover: usd[1],
+        contribution: usd[2],
+        contribution_fee_cover: usd[3],
+      };
+      expect(answer).toMatchObject({ amount_usd, usd_per_unit });
+
+      // a repeat after the rates moved answers the gift's own
+      upusd.mockResolvedValue(RATES[currency]! * 1.1);
+      await db()
+        .update(currency_rates)
+        .set({ rates: { USD: 1, [currency]: RATES[currency]! * 1.1 } });
+      expect(await (await post(key.key, sent)).json()).toEqual(answer);
+      expect(await (await get(key.key, answer.id)).json()).toMatchObject({
+        amount,
+        currency,
+        amount_usd,
+        usd_per_unit,
+      });
+    }
+  );
+
+  test("paypal is asked for whole yen, past what a monthly gift can be", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        currency: "JPY",
+        amount: { ...amount, gift: 100_000 },
+        method: "paypal",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(
+      create_order.mock.calls[0]![0].purchase_units[0].amount
+    ).toMatchObject({ currency_code: "JPY", value: "100922" });
+  });
+
+  test("below the minimum names it in the gift's currency, as readiness does", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({ currency: "JPY", amount: { ...amount, gift: 200 } })
+    );
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: "below_minimum",
+      minimum_minor: 324,
+    });
+  });
+
+  test.each([
+    ["ach", "EUR"],
+    ["venmo", "EUR"],
+    ["daf", "EUR"],
+    ["paypal", "INR"],
+    ["card", "KWD"],
+  ])("%s in %s is 422 unsupported, and nothing is made", async (method, c) => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        method,
+        currency: c,
+        amount,
+        ...(method === "daf" && { authorized_session_id: "wf_1" }),
+      })
+    );
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: "unsupported",
+      detail: expect.stringContaining(c),
+    });
+    expect(await donation_rows()).toHaveLength(0);
+    expect(create_grant).not.toHaveBeenCalled();
   });
 });

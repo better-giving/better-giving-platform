@@ -942,6 +942,24 @@ describe("readiness body against the published schema", () => {
     ).toEqual(['$.rails.card.state: "paused" not in enum']);
   });
 
+  test("the event a real body writes validates against the event's own schema", async () => {
+    const { revision } = await real_body();
+    const { db } = test_db.current!;
+    const [row] = await db
+      .select({ data: partner_events.data })
+      .from(partner_events)
+      .innerJoin(npos, eq(npos.id, partner_events.npo_id))
+      .where(eq(npos.registration_number, `EIN-B${bodies}`));
+
+    expect(row!.data).toMatchObject({ revision });
+    expect(
+      schema_errors(
+        doc.components.schemas.PartnerAvailability as Json,
+        row!.data
+      )
+    ).toEqual([]);
+  });
+
   test("the per-method maps are open, with every named method required, and the description says unknown keys and values are ignored", () => {
     const schema = doc.components.schemas.PartnerReadiness as unknown as {
       description: string;
@@ -1275,12 +1293,12 @@ describe("the partner event push", () => {
     }
   });
 
-  test("availability.changed carries the readiness body", () => {
+  test("availability.changed carries the readiness body without the currencies' terms", () => {
     expect(
       webhook("availability.changed")!.requestBody.content["application/json"]
         .schema.properties.data
     ).toEqual({
-      $ref: "#/components/schemas/PartnerReadiness",
+      $ref: "#/components/schemas/PartnerAvailability",
     });
   });
 
@@ -1499,7 +1517,7 @@ describe("the partner event push", () => {
             type: "payment.refunded",
             kind: "refund",
             ref: "re_push",
-            amount_usd: 25,
+            share: 0.25,
             reason: "requested_by_customer",
           }),
       ],

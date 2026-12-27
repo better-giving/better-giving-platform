@@ -199,7 +199,7 @@ describe("reversal events", () => {
         type: "payment.refunded",
         kind: "refund",
         ref: "re_half",
-        amount_usd: 50,
+        share: 0.5,
       })
     );
 

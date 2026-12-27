@@ -30,6 +30,8 @@ export type SettleInputs =
       prior: IDonationSettled;
       /** what this charge took (`charged_amount`) */
       amount: IAmount;
+      /** this charge's own units per usd. absent, it keeps the order's */
+      upusd?: number;
       subs_id: string;
       new_id: string;
     })
@@ -150,7 +152,11 @@ export function calc_donation_settle(i: SettleInputs): SettleResult {
       updated_at: i.settlement.date,
       settlement: i.settlement,
       ...(i.kind === "rebill"
-        ? { subscription_id: i.subs_id, amount: i.amount }
+        ? {
+            subscription_id: i.subs_id,
+            amount: i.amount,
+            ...(i.upusd ? { upusd: i.upusd } : {}),
+          }
         : {}),
       ...(i.via ? { via: i.via } : {}),
     };

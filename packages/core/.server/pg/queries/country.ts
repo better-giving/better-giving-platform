@@ -66,9 +66,10 @@ export async function country_time_update(db: DbOrTx, week_num: number) {
 // -- currency rates --
 
 export async function currency_rates_get(
-  base: string
+  base: string,
+  conn: DbOrTx = db
 ): Promise<typeof currency_rates.$inferSelect | undefined> {
-  const [row] = await db
+  const [row] = await conn
     .select()
     .from(currency_rates)
     .where(eq(currency_rates.base_currency, base));
