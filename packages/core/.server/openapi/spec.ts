@@ -1171,7 +1171,7 @@ const PARTNER_ASSISTANT_CONNECTIONS = {
             type: ["string", "null"],
             enum: [...CONNECTOR_APP_IDS, null],
             description:
-              "The AI app the connection was made from; null if it isn't known. It is a label for telling connections apart, not proof of who is calling. Other values may be added: for one you don't recognize, show `app_name`.",
+              "The AI app the connection was made from; null if it isn't known. It is a label only, not proof of which app is using the connection. Other values may be added: for one you don't recognize, show `app_name`.",
           },
           app_name: {
             type: ["string", "null"],

@@ -905,23 +905,31 @@ describe("wallet host rows against the published schema", () => {
 });
 
 describe("assistant connections body against the published schema", () => {
-  test("a real body validates, a used and a never used connection", async () => {
+  test("a real body validates, with and without an app and a last use", async () => {
     const { db } = test_db.current!;
     const person = (await seed_user(db, "assistant-schema@test.com"))!;
     const npo = (await seed_npo(db, { registration_number: "EIN-ASCHEMA" }))!;
     await seed_hosted_member(db, npo.id);
-    const row = (c: string, last_used_at: string | null) => ({
+    const row = (
+      c: string,
+      app: string | null,
+      last_used_at: string | null
+    ) => ({
       id: crypto.randomUUID(),
       npo_id: npo.id,
       key_hash: c.repeat(64),
       prefix: "bgc_abcd",
       last4: "wxyz",
+      app,
       allowed_by: person.id,
       last_used_at,
     });
     await db
       .insert(connector_keys)
-      .values([row("a", "2026-12-01T08:00:00.000Z"), row("b", null)]);
+      .values([
+        row("a", "claude", "2026-12-01T08:00:00.000Z"),
+        row("b", null, null),
+      ]);
 
     const mod = await route_module("partner-api/routes/assistant-connections");
     const res = await mod.loader!(site_get(npo.id, "/assistant-connections"));
