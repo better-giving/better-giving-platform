@@ -145,7 +145,7 @@ function Layout() {
 async function render_donations(entry = "/dashboard/donations") {
   const Stub = createRoutesStub([
     {
-      // parent layout — has NO loader, just renders filter + Outlet
+      // parent layout: has NO loader, just renders the heading + Outlet
       path: "/dashboard/donations",
       Component: Layout,
       children: [
@@ -241,7 +241,7 @@ describe("my donations — the empty table", () => {
       .toBeInTheDocument();
   });
 
-  it("a filter that matched none says so, keeps its chips and offers no next step", async () => {
+  it("a filter that matched none says so and keeps its chips, without the first-donation treatment", async () => {
     const npo = await seed_npo();
     // seeded settled; the filter below asks for refunded, so the page is empty
     // while the account is not.
@@ -387,7 +387,7 @@ describe("my donations: the status filter", () => {
     expect(at()).toBe("");
   });
 
-  it("a status no gift has is no filter", async () => {
+  it("an unknown status is no filter", async () => {
     const npo = await seed_npo();
     await seed_donation(npo.id, 1);
 

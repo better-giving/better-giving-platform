@@ -444,7 +444,7 @@ export async function dist_unroute(
 type TDateRange = Pick<IDonationsSearch, "date_start" | "date_end">;
 
 /** the date an npo's donations list and its csv show for a dist: when its gift
- * settled, else when the dist was made */
+ * settled, else when that gift was made */
 const shown_date = sql`coalesce(${donation_settlements.date}, ${dists.date_created})`;
 
 /** the dists an npo's donations list shows, newest first */
