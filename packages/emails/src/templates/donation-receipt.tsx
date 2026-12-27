@@ -30,8 +30,8 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
-  /** is a gift's tip: the donation page has only the gift, so nothing sends an
-   * employer's form there for it */
+  /** is a gift's tip: leaves out the employer matching paragraph, since the
+   * donation page it links to shows only the gift */
   is_tip?: boolean;
   /** is donation to a fund, which Better Giving grants among its members */
   is_fund?: boolean;
@@ -131,6 +131,25 @@ function Jsx(d: IData) {
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
+  const about: IRow[] = beneficiaries.flatMap((l) => [
+    ...(n_grants > 0
+      ? [{ label: d.is_fund ? "Fund" : "Grant Beneficiary", value: l.name }]
+      : []),
+    ...(l.program ? [{ label: "Program", value: l.program }] : []),
+  ]);
+  about.push({
+    label: "Item",
+    value: d.bank_transfer
+      ? `Donation by ${d.bank_transfer}`
+      : "Online donation",
+  });
+  if (d.is_securities) {
+    about.push({
+      label: "Gift type",
+      value: "Securities (stock), sold — amount shown is the sale proceeds",
+    });
+  }
+  about.push({ label: "Transaction date", value: d.date });
   return (
     <PublicLayout type="donation">
       <Text>Hi {d.from.first_name}</Text>
@@ -210,31 +229,9 @@ function Jsx(d: IData) {
       {d.from.address && <Row label="Donor address" value={d.from.address} />}
 
       {/* what, and when */}
-      {n_grants > 0 &&
-        beneficiaries.map((l, i) => (
-          <Fragment key={i}>
-            <Row
-              opens={i === 0}
-              label={d.is_fund ? "Fund" : "Grant Beneficiary"}
-              value={l.name}
-            />
-            {l.program && <Row label="Program" value={l.program} />}
-          </Fragment>
-        ))}
-      <Row
-        opens={n_grants === 0}
-        label="Item"
-        value={
-          d.bank_transfer ? `Donation by ${d.bank_transfer}` : "Online donation"
-        }
-      />
-      {d.is_securities && (
-        <Row
-          label="Gift type"
-          value="Securities (stock), sold — amount shown is the sale proceeds"
-        />
-      )}
-      <Row label="Transaction date" value={d.date} />
+      {about.map((r, i) => (
+        <Row key={i} opens={i === 0} {...r} />
+      ))}
 
       {/* how much: one amount is its own total */}
       {d.lines.length > 1 && (

@@ -1091,11 +1091,12 @@ export const RECEIPT_LEASE_MS = 15 * 60 * 1000;
  *
  * the claim is burnt before the send, so two deliveries racing the sends
  * cannot both mail the donor: there is no unsend, and a repeated receipt can
- * read as a second gift. it is a *lease*, not a tombstone, in both directions — a holder whose sends throw gives it back
- * with `release_receipt_send`, and a holder that dies without giving it back
- * loses it to the `RECEIPT_LEASE_MS` expiry here. without the expiry a killed
- * worker takes the donor's receipt with it: `receipt_sent_at` would assert a
- * send that never happened and no redelivery could get past it.
+ * read as a second gift. it is a *lease*, not a tombstone, in both directions
+ * — a holder whose sends throw gives it back with `release_receipt_send`, and
+ * a holder that dies without giving it back loses it to the `RECEIPT_LEASE_MS`
+ * expiry here. without the expiry a killed worker takes the donor's receipt
+ * with it: `receipt_sent_at` would assert a send that never happened and no
+ * redelivery could get past it.
  *
  * only `receipt_claimed_at` expires. `receipt_sent_at` is written after the
  * mails are away (`mark_receipt_sent`) and is permanent, so an expiry can only
