@@ -82,8 +82,9 @@ const schema = v.object({
   ),
   donor_name: text(no_name),
   /** checked after the blank is folded away, so an untouched box still passes
-   * on the house address while a typed one has to be an address */
-  donor_email: v.pipe(text(house_email), v.email()),
+   * on the house address while a typed one has to be an address. lower case,
+   * as account emails are: a donor's own list matches the two exactly */
+  donor_email: v.pipe(text(house_email), v.email(), v.toLowerCase()),
   net: v.optional(v.string()),
   gross: v.optional(v.string()),
   incoming_fee: v.optional(v.string()),
@@ -629,7 +630,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
   if (bank_receipt) {
     const missing_name =
       parsed.donor_name.toLowerCase() === no_name.toLowerCase();
-    const missing_email = parsed.donor_email.toLowerCase() === house_email;
+    const missing_email = parsed.donor_email === house_email;
     if (missing_name && missing_email)
       return {
         ok: false as const,

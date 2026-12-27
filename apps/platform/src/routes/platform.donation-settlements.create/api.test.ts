@@ -1551,6 +1551,21 @@ describe("settlement create — the shares of a stock gift", () => {
       created_at: expect.stringMatching(/^2026-11-30/),
       stock: { name: "Acme Corp", ticker: "ACME", shares: 10.123456 },
     });
+    // the nonprofit's share keeps the day it was recorded, as its balance does
+    expect(enqueued("don-dist")[0]!.payload.date_created).not.toMatch(
+      /^2026-11-30/
+    );
+  });
+
+  test("are on the donor's list when staff typed the email in capitals", async () => {
+    await settle({
+      from: "stocks",
+      donor_email: "Donor@Example.org",
+      received_on: "2026-11-30",
+    });
+
+    const { items } = await user_donations_page("donor@example.org");
+    expect(items).toMatchObject([{ via: "stocks" }]);
   });
 
   test.each([

@@ -20,6 +20,7 @@ import {
   derive_bank_amounts,
   format_iso_day,
   format_usd,
+  HOUSE_EMAIL,
   local_today_iso,
 } from "./bank-amounts";
 import { BankStepper } from "./stepper";
@@ -69,6 +70,8 @@ export function Preview({
 }: IPreviewProps) {
   const single = previews.length === 1 ? previews[0] : undefined;
   const bank = is_bank_method(form.from);
+  const donor_email = form.donor_email.trim().toLowerCase();
+  const has_donor_email = donor_email !== "" && donor_email !== HOUSE_EMAIL;
 
   if (bank && single) {
     return (
@@ -143,7 +146,9 @@ export function Preview({
               value={
                 pledge_donor
                   ? "Emailed to the donor with this date"
-                  : "Not emailed. A donor with an account under this email can request it."
+                  : has_donor_email
+                    ? "Not emailed. A donor with an account under this email can request it."
+                    : "Not emailed. Add the donor's email so they can request it from their account."
               }
             />
           )}

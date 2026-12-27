@@ -371,8 +371,17 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByText("10.5 shares of ACME Corp (ACME)"))
       .toBeVisible();
     await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
-    // no pledge, so no receipt goes out by itself
-    await expect.element(screen.getByText(/^Not emailed\./)).toBeVisible();
+    // no pledge, so no receipt goes out by itself, and the donor can ask for
+    // one only under their own email
+    await expect
+      .element(screen.getByText(/^Not emailed\. Add the donor's email/))
+      .toBeVisible();
+    press(screen, "Back");
+    await screen.getByLabelText("Donor email").fill("ada@example.org");
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText(/^Not emailed\. A donor with an account/))
+      .toBeVisible();
     press(screen, "Confirm");
     await expect
       .element(screen.getByRole("heading", { name: "Settlement created" }))
@@ -380,6 +389,7 @@ describe("settlement create — source-specific fields", () => {
     expect(posted).toMatchObject([
       {
         from: "stocks",
+        donor_email: "ada@example.org",
         stock_name: "ACME Corp",
         stock_ticker: "ACME",
         stock_shares: "10.5",
