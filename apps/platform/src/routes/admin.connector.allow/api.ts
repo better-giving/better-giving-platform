@@ -2,6 +2,7 @@ import { inArray } from "drizzle-orm";
 import { data, redirect } from "react-router";
 import { user_ctx } from "#/.server/auth";
 import { type ClientId, parse_client } from "#/components/connector/clients";
+import { parse_connector_app } from "@/connector-apps";
 import { issue_code } from "$/connector/keys";
 import { origin_allowed } from "$/connector/origins";
 import { connector_return_url } from "$/connector/return-url";
@@ -105,6 +106,8 @@ export const action = async ({ request, context, url }: Route.ActionArgs) => {
     npo_id,
     allowed_by: user.id,
     iss: origin,
+    // the form posts to the page's own URL, which still names the app
+    app: parse_connector_app(url.searchParams.get("client")),
   });
   return see_other(back, { state, iss: origin, code });
 };

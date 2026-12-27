@@ -4,7 +4,11 @@ import { render } from "vitest-browser-react";
 import type { Route } from "./+types/route";
 import Page from "./route";
 
-async function reach_checkout(recipient_npo_id: number, npo_name: string) {
+async function open_form(
+  recipient_npo_id: number,
+  npo_name: string,
+  site_form?: string
+) {
   const Stub = createRoutesStub([
     {
       path: "/forms/:id",
@@ -31,11 +35,15 @@ async function reach_checkout(recipient_npo_id: number, npo_name: string) {
         program_id: null,
         program_name: null,
         success_redirect: null,
+        site_form,
       }),
     },
   ]);
-  const screen = await render(<Stub initialEntries={["/forms/spring"]} />);
+  return render(<Stub initialEntries={["/forms/spring"]} />);
+}
 
+async function reach_checkout(recipient_npo_id: number, npo_name: string) {
+  const screen = await open_form(recipient_npo_id, npo_name);
   await screen.getByLabelText(/donation amount/i).fill("100");
   await screen.getByRole("button", { name: "Continue" }).click();
   return screen;
@@ -53,4 +61,21 @@ test("the embedded form for gifts to Better Giving keeps the form's name at chec
   await expect
     .element(screen.getByText(/grants unrestricted funds to Spring drive/))
     .toBeVisible();
+});
+
+test("a form whose nonprofit moved shows the one on its own site", async () => {
+  const screen = await open_form(
+    20,
+    "Harbor Nonprofit",
+    "https://harbor.invalid/forms/main"
+  );
+
+  const frame = screen.getByTitle("Donate to Harbor Nonprofit");
+  await expect.element(frame).toBeInTheDocument();
+  const src = new URL((frame.element() as HTMLIFrameElement).src);
+  expect(src.origin + src.pathname).toBe("https://harbor.invalid/forms/main");
+  expect(src.searchParams.get("embed")).toBe("spring");
+  await expect
+    .element(screen.getByLabelText(/donation amount/i))
+    .not.toBeInTheDocument();
 });

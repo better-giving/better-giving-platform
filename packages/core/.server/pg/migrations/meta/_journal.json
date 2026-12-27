@@ -873,8 +873,15 @@
     {
       "idx": 124,
       "version": "7",
-      "when": 1798338259715,
-      "tag": "0124_donation_stock",
+      "when": 1798344056937,
+      "tag": "0124_connector_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798351034892,
+      "tag": "0125_donation_stock",
       "breakpoints": true
     }
   ]

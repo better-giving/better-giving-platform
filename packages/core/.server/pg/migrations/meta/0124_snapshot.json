@@ -1,5 +1,5 @@
 {
-  "id": "27224c8e-1540-4327-855a-711359efc738",
+  "id": "f9f14b6f-cd3d-47a5-a192-aef9c8006418",
   "prevId": "5d056da0-5717-4b59-8ccb-e89f2868a5e9",
   "version": "7",
   "dialect": "postgresql",
@@ -1815,6 +1815,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamptz",
@@ -1995,6 +2001,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "allowed_by": {
           "name": "allowed_by",
@@ -3353,24 +3365,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "stock_name": {
-          "name": "stock_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stock_ticker": {
-          "name": "stock_ticker",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stock_shares": {
-          "name": "stock_shares",
-          "type": "numeric(14, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "refunded_share": {
           "name": "refunded_share",
           "type": "numeric(38, 18)",
@@ -3532,10 +3526,6 @@
         "hold_pair_check": {
           "name": "hold_pair_check",
           "value": "num_nonnulls(\"donations\".\"held_at\", \"donations\".\"hold_asset\") IN (0, 2)"
-        },
-        "donations_stock_check": {
-          "name": "donations_stock_check",
-          "value": "num_nonnulls(\"donations\".\"stock_name\", \"donations\".\"stock_ticker\", \"donations\".\"stock_shares\") IN (0, 3)"
         }
       },
       "isRLSEnabled": false

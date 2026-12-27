@@ -44,8 +44,8 @@ export const forms = pgTable(
     program_id: text("program_id"),
     program_name: text("program_name"),
     defaults: jsonb("defaults").$type<Record<string, unknown> | null>(),
-    // the form on the recipient's hosted site that stands in for this one.
-    // nothing reads or writes it yet
+    // the form on the recipient's hosted site that stands in for this one; null
+    // is the site's main form. unused until `hosted_sites.forms_moved_at` is set
     site_form_id: text("site_form_id"),
   },
   (t) => [

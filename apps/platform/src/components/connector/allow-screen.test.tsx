@@ -1,5 +1,5 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { AllowScreen, type IAllowScreen } from "./allow-screen";
 
@@ -78,6 +78,33 @@ describe("AllowScreen", () => {
     await expect.element(allow).toHaveAttribute("value", "allow");
     await expect.element(deny).toHaveAttribute("name", "decision");
     await expect.element(deny).toHaveAttribute("value", "deny");
+  });
+
+  test("Allow posts to the address the page was opened at, which names the app", async () => {
+    let posted = "";
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/connector/allow",
+        Component: () => (
+          <AllowScreen
+            email="maria@hopeshelter.org"
+            state="oauth-state"
+            nonprofits={[{ id: 7, name: "Only Kitchen" }]}
+          />
+        ),
+        action: ({ request }) => {
+          const { pathname, search } = new URL(request.url);
+          posted = pathname + search;
+          return null;
+        },
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={[CONSENT_URL]} />);
+
+    await screen.getByRole("button", { name: "Allow", exact: true }).click();
+
+    await vi.waitFor(() => expect(posted).toBe(CONSENT_URL));
   });
 
   test("an unknown client is named generically", async () => {
