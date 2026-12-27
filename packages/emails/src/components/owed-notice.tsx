@@ -1,8 +1,14 @@
+import type { ReactNode } from "react";
 import { Text } from "react-email";
+import type { IMoney } from "../types";
+import { InlineMoney, Money } from "./amount";
+import { Code } from "./code";
+import { SectionHeading } from "./heading";
 import { Hr } from "./hr";
-import { KeyValue } from "./key-value";
+import { KeyValue, KeyValues } from "./key-value";
 import { Link } from "./link";
 import { PublicLayout } from "./public-layout";
+import { SumLine } from "./sum-line";
 
 export type OwedNoticeKind = "recorded" | "credited" | "waived";
 
@@ -26,7 +32,7 @@ export interface IOwedNotice {
     /** pretty date */
     date: string;
     /** in the gift's own currency */
-    amount: { value: number; currency: string };
+    amount: IMoney;
   };
   source: "refund" | "dispute";
   /** pretty date the refund or dispute was recorded */
@@ -70,8 +76,8 @@ export interface IOwedParty {
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-const gift_amount = ({ value, currency }: IOwedNotice["gift"]["amount"]) =>
-  `${currency === "USD" ? value.toFixed(2) : value} ${currency}`;
+/** the label column, and room for the figures beside it */
+const SUM_WIDTH = 240;
 
 const owed_total = (n: IOwedNotice) =>
   n.received_usd + n.fee_processing_usd + n.fee_dispute_usd;
@@ -100,7 +106,11 @@ export interface IOwedNoticeProps {
 }
 
 export function OwedNotice({ n, party }: IOwedNoticeProps) {
-  const gift = `${gift_amount(n.gift.amount)} gift made on ${n.gift.date}`;
+  const gift = (
+    <>
+      <InlineMoney {...n.gift.amount} /> gift made on {n.gift.date}
+    </>
+  );
   return (
     <PublicLayout>
       <Text>Hi {n.to_name},</Text>
@@ -109,28 +119,30 @@ export function OwedNotice({ n, party }: IOwedNoticeProps) {
       {n.kind === "waived" && <Waived n={n} party={party} gift={gift} />}
 
       <Hr />
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>The gift</h2>
-      <KeyValue label="Transaction ID" value={n.gift.id} />
-      <KeyValue label="Gift date" value={n.gift.date} />
-      <KeyValue label="Gift amount" value={gift_amount(n.gift.amount)} />
-      <KeyValue
-        label={n.source === "refund" ? "Refunded" : "Disputed"}
-        value={n.recorded_at}
-      />
+      <SectionHeading under_rule>The gift</SectionHeading>
+      <KeyValues margin="0">
+        <KeyValue label="Transaction ID" value={<Code>{n.gift.id}</Code>} />
+        <KeyValue label="Gift date" value={n.gift.date} />
+        <KeyValue label="Gift amount" value={<Money {...n.gift.amount} />} />
+        <KeyValue
+          label={n.source === "refund" ? "Refunded" : "Disputed"}
+          value={n.recorded_at}
+        />
+        {/* no part of the sum below: its figures are already net of these */}
+        {n.refund_failed_usd > 0 && (
+          <KeyValue
+            label="Credited back when the refund failed"
+            value={usd(n.refund_failed_usd)}
+          />
+        )}
+        {n.dispute_won_usd > 0 && (
+          <KeyValue
+            label="Credited back when the dispute was settled"
+            value={usd(n.dispute_won_usd)}
+          />
+        )}
+      </KeyValues>
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>What is owed</h2>
-      {n.refund_failed_usd > 0 && (
-        <KeyValue
-          label="Credited back when the refund failed"
-          value={usd(n.refund_failed_usd)}
-        />
-      )}
-      {n.dispute_won_usd > 0 && (
-        <KeyValue
-          label="Credited back when the dispute was settled"
-          value={usd(n.dispute_won_usd)}
-        />
-      )}
       {/* a row credited in full this way owes nothing else: no zero lines */}
       {owed_total(n) > 0 && <Breakdown n={n} party={party} />}
 
@@ -144,43 +156,54 @@ export function OwedNotice({ n, party }: IOwedNoticeProps) {
 function Breakdown({ n, party }: Omit<IBody, "gift">) {
   return (
     <>
-      <KeyValue label={party.received_label} value={usd(n.received_usd)} />
+      <SectionHeading>What is owed</SectionHeading>
+      <Figure label={party.received_label} usd={n.received_usd} />
       {n.fee_processing_usd > 0 && (
-        <KeyValue
-          label="Card processing fee"
-          value={usd(n.fee_processing_usd)}
-        />
+        <Figure label="Card processing fee" usd={n.fee_processing_usd} />
       )}
       {n.fee_dispute_usd > 0 && (
-        <KeyValue label="Dispute fee" value={usd(n.fee_dispute_usd)} />
+        <Figure label="Dispute fee" usd={n.fee_dispute_usd} />
       )}
       {part_settled(n) ? (
         <>
-          <KeyValue label="Total" value={usd(owed_total(n))} />
+          <Figure kind="subtotal" label="Total" usd={owed_total(n)} />
           {n.credited_back_usd > 0 && (
-            <KeyValue
-              label="Credited back"
-              value={`-${usd(n.credited_back_usd)}`}
-            />
+            <Figure label="Credited back" usd={-n.credited_back_usd} />
           )}
           {n.written_off_usd > 0 && (
-            <KeyValue label="Waived" value={`-${usd(n.written_off_usd)}`} />
+            <Figure label="Waived" usd={-n.written_off_usd} />
           )}
           {n.recovered_usd > 0 && (
-            <KeyValue
-              label="Already deducted"
-              value={`-${usd(n.recovered_usd)}`}
-            />
+            <Figure label="Already deducted" usd={-n.recovered_usd} />
           )}
-          <KeyValue
+          <Figure
+            kind="total"
             label={n.outstanding_usd < 0 ? "Due to you" : "Still owed"}
-            value={usd(Math.abs(n.outstanding_usd))}
+            usd={Math.abs(n.outstanding_usd)}
           />
         </>
       ) : (
-        <KeyValue label="Total owed" value={usd(owed_total(n))} />
+        <Figure kind="total" label="Total owed" usd={owed_total(n)} />
       )}
     </>
+  );
+}
+
+interface IFigure {
+  kind?: "label" | "subtotal" | "total";
+  label: string;
+  /** negative: it comes off what is owed */
+  usd: number;
+}
+
+function Figure({ kind = "label", label, usd: n }: IFigure) {
+  return (
+    <SumLine
+      kind={kind}
+      label={label}
+      value={`${n < 0 ? "-" : ""}${usd(Math.abs(n))}`}
+      max_width={SUM_WIDTH}
+    />
   );
 }
 
@@ -188,7 +211,7 @@ interface IBody {
   n: IOwedNotice;
   party: IOwedParty;
   /** "100.00 USD gift made on Nov 5, 2026" */
-  gift: string;
+  gift: ReactNode;
 }
 
 function Recorded({ n, party, gift }: IBody) {
@@ -205,9 +228,16 @@ function Recorded({ n, party, gift }: IBody) {
         </Text>
       ) : (
         <Text>
-          {n.source === "refund"
-            ? `On ${n.recorded_at}, the ${gift} was refunded to the donor.`
-            : `On ${n.recorded_at}, the donor's bank opened a dispute on the ${gift}.`}{" "}
+          {n.source === "refund" ? (
+            <>
+              On {n.recorded_at}, the {gift} was refunded to the donor.
+            </>
+          ) : (
+            <>
+              On {n.recorded_at}, the donor's bank opened a dispute on the{" "}
+              {gift}.
+            </>
+          )}{" "}
           {party.already_paid}, so <strong>{usd(owed_total(n))}</strong> is now
           owed back.
         </Text>

@@ -1,11 +1,12 @@
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
+import { Amount, InlineAmount } from "../components/amount";
+import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME, EMAILS } from "../constants";
-import { format_amount } from "../helpers";
 import type { IAmount, IDonor } from "../types";
 
 /**
@@ -49,8 +50,12 @@ function Jsx(d: IData) {
       <Text>
         A matching gift arrived for your donation to{" "}
         <strong>{d.to_name}</strong>. It came in quoting your donation, so we've
-        recorded <strong>{format_amount(d.amount)}</strong> against it — and it
-        goes to {d.to_name}, the same nonprofit your own gift went to.
+        recorded{" "}
+        <strong>
+          <InlineAmount {...d.amount} />
+        </strong>{" "}
+        against it — and it goes to {d.to_name}, the same nonprofit your own
+        gift went to.
       </Text>
       {d.employer_name && (
         <Text>
@@ -68,20 +73,28 @@ function Jsx(d: IData) {
       </Text>
 
       <Hr />
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>What arrived</h2>
-      <KeyValue label="Amount" value={format_amount(d.amount)} />
-      <KeyValue label="Goes to" value={d.to_name} />
-      {d.employer_name && (
-        <KeyValue label="Employer (as you told us)" value={d.employer_name} />
-      )}
-      <KeyValue
-        label="Your donation"
-        value={
-          <Link href={d.gift_url ?? `${d.base_url}/donations/${d.donation_id}`}>
-            view your donation
-          </Link>
-        }
-      />
+      <SectionHeading under_rule>What arrived</SectionHeading>
+      <KeyValues margin="0 0 11px">
+        <KeyValue label="Amount" value={<Amount {...d.amount} />} />
+        <KeyValue label="Goes to" value={d.to_name} />
+        {d.employer_name && (
+          <KeyValue
+            label="Employer"
+            value={d.employer_name}
+            note="As you told us"
+          />
+        )}
+        <KeyValue
+          label="Your donation"
+          value={
+            <Link
+              href={d.gift_url ?? `${d.base_url}/donations/${d.donation_id}`}
+            >
+              view your donation
+            </Link>
+          }
+        />
+      </KeyValues>
 
       {/* the matching gift is the employer's money, not the donor's, so it
           earns them no deduction and no receipt — said here because a donor who

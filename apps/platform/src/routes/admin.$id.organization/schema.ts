@@ -6,10 +6,10 @@ import { richtext_content } from "#/types/components";
 import {
   $,
   $req,
+  ein_ref,
   https_url,
   org_designation,
   org_slug,
-  reg_number,
   social_media_urls,
 } from "@/npo/schema";
 
@@ -36,7 +36,7 @@ export const bannerSpec: ImgSpec = {
 export const schema = v.object({
   logo: upload_value({ required: true }),
   name: $req,
-  registration_number: reg_number,
+  registration_number: ein_ref,
   endow_designation: org_designation,
   hq_country: $req,
   slug: org_slug,
