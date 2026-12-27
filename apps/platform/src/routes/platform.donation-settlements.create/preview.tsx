@@ -137,10 +137,14 @@ export function Preview({
           {(pledge_donor || form.from === "stocks") && (
             <KV label="Received" value={format_iso_day(form.received_on)} />
           )}
-          {pledge_donor && (
+          {(pledge_donor || form.from === "stocks") && (
             <KV
               label="Tax receipt"
-              value="Emailed to the donor with this date"
+              value={
+                pledge_donor
+                  ? "Emailed to the donor with this date"
+                  : "Not emailed. A donor with an account under this email can request it."
+              }
             />
           )}
         </RecordSection>

@@ -327,6 +327,16 @@ describe("POST /payments, a pledge", () => {
       "amount",
     ],
     [
+      "a ticker over 10 characters",
+      stock_body({ stock: { ...STOCK, ticker: "ACMECORPCOM" } }),
+      "stock.ticker",
+    ],
+    [
+      "shares with 7 decimals",
+      stock_body({ stock: { ...STOCK, shares: "10.1234567" } }),
+      "stock.shares",
+    ],
+    [
       "a contribution of every share",
       stock_body({
         stock: { ticker: "ACME", shares: "2", contribution_shares: "2" },

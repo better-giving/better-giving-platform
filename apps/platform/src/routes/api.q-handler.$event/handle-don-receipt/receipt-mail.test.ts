@@ -64,20 +64,30 @@ describe("donation receipt mail", () => {
     const text = await receipt_text("stocks", {
       name: "ACME Corporation common stock",
       ticker: "ACME",
-      shares: 1250.5,
+      shares: 1250.123456,
     });
 
     expect(text).toContain(
-      "Item: 1,250.5 shares of ACME Corporation common stock (ACME)"
+      "Item: 1,250.123456 shares of ACME Corporation common stock (ACME)"
     );
     expect(text).toContain("Received on: Oct 3, 2026");
     expect(text).toMatch(
-      /Sale amount\s+This is the amount we received when we sold the shares, not the value of your gift\. IRS Publication 561 explains how to work out that value\.: 250\.00 USD/
+      /Sale amount: 250\.00 USD\s+This is the amount we received when we sold the shares, not the value of your gift\. IRS Publication 561 explains how to work out that value\./
     );
     expect(text).toContain(
       "No goods or services were provided to you in exchange for your gift."
     );
     expect(text).not.toContain("the full amount you paid");
+  });
+
+  test("a gift of one share is not called shares", async () => {
+    expect(
+      await receipt_text("stocks", {
+        name: "ACME Corporation",
+        ticker: "ACME",
+        shares: 1,
+      })
+    ).toContain("Item: 1 share of ACME Corporation (ACME)");
   });
 
   test("a stock gift with no shares recorded reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {

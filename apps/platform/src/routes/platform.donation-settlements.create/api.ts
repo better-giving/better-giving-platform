@@ -250,7 +250,7 @@ function received_at(
   return { at: at.toISOString() };
 }
 
-/** the shares a stock gift's receipt names, or what is missing */
+/** the shares a stock gift's receipt names, or why they can't be taken */
 function stock_of(name = "", ticker = "", shares = ""): IStock | string {
   const named = v.safeParse(stock_name, name);
   if (!named.success) return named.issues[0].message;
@@ -402,8 +402,8 @@ async function pledged(
   const is_stock = row.pledge.method === "stock";
   if (is_stock !== (from === "stocks")) {
     return is_stock
-      ? `Donation ${id} is a stock pledge. Set the method to Stocks.`
-      : `Donation ${id} is an IRA pledge. Set the method to Cheque.`;
+      ? `Donation ${id} is a stock pledge, so set the method to Stocks.`
+      : `Donation ${id} is an IRA pledge, so set the method to Cheque.`;
   }
   if (npo_id && Number(don.to_id) !== npo_id) {
     return `Donation ${id} is for ${don.to_name}, not the nonprofit picked here.`;

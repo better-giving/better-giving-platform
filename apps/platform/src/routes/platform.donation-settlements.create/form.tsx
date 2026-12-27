@@ -522,7 +522,7 @@ export function SettleForm({
                 sub={
                   from_pledge
                     ? "The donor is emailed a tax receipt with this date. Balances use today."
-                    : "The donor's tax receipt shows this date. Balances use today."
+                    : "A tax receipt, if the donor asks for one, shows this date. Balances use today."
                 }
                 required
                 value={received_on_field.value}

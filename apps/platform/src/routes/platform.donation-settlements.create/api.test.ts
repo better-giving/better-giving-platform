@@ -299,13 +299,15 @@ type Fields = {
   net?: string;
   reference?: string;
   for_donation_id?: string;
-  /** the pledge the money settles; `received_on` has no default beside it */
+  /** the pledge the money settles; beside a cheque, `received_on` has no
+   * default */
   pledge_id?: string;
   /** a stock gift's; default to 10 shares of ACME received today */
   stock_name?: string;
   stock_ticker?: string;
   stock_shares?: string;
-  /** a bank gift's; default to today and no receipt, dropped when null */
+  /** default to today for a bank or stock gift, and to no receipt for a bank
+   * gift; dropped when null */
   received_on?: string | null;
   receipt_to?: string | null;
   /** the confirm's idempotency key; a fresh one per call unless named, and
@@ -1539,7 +1541,7 @@ describe("settlement create — the shares of a stock gift", () => {
       from: "stocks",
       stock_name: " Acme Corp ",
       stock_ticker: " acme ",
-      stock_shares: "10.5",
+      stock_shares: "10.123456",
       received_on: "2026-11-30",
     });
 
@@ -1547,7 +1549,7 @@ describe("settlement create — the shares of a stock gift", () => {
     const [row] = await dons();
     expect(await donation_get(row!.id)).toMatchObject({
       created_at: expect.stringMatching(/^2026-11-30/),
-      stock: { name: "Acme Corp", ticker: "ACME", shares: 10.5 },
+      stock: { name: "Acme Corp", ticker: "ACME", shares: 10.123456 },
     });
   });
 
@@ -1786,7 +1788,7 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     async (method, from, right) => {
       const input = { from, net: "50", pledge_id: await seed_pledge(method) };
       const { error } = await preview(input);
-      expect(error).toContain(`Set the method to ${right}.`);
+      expect(error).toContain(`set the method to ${right}.`);
       expect(await settle({ ...input, received_on: "2026-11-30" })).toEqual({
         ok: false,
         error,

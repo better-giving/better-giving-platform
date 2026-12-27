@@ -8,6 +8,7 @@ import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
 import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
+import { Note } from "../components/note";
 import { PublicLayout } from "../components/public-layout";
 import { TitledMessage } from "../components/quoted-message";
 import { SumLine } from "../components/sum-line";
@@ -255,15 +256,19 @@ function Jsx(d: IData) {
       <SumLine
         kind="total"
         label={d.stock ? "Sale amount" : "Total"}
-        note={
-          d.stock
-            ? "This is the amount we received when we sold the shares, not the value of your gift. IRS Publication 561 explains how to work out that value."
-            : undefined
-        }
         value={<Amount {...d.amount} />}
         alone={extras.length === 0 && !d.is_securities}
         max_width={SUM_WIDTH}
       />
+      {d.stock && (
+        <div style={{ maxWidth: SUM_WIDTH }}>
+          <Note>
+            This is the amount we received when we sold the shares, not the
+            value of your gift. IRS Publication 561 explains how to work out
+            that value.
+          </Note>
+        </div>
+      )}
       <KeyValues margin="19px 0 11px">
         {d.tax_receipt_id && (
           <KeyValue
