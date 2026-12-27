@@ -10,7 +10,7 @@ export const approx_usd = ({ value_usd }: IAmount): string =>
   `approx. ${value_usd.toFixed(2)} USD`;
 
 /** an amount as plain text, for a subject. a body uses `components/amount`,
- * except the donation receipt */
+ * the donation receipt its own `Money` */
 export function format_amount(amount: IAmount): string {
   const primary = `${format_value(amount)} ${amount.currency}`;
   if (amount.currency === "USD") return primary;

@@ -43,3 +43,11 @@ export async function tax_receipt_id(donation_id: string): Promise<string> {
     hex.slice(20, 32),
   ].join("-");
 }
+
+/**
+ * the tax receipt number for a donation's tip: its own, since the tip is a
+ * donation to better giving with its own receipt. derived like the gift's, so
+ * the suffix must never change either.
+ */
+export const tip_receipt_id = (donation_id: string): Promise<string> =>
+  tax_receipt_id(`${donation_id}/tip`);

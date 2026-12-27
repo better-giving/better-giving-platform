@@ -2,11 +2,12 @@ import { donation_receipt } from "emails";
 
 const usd = (value: number) => ({ value, currency: "USD", value_usd: value });
 
+/** a tip is mailed this way too, as a donation to Better Giving */
 const { node } = donation_receipt.template({
   base_url: "https://better.giving",
   id: "TXN-2025-005102",
   date: "December 17, 2025",
-  amount: usd(110),
+  amount: usd(100),
   to_name: "Better Giving",
   from: {
     first_name: "Jane",
@@ -14,10 +15,7 @@ const { node } = donation_receipt.template({
   },
   tax_receipt_id: "TR-2025-005102",
   is_bg: true,
-  lines: [
-    { kind: "beneficiary", name: "Better Giving", amount: usd(100) },
-    { kind: "tip", name: "Better Giving", amount: usd(10) },
-  ],
+  lines: [{ kind: "beneficiary", name: "Better Giving", amount: usd(100) }],
 });
 
 export default () => node;

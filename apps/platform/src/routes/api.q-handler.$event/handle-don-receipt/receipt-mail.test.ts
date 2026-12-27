@@ -29,7 +29,7 @@ describe("donation receipt mail", () => {
     expect(html).not.toContain("better.giving/register");
   });
 
-  /** the receipt `build_receipt` mails for a $250 gift to one nonprofit, as plain text */
+  /** the receipt `build_receipts` mails for a $250 gift to one nonprofit, as plain text */
   const receipt_text = (via: string) =>
     render(
       dr.template(
@@ -83,7 +83,7 @@ describe("donation receipt mail", () => {
     }
   );
 
-  test("a gift in another currency reads with its message, program, tip and covered fee, each amount with its worth in dollars", async () => {
+  test("a gift in another currency reads with its message, program and covered fee, each amount with its worth in dollars", async () => {
     const eth = (value: number, value_usd: number) => ({
       value,
       currency: "ETH",
@@ -92,7 +92,7 @@ describe("donation receipt mail", () => {
     const text = await render(
       dr.template({
         ...data,
-        amount: eth(0.0168, 57.28),
+        amount: eth(0.0159, 54.21),
         lines: [
           {
             kind: "beneficiary",
@@ -101,7 +101,6 @@ describe("donation receipt mail", () => {
             msg: "You filled forty plates.\nCome cook with us.",
             amount: eth(0.0153, 52.31),
           },
-          { kind: "tip", name: "Better Giving", amount: eth(0.0009, 3.07) },
           { kind: "fee", name: "Better Giving", amount: eth(0.0006, 1.9) },
         ],
       }).node,
@@ -117,12 +116,9 @@ describe("donation receipt mail", () => {
     );
     expect(text).toContain("Program: Pantry");
     expect(text).toMatch(
-      /PAYMENT\s+Tip to Better Giving: 0\.0009 ETH \(approx\. 3\.07 USD\)/
+      /PAYMENT\s+Covered processing fee: 0\.0006 ETH \(approx\. 1\.90 USD\)/
     );
-    expect(text).toContain(
-      "Covered processing fee: 0.0006 ETH (approx. 1.90 USD)"
-    );
-    expect(text).toContain("Total: 0.0168 ETH (approx. 57.28 USD)");
+    expect(text).toContain("Total: 0.0159 ETH (approx. 54.21 USD)");
     expect(text).toContain("Transaction ID: don-123");
   });
 
@@ -144,7 +140,7 @@ describe("donation receipt mail", () => {
       plainText: true,
     });
 
-    expect(text).toContain("Donation: 100.00 USD");
+    expect(text).toMatch(/^Donation: 100\.00 USD$/m);
     expect(text).not.toContain("GRANT BENEFICIARY");
     expect(text).not.toContain("then grants the donation");
   });

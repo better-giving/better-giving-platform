@@ -12,7 +12,7 @@ import { stripe } from "$/kit/stripe";
 import { donation_refund_started } from "$/pg/queries/dist";
 import { donation_get, receipt_was_sent } from "$/pg/queries/donation";
 import { user_get } from "$/pg/queries/user";
-import { build_receipt, NpoNotFoundError } from "$/receipt";
+import { build_receipts, NpoNotFoundError } from "$/receipt";
 import type { Route } from "./+types/route";
 import { type FV, schema } from "./schema";
 
@@ -131,35 +131,40 @@ export const action = async ({
     donor.first_name = don.from_name;
   }
 
-  const data = await build_receipt(don, donor).catch((e) => {
+  const receipts = await build_receipts(don, donor).catch((e) => {
     if (!(e instanceof NpoNotFoundError)) throw e;
     report_error(e, { donation_id: don.id, during: "receipt resend" });
     return null;
   });
-  if (!data) {
+  if (!receipts) {
     return dataWithError(
       null,
       "We couldn't build your receipt. Please contact support."
     );
   }
-  const { node, subject } = dr.template(data);
-  // `send_email` reports a refusal, but a render error throws before it
-  const sent = await send_email_or_throw({
-    node,
-    subject,
-    to: [don.from_email],
-  }).catch((e) => {
-    report_error(e, { donation_id: don.id, during: "receipt resend" });
-    return null;
-  });
-  if (!sent) {
-    return dataWithError(
-      null,
-      "We couldn't send your receipt. Please try again."
-    );
+  for (const r of receipts) {
+    const { node, subject } = dr.template(r);
+    // `send_email` reports a refusal, but a render error throws before it
+    const sent = await send_email_or_throw({
+      node,
+      subject,
+      to: [don.from_email],
+    }).catch((e) => {
+      report_error(e, { donation_id: don.id, during: "receipt resend" });
+      return null;
+    });
+    if (!sent) {
+      return dataWithError(
+        null,
+        "We couldn't send your receipt. Please try again."
+      );
+    }
   }
 
-  return redirectWithSuccess("..", "Receipt sent");
+  return redirectWithSuccess(
+    "..",
+    receipts.length > 1 ? "Receipts sent" : "Receipt sent"
+  );
 };
 
 /** any part of the charge behind this intent given back */

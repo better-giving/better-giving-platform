@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { to_amount, to_amount_shares, to_receipt } from "./email";
+import {
+  to_amount,
+  to_amount_shares,
+  to_receipt,
+  to_tip_receipt,
+} from "./email";
 
 const values = (xs: { value: number }[]) => xs.map((x) => x.value);
 const usds = (xs: { value_usd: number }[]) => xs.map((x) => x.value_usd);
@@ -118,23 +123,20 @@ describe("to_receipt", () => {
     active = true,
     receipt_msg: string | null = null
   ) => ({ id, name, active, receipt_msg });
-  /** the one recipient `build_receipt` hands over for a fund: the fund itself */
+  /** the one recipient `build_receipts` hands over for a fund: the fund itself */
   const fund_receipt = (d: ReturnType<typeof don>) =>
     to_receipt(d, [0], [{ id: 0, name: d.to_name }], ctx);
   /** each line as the receipt prints it, in order */
   const printed = (r: ReturnType<typeof to_receipt>) =>
     r.lines.map((l) => [l.kind, l.name, l.amount.value]);
 
-  test("a tipped fund gift is one receipt: the fund, then the tip", () => {
+  test("a tipped fund gift's receipt is the fund's alone, without the tip", () => {
     const r = fund_receipt(
       don({ amount: { base: 100, tip: 5, fee_allowance: 0 } })
     );
 
-    expect(printed(r)).toEqual([
-      ["beneficiary", "Climate Fund", 100],
-      ["tip", "Better Giving", 5],
-    ]);
-    expect(r.amount).toEqual({ value: 105, currency: "USD", value_usd: 105 });
+    expect(printed(r)).toEqual([["beneficiary", "Climate Fund", 100]]);
+    expect(r.amount).toEqual({ value: 100, currency: "USD", value_usd: 100 });
     expect(r.tax_receipt_id).toBe("R-1");
     expect(r.base_url).toBe("https://staging.example");
     expect(r.to_name).toBe("Climate Fund");
@@ -142,7 +144,7 @@ describe("to_receipt", () => {
     expect(r.is_bg).toBe(false);
   });
 
-  test("a tipped npo gift is one receipt: the npo with its message, then the tip", () => {
+  test("a tipped npo gift's receipt is the npo's alone, with its message", () => {
     const r = to_receipt(
       don({
         to_id: "20",
@@ -164,28 +166,22 @@ describe("to_receipt", () => {
         msg: "Thank you, Ada!",
         program: "School Lunches",
       },
-      {
-        kind: "tip",
-        name: "Better Giving",
-        amount: { value: 5, currency: "USD", value_usd: 5 },
-      },
     ]);
     // the program is the nonprofit's, so it prints on the nonprofit's line
     expect(r).not.toHaveProperty("program_name");
     expect(r.is_bg).toBeFalsy();
   });
 
-  test("a gift with a contribution and fee cover prints both Better Giving lines, in total", () => {
+  test("a tipped gift covering its fee totals the gift and the coverage", () => {
     const r = fund_receipt(
       don({ amount: { base: 100, tip: 8, fee_allowance: 3 } })
     );
 
     expect(printed(r)).toEqual([
       ["beneficiary", "Climate Fund", 100],
-      ["tip", "Better Giving", 8],
       ["fee", "Better Giving", 3],
     ]);
-    expect(r.amount.value).toBe(111);
+    expect(r.amount.value).toBe(103);
   });
 
   test("an untipped npo gift covering its fee: the npo, then the coverage", () => {
@@ -236,13 +232,13 @@ describe("to_receipt", () => {
     ]);
   });
 
-  test("a gift to better giving itself reads as one, tip and all", () => {
+  test("a gift to better giving itself reads as one", () => {
     const r = to_receipt(
       don({
         to_id: "1",
         to_name: "Better Giving Inc",
         to_type: "npo",
-        amount: { base: 50, tip: 5, fee_allowance: 0 },
+        amount: { base: 50, tip: 0, fee_allowance: 0 },
       }),
       [1],
       [npo(1, "Better Giving Inc")],
@@ -253,33 +249,26 @@ describe("to_receipt", () => {
     // Better Giving"
     expect(r.is_bg).toBe(true);
     expect(r.to_name).toBe("Better Giving");
-    expect(printed(r)).toEqual([
-      ["beneficiary", "Better Giving", 50],
-      ["tip", "Better Giving", 5],
-    ]);
+    expect(printed(r)).toEqual([["beneficiary", "Better Giving", 50]]);
   });
 
   test.each([
-    [1, 1, 0, 0.6, "EUR"],
-    [100, 5, 0, 0.9, "EUR"],
-    [100, 5, 3.33, 0.9, "EUR"],
-    [0.05, 0.01, 0, 0.00001, "BTC"],
-    [0.05, 0.01, 0.00123, 0.00001, "BTC"],
-    [0.05, 0, 0.00123, 0.00001, "BTC"],
-    [100, 7, 0, 4, "DOGE"],
-    [100, 7, 2.9, 4, "DOGE"],
+    [1, 1, 0.6, "EUR"],
+    [100, 3.33, 0.9, "EUR"],
+    [0.05, 0.00123, 0.00001, "BTC"],
+    [100, 2.9, 4, "DOGE"],
   ] as const)(
-    "%s + %s tip + %s fee at %s %s per usd: the lines add up to the total",
-    (base, tip, fee_allowance, upusd, currency) => {
+    "%s + %s fee at %s %s per usd: the lines add up to the total",
+    (base, fee_allowance, upusd, currency) => {
       const r = fund_receipt(
-        don({ amount: { base, tip, fee_allowance }, upusd, currency })
+        don({ amount: { base, tip: 5, fee_allowance }, upusd, currency })
       );
       const amounts = r.lines.map((l) => l.amount);
 
-      // the total is what the donor paid; a receipt whose rows miss it by a
-      // cent reads as money no line accounts for
-      const charged = base + tip + fee_allowance;
-      expect(r.amount).toEqual(to_amount(charged, charged / upusd, currency));
+      // the total is what the donor paid but for the tip; a receipt whose rows
+      // miss it by a cent reads as money no line accounts for
+      const paid = base + fee_allowance;
+      expect(r.amount).toEqual(to_amount(paid, paid / upusd, currency));
       expect(cents(usds(amounts))).toBe(Math.round(r.amount.value_usd * 100));
       expect(cents(values(amounts), 1e8)).toBe(
         Math.round(r.amount.value * 1e8)
@@ -292,5 +281,33 @@ describe("to_receipt", () => {
     expect(() => to_receipt(don(), [], [npo(11, "Beta")], ctx)).toThrow(
       "no recipients for donation don-1"
     );
+  });
+
+  test("a tip's receipt is a donation to better giving, for the tip alone", () => {
+    const r = to_tip_receipt(
+      don({
+        to_id: "20",
+        to_name: "Freegan Food Foundation",
+        to_type: "npo",
+        program: { id: "p-1", name: "School Lunches" },
+        amount: { base: 100, tip: 5, fee_allowance: 3 },
+        upusd: 0.5,
+        currency: "EUR",
+      }),
+      { ...ctx, tax_receipt_id: "R-2" }
+    );
+
+    const amount = { value: 5, currency: "EUR", value_usd: 10 };
+    expect(r).toMatchObject({
+      id: "don-1",
+      to_name: "Better Giving",
+      is_bg: true,
+      amount,
+      tax_receipt_id: "R-2",
+    });
+    // neither the nonprofit nor its program is on it
+    expect(r.lines).toEqual([
+      { kind: "beneficiary", name: "Better Giving", amount },
+    ]);
   });
 });

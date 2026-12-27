@@ -14,11 +14,10 @@ export interface IReceiptLine {
   name: string;
   amount: IAmount;
   /**
-   * `tip`: the donor's tip to Better Giving.
    * `fee`: the processing fee the donor chose to cover; labelled
    * "Covered processing fee", its `name` ignored
    */
-  kind: "beneficiary" | "tip" | "fee";
+  kind: "beneficiary" | "fee";
   /** this nonprofit's receipt message to the donor */
   msg?: string;
   /** the beneficiary's program the gift is for */
@@ -38,12 +37,10 @@ export interface IData extends Omit<IDonation, "program_name"> {
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
-  /** every part of the gift under this one receipt; `amount` is their total */
+  /** every part of the gift, `amount` their total. a tip is never one of them:
+   * it is a donation to Better Giving, with a receipt of its own */
   lines: IReceiptLine[];
 }
-
-const extra_label = (l: IReceiptLine) =>
-  l.kind === "tip" ? `Tip to ${l.name}` : "Covered processing fee";
 
 const subheading_style = { fontSize: 14, marginBottom: 0 };
 
@@ -105,11 +102,7 @@ function Message({ children }: { children: string }) {
 
 function Jsx(d: IData) {
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
-  // tip before fee coverage, whatever order the lines arrive in
-  const extras = [
-    ...d.lines.filter((l) => l.kind === "tip"),
-    ...d.lines.filter((l) => l.kind === "fee"),
-  ];
+  const fees = d.lines.filter((l) => l.kind === "fee");
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
   return (
@@ -229,14 +222,14 @@ function Jsx(d: IData) {
           value="Securities (stock), sold — amount shown is the sale proceeds"
         />
       )}
-      {extras.map((l, i) => (
+      {fees.map((l, i) => (
         <Row
           key={`${l.kind}-${i}`}
-          label={extra_label(l)}
+          label="Covered processing fee"
           value={<Money {...l.amount} />}
         />
       ))}
-      {extras.length > 0 && <Hr />}
+      {fees.length > 0 && <Hr />}
       <Row label="Total" value={<Money {...d.amount} />} />
       {d.tax_receipt_id && (
         <Row label="Receipt ID" value={<Code>{d.tax_receipt_id}</Code>} />

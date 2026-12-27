@@ -86,9 +86,9 @@ type TReceiptDon = Pick<
 
 /**
  * `whole - part` in the units each figure prints in. printing truncates, so
- * the base, the tip and the fee coverage printed apart can sum a unit short of
- * the total printed whole; taking each as a remainder keeps the rows adding up
- * to it.
+ * the base and the fee coverage printed apart can sum a unit short of the total
+ * printed whole; taking the coverage as a remainder keeps the rows adding up to
+ * it.
  */
 const to_remainder = (
   whole: IAmount,
@@ -103,9 +103,21 @@ const to_remainder = (
     100,
 });
 
+/** what a gift's receipt and its tip's both say */
+const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => ({
+  id: d.id,
+  date: to_pretty_utc(d.created_at),
+  is_securities: d.via === "stocks",
+  bank_transfer: bank_transfer_name(d.via),
+  tax_receipt_id: ctx.tax_receipt_id,
+  from: ctx.from,
+  base_url: ctx.base_url,
+});
+
 /**
- * the gift's one receipt: a line per recipient splitting the base, then the tip
- * and the fee coverage, totalling what was charged
+ * the gift's receipt: a line per recipient splitting the base, then the fee
+ * coverage. a tip is on none of its lines and not in its total: it is a
+ * donation to better giving, with a receipt of its own (`to_tip_receipt`)
  */
 export const to_receipt = (
   d: TReceiptDon,
@@ -126,7 +138,7 @@ export const to_receipt = (
     });
   const is_bg = d.to_type === "npo" && +d.to_id === ctx.bg_npo_id;
   const to_name = is_bg ? APP_NAME : d.to_name;
-  const { base, tip, fee_allowance } = d.amount;
+  const { base, fee_allowance } = d.amount;
   const shares = to_amount_shares(
     base,
     base / d.upusd,
@@ -141,41 +153,42 @@ export const to_receipt = (
     msg: npo.receipt_msg ?? undefined,
     program: d.program?.name,
   }));
-  // each payment line is its running total printed less the one before it, so
-  // the last one takes the remainder and the rows sum to the printed total
-  const printed = (x: number) => to_amount(x, x / d.upusd, d.currency);
-  let paid = base;
-  for (const [kind, part] of [
-    ["tip", tip],
-    ["fee", fee_allowance],
-  ] as const) {
-    if (part <= 0) continue;
-    const upto = paid + part;
+  const paid = base + fee_allowance;
+  const total = to_amount(paid, paid / d.upusd, d.currency);
+  if (fee_allowance > 0) {
     lines.push({
-      kind,
+      kind: "fee",
       name: APP_NAME,
       amount: to_remainder(
-        printed(upto),
-        printed(paid),
-        10 ** amount_decimals(upto, upto / d.upusd, d.currency)
+        total,
+        to_amount(base, base / d.upusd, d.currency),
+        10 ** amount_decimals(paid, paid / d.upusd, d.currency)
       ),
     });
-    paid = upto;
   }
-  const total = printed(paid);
 
   return {
-    id: d.id,
-    date: to_pretty_utc(d.created_at),
+    ...to_shared(d, ctx),
     amount: total,
     to_name,
     is_bg,
     is_fund: d.to_type === "fund",
-    is_securities: d.via === "stocks",
-    bank_transfer: bank_transfer_name(d.via),
-    tax_receipt_id: ctx.tax_receipt_id,
-    from: ctx.from,
     lines,
-    base_url: ctx.base_url,
+  };
+};
+
+/** the receipt for a gift's tip, which reads as any donation to better giving */
+export const to_tip_receipt = (
+  d: TReceiptDon,
+  ctx: IReceiptCtx
+): donation_receipt.IData => {
+  const { tip } = d.amount;
+  const amount = to_amount(tip, tip / d.upusd, d.currency);
+  return {
+    ...to_shared(d, ctx),
+    amount,
+    to_name: APP_NAME,
+    is_bg: true,
+    lines: [{ kind: "beneficiary", name: APP_NAME, amount }],
   };
 };
