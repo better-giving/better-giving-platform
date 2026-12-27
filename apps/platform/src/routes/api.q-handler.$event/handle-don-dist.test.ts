@@ -772,6 +772,15 @@ describe("handle_don_dist npo notification", () => {
     }
   );
 
+  test.each(["stocks", "ira_qcd"])(
+    "a %s gift's notice calls its date the day it was recorded",
+    async (via) => {
+      expect(await notice_text(via)).toContain(
+        "Date recorded: 2026-09-21 10:00:00 UTC"
+      );
+    }
+  );
+
   test("a card gift's notice gives its amount, id and settlement date, and mentions no payout", async () => {
     const text = await notice_text("stripe:card");
     expect(text).toMatch(/Quantity: 100 EUR\s+approx\. 108\.50 USD/);

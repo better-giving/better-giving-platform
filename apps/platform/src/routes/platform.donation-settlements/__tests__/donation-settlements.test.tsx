@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import {
   donation_donors,
   donation_recipients,
@@ -231,6 +232,21 @@ async function fill_form_and_preview(
       .fill(opts.for_donation_id);
   }
 
+  if (opts.from === "stocks") {
+    await screen.getByLabelText("Company").fill("Apple Inc.");
+    await screen.getByLabelText("Ticker").fill("AAPL");
+    await screen.getByLabelText("Shares received").fill("10");
+    // the net amount is the first spinbutton, ahead of the date's three
+    const segments = screen.getByRole("spinbutton");
+    await segments.nth(3).click();
+    await userEvent.keyboard("2026");
+    await segments.nth(1).click();
+    await userEvent.keyboard("11");
+    await segments.nth(2).click();
+    await userEvent.keyboard("30");
+    await userEvent.tab();
+  }
+
   // click preview
   const preview_btn = screen.getByRole("button", { name: /preview/i });
   (preview_btn.element() as HTMLElement).click();
@@ -265,8 +281,11 @@ describe("settle donation — full flow", () => {
 
     // back on form
     await expect
-      .element(screen.getByText("New settlement"))
-      .toBeInTheDocument();
+      .element(screen.getByLabelText("Net amount (USD)"))
+      .toHaveValue(500);
+    await expect
+      .element(screen.getByLabelText("Reference / Grant ID"))
+      .toHaveValue("ref-back-test");
   });
 
   it("shows Anonymous when donor name is left empty", async () => {

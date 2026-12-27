@@ -48,8 +48,14 @@ export interface IFormValues {
   gross_manual: boolean;
   /** receiving bank fee (explicit "0.00" for fee-free transfers) */
   incoming_fee: string;
-  /** YYYY-MM-DD, the calendar day a transfer or a pledged gift was received */
+  /** YYYY-MM-DD, the calendar day a transfer, stock or a pledged gift was
+   * received */
   received_on: string;
+  /** a stock gift's company, and the type of stock when known */
+  stock_name: string;
+  stock_ticker: string;
+  /** the shares that arrived, as decimal text */
+  stock_shares: string;
   /** explicit donor tax receipt decision for bank transfers (no default) */
   receipt_to: TReceiptTo;
   reference: string;

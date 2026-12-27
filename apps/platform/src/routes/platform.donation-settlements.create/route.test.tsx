@@ -89,6 +89,9 @@ function setup(opts?: {
   fail_first_500?: boolean;
   duplicate_first_ref?: boolean;
   preview_error?: string;
+  /** refuses the first preview with this and lets the next through. both wait:
+   * an instant load can end before the page renders with the last answer */
+  preview_error_once?: string;
   preview_data?: ISettlementPreview;
   preview_donor?: { name: string; email: string };
   receipt_unsent_id?: string;
@@ -102,6 +105,7 @@ function setup(opts?: {
   const preview_params: Record<string, string>[] = [];
   let fail_500 = opts?.fail_first_500 ?? true;
   let dup_ref = opts?.duplicate_first_ref ?? false;
+  let error_once = opts?.preview_error_once;
   const active_preview = opts?.preview_data ?? legacy_preview;
 
   const Stub = createRoutesStub([
@@ -119,7 +123,7 @@ function setup(opts?: {
           Component: Page as any,
           ErrorBoundary,
           shouldRevalidate,
-          loader: ({ request }) => {
+          loader: async ({ request }) => {
             const sp = new URL(request.url).searchParams;
             const net = Number(sp.get("net"));
             if (net > 0) {
@@ -127,6 +131,14 @@ function setup(opts?: {
               // a pledge that is settled has nothing left to preview
               if (sp.has("pledge_id") && posted.length > 0) {
                 return { preview: null, previews: [], error: "Recorded." };
+              }
+              if (opts?.preview_error_once) {
+                await new Promise((r) => setTimeout(r, 200));
+              }
+              if (error_once) {
+                const error = error_once;
+                error_once = undefined;
+                return { preview: null, previews: [], error };
               }
               if (opts?.preview_error) {
                 return {
@@ -317,7 +329,7 @@ describe("settlement create — a confirm that never answered", () => {
 });
 
 describe("settlement create — source-specific fields", () => {
-  test("stock hides the donation id and shows its own reference hint; match shows the id", async () => {
+  test("the donation id is asked for a match, not for stock", async () => {
     const { Stub } = setup();
     const screen = await render(
       <Stub initialEntries={["/settlements/create"]} />
@@ -330,17 +342,72 @@ describe("settlement create — source-specific fields", () => {
     await expect
       .element(screen.getByLabelText("For donation ID"))
       .toBeVisible();
-    await expect
-      .element(screen.getByLabelText("Reference / Grant ID"))
-      .toHaveAttribute("placeholder", "e.g. Fidelity deposit #123");
 
     await choose_method(screen, "Stocks");
     await expect
       .element(screen.getByLabelText("For donation ID"))
       .not.toBeInTheDocument();
+  });
+
+  test("a stock gift asks for its shares and the day they came, shows them to confirm, and sends them", async () => {
+    const { Stub, posted } = setup({ fail_first_500: false });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
     await expect
-      .element(screen.getByLabelText("Reference / Grant ID"))
-      .toHaveAttribute("placeholder", "e.g. AAPL 10 shares, Schwab");
+      .element(screen.getByRole("heading", { name: "New settlement" }))
+      .toBeVisible();
+    expect(screen.getByLabelText("Shares received").query()).toBeNull();
+
+    await choose_method(screen, "Stocks");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("Schwab #7");
+    press(screen, "Preview");
+    for (const missing of [
+      "Enter the company name.",
+      "Enter the ticker.",
+      "Enter the number of shares.",
+      "Enter the date the gift was received.",
+    ]) {
+      await expect.element(screen.getByText(missing)).toBeVisible();
+    }
+
+    await screen.getByLabelText("Company").fill(" ACME Corp ");
+    await screen.getByLabelText("Ticker").fill("acme");
+    await screen.getByLabelText("Shares received").fill("10.5");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByText("10.5 shares of ACME Corp (ACME)"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
+    // no pledge, so no receipt goes out by itself, and the donor can ask for
+    // one only under their own email
+    await expect
+      .element(screen.getByText(/^Not emailed\. Add the donor's email/))
+      .toBeVisible();
+    press(screen, "Back");
+    await screen.getByLabelText("Donor email").fill("ada@example.org");
+    press(screen, "Preview");
+    await expect
+      .element(screen.getByText(/^Not emailed\. A donor with an account/))
+      .toBeVisible();
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted).toMatchObject([
+      {
+        from: "stocks",
+        donor_email: "ada@example.org",
+        stock_name: "ACME Corp",
+        stock_ticker: "ACME",
+        stock_shares: "10.5",
+        received_on: "2026-11-30",
+      },
+    ]);
   });
 
   test("before any pledge was made, a cheque or a stock gift is asked for none", async () => {
@@ -374,13 +441,10 @@ describe("settlement create — source-specific fields", () => {
     await expect
       .element(screen.getByLabelText("Pledge donation ID"))
       .toBeVisible();
-    await choose_method(screen, "Stocks");
-    await expect
-      .element(screen.getByText("Date received"))
-      .not.toBeInTheDocument();
+    expect(screen.getByText("Date received").query()).toBeNull();
     await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
     await screen.getByLabelText("Net amount (USD)").fill("1234.50");
-    await screen.getByLabelText("Reference / Grant ID").fill("ACME 10 shares");
+    await screen.getByLabelText("Reference / Grant ID").fill("Check #7");
 
     press(screen, "Preview");
     await expect
@@ -395,6 +459,7 @@ describe("settlement create — source-specific fields", () => {
     await expect.element(screen.getByText("ada@example.org")).toBeVisible();
     await expect.element(screen.getByText("Nov 30, 2026")).toBeVisible();
     expect(preview_params.at(-1)).toMatchObject({
+      from: "cheque",
       net: "1234.50",
       pledge_id: "pledge-1",
     });
@@ -403,11 +468,78 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByRole("heading", { name: "Settlement created" }))
       .toBeVisible();
     expect(posted).toMatchObject([
-      { from: "stocks", pledge_id: "pledge-1", received_on: "2026-11-30" },
+      { from: "cheque", pledge_id: "pledge-1", received_on: "2026-11-30" },
     ]);
     await expect
       .element(screen.getByText("Settlement for $1,234.50 to Test NPO"))
       .toBeVisible();
+  });
+
+  test("a stock pledge needs no nonprofit, and goes on with the shares that arrived", async () => {
+    const { Stub, posted, preview_params } = setup({
+      fail_first_500: false,
+      has_pledges: true,
+      preview_donor: { name: "Ada Lovelace", email: "ada@example.org" },
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await choose_method(screen, "Stocks");
+    await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("Schwab #7");
+    await screen.getByLabelText("Company").fill("ACME Corp");
+    await screen.getByLabelText("Ticker").fill("ACME");
+    await screen.getByLabelText("Shares received").fill("9.5");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByText("Emailed to the donor with this date"))
+      .toBeVisible();
+    expect(preview_params.at(-1)).toMatchObject({
+      from: "stocks",
+      pledge_id: "pledge-1",
+    });
+    press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted).toMatchObject([
+      { from: "stocks", pledge_id: "pledge-1", stock_shares: "9.5" },
+    ]);
+  });
+
+  test("a pledge refused under the wrong method previews in one press once the method is right", async () => {
+    const refusal =
+      "Donation pledge-1 is a stock pledge, so set the method to Stocks.";
+    const { Stub, preview_params } = setup({
+      has_pledges: true,
+      preview_error_once: refusal,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await screen.getByLabelText("Net amount (USD)").fill("1234.50");
+    await screen.getByLabelText("Reference / Grant ID").fill("Schwab #7");
+    await fill_bank_date(screen, "11", "30", "2026", 1);
+    press(screen, "Preview");
+    await expect.element(screen.getByText(refusal)).toBeVisible();
+
+    await choose_method(screen, "Stocks");
+    await screen.getByLabelText("Company").fill("ACME Corp");
+    await screen.getByLabelText("Ticker").fill("ACME");
+    await screen.getByLabelText("Shares received").fill("9.5");
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    expect(preview_params).toMatchObject([
+      { from: "cheque" },
+      { from: "stocks" },
+    ]);
   });
 
   test("a pledge someone else settled first says so, over what was being confirmed", async () => {

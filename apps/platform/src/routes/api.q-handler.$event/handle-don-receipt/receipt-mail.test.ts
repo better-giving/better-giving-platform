@@ -1,6 +1,7 @@
 import { donation_receipt as dr } from "emails";
 import { render } from "react-email";
 import { describe, expect, test } from "vitest";
+import type { IStock } from "@/donations";
 import { to_receipt } from "@/helpers/email";
 
 const data: dr.IData = {
@@ -30,7 +31,7 @@ describe("donation receipt mail", () => {
   });
 
   /** the receipt `build_receipt` mails for a $250 gift to one nonprofit, as plain text */
-  const receipt_text = (via: string) =>
+  const receipt_text = (via: string, stock?: IStock) =>
     render(
       dr.template(
         to_receipt(
@@ -44,6 +45,7 @@ describe("donation receipt mail", () => {
             upusd: 1,
             currency: "USD",
             via,
+            stock,
           },
           [20],
           [{ id: 20, name: "Freegan Food Foundation" }],
@@ -58,7 +60,37 @@ describe("donation receipt mail", () => {
       { plainText: true }
     );
 
-  test("a settled stock gift reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {
+  test("a stock gift's receipt names the shares and the day they came, says its amount is not their value, and makes no deduction claim", async () => {
+    const text = await receipt_text("stocks", {
+      name: "ACME Corporation common stock",
+      ticker: "ACME",
+      shares: 1250.123456,
+    });
+
+    expect(text).toContain(
+      "Item: 1,250.123456 shares of ACME Corporation common stock (ACME)"
+    );
+    expect(text).toContain("Received on: Oct 3, 2026");
+    expect(text).toMatch(
+      /Sale amount: 250\.00 USD\s+This is the amount we received when we sold the shares, not the value of your gift\. IRS Publication 561 explains how to work out that value\./
+    );
+    expect(text).toContain(
+      "No goods or services were provided to you in exchange for your gift."
+    );
+    expect(text).not.toContain("the full amount you paid");
+  });
+
+  test("a gift of one share is not called shares", async () => {
+    expect(
+      await receipt_text("stocks", {
+        name: "ACME Corporation",
+        ticker: "ACME",
+        shares: 1,
+      })
+    ).toContain("Item: 1 share of ACME Corporation (ACME)");
+  });
+
+  test("a stock gift with no shares recorded reads as securities sold, keeps its USD total, and drops the cash deduction claim", async () => {
     const text = await receipt_text("stocks");
 
     expect(text).toMatch(
@@ -66,29 +98,34 @@ describe("donation receipt mail", () => {
     );
     expect(text).toContain("Total: 250.00 USD");
     expect(text).toContain(
-      "No goods or services are provided to you in exchange for your gift."
+      "No goods or services were provided to you in exchange for your gift."
     );
     expect(text).not.toContain("the full amount you paid");
   });
 
-  test("an ira gift's receipt makes no deduction claim", async () => {
+  test("an ira gift's receipt names the custodian as its sender and the day it came, and makes no deduction claim", async () => {
     const text = await receipt_text("ira_qcd");
 
+    expect(text).toMatch(
+      /Item: Donation from your IRA\s+We received this gift from your IRA custodian on your behalf\./
+    );
+    expect(text).toContain("Received on: Oct 3, 2026");
     expect(text).toContain(
-      "No goods or services are provided to you in exchange for your gift."
+      "No goods or services were provided to you in exchange for your gift."
     );
     expect(text).not.toContain("the full amount you paid");
   });
 
   test.each(["stripe:card", "cheque", "ach", "wire"])(
-    "a %s receipt keeps the full-amount deduction line and no gift type",
+    "a %s receipt keeps the full-amount deduction line, its total and its transaction date",
     async (via) => {
       const text = await receipt_text(via);
 
       expect(text).toContain(
-        "No goods or services are provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes."
+        "No goods or services were provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes."
       );
-      expect(text).not.toContain("Gift type");
+      expect(text).toContain("Total: 250.00 USD");
+      expect(text).toContain("Transaction date: 2026-10-03 00:00:00 UTC");
     }
   );
 

@@ -876,6 +876,13 @@
       "when": 1798344056937,
       "tag": "0124_connector_app",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798351034892,
+      "tag": "0125_donation_stock",
+      "breakpoints": true
     }
   ]
 }

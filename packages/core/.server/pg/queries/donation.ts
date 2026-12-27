@@ -114,6 +114,15 @@ function to_donation(
         ? { asset: don.hold_asset, at: don.held_at }
         : undefined,
 
+    stock:
+      don.stock_name && don.stock_ticker && don.stock_shares
+        ? {
+            name: don.stock_name,
+            ticker: don.stock_ticker,
+            shares: don.stock_shares,
+          }
+        : undefined,
+
     // tribute
     tribute: tribute
       ? {
@@ -239,6 +248,9 @@ export async function donation_put(
       program_id: data.program?.id,
       program_name: data.program?.name,
       campaign_id: data.campaign_id,
+      stock_name: data.stock?.name,
+      stock_ticker: data.stock?.ticker,
+      stock_shares: data.stock?.shares,
       created_at: data.created_at,
       updated_at: data.updated_at,
     };
@@ -562,6 +574,7 @@ export async function donation_update(
     tribute,
     amount,
     program,
+    stock,
     // donor fields
     from_email,
     from_name,
@@ -598,6 +611,11 @@ export async function donation_update(
   if (program !== undefined) {
     base_set.program_id = program?.id ?? null;
     base_set.program_name = program?.name ?? null;
+  }
+  if (stock) {
+    base_set.stock_name = stock.name;
+    base_set.stock_ticker = stock.ticker;
+    base_set.stock_shares = stock.shares;
   }
   if (base_rest.upusd !== undefined) base_set.upusd = base_rest.upusd;
   if (base_rest.status !== undefined) base_set.status = base_rest.status;

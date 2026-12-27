@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { share_count, ticker } from "@/donations/stock";
 import { $, $req } from "@/schemas";
 
 export const METHODS = [
@@ -41,15 +42,6 @@ const mail_text = v.pipe(
   v.regex(
     /^(?!.*[\p{L}\p{M}\d-]\.\p{L}{2,})[\p{L}\p{M}\d &'‘’.,()*/-]+$/u,
     "Use letters, numbers, spaces and & ' . , ( ) * / - only, and no web address"
-  )
-);
-
-/** a count of shares, as decimal text */
-const shares = v.pipe(
-  v.string(),
-  v.regex(
-    /^(?=.*[1-9])\d{1,8}(\.\d{1,6})?$/,
-    "Must be over 0, with up to 8 digits before the point and 6 after"
   )
 );
 
@@ -101,15 +93,9 @@ export const payment_request = v.object({
   authorized_session_id: v.optional($req),
   stock: v.optional(
     v.object({
-      ticker: v.pipe(
-        v.string(),
-        v.regex(
-          /^[A-Za-z0-9.-]{1,10}$/,
-          "Must be 1 to 10 letters, digits, dots or hyphens."
-        )
-      ),
-      shares,
-      contribution_shares: v.optional(shares),
+      ticker,
+      shares: share_count,
+      contribution_shares: v.optional(share_count),
     })
   ),
   custodian: v.optional(mail_text),

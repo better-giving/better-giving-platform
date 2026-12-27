@@ -8,6 +8,7 @@ import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
 import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
+import { Note } from "../components/note";
 import { PublicLayout } from "../components/public-layout";
 import { TitledMessage } from "../components/quoted-message";
 import { SumLine } from "../components/sum-line";
@@ -42,19 +43,22 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_bg?: boolean;
   /** is donation to a fund, which Better Giving grants among its members */
   is_fund?: boolean;
-  /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
+  /** the shares of a stock gift, such as "10.5 shares of ACME Corporation
+   * common stock (ACME)"; `amount` is what Better Giving sold them for */
+  stock?: string;
+  /** is a stock gift whose shares staff didn't record; `amount` is the sale
+   * proceeds */
   is_securities?: boolean;
   /** is a gift from the donor's IRA, whose receipt makes no deduction claim */
   is_ira_qcd?: boolean;
+  /** the day the shares or the IRA gift reached us, in place of `date` */
+  received_on?: string;
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
   /** every part of the gift under this one receipt; `amount` is their total */
   lines: IReceiptLine[];
 }
-
-/** wide enough for a long nonprofit name, with the figure still near it */
-const SUM_WIDTH = 426;
 
 interface ISubheading {
   children: string;
@@ -76,7 +80,6 @@ function Line({ kind, name, program, amount }: IReceiptLine) {
       note={kind === "tip" ? "Tip" : undefined}
       detail={program && <Program name={program} />}
       value={<Amount {...amount} />}
-      max_width={SUM_WIDTH}
     />
   );
 }
@@ -118,6 +121,13 @@ const program_text: CSSProperties = {
   fontSize: 12,
   lineHeight: "16px",
   verticalAlign: "baseline",
+};
+
+const item = (d: IData) => {
+  if (d.stock) return d.stock;
+  if (d.is_ira_qcd) return "Donation from your IRA";
+  if (d.bank_transfer) return `Donation by ${d.bank_transfer}`;
+  return "Online donation";
 };
 
 function Jsx(d: IData) {
@@ -202,15 +212,16 @@ function Jsx(d: IData) {
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </SectionHeading>
       <KeyValues margin="0">
-        <KeyValue label="Non-profit Organization" value={APP_NAME} />
+        <KeyValue label="Nonprofit" value={APP_NAME} />
         <KeyValue label="Full name" value={d.from.full_name} />
         {d.from.address && <KeyValue label="Address" value={d.from.address} />}
         <KeyValue
           label="Item"
-          value={
-            d.bank_transfer
-              ? `Donation by ${d.bank_transfer}`
-              : "Online donation"
+          value={item(d)}
+          note={
+            d.is_ira_qcd
+              ? "We received this gift from your IRA custodian on your behalf."
+              : undefined
           }
         />
       </KeyValues>
@@ -240,11 +251,16 @@ function Jsx(d: IData) {
       ))}
       <SumLine
         kind="total"
-        label="Total"
+        label={d.stock ? "Sale amount" : "Total"}
         value={<Amount {...d.amount} />}
         alone={extras.length === 0 && !d.is_securities}
-        max_width={SUM_WIDTH}
       />
+      {d.stock && (
+        <Note>
+          This is the amount we received when we sold the shares, not the value
+          of your gift. IRS Publication 561 explains how to work out that value.
+        </Note>
+      )}
       <KeyValues margin="19px 0 11px">
         {d.tax_receipt_id && (
           <KeyValue
@@ -253,10 +269,14 @@ function Jsx(d: IData) {
           />
         )}
         <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
-        <KeyValue
-          label="Transaction date"
-          value={<UtcDate>{d.date}</UtcDate>}
-        />
+        {d.received_on ? (
+          <KeyValue label="Received on" value={d.received_on} />
+        ) : (
+          <KeyValue
+            label="Transaction date"
+            value={<UtcDate>{d.date}</UtcDate>}
+          />
+        )}
       </KeyValues>
 
       <Text
@@ -270,9 +290,9 @@ function Jsx(d: IData) {
         {LEGAL_NAME} ({APP_NAME}) is a US 501(c)(3) tax-exempt nonprofit with
         EIN {EIN}, {ADDRESS}.
         {d.tax_receipt_id &&
-          (d.is_securities || d.is_ira_qcd
-            ? " No goods or services are provided to you in exchange for your gift."
-            : " No goods or services are provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes.")}
+          (d.stock || d.is_securities || d.is_ira_qcd
+            ? " No goods or services were provided to you in exchange for your gift."
+            : " No goods or services were provided to you in exchange for your gift, so the full amount you paid qualifies as a charitable contribution for US tax purposes.")}
         {n_grants > 0 &&
           (d.is_fund
             ? ` ${APP_NAME} then grants the donation among the fund's member nonprofits on your behalf.`

@@ -65,6 +65,14 @@ export const donations = pgTable(
     // was held
     held_at: timestamptz("held_at"),
     hold_asset: text("hold_asset"),
+    // the shares a stock gift arrived as, which its receipt names; null when
+    // staff didn't record them
+    stock_name: text("stock_name"),
+    stock_ticker: text("stock_ticker"),
+    stock_shares: numeric_as_number("stock_shares", {
+      precision: 14,
+      scale: 6,
+    }),
     /** no longer written: what a gift has taken back is its active
      * `donation_takes`, summed */
     refunded_share: numeric_as_number("refunded_share", {
@@ -86,6 +94,10 @@ export const donations = pgTable(
     check(
       "hold_pair_check",
       sql`num_nonnulls(${t.held_at}, ${t.hold_asset}) IN (0, 2)`
+    ),
+    check(
+      "donations_stock_check",
+      sql`num_nonnulls(${t.stock_name}, ${t.stock_ticker}, ${t.stock_shares}) IN (0, 3)`
     ),
     index("donations_form_id_idx").on(t.form_id),
     index("donations_subscription_id_idx").on(t.subscription_id),

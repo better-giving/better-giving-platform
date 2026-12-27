@@ -12,6 +12,7 @@ import type { Resolver } from "react-hook-form";
 import { useController, useForm, useWatch } from "react-hook-form";
 import * as v from "valibot";
 import { NpoSelector } from "#/pages/shared/form-create/form/npo-selector";
+import { share_count, stock_name, stock_ticker } from "@/donations/stock";
 import {
   derive_bank_amounts,
   format_cents,
@@ -82,17 +83,44 @@ const legacy_schema_gift_decides = v.object({
   ...legacy_fields,
   npo: v.optional(npo_opt),
 });
+const received_on = v.pipe(
+  v.string(),
+  v.nonEmpty("Enter the date the gift was received."),
+  v.check((day) => day <= local_today_iso(), "Date can't be later than today.")
+);
 const legacy_schema_pledge = v.object({
   ...legacy_schema_gift_decides.entries,
-  received_on: v.pipe(
-    v.string(),
-    v.nonEmpty("Enter the date the gift was received."),
-    v.check(
-      (day) => day <= local_today_iso(),
-      "Date can't be later than today."
-    )
-  ),
+  received_on,
 });
+const stock_fields = {
+  received_on,
+  stock_name,
+  stock_ticker,
+  stock_shares: v.pipe(
+    v.string(),
+    v.trim(),
+    v.nonEmpty("Enter the number of shares."),
+    share_count
+  ),
+};
+const legacy_schema_stock = v.object({
+  ...legacy_schema.entries,
+  ...stock_fields,
+});
+const legacy_schema_stock_pledge = v.object({
+  ...legacy_schema_pledge.entries,
+  ...stock_fields,
+});
+
+const legacy_schema_for = (values: IFormValues) => {
+  if (values.from === "stocks") {
+    return pledge_decides(values)
+      ? legacy_schema_stock_pledge
+      : legacy_schema_stock;
+  }
+  if (pledge_decides(values)) return legacy_schema_pledge;
+  return gift_decides(values) ? legacy_schema_gift_decides : legacy_schema;
+};
 
 /**
  * bank methods validate per step in `validate_bank_step` / `validate_donor_step`;
@@ -102,13 +130,7 @@ const resolver: Resolver<IFormValues> = (values, ctx, opts) => {
   if (is_bank_method(values.from)) {
     return { values, errors: {} };
   }
-  return valibotResolver(
-    pledge_decides(values)
-      ? legacy_schema_pledge
-      : gift_decides(values)
-        ? legacy_schema_gift_decides
-        : legacy_schema
-  )(values, ctx, opts);
+  return valibotResolver(legacy_schema_for(values))(values, ctx, opts);
 };
 
 const sub_line = (text: string) => (
@@ -425,13 +447,48 @@ export function SettleForm({
                 mono
                 placeholder={
                   from === "stocks"
-                    ? "e.g. AAPL 10 shares, Schwab"
+                    ? "e.g. Schwab transfer #123"
                     : "e.g. Fidelity deposit #123"
                 }
                 classes={{ input: "w-full" }}
                 error={legacy_errors.reference?.message}
               />
             </div>
+
+            {from === "stocks" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+                <Field
+                  {...register("stock_name")}
+                  label="Company"
+                  sub={sub_line(
+                    "Add the type of stock if you know it, such as common stock."
+                  )}
+                  required
+                  placeholder="e.g. Apple Inc."
+                  classes={{ container: "sm:col-span-2", input: "w-full" }}
+                  error={legacy_errors.stock_name?.message}
+                />
+
+                <Field
+                  {...register("stock_ticker")}
+                  label="Ticker"
+                  required
+                  placeholder="e.g. AAPL"
+                  classes={{ input: "w-full" }}
+                  error={legacy_errors.stock_ticker?.message}
+                />
+
+                <Field
+                  {...register("stock_shares")}
+                  label="Shares received"
+                  required
+                  inputMode="decimal"
+                  placeholder="e.g. 10.5"
+                  classes={{ input: "w-full figures" }}
+                  error={legacy_errors.stock_shares?.message}
+                />
+              </div>
+            )}
 
             {from === "match" && (
               <Field
@@ -458,11 +515,15 @@ export function SettleForm({
               />
             )}
 
-            {from_pledge && (
+            {(from_pledge || from === "stocks") && (
               <DateField
                 name="received_on"
                 label="Date received"
-                sub="The donor is emailed a tax receipt with this date. Balances use today."
+                sub={
+                  from_pledge
+                    ? "The donor is emailed a tax receipt with this date. Balances use today."
+                    : "A tax receipt, if the donor asks for one, shows this date. Balances use today."
+                }
                 required
                 value={received_on_field.value}
                 onChange={received_on_field.onChange}

@@ -588,9 +588,11 @@ const chariot_daf: TPath = async () => {
 
 /** the admin form settles through `settle_npo` itself, with no queue hop */
 const manual =
-  (from: string): TPath =>
+  (from: string, extra: Record<string, string> = {}): TPath =>
   async () => {
-    const res = await manual_settle({ request: manual_form({ from }) } as any);
+    const res = await manual_settle({
+      request: manual_form({ from, ...extra }),
+    } as any);
     expect(res).toEqual({ ok: true });
     return 1;
   };
@@ -631,7 +633,15 @@ const PATHS: [string, TPath][] = [
   ["chariot daf grant", chariot_daf],
   ["admin manual settle: cheque", manual("cheque")],
   ["admin manual settle: daf", manual("daf")],
-  ["admin manual settle: stocks", manual("stocks")],
+  [
+    "admin manual settle: stocks",
+    manual("stocks", {
+      stock_name: "ACME Corporation",
+      stock_ticker: "ACME",
+      stock_shares: "10",
+      received_on: "2026-11-30",
+    }),
+  ],
   ["admin manual settle: match naming no donation", manual("match")],
   ["fund gift fan-out, one settle_npo per member", fund_gift],
 ];
