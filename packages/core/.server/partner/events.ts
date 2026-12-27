@@ -52,49 +52,52 @@ export interface IEnvelope {
  */
 export async function emit_event(tx: DbOrTx, e: IEventInput): Promise<IMsg[]> {
   try {
-    const id = await tx.transaction(async (sp) => {
-      const [tenant] = await sp
-        .select({ seq: partner_tenants.event_seq })
-        .from(partner_tenants)
-        .where(eq(partner_tenants.npo_id, e.npo_id))
-        .for("update");
-      if (!tenant) return null;
-      const [seen] = await sp
-        .select({ id: partner_events.id })
-        .from(partner_events)
-        .where(
-          and(
-            eq(partner_events.npo_id, e.npo_id),
-            eq(partner_events.dedupe_key, e.dedupe_key)
-          )
-        );
-      if (seen) return null;
-      const seq = tenant.seq + 1;
-      const id = `evt_${crypto.randomUUID()}`;
-      await sp
-        .update(partner_tenants)
-        .set({ event_seq: seq })
-        .where(eq(partner_tenants.npo_id, e.npo_id));
-      await sp.insert(partner_events).values({
-        id,
-        npo_id: e.npo_id,
-        seq,
-        type: e.type,
-        dedupe_key: e.dedupe_key,
-        ref: e.ref ?? null,
-        data: e.data,
-        // read after the tenant lock is granted, so it rises with seq;
-        // `now()` is the transaction's start and need not
-        created_at: sql`clock_timestamp()`,
-        next_attempt_at: sql`now()`,
-      });
-      return id;
-    });
-    return id ? [msg("partner-event", { id })] : [];
+    return await tx.transaction((sp) => write_event(sp, e));
   } catch (err) {
     report_error(err, { where: "partner-event", type: e.type });
     return [];
   }
+}
+
+/** `emit_event` for events that are told together or not at all: one that
+ * can't be written throws, so the savepoint around them all rolls back */
+export async function write_event(tx: DbOrTx, e: IEventInput): Promise<IMsg[]> {
+  const [tenant] = await tx
+    .select({ seq: partner_tenants.event_seq })
+    .from(partner_tenants)
+    .where(eq(partner_tenants.npo_id, e.npo_id))
+    .for("update");
+  if (!tenant) return [];
+  const [seen] = await tx
+    .select({ id: partner_events.id })
+    .from(partner_events)
+    .where(
+      and(
+        eq(partner_events.npo_id, e.npo_id),
+        eq(partner_events.dedupe_key, e.dedupe_key)
+      )
+    );
+  if (seen) return [];
+  const seq = tenant.seq + 1;
+  const id = `evt_${crypto.randomUUID()}`;
+  await tx
+    .update(partner_tenants)
+    .set({ event_seq: seq })
+    .where(eq(partner_tenants.npo_id, e.npo_id));
+  await tx.insert(partner_events).values({
+    id,
+    npo_id: e.npo_id,
+    seq,
+    type: e.type,
+    dedupe_key: e.dedupe_key,
+    ref: e.ref ?? null,
+    data: e.data,
+    // read after the tenant lock is granted, so it rises with seq;
+    // `now()` is the transaction's start and need not
+    created_at: sql`clock_timestamp()`,
+    next_attempt_at: sql`now()`,
+  });
+  return [msg("partner-event", { id })];
 }
 
 /**

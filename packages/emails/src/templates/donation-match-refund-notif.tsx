@@ -1,12 +1,15 @@
 import { LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
+import { Amount, InlineMoney } from "../components/amount";
+import { Code } from "../components/code";
+import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PlatformLayout } from "../components/platform-layout";
 import { APP_NAME } from "../constants";
-import { format_amount, format_gap } from "../helpers";
+import { format_gap } from "../helpers";
 import type { IAmount } from "../types";
 
 /**
@@ -47,14 +50,18 @@ function Jsx(d: IData) {
   return (
     <PlatformLayout>
       <Text>
-        {d.donor_name}'s {format_amount(d.donation.amount)} donation to{" "}
-        {d.to_name} has been refunded. They had told us they filed a
-        matching-gift claim for it with <strong>{d.employer_name}</strong> {gap}{" "}
-        before the refund.
+        {d.donor_name}'s{" "}
+        <InlineMoney
+          value={d.donation.amount.value}
+          currency={d.donation.amount.currency}
+        />{" "}
+        donation to {d.to_name} has been refunded. They had told us they filed a
+        matching-gift claim for it with {d.employer_name} {gap} before the
+        refund.
       </Text>
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>Why this needs a look</h2>
-      <Text>
+      <SectionHeading>Why this needs a look</SectionHeading>
+      <Text style={{ marginTop: 4 }}>
         The claim was filed under {LEGAL_NAME}, so it may still be open with{" "}
         {d.employer_name} against a donation that no longer exists. If they
         approve it, they pay {APP_NAME} for a gift that has already gone back to
@@ -76,25 +83,33 @@ function Jsx(d: IData) {
       )}
 
       <Hr />
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>The donation</h2>
-      <KeyValue label="Donor" value={d.donor_name} />
-      <KeyValue label="Donor email" value={d.donor_email} />
-      <KeyValue label="Employer (donor-entered)" value={d.employer_name} />
-      <KeyValue label="Grant recipient" value={d.to_name} />
-      <KeyValue label="Amount" value={format_amount(d.donation.amount)} />
-      <KeyValue
-        label="Refund"
-        value={lost ? "Settled with a loss" : "Recovered in full"}
-      />
-      <KeyValue label="Claim filed" value={`${gap} before the refund`} />
-      <KeyValue
-        label="Transaction ID"
-        value={
-          <Link href={`${d.base_url}/donations/${d.donation.id}`}>
-            {d.donation.id}
-          </Link>
-        }
-      />
+      <SectionHeading under_rule>The donation</SectionHeading>
+      <KeyValues margin="0 0 11px">
+        <KeyValue label="Donor" value={d.donor_name} />
+        <KeyValue label="Donor email" value={d.donor_email} />
+        <KeyValue
+          label="Employer"
+          value={d.employer_name}
+          note="Entered by the donor"
+        />
+        <KeyValue label="Grant recipient" value={d.to_name} />
+        <KeyValue label="Amount" value={<Amount {...d.donation.amount} />} />
+        <KeyValue
+          label="Refund"
+          value={lost ? "Settled with a loss" : "Recovered in full"}
+        />
+        <KeyValue label="Claim filed" value={`${gap} before the refund`} />
+        <KeyValue
+          label="Transaction ID"
+          value={
+            <Code>
+              <Link href={`${d.base_url}/donations/${d.donation.id}`}>
+                {d.donation.id}
+              </Link>
+            </Code>
+          }
+        />
+      </KeyValues>
 
       {/* the donor said they filed; nothing confirmed it, and we hold nothing
           about whether the employer runs a program at all. the claim may never

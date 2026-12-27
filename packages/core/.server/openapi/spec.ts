@@ -1137,6 +1137,51 @@ const PARTNER_WALLET_HOSTS = {
   properties: { hosts: { type: "array", items: PARTNER_WALLET_HOST } },
 };
 
+const PARTNER_ASSISTANT_CONNECTIONS = {
+  type: "object",
+  required: ["connections"],
+  properties: {
+    connections: {
+      type: "array",
+      items: {
+        type: "object",
+        required: [
+          "id",
+          "prefix",
+          "last4",
+          "allowed_by",
+          "created_at",
+          "last_used_at",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          prefix: {
+            type: "string",
+            description:
+              "The first 8 characters of the connection's key. Show it with `last4` to tell two connections apart; the key itself is never sent.",
+          },
+          last4: {
+            type: "string",
+            description: "The last 4 characters of the connection's key.",
+          },
+          allowed_by: {
+            type: "string",
+            description:
+              "The name on the better.giving account of the person who allowed the connection; empty if the account has none.",
+          },
+          created_at: { type: "string", format: "date-time" },
+          last_used_at: {
+            type: ["string", "null"],
+            format: "date-time",
+            description:
+              "When the assistant last made a request, recorded at most once a minute; null if it never has.",
+          },
+        },
+      },
+    },
+  },
+};
+
 /** the `/dashboard*` answers (`$/partner/dashboard/rows.ts` builds their
  * rows): the money-only dashboard's figures, money in integer USD minor units */
 
@@ -2408,6 +2453,15 @@ const partner_problems_as = (
 const partner_problems = (...statuses: number[]) =>
   partner_problems_as(PARTNER_STATUS_TEXT, ...statuses);
 
+const assistant_problems = (...statuses: number[]) =>
+  partner_problems_as(
+    {
+      ...PARTNER_STATUS_TEXT,
+      401: "The API key is missing, malformed or revoked, it isn't the key of the nonprofit's own hosted site, or Better Giving has that site marked as failed (`key_invalid`).",
+    },
+    ...statuses
+  );
+
 /** a partner payment's four parts, integer minor units of `currency` */
 const PARTNER_AMOUNT = {
   type: "object",
@@ -2516,7 +2570,7 @@ const PARTNER_PAYMENT = {
       type: "string",
       enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
       description:
-        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`.",
+        "`refunded` is a payment that settled and was then taken back whole, by refunds, disputes or both; one refunded before it ever settled reads `failed`. It can still read `refunded` after a `refund_failed` or `dispute_won` undid that, so read what was taken back in the reversals, not here.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
@@ -2654,7 +2708,7 @@ const PARTNER_REVERSAL = {
     amount: {
       ...PARTNER_AMOUNT,
       description:
-        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. When a refund fails after a dispute was lost and the dispute now takes more, another `payment.dispute_closed` follows with a higher `seq` and the same reversal `id`, unless the dispute's last close is past the 90 days events are kept. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
     },
     currency: { type: "string" },
     amount_usd: {
@@ -2666,7 +2720,7 @@ const PARTNER_REVERSAL = {
       type: "string",
       format: "date-time",
       description:
-        "When the refund or dispute happened, or when it was recorded if the processor gave no date.",
+        "When the refund was made or failed, or the dispute opened or closed, as `kind` says. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
     },
     reason: { type: "string" },
     respond_by: { type: "string", format: "date-time" },
@@ -3039,7 +3093,7 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
     data: ref("PartnerReversal"),
   },
   "payment.refund_failed": {
-    summary: "A refund failed and the money stayed",
+    summary: "A refund failed and no longer takes anything from the payment",
     data: ref("PartnerReversal"),
   },
   "payment.disputed": {
@@ -3047,7 +3101,8 @@ const EVENT_PUSHES: Record<EventType, { summary: string; data: Json }> = {
     data: ref("PartnerReversal"),
   },
   "payment.dispute_closed": {
-    summary: "A dispute closed: won, lost, or with none of the gift taken",
+    summary:
+      "A dispute closed (won, lost, or with none of the gift taken), or a lost one now takes more",
     data: ref("PartnerReversal"),
   },
   "recurring.charged": {
@@ -3960,6 +4015,51 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "partner-api/routes/assistant-connections",
+    path: "/api/partner/v1/assistant-connections",
+    method: "get",
+    op: {
+      operationId: "list_assistant_connections",
+      summary: "List the nonprofit's AI assistant connections",
+      description:
+        "The connections to AI assistants, such as Claude or ChatGPT, that people of the nonprofit allowed on better.giving, newest first. One that has ended is not listed. One that goes unused for 90 days ends by itself. When the person who allowed one loses access to the nonprofit, it can stay listed, but its assistant's next request is refused and ends it. Only the nonprofit's own hosted site may call this.",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok(
+            "The nonprofit's connections.",
+            ref("PartnerAssistantConnections")
+          ),
+          headers: NO_STORE,
+        },
+        ...assistant_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "partner-api/routes/assistant-connections.$id",
+    path: "/api/partner/v1/assistant-connections/{id}",
+    method: "delete",
+    op: {
+      operationId: "end_assistant_connection",
+      summary: "End an AI assistant's connection to the nonprofit",
+      description:
+        "Ends one connection for good: its assistant's next request is refused, and a person has to allow a new connection on better.giving to replace it. An `id` that is unknown, already ended or another nonprofit's is 404 `not_found`. Only the nonprofit's own hosted site may call this.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "id",
+          { type: "string", format: "uuid" },
+          "The connection's `id`, as the list gives it."
+        ),
+      ],
+      responses: {
+        204: { description: "Ended.", headers: NO_STORE },
+        ...assistant_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
     route: "partner-api/routes/events",
     path: "/api/partner/v1/events",
     method: "get",
@@ -4075,7 +4175,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "get_reversal",
       summary: "Get a refund or dispute as Better Giving holds it",
       description:
-        "The reversal's newest state. A dispute keeps one id from its opening to its close, and the close can state other parts than the opening did. Another nonprofit's reversal is `not_found`, and so is one whose last event is past the 90 days events are kept.",
+        "The reversal's newest state. A dispute keeps one id from its opening on. Its close can state other parts than its opening did, and a later close can replace an earlier one, as when a lost dispute takes more because a refund failed. A PayPal chargeback reported before its dispute opens is sent under an id of its own, which isn't updated when the dispute's own events then state the same money. Another nonprofit's reversal is `not_found`, and so is one whose last event is past the 90 days events are kept.",
       security: [{ partnerKey: [] }],
       parameters: [
         path_param(
@@ -5076,6 +5176,7 @@ export function openapi_doc(origin: string) {
         PartnerDashboardTransfer: PARTNER_DASHBOARD_TRANSFER,
         PartnerDashboardWithdrawal: PARTNER_DASHBOARD_WITHDRAWAL,
         PartnerWalletHosts: PARTNER_WALLET_HOSTS,
+        PartnerAssistantConnections: PARTNER_ASSISTANT_CONNECTIONS,
         PartnerPayment: PARTNER_PAYMENT,
         PartnerPaymentEvent: PARTNER_PAYMENT_EVENT,
         PartnerPaymentUpdated: PARTNER_PAYMENT_UPDATED,

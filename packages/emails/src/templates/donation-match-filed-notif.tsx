@@ -1,9 +1,11 @@
 import { Text } from "react-email";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PlatformLayout } from "../components/platform-layout";
-import { format_amount } from "../helpers";
+import { UtcDate } from "../components/utc-date";
 import type { IDonation, IDonor } from "../types";
 
 /**
@@ -29,7 +31,6 @@ export interface IData extends IDonation {
 }
 
 function Jsx(d: IData) {
-  const employer = d.employer_name || "not given";
   return (
     <PlatformLayout>
       <Text>
@@ -43,23 +44,29 @@ function Jsx(d: IData) {
 
       <Hr />
 
-      <KeyValue label="donation id" value={d.id} />
-      <KeyValue label="donor" value={d.from.full_name} />
-      <KeyValue label="donor email" value={d.from_email} />
-      {/* the donor's typed employer, unresolved — the claim is filed with them,
-          but we hold nothing about whether they run a program at all */}
-      <KeyValue label="employer (donor-entered)" value={employer} />
-      <KeyValue label="beneficiary" value={d.to_name} />
-      <KeyValue label="donation date" value={d.date} />
-      <KeyValue label="amount" value={format_amount(d.amount)} />
-      <KeyValue
-        label="donation page"
-        value={
-          <Link href={`${d.base_url}/donations/${d.id}`}>
-            {`${d.base_url}/donations/${d.id}`}
-          </Link>
-        }
-      />
+      <KeyValues>
+        <KeyValue label="Donation ID" value={<Code>{d.id}</Code>} />
+        <KeyValue label="Donor" value={d.from.full_name} />
+        <KeyValue label="Donor email" value={d.from_email} />
+        {/* the donor's typed employer, unresolved — the claim is filed with them,
+            but we hold nothing about whether they run a program at all */}
+        <KeyValue
+          label="Employer"
+          value={d.employer_name || "Not given"}
+          note={d.employer_name && "Entered by the donor"}
+        />
+        <KeyValue label="Beneficiary" value={d.to_name} />
+        <KeyValue label="Donation date" value={<UtcDate>{d.date}</UtcDate>} />
+        <KeyValue label="Amount" value={<Amount {...d.amount} />} />
+        <KeyValue
+          label="Donation page"
+          value={
+            <Link href={`${d.base_url}/donations/${d.id}`}>
+              {`${d.base_url}/donations/${d.id}`}
+            </Link>
+          }
+        />
+      </KeyValues>
     </PlatformLayout>
   );
 }

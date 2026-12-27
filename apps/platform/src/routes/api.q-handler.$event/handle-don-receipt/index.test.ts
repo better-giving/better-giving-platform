@@ -688,9 +688,10 @@ describe("send_receipt - the mail the donor reads", () => {
       plainText: true,
     });
     expect(text.match(/Receipt ID/g)).toHaveLength(1);
-    // a fund is not a nonprofit: better giving grants among its members
-    expect(text).toContain("Fund");
-    expect(text).not.toContain("Grant Beneficiary");
+    // a fund is not a nonprofit: better giving grants among its members.
+    // the text part sets headings in capitals
+    expect(text).toMatch(/^FUND$/m);
+    expect(text).not.toContain("GRANT BENEFICIARY");
     expect(text).toContain(
       "then grants the donation among the fund's member nonprofits on your behalf."
     );

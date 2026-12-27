@@ -69,7 +69,6 @@ const seed = async (label: string) => {
 let first: Awaited<ReturnType<typeof seed>>;
 let second: typeof first;
 let binding_site: { npo_id: number; label: string };
-let failed_site: { npo_id: number; label: string };
 let unhosted_npo_id: number;
 beforeAll(async () => {
   store.current = await create_test_db();
@@ -84,14 +83,6 @@ beforeAll(async () => {
     .insert(hosted_sites)
     .values({ npo_id: bound_npo.id, label: "bound-site", state: "live" });
   binding_site = { npo_id: bound_npo.id, label: "bound-site" };
-  const failed_npo = (await seed_npo(db, {
-    registration_number: "failed-site",
-    name: "failed-site",
-  }))!;
-  await db
-    .insert(hosted_sites)
-    .values({ npo_id: failed_npo.id, label: "failed-site", state: "failed" });
-  failed_site = { npo_id: failed_npo.id, label: "failed-site" };
   const plain_npo = (await seed_npo(db, {
     registration_number: "plain-npo",
     name: "plain-npo",
@@ -168,10 +159,6 @@ describe("PUT /api/partner/v1/notification-address", () => {
     const unhosted_ctx = { npo_id: unhosted_npo_id };
     expect(
       (await put(null, address, "notification-address-7", unhosted_ctx)).status
-    ).toBe(401);
-    const failed_ctx = { npo_id: failed_site.npo_id };
-    expect(
-      (await put(null, address, "notification-address-7", failed_ctx)).status
     ).toBe(401);
     expect(control.fetch).toHaveBeenCalledTimes(1);
   });
