@@ -18,7 +18,7 @@ const paypal_env = vi.hoisted(() => ({
   plans: {
     monthly: '{"USD":"P-MONTHLY-USD"}',
     weekly: undefined,
-    annual: '{"USD":"P-ANNUAL-USD"}',
+    annual: '{"USD":"P-ANNUAL-USD","JPY":"P-ANNUAL-JPY"}',
   },
 }));
 vi.mock("$/env", () => ({ paypal: paypal_env }));
@@ -198,6 +198,17 @@ describe("paypal_intent binds paypal's object to the donation", () => {
 });
 
 describe("paypal_intent recurring", () => {
+  /** the plan's one cycle, at this gift's own price, until it is cancelled */
+  const priced = (currency_code: string, value: string) => ({
+    billing_cycles: [
+      {
+        sequence: 1,
+        total_cycles: 0,
+        pricing_scheme: { fixed_price: { currency_code, value } },
+      },
+    ],
+  });
+
   beforeEach(() => {
     create_subscription_mock.mockResolvedValue({ id: "I-SUB1" });
   });
@@ -211,12 +222,16 @@ describe("paypal_intent recurring", () => {
     );
 
     const [req, request_id] = create_subscription_mock.mock.calls[0]!;
-    expect(req).toMatchObject({ plan_id: "P-MONTHLY-USD", quantity: "26.04" });
+    expect(req).toMatchObject({
+      plan_id: "P-MONTHLY-USD",
+      quantity: "1",
+      plan: priced("USD", "26.04"),
+    });
     expect(request_id).toBe(`subs-${donation_put_mock.mock.calls[0]![1].id}`);
     expect(res).toMatchObject({ body: { tx_id: "I-SUB1", amount: "26.04" } });
   });
 
-  it("refuses a per-cycle total over paypal's quantity ceiling before any row or subscription exists", async () => {
+  it("refuses a per-cycle total of 100,000 units before any row or subscription exists", async () => {
     const res = (await paypal_intent(
       ctx({
         frequency: "monthly",
@@ -233,7 +248,7 @@ describe("paypal_intent recurring", () => {
     expect(create_subscription_mock).not.toHaveBeenCalled();
   });
 
-  it("sends the largest total paypal takes as a plain decimal string", async () => {
+  it("bills a total one cent under the cap", async () => {
     await paypal_intent(
       ctx({
         frequency: "monthly",
@@ -241,9 +256,25 @@ describe("paypal_intent recurring", () => {
       })
     );
 
-    expect(create_subscription_mock.mock.calls[0]![0].quantity).toBe(
-      "99999.99"
+    expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
+      plan: priced("USD", "99999.99"),
+    });
+  });
+
+  it("prices a currency without cents in whole units", async () => {
+    await paypal_intent(
+      ctx({
+        currency: "JPY",
+        frequency: "annual",
+        amount: { base: 1500.5, tip: 75.9, fee_allowance: 45.2 },
+      })
     );
+
+    expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
+      plan_id: "P-ANNUAL-JPY",
+      quantity: "1",
+      plan: priced("JPY", "1620"),
+    });
   });
 
   it("fails only the frequency whose plan env is unset", async () => {

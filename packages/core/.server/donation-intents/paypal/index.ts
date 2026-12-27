@@ -16,7 +16,7 @@ import {
   REFUSED_COPY,
 } from "../types";
 import { create_order } from "./create-order";
-import { create_subs, subscription_quantity } from "./create-subs";
+import { CYCLE_CAP, create_subs } from "./create-subs";
 
 /** the order or subscription, refusals as data (see `stripe_create`) */
 export const paypal_create = async ({
@@ -37,13 +37,10 @@ export const paypal_create = async ({
   }
   const charge = paypal_charge(intent.amount, scale);
 
-  // a total paypal can't take as a subscription quantity is refused before a
-  // row or a paypal object exists
-  if (
-    intent.frequency !== "one-time" &&
-    subscription_quantity(charge.total) === null
-  ) {
-    console.info(`[resp] 400 - paypal quantity: ${charge.total}`);
+  // refused before a row or a paypal object exists. the negation also takes a
+  // total too large to print as a plain decimal, which reads as NaN
+  if (intent.frequency !== "one-time" && !(Number(charge.total) < CYCLE_CAP)) {
+    console.info(`[resp] 400 - paypal cycle total: ${charge.total}`);
     return refuse("invalid", REFUSED_COPY);
   }
 
