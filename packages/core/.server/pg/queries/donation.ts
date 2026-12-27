@@ -1091,7 +1091,7 @@ export const RECEIPT_LEASE_MS = 15 * 60 * 1000;
  *
  * the claim is burnt before the send, so two deliveries racing the sends
  * cannot both mail the donor: there is no unsend, and a receipt carries a tax
- * id, so two of them for one gift is worse than none. it is a *lease*, not a
+ * id, so the same one mailed twice is worse than none. it is a *lease*, not a
  * tombstone, in both directions — a holder whose sends throw gives it back
  * with `release_receipt_send`, and a holder that dies without giving it back
  * loses it to the `RECEIPT_LEASE_MS` expiry here. without the expiry a killed

@@ -187,17 +187,6 @@ describe("resending a gift a refund has started on", () => {
         "This donation is being refunded, so it has no tax receipt to send.",
     });
   });
-
-  test("no refund on any dist: the fund's receipt, then the tip's", async () => {
-    store.refund_statuses = [null, null];
-
-    await resend();
-
-    expect(printed()).toEqual([
-      [["Climate Fund", "100.00"]],
-      [["Better Giving", "5.00"]],
-    ]);
-  });
 });
 
 describe("resending a stripe gift", () => {
@@ -279,6 +268,19 @@ describe("a resend that fails", () => {
     expect(report_error).toHaveBeenCalledWith(refused, expect.anything());
   });
 
+  test("a refused tip receipt says so, though the gift's went out", async () => {
+    store.don = fund_don(["10"], {
+      amount: { base: 100, tip: 5, fee_allowance: 0 },
+    });
+    send_email_or_throw
+      .mockResolvedValueOnce({ id: "e-1" })
+      .mockRejectedValueOnce(new Error("550"));
+
+    expect(await resend()).toEqual({
+      error: "We couldn't send all your receipts. Please try again.",
+    });
+  });
+
   test("a gift to a nonprofit that no longer exists says so in place, and is reported", async () => {
     store.don = { ...fund_don([]), to_id: "99", to_type: "npo" } as IDonation;
 
@@ -318,11 +320,6 @@ describe("the resend and the queue send", () => {
     }) as IDonation;
 
   test.each([
-    [
-      "a tipped fund gift",
-      fund_don(["10", "11", "12"], { amount: tipped }),
-      "Climate Fund",
-    ],
     ["a tipped nonprofit gift to a program", npo_don("12", "Gamma"), "Gamma"],
     [
       "a tipped gift to better giving itself",

@@ -145,6 +145,16 @@ describe("donation receipt mail", () => {
     expect(text).not.toContain("then grants the donation");
   });
 
+  test("a tip's receipt sends no employer's form to the gift's page", async () => {
+    const mail = (is_tip: boolean) =>
+      render(dr.template({ ...data, is_bg: true, is_tip }).node, {
+        plainText: true,
+      });
+
+    expect(await mail(false)).toContain("/donations/don-123");
+    expect(await mail(true)).not.toContain("/donations/don-123");
+  });
+
   test.each([
     ["ach", "Donation by ACH transfer"],
     ["wire", "Donation by wire transfer"],

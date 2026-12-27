@@ -156,7 +156,9 @@ export const action = async ({
     if (!sent) {
       return dataWithError(
         null,
-        "We couldn't send your receipt. Please try again."
+        receipts.length > 1
+          ? "We couldn't send all your receipts. Please try again."
+          : "We couldn't send your receipt. Please try again."
       );
     }
   }

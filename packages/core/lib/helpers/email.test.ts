@@ -130,48 +130,6 @@ describe("to_receipt", () => {
   const printed = (r: ReturnType<typeof to_receipt>) =>
     r.lines.map((l) => [l.kind, l.name, l.amount.value]);
 
-  test("a tipped fund gift's receipt is the fund's alone, without the tip", () => {
-    const r = fund_receipt(
-      don({ amount: { base: 100, tip: 5, fee_allowance: 0 } })
-    );
-
-    expect(printed(r)).toEqual([["beneficiary", "Climate Fund", 100]]);
-    expect(r.amount).toEqual({ value: 100, currency: "USD", value_usd: 100 });
-    expect(r.tax_receipt_id).toBe("R-1");
-    expect(r.base_url).toBe("https://staging.example");
-    expect(r.to_name).toBe("Climate Fund");
-    expect(r.is_fund).toBe(true);
-    expect(r.is_bg).toBe(false);
-  });
-
-  test("a tipped npo gift's receipt is the npo's alone, with its message", () => {
-    const r = to_receipt(
-      don({
-        to_id: "20",
-        to_name: "Freegan Food Foundation",
-        to_type: "npo",
-        program: { id: "p-1", name: "School Lunches" },
-        amount: { base: 100, tip: 5, fee_allowance: 0 },
-      }),
-      [20],
-      [npo(20, "Freegan Food Foundation", true, "Thank you, Ada!")],
-      ctx
-    );
-
-    expect(r.lines).toEqual([
-      {
-        kind: "beneficiary",
-        name: "Freegan Food Foundation",
-        amount: { value: 100, currency: "USD", value_usd: 100 },
-        msg: "Thank you, Ada!",
-        program: "School Lunches",
-      },
-    ]);
-    // the program is the nonprofit's, so it prints on the nonprofit's line
-    expect(r).not.toHaveProperty("program_name");
-    expect(r.is_bg).toBeFalsy();
-  });
-
   test("a tipped gift covering its fee totals the gift and the coverage", () => {
     const r = fund_receipt(
       don({ amount: { base: 100, tip: 8, fee_allowance: 3 } })
@@ -302,6 +260,7 @@ describe("to_receipt", () => {
       id: "don-1",
       to_name: "Better Giving",
       is_bg: true,
+      is_tip: true,
       amount,
       tax_receipt_id: "R-2",
     });

@@ -103,7 +103,7 @@ const to_remainder = (
     100,
 });
 
-/** what a gift's receipt and its tip's both say */
+/** the fields a gift's receipt and its tip's both carry */
 const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => ({
   id: d.id,
   date: to_pretty_utc(d.created_at),
@@ -189,6 +189,7 @@ export const to_tip_receipt = (
     amount,
     to_name: APP_NAME,
     is_bg: true,
+    is_tip: true,
     lines: [{ kind: "beneficiary", name: APP_NAME, amount }],
   };
 };

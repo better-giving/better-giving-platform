@@ -30,6 +30,9 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
+  /** is a gift's tip: the donation page has only the gift, so nothing sends an
+   * employer's form there for it */
+  is_tip?: boolean;
   /** is donation to a fund, which Better Giving grants among its members */
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
@@ -37,8 +40,9 @@ export interface IData extends Omit<IDonation, "program_name"> {
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
-  /** every part of the gift, `amount` their total. a tip is never one of them:
-   * it is a donation to Better Giving, with a receipt of its own */
+  /** every part of what this receipt covers, `amount` their total. a gift's tip
+   * is never on the gift's receipt: it is a donation to Better Giving, with a
+   * receipt of its own */
   lines: IReceiptLine[];
 }
 
@@ -136,13 +140,15 @@ function Jsx(d: IData) {
         <Link href={`${d.base_url}/register`}>registration page</Link> so they
         can sign up and start to collect donations.
       </Text>
-      <Text>
-        Many employers match their employees' charitable donations, but the
-        match only happens if the employee files a short form with them. If
-        yours has a matching program, everything that form asks for — our legal
-        name, EIN and address, and this donation's details — is on your{" "}
-        <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
-      </Text>
+      {!d.is_tip && (
+        <Text>
+          Many employers match their employees' charitable donations, but the
+          match only happens if the employee files a short form with them. If
+          yours has a matching program, everything that form asks for — our
+          legal name, EIN and address, and this donation's details — is on your{" "}
+          <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
+        </Text>
+      )}
       <Text>
         Thank you once again for your incredible support. We look forward to
         continuing this journey of giving with you.

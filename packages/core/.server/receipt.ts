@@ -22,12 +22,13 @@ export async function build_receipts(
   d: IDonation,
   from: IDonor
 ): Promise<donation_receipt.IData[]> {
-  // derived from the donation, so a resend carries the number the donor
-  // already has. chariot receipts are issued by the daf, not by us.
+  // chariot receipts are issued by the daf, not by us
   const is_ours = !d.via.startsWith("chariot");
   const ctx = { from, bg_npo_id: +app.npo_id, base_url };
   const gift_ctx = {
     ...ctx,
+    // derived from the donation, so a resend carries the number the donor
+    // already has
     tax_receipt_id: is_ours ? await tax_receipt_id(d.id) : undefined,
   };
 
