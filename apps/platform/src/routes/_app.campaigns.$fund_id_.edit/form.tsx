@@ -99,7 +99,6 @@ export function Sections({ fund, init_slug = "", base_url }: Props) {
                   field:
                     "rich-text-toolbar text-sm grid grid-rows-[auto_1fr] p-3 min-h-60",
                   counter: "text-gray-11",
-                  error: "text-right",
                 }}
                 error={
                   general.errors.description?.value?.message ||

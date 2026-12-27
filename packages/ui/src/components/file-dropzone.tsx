@@ -763,7 +763,9 @@ export function FileDropzone({
         key={refusals}
         id={error_id}
         role="alert"
-        className={`field-err mbs-1 empty:hidden wrap-anywhere ${facts ? "flex flex-wrap gap-x-3" : ""}`}
+        // no edge turns red on a held picture, which has no box, or during an
+        // upload, so the error's words are
+        className={`field-err mbs-1 empty:hidden wrap-anywhere ${facts ? "flex flex-wrap gap-x-3" : ""} ${busy || (previewing && picture) ? "text-destructive-subtle-fg" : ""}`}
       >
         {facts && message ? (
           <span className="min-inline-0">{message}</span>
@@ -773,10 +775,7 @@ export function FileDropzone({
         {error && !refused && on_retry ? (
           <>
             {facts ? null : " "}
-            <TextButton
-              tone={facts ? "primary" : "destructive"}
-              onClick={on_retry}
-            >
+            <TextButton tone="primary" onClick={on_retry}>
               {l.retry}
             </TextButton>
           </>

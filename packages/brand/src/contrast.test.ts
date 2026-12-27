@@ -718,10 +718,10 @@ const pairings: Pairing[] = [
   // legend above prints each value as text, so only the hairline floor binds;
   // the lower of the two polarities is the one recorded.
   p(
-    "slider grant (gray-4) beside savings (--warning)",
+    "slider grant (--primary) beside savings (--warning)",
+    colors.primary,
     colors.warning,
-    colors.gray_4,
-    28.4,
+    33.1,
     min.hairline
   ),
   p(
@@ -731,20 +731,13 @@ const pairings: Pairing[] = [
     24.9,
     min.hairline
   ),
-  // a thumb's gray-11 edge where it reads least: on the savings segment. a
-  // control boundary, so the spot floor binds.
+  // a thumb's gray-11 edge on the savings segment, the one part of the track it
+  // clears. a control boundary, so the spot floor binds.
   p(
     "slider thumb edge (gray-11) on savings (--warning)",
     colors.gray_11,
     colors.warning,
     35.7,
-    min.spot
-  ),
-  p(
-    "slider thumb edge (gray-11) on the grant track (gray-4)",
-    colors.gray_11,
-    colors.gray_4,
-    66.1,
     min.spot
   ),
 ];

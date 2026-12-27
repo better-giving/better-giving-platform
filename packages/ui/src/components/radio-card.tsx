@@ -50,7 +50,7 @@ export function RadioCardGroup({
         </GroupContext>
       </div>
       {error && (
-        <p id={error_id} className="mbs-1 text-xs text-destructive-subtle-fg">
+        <p id={error_id} className="field-err mbs-1">
           {error}
         </p>
       )}

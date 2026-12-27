@@ -40,7 +40,7 @@ export function Increments({
           <Plus strokeWidth={3} className="icon-md" />
         </button>
       </div>
-      <p className="text-xs text-destructive-subtle-fg empty:hidden col-span-3">
+      <p className="field-err text-destructive-subtle-fg empty:hidden col-span-3">
         {countError}
       </p>
       {fields.length > 0 && (

@@ -111,7 +111,7 @@ export function Preview({
         </div>
 
         {error && (
-          <p role="alert" className="text-xs text-destructive-subtle-fg">
+          <p role="alert" className="field-err text-destructive-subtle-fg">
             {error}
           </p>
         )}

@@ -34,7 +34,7 @@ Registry item `radio-card` (file: `components/radio-card.tsx`). Needs the `token
 - Checked: a `--primary` edge with a 1px `--primary` ring beside it, which reads as 2px without moving the layout, and a 24px `--primary` badge with a `--primary-fg` check in the cover's top right.
 - Focus-visible: a 2px `--ring` outline 2px outside the card, for keyboard focus only.
 - Disabled: the `--gray-3` fill, gray-11 text, a half-opacity cover and the not-allowed cursor.
-- Error (the group's `error`): every unchecked card takes the `--destructive` edge, kept under the pointer; a checked card keeps its checked edge and badge. The predicate sits under the grid in `--destructive-subtle-fg`.
+- Error (the group's `error`): every unchecked card takes the `--destructive` edge, kept under the pointer; a checked card keeps its checked edge and badge. The predicate sits under the grid in `--gray-12` at 14px.
 
 ## Accessibility
 

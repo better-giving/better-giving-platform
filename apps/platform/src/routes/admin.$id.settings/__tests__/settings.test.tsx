@@ -88,14 +88,14 @@ async function seed_npo(
   return row;
 }
 
-async function render_settings(npo_id: number) {
+async function render_settings(npo_id: number, save = action) {
   const Stub = createRoutesStub([
     {
       path: "/admin/:id/settings",
       Component: SettingsPage,
       HydrateFallback: () => null,
       loader: loader as any,
-      action,
+      action: save,
       middleware: [
         async ({ context }, next) => {
           context.set(admin_ctx, npo_id);
@@ -247,21 +247,23 @@ describe("donation tab — toggle checkboxes", () => {
 describe("donation tab — validation", () => {
   it("blocks submit when receipt message exceeds max length", async () => {
     const npo = await seed_npo();
-    const screen = await render_settings(npo.id);
+    const save = vi.fn(action);
+    const screen = await render_settings(npo.id, save);
 
     const receipt = screen.getByLabelText(/tax receipt message/i);
-    await expect.element(receipt).toBeVisible();
+    const submit = screen.getByRole("button", { name: /submit changes/i });
     await receipt.fill("x".repeat(501));
-
-    await screen.getByRole("button", { name: /submit changes/i }).click();
-
-    // form stays dirty — submit still enabled (validation blocked action)
+    await submit.click();
+    // exact: the field's status line repeats this with no full stop
     await expect
-      .element(screen.getByRole("button", { name: /submit changes/i }))
-      .toBeEnabled();
-    await expect
-      .element(screen.getByText(/cannot exceed 500 characters/i))
-      .toBeInTheDocument();
+      .element(screen.getByText("1 character over the limit.", { exact: true }))
+      .toBeVisible();
+
+    // disabled once sent: only the second press reached the server
+    await receipt.fill("x".repeat(500));
+    await submit.click();
+    await expect.element(submit).toBeDisabled();
+    expect(save).toHaveBeenCalledOnce();
   });
 });
 

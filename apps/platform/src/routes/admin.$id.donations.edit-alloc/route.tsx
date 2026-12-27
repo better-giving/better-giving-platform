@@ -23,13 +23,21 @@ const fetcher_key = "edit-alloc";
 export const meta: MetaFunction = ({ matches }) =>
   admin_page_meta("Choose allocation", matches);
 
+// "nearest" leaves a preset already in view where it is. on a custom split none
+// is ticked, so the modal stays at its top
+const show_ticked = (presets: HTMLDivElement | null) => {
+  presets
+    ?.querySelector("[data-state=checked]")
+    ?.scrollIntoView({ block: "nearest" });
+};
+
 export default function AllocationEdit() {
   const data = use_admin_data();
   const fetcher = useFetcher({ key: fetcher_key });
   return (
     <RouteModal
       busy={fetcher.state !== "idle"}
-      classes="grid gap-y-4 bg-popover p-6"
+      classes="grid gap-y-4 bg-popover p-6 scroll-p-6"
     >
       <Content {...(data?.endow.allocation ?? default_allocation)} />
     </RouteModal>
@@ -49,18 +57,9 @@ function Content(props: IAllocation) {
     <>
       <h4>Choose allocation</h4>
 
-      <AllocationOptions
-        value={alloc}
-        onChange={(v) => {
-          set_is_custom(false);
-          set_alloc(v);
-        }}
-      />
-
       <Switch
         checked={is_custom}
         onChange={(e) => set_is_custom(e.target.checked)}
-        classes="mt-4"
       >
         Set custom allocation
       </Switch>
@@ -71,6 +70,10 @@ function Content(props: IAllocation) {
           onChange={(v) => set_alloc(v)}
         />
       )}
+
+      <div ref={show_ticked} className="mt-4">
+        <AllocationOptions value={alloc} onChange={set_alloc} />
+      </div>
 
       <button
         disabled={is_loading}

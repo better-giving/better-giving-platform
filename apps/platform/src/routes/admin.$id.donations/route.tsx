@@ -7,7 +7,7 @@ import { use_admin_data } from "#/pages/admin/use-admin-data";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { default_allocation } from "@/constants/common";
 import type { Route } from "./+types/route";
-import { Allocation } from "./allocation";
+import { AllocationButton } from "./allocation";
 import { DonationsTable } from "./donations-table";
 import type { IRow } from "./helpers";
 
@@ -37,6 +37,10 @@ const csv_headers: {
   { key: "country", label: "country" },
 ];
 
+/** grows a 36px button's hit area to 44px tall where the pointer is coarse */
+const TOUCH_AREA =
+  "after:absolute after:inset-x-0 after:inset-y-[min(0px,calc((100%-var(--ds-hit-target))/2))]";
+
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
@@ -47,8 +51,10 @@ export const meta: Route.MetaFunction = ({ matches }) =>
 export default CacheRoute(Page);
 function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
+  const data = use_admin_data();
+  const allocation = data?.endow.allocation ?? default_allocation;
   const { node } = use_table({
-    table: (props) => <DonationsTable {...props} />,
+    table: (props) => <DonationsTable {...props} allocation={allocation} />,
     page1,
     gen_loader: (load, next) => () => {
       const p = new URLSearchParams(search);
@@ -56,26 +62,25 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
       load(`?${p.toString()}`);
     },
   });
-  const data = use_admin_data();
   return (
-    <div className="px-4 py-4 md:px-10 md:py-8 max-w-[1400px]">
+    <div className="@container/donations px-4 py-4 md:px-10 md:py-8 max-w-[1400px]">
       <h1 className="sr-only">Donations</h1>
-      <Allocation
-        classes="mb-4"
-        allocation={data?.endow.allocation ?? default_allocation}
-        exporter={
-          <CsvExporter
-            label="Export CSV"
-            classes="btn btn-secondary"
-            headers={csv_headers}
-            href={`${href("/admin/:id/donations/export", params)}?${search}`}
-            filename="received_donations.csv"
-          >
-            <ArrowDownToLine className="icon-md" />
-            Export CSV
-          </CsvExporter>
-        }
-      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <AllocationButton
+          allocation={allocation}
+          classes={`${TOUCH_AREA} @5xl/donations:hidden`}
+        />
+        <CsvExporter
+          label="Export CSV"
+          classes={`btn btn-secondary ml-auto ${TOUCH_AREA}`}
+          headers={csv_headers}
+          href={`${href("/admin/:id/donations/export", params)}?${search}`}
+          filename="received_donations.csv"
+        >
+          <ArrowDownToLine className="icon-md" />
+          Export CSV
+        </CsvExporter>
+      </div>
       {node}
       {/** edit allocation */}
       <Outlet />

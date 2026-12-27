@@ -3,12 +3,22 @@ import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { InfoIcon, SparklesIcon } from "lucide-react";
 import type { IPaginator } from "#/types/components";
 import { app_name } from "@/constants/env";
+import type { IAllocation } from "@/donations";
+import { AllocationDonut } from "./allocation";
 import type { IRow } from "./helpers";
 import { Row } from "./row";
 
-interface Props extends IPaginator<IRow> {}
+interface Props extends IPaginator<IRow> {
+  allocation: IAllocation;
+}
 
-export function Table({ items, load_next, loading, disabled }: Props) {
+export function Table({
+  items,
+  load_next,
+  loading,
+  disabled,
+  allocation,
+}: Props) {
   return (
     <table className="table">
       <thead>
@@ -55,7 +65,16 @@ export function Table({ items, load_next, loading, disabled }: Props) {
             </div>
           </th>
           <th className="num">Net</th>
-          <th>Allocation</th>
+          {/* named here, or the link inside becomes part of the column's name */}
+          <th abbr="Allocation" aria-label="Allocation">
+            <div className="flex items-center gap-x-1">
+              Allocation
+              <AllocationDonut
+                allocation={allocation}
+                classes="@max-5xl/donations:hidden"
+              />
+            </div>
+          </th>
           <th>Donor</th>
         </tr>
       </thead>

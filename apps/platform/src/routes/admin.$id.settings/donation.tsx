@@ -7,13 +7,7 @@ import { $, MAX_RECEIPT_MSG_CHAR } from "@/npo/schema";
 import { SaveAlert } from "./helpers";
 
 const schema = v.object({
-  receipt_msg: v.pipe(
-    $,
-    v.maxLength(
-      MAX_RECEIPT_MSG_CHAR,
-      ({ requirement }) => `cannot exceed ${requirement} characters`
-    )
-  ),
+  receipt_msg: v.pipe($, v.maxLength(MAX_RECEIPT_MSG_CHAR)),
   hide_bg_tip: v.boolean(),
   donor_address_required: v.boolean(),
 });
@@ -37,7 +31,7 @@ export function DonationTab({
     reset,
     register,
     handleSubmit,
-    formState: { isSubmitting, isDirty, errors },
+    formState: { isSubmitting, isDirty },
     watch,
   } = useForm<FV>({
     resolver: valibotResolver(schema),
@@ -72,6 +66,9 @@ export function DonationTab({
       <div className="relative">
         <Field
           {...register("receipt_msg")}
+          // the field counts a controlled value; it can't see one `register` sets
+          value={receipMsg}
+          limit={MAX_RECEIPT_MSG_CHAR}
           rows={5}
           type="textarea"
           classes={{
@@ -80,17 +77,6 @@ export function DonationTab({
           label="Tax receipt message for donors"
           placeholder="Your nonprofit's message to all donors"
         />
-        <p
-          data-exceed={receipMsg.length > MAX_RECEIPT_MSG_CHAR}
-          className="text-xs text-gray-11 data-[exceed='true']:text-destructive-subtle-fg flex justify-between"
-        >
-          <span>
-            {receipMsg.length}/{MAX_RECEIPT_MSG_CHAR}
-          </span>
-          <span className="text-destructive-subtle-fg text-xs">
-            {errors.receipt_msg?.message ?? ""}
-          </span>
-        </p>
         <p className="text-sm text-gray-11 mt-1">
           This is an optional message that can be included on all tax receipts
           to your donors to add a personalized touch, a thank you, or a call to
