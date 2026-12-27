@@ -1,10 +1,10 @@
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
+import { InlineAmount } from "../components/amount";
 import { Link } from "../components/link";
 import { MailTo } from "../components/mail-to";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME, EMAILS } from "../constants";
-import { format_amount } from "../helpers";
 import type { IAmount } from "../types";
 
 export type TInterval = "day" | "week" | "month" | "year";
@@ -26,17 +26,25 @@ const ADJECTIVE: Record<TInterval, string> = {
   year: "yearly",
 };
 
-const describe_gift = ({ amount, interval, interval_count }: IData) =>
-  interval_count > 1
-    ? `recurring donation of ${format_amount(amount)} every ${interval_count} ${interval}s`
-    : `${ADJECTIVE[interval]} donation of ${format_amount(amount)}`;
+function Gift({ amount, interval, interval_count }: IData) {
+  return interval_count > 1 ? (
+    <>
+      recurring donation of <InlineAmount {...amount} /> every {interval_count}{" "}
+      {interval}s
+    </>
+  ) : (
+    <>
+      {ADJECTIVE[interval]} donation of <InlineAmount {...amount} />
+    </>
+  );
+}
 
 function Jsx(d: IData) {
   return (
     <PublicLayout type="donation">
       <Text>Hi there,</Text>
       <Text>
-        We weren't able to cancel your {describe_gift(d)} to {d.to_name}. Our
+        We weren't able to cancel your <Gift {...d} /> to {d.to_name}. Our
         payment processor didn't accept the cancellation, so the donation is
         still active. Our team has been told and will stop it for you.
       </Text>

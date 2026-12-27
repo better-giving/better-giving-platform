@@ -719,8 +719,8 @@ describe("handle_sub_cancel_failed_email", () => {
     to: "ada@test.com",
     to_name: "Save The Rainforest",
     amount: 25,
-    amount_usd: 25,
-    currency: "usd",
+    amount_usd: 28.5,
+    currency: "eur",
     interval: "month" as const,
     interval_count: 1,
   };
@@ -790,7 +790,7 @@ describe("handle_sub_cancel_failed_email", () => {
     const { render } = await import("react-email");
     const text = await render(mail.node, { plainText: true });
     expect(text).toContain("http://localhost:4200/dashboard/subscriptions");
-    expect(text).toContain("25.00 USD");
+    expect(text).toContain("25 EUR (approx. 28.50 USD)");
     expect(text).toContain("Save The Rainforest");
     // the refusal was final: ops stops it, the donor is not sent to retry
     expect(text).toContain("Our team has been told and will stop it");

@@ -39,9 +39,8 @@ const npo_admins = vi.hoisted(() =>
 );
 vi.mock("$/pg/queries/user", () => ({ npo_admins }));
 // the handler mails through the throwing variant: a refusal has to reach it
-const send_email = vi.hoisted(() => vi.fn(async (_: any) => ({})));
 const send_email_or_throw = vi.hoisted(() => vi.fn(async (_: any) => ({})));
-vi.mock("$/email", () => ({ send_email, send_email_or_throw }));
+vi.mock("$/email", () => ({ send_email_or_throw }));
 const report_error = vi.hoisted(() => vi.fn());
 const report_degraded = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error, report_degraded }));
@@ -388,19 +387,6 @@ describe("handle_don_dist hook status", () => {
     const [err, context] = report_error.mock.calls[0]!;
     expect(context).toEqual({ webhook_id: "hook-a", npo_id: 42, status: 500 });
     expect(err.message).not.toContain("hooks.zapier.com");
-  });
-});
-
-describe("handle_don_dist npo notification", () => {
-  test("dates the donation in the pretty-utc form the template prints", async () => {
-    query_webhooks.mockResolvedValue([]);
-
-    await handle_don_dist(app_db, eur_gift);
-
-    expect(send_email).not.toHaveBeenCalled();
-    expect(send_email_or_throw).toHaveBeenCalledOnce();
-    const { node } = send_email_or_throw.mock.calls[0]![0];
-    expect(node.props.date).toBe("2026-09-21 10:00:00 (UTC)");
   });
 });
 
@@ -765,7 +751,7 @@ describe("handle_don_dist redelivery", () => {
   });
 });
 
-describe("handle_don_dist bank gift notice", () => {
+describe("handle_don_dist npo notification", () => {
   const notice_text = async (via: string) => {
     query_webhooks.mockResolvedValue([]);
     await handle_don_dist(app_db, { ...eur_gift, via });
@@ -786,8 +772,11 @@ describe("handle_don_dist bank gift notice", () => {
     }
   );
 
-  test("a card gift's notice is unchanged", async () => {
+  test("a card gift's notice gives its amount, id and settlement date, and mentions no payout", async () => {
     const text = await notice_text("stripe:card");
+    expect(text).toMatch(/Quantity: 100 EUR\s+approx\. 108\.50 USD/);
+    expect(text).toContain("Transaction ID: don-1");
+    expect(text).toContain("Transaction date: 2026-09-21 10:00:00 UTC");
     expect(text).toContain("Online donation");
     expect(text).not.toContain("payout");
   });

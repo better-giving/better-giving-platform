@@ -1,12 +1,15 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
 import { Text } from "react-email";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
+import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
+import { UtcDate } from "../components/utc-date";
 import { APP_NAME, EMAILS } from "../constants";
-import { format_amount } from "../helpers";
 import type { IDonation, IDonor } from "../types";
 
 /**
@@ -55,26 +58,28 @@ function Jsx(d: IData) {
       </Text>
 
       <Hr />
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>What the form asks for</h2>
+      <SectionHeading under_rule>What the form asks for</SectionHeading>
       {/* legal name / ein / address come from the brand package, the same
           constants the receipt and the donation page read — a matching-gift
           form is checked against IRS records, so these three must not be able
           to disagree across the surfaces that print them */}
-      <KeyValue label="Organization legal name" value={LEGAL_NAME} />
-      <KeyValue label="EIN" value={EIN} />
-      <KeyValue label="Organization address" value={ADDRESS} />
-      <KeyValue label="Grant beneficiary" value={d.to_name} />
-      <KeyValue label="Donation date" value={d.date} />
-      <KeyValue label="Donation amount" value={format_amount(d.amount)} />
-      <KeyValue label="Transaction ID" value={d.id} />
-      <KeyValue
-        label="Receipt"
-        value={
-          <Link href={`${d.base_url}/donations/${d.id}`}>
-            view your donation
-          </Link>
-        }
-      />
+      <KeyValues margin="0 0 11px">
+        <KeyValue label="Organization legal name" value={LEGAL_NAME} />
+        <KeyValue label="EIN" value={<Code>{EIN}</Code>} />
+        <KeyValue label="Organization address" value={ADDRESS} />
+        <KeyValue label="Grant beneficiary" value={d.to_name} />
+        <KeyValue label="Donation date" value={<UtcDate>{d.date}</UtcDate>} />
+        <KeyValue label="Donation amount" value={<Amount {...d.amount} />} />
+        <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
+        <KeyValue
+          label="Receipt"
+          value={
+            <Link href={`${d.base_url}/donations/${d.id}`}>
+              view your donation
+            </Link>
+          }
+        />
+      </KeyValues>
       {/* the beneficiary is named alongside us on purpose: a donor who thinks
           of the gift as going to the nonprofit will read a form full of Better
           Giving's details as wrong and stop */}
@@ -98,19 +103,21 @@ function Jsx(d: IData) {
           what an employer's form asks, and an employer who pays us directly
           asks something else entirely. check and mail only — no bank details,
           which have no business in an inbox or on the public donation page. */}
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>
+      <SectionHeading under_rule>
         If your employer sends the match directly
-      </h2>
-      <Text>
+      </SectionHeading>
+      <Text style={{ marginTop: 4 }}>
         Most employers pay through their giving platform, which already holds
         our details. If yours mails a check instead, this is what they need.
       </Text>
-      <KeyValue label="Make checks payable to" value={LEGAL_NAME} />
-      <KeyValue label="Mail to" value={ADDRESS} />
-      {/* the only thing tying an arriving payment back to the gift it matches —
-          an employer's check names the employer, never the donor */}
-      <KeyValue label="Reference" value={`Donation ${d.id}`} />
-      <KeyValue label="Employer questions" value={EMAILS.hi} />
+      <KeyValues>
+        <KeyValue label="Make checks payable to" value={LEGAL_NAME} />
+        <KeyValue label="Mail to" value={ADDRESS} />
+        {/* the only thing tying an arriving payment back to the gift it matches —
+            an employer's check names the employer, never the donor */}
+        <KeyValue label="Reference" value={<Code>{`Donation ${d.id}`}</Code>} />
+        <KeyValue label="Employer questions" value={EMAILS.hi} />
+      </KeyValues>
 
       <Hr />
       {/* the donor is the only one who can tell us a claim was filed —

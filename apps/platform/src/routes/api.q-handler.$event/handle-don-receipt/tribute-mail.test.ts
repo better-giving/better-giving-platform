@@ -21,4 +21,15 @@ describe("tribute notification mail", () => {
     expect(html).toMatch(/in honor of\s+Rose Alvarez/);
     expect(text).toMatch(/in honor of\s+Rose Alvarez/);
   });
+
+  test("the donor's message reads under their name", async () => {
+    const { node } = dtn.template({
+      ...data,
+      from_msg: "She loved this creek.",
+    });
+    const text = await render(node, { plainText: true });
+
+    // the text part sets headings in capitals
+    expect(text).toMatch(/A MESSAGE FROM JANE DOE\s+She loved this creek\./);
+  });
 });

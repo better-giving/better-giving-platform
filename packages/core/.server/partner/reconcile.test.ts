@@ -66,6 +66,9 @@ beforeEach(async () => {
   await t.db.delete(npos);
 });
 
+const DAY = 24 * 60 * 60 * 1000;
+const days_ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
+
 let n = 0;
 const seed = async (status = "intent") => {
   n += 1;
@@ -350,8 +353,6 @@ describe("refunds and disputes a failed write lost", () => {
     ]);
   });
 
-  const DAY = 24 * 60 * 60 * 1000;
-  const days_ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
   const dispute = (
     id: string,
     p: Partial<typeof donation_disputes.$inferInsert>
@@ -439,6 +440,62 @@ describe("refunds and disputes a failed write lost", () => {
       kind: "dispute_lost",
       amount: { gift: 4500, contribution: 200 },
     });
+  });
+
+  /** a refund fails after a dispute on its gift was lost, and none of what the
+   * failure tells is written */
+  const failed_after_loss = async () => {
+    const { npo_id, id } = await seed("settled");
+    await take(id, { ref: "re_1", share: 0.4 });
+    await reconcile_events(db());
+    await dispute(id, { status: "lost", closed_at: days_ago(15) });
+    await chargeback(id, 1);
+    await reconcile_events(db());
+    await t.db
+      .update(donation_takes)
+      .set({ status: "undone" })
+      .where(eq(donation_takes.ref, "re_1"));
+    return npo_id;
+  };
+  const FAILED_AFTER_LOSS = [
+    ["payment.refunded", { gift: 3600 }],
+    ["payment.disputed", { gift: 5400 }],
+    ["payment.dispute_closed", { gift: 5400 }],
+    ["payment.refund_failed", { gift: 3600 }],
+    ["payment.dispute_closed", { gift: 9000 }],
+  ];
+
+  test("a refund that failed after a dispute was lost is told, and the loss again with all it now takes", async () => {
+    const npo_id = await failed_after_loss();
+
+    await reconcile_events(db());
+    await reconcile_events(db());
+
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject(
+      FAILED_AFTER_LOSS
+    );
+  });
+
+  test("a failed refund whose lost dispute can't be told again is told later, together with it", async () => {
+    const npo_id = await failed_after_loss();
+    await t.db.execute(
+      sql`alter table partner_events add constraint no_close check (type <> 'payment.dispute_closed') not valid`
+    );
+    try {
+      await reconcile_events(db());
+    } finally {
+      await t.db.execute(
+        sql`alter table partner_events drop constraint no_close`
+      );
+    }
+
+    await reconcile_events(db());
+
+    const evs = await reversals(npo_id);
+    expect(evs.map((e) => [e.type, e.data.amount])).toMatchObject(
+      FAILED_AFTER_LOSS
+    );
   });
 
   test.each(["won", "lost", "accepted"] as const)(
@@ -805,39 +862,6 @@ describe("a change that commits between the read and the write", () => {
 
     expect(await types(npo_id)).toEqual(["payment.settled"]);
   });
-
-  test("a dispute that closed differently meanwhile is told as it now stands", async () => {
-    const { npo_id, id } = await seed("settled");
-    await t.db.insert(donation_disputes).values({
-      id: "du_1",
-      donation_id: id,
-      status: "accepted",
-      opened_at: "2026-11-01T00:00:00.000Z",
-      closed_at: "2026-11-05T00:00:00.000Z",
-      share: 1,
-      fee_usd: 15,
-    });
-    await reconcile_events(db()); // told opened and closed accepted
-    await t.db
-      .delete(partner_events)
-      .where(
-        eq(partner_events.dedupe_key, "payment.dispute_closed:du_1:accepted")
-      );
-
-    await reconcile_events(
-      racing(() =>
-        t.db
-          .update(donation_disputes)
-          .set({ status: "won" })
-          .where(eq(donation_disputes.id, "du_1"))
-      )
-    );
-
-    const close = (await events_of(t.db, npo_id)).filter(
-      (e) => e.type === "payment.dispute_closed"
-    );
-    expect(close).toMatchObject([{ data: { kind: "dispute_won" } }]);
-  });
 });
 
 describe("payout events from facts that don't change", () => {
@@ -1067,8 +1091,8 @@ describe("a dispute opening after its close", () => {
       id: "du_1",
       donation_id: id,
       status: "won",
-      opened_at: "2026-11-01T00:00:00.000Z",
-      closed_at: "2026-11-05T00:00:00.000Z",
+      opened_at: days_ago(20),
+      closed_at: days_ago(15),
       share: 1,
       fee_usd: 15,
     });

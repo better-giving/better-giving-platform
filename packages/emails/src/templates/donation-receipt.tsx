@@ -1,13 +1,19 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
-import { Fragment } from "react";
+import type { CSSProperties } from "react";
 import { Text } from "react-email";
+import { Amount } from "../components/amount";
+import { Code } from "../components/code";
+import { SectionHeading } from "../components/heading";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
+import { KeyValue, KeyValues } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
+import { TitledMessage } from "../components/quoted-message";
+import { SumLine } from "../components/sum-line";
+import { TextColon } from "../components/text-colon";
+import { UtcDate } from "../components/utc-date";
 import { APP_NAME, HELP } from "../constants";
-import { format_amount } from "../helpers";
 import type { IAmount, IDonation, IDonor } from "../types";
 
 export interface IReceiptLine {
@@ -47,15 +53,77 @@ export interface IData extends Omit<IDonation, "program_name"> {
   lines: IReceiptLine[];
 }
 
-const line_label = (l: IReceiptLine) => {
-  if (l.kind === "tip") return `${l.name} (tip)`;
-  if (l.kind === "fee") return "Covered processing fee";
-  return l.name;
+/** wide enough for a long nonprofit name, with the figure still near it */
+const SUM_WIDTH = 426;
+
+interface ISubheading {
+  children: string;
+}
+
+function Subheading({ children }: ISubheading) {
+  return (
+    <h3 style={{ fontSize: 14, fontWeight: 600, margin: "19px 0 3px" }}>
+      {children}
+    </h3>
+  );
+}
+
+function Line({ kind, name, program, amount }: IReceiptLine) {
+  return (
+    <SumLine
+      kind="name"
+      label={kind === "fee" ? "Covered processing fee" : name}
+      note={kind === "tip" ? "Tip" : undefined}
+      detail={program && <Program name={program} />}
+      value={<Amount {...amount} />}
+      max_width={SUM_WIDTH}
+    />
+  );
+}
+
+interface IProgram {
+  name: string;
+}
+
+/** under its nonprofit's name; a long one wraps under itself, not its label */
+function Program({ name }: IProgram) {
+  return (
+    <table
+      role="presentation"
+      border={0}
+      cellPadding={0}
+      cellSpacing={0}
+      style={{ marginTop: 2 }}
+    >
+      <tbody>
+        <tr>
+          <td
+            style={{
+              ...program_text,
+              paddingRight: 8,
+              color: flat_colors.gray_11,
+            }}
+          >
+            Program
+            <TextColon />
+          </td>
+          <td style={program_text}>{name}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+const program_text: CSSProperties = {
+  fontSize: 12,
+  lineHeight: "16px",
+  verticalAlign: "baseline",
 };
 
-const subheading_style = { fontSize: 14, marginBottom: 0 };
-
 function Jsx(d: IData) {
+  const messages = d.lines.flatMap(({ name, msg }) =>
+    msg ? [{ name, msg }] : []
+  );
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
   // tip before fee coverage, whatever order the lines arrive in
   const extras = [
@@ -119,80 +187,77 @@ function Jsx(d: IData) {
         The {APP_NAME} Team
       </Text>
 
-      {d.lines.map(
-        (l, i) =>
-          l.msg && (
-            <Fragment key={`${l.kind}-${i}`}>
-              <Hr />
-              <h2 style={{ fontSize: 14, marginBottom: 0 }}>
-                A message from {l.name}
-              </h2>
-              <Text style={{ marginTop: 4 }}>{l.msg}</Text>
-            </Fragment>
-          )
-      )}
-
       <Hr />
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>
+      {messages.map((m, i) => (
+        <TitledMessage
+          key={i}
+          title={`A message from ${m.name}`}
+          under_rule={i === 0}
+        >
+          {m.msg}
+        </TitledMessage>
+      ))}
+
+      <SectionHeading under_rule={messages.length === 0}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
-      </h2>
-      <KeyValue label="Non-profit Organization" value={APP_NAME} />
-      <KeyValue label="Full name" value={d.from.full_name} />
-      {d.from.address && <KeyValue label="Address" value={d.from.address} />}
-      <KeyValue
-        label="Item"
-        value={
-          d.bank_transfer ? `Donation by ${d.bank_transfer}` : "Online donation"
-        }
-      />
+      </SectionHeading>
+      <KeyValues margin="0">
+        <KeyValue label="Non-profit Organization" value={APP_NAME} />
+        <KeyValue label="Full name" value={d.from.full_name} />
+        {d.from.address && <KeyValue label="Address" value={d.from.address} />}
+        <KeyValue
+          label="Item"
+          value={
+            d.bank_transfer
+              ? `Donation by ${d.bank_transfer}`
+              : "Online donation"
+          }
+        />
+      </KeyValues>
       {n_grants > 0 && (
-        <h3 style={subheading_style}>
+        <Subheading>
           {d.is_fund
             ? "Fund"
             : n_grants === 1
               ? "Grant Beneficiary"
               : "Grant Beneficiaries"}
-        </h3>
+        </Subheading>
       )}
       {beneficiaries.map((l, i) => (
-        <Fragment key={`${l.kind}-${i}`}>
-          <KeyValue label={line_label(l)} value={format_amount(l.amount)} />
-          {l.program && (
-            <Text
-              style={{
-                margin: "2px 0",
-                fontSize: 12,
-                color: flat_colors.gray_11,
-              }}
-            >
-              Program: {l.program}
-            </Text>
-          )}
-        </Fragment>
+        <Line key={i} {...l} />
       ))}
-      <Hr />
       {/* a sibling of the beneficiaries heading, so the rows below leave its outline scope */}
-      <h3 style={subheading_style}>Payment</h3>
+      <Subheading>Payment</Subheading>
       {d.is_securities && (
         <KeyValue
           label="Gift type"
-          value="Securities (stock), sold — amount shown is the sale proceeds"
+          value="Securities (stock), sold"
+          note="Amount shown is the sale proceeds"
         />
       )}
       {extras.map((l, i) => (
-        <KeyValue
-          key={`${l.kind}-${i}`}
-          label={line_label(l)}
-          value={format_amount(l.amount)}
-        />
+        <Line key={i} {...l} />
       ))}
-      {extras.length > 0 && <Hr />}
-      <KeyValue label="Total" value={format_amount(d.amount)} />
-      {d.tax_receipt_id && (
-        <KeyValue label="Receipt ID" value={d.tax_receipt_id} />
-      )}
-      <KeyValue label="Transaction ID" value={d.id} />
-      <KeyValue label="Transaction date" value={d.date} />
+      <SumLine
+        kind="total"
+        label="Total"
+        value={<Amount {...d.amount} />}
+        alone={extras.length === 0 && !d.is_securities}
+        max_width={SUM_WIDTH}
+      />
+      <KeyValues margin="19px 0 11px">
+        {d.tax_receipt_id && (
+          <KeyValue
+            label="Receipt ID"
+            value={<Code>{d.tax_receipt_id}</Code>}
+          />
+        )}
+        <KeyValue label="Transaction ID" value={<Code>{d.id}</Code>} />
+        <KeyValue
+          label="Transaction date"
+          value={<UtcDate>{d.date}</UtcDate>}
+        />
+      </KeyValues>
 
       <Text
         style={{
