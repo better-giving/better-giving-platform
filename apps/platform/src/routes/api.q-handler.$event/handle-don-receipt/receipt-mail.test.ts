@@ -83,6 +83,48 @@ describe("donation receipt mail", () => {
     }
   );
 
+  test("a gift in another currency reads with its message, program, tip and covered fee, each amount with its worth in dollars", async () => {
+    const eth = (value: number, value_usd: number) => ({
+      value,
+      currency: "ETH",
+      value_usd,
+    });
+    const text = await render(
+      dr.template({
+        ...data,
+        amount: eth(0.0168, 57.28),
+        lines: [
+          {
+            kind: "beneficiary",
+            name: "Freegan Food Foundation",
+            program: "Pantry",
+            msg: "You filled forty plates.",
+            amount: eth(0.0153, 52.31),
+          },
+          { kind: "tip", name: "Better Giving", amount: eth(0.0009, 3.07) },
+          { kind: "fee", name: "Better Giving", amount: eth(0.0006, 1.9) },
+        ],
+      }).node,
+      { plainText: true }
+    );
+
+    // the text part sets headings in capitals
+    expect(text).toMatch(
+      /A MESSAGE FROM FREEGAN FOOD FOUNDATION\s+You filled forty plates\./
+    );
+    expect(text).toContain(
+      "Freegan Food Foundation: 0.0153 ETH (approx. 52.31 USD)"
+    );
+    expect(text).toContain("Program: Pantry");
+    expect(text).toContain(
+      "Better Giving (tip): 0.0009 ETH (approx. 3.07 USD)"
+    );
+    expect(text).toContain(
+      "Covered processing fee: 0.0006 ETH (approx. 1.90 USD)"
+    );
+    expect(text).toContain("Total: 0.0168 ETH (approx. 57.28 USD)");
+  });
+
   test.each([
     ["ach", "Donation by ACH transfer"],
     ["wire", "Donation by wire transfer"],
