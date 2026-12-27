@@ -10,7 +10,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { IDonation } from "@/donations";
+import { type IDonation, tax_receipt_id, tip_receipt_id } from "@/donations";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { user } from "$/pg/schema/auth";
 import { dists } from "$/pg/schema/dist";
@@ -383,7 +383,13 @@ describe("handle_don_receipt - a holder that never comes back", () => {
   });
 });
 
-describe("send_receipt - a gift to a fund", () => {
+/** every receipt mailed, in order */
+const mailed = () =>
+  send_email_or_throw.mock.calls.map(
+    ([i]) => i.node.props as donation_receipt.IData
+  );
+
+describe("send_receipts - a gift to a fund", () => {
   const seed_members = async (names: string[], inactive: string[] = []) => {
     const db = test_db.current!.db;
     const rows = await db
@@ -435,7 +441,7 @@ describe("send_receipt - a gift to a fund", () => {
     return p.lines.map((l: any) => [l.name, l.amount.value.toFixed(2)]);
   };
 
-  test("a tipped gift is one receipt under one number: the fund, then the tip", async () => {
+  test("a tipped gift is two receipts, each under its own number: the fund's, then the tip's", async () => {
     const members = await seed_members(["Alpha", "Beta", "Gamma"]);
     await seed_dists(members);
 
@@ -444,14 +450,17 @@ describe("send_receipt - a gift to a fund", () => {
     );
 
     // the donor gave to the fund; how it split among members is not theirs
-    expect(printed()).toEqual([
-      ["Climate Fund", "100.00"],
-      ["Better Giving", "5.00"],
+    const rs = mailed();
+    expect(rs.map((r) => [r.lines.map((l) => l.name), r.amount.value])).toEqual(
+      [
+        [["Climate Fund"], 100],
+        [["Better Giving"], 5],
+      ]
+    );
+    expect(rs.map((r) => r.tax_receipt_id)).toEqual([
+      await tax_receipt_id(DON_ID),
+      await tip_receipt_id(DON_ID),
     ]);
-    const p = send_email_or_throw.mock.calls[0]![0].node.props;
-    expect(p.lines.map((l: any) => l.kind)).toEqual(["beneficiary", "tip"]);
-    expect(p.amount.value).toBe(105);
-    expect(p.tax_receipt_id).toEqual(expect.any(String));
   });
 
   test.each([
@@ -561,7 +570,7 @@ describe("handle_don_fund_receipt - a wait scheduled by an earlier build", () =>
   });
 });
 
-describe("send_receipt - a gift to a nonprofit", () => {
+describe("send_receipts - a gift to a nonprofit", () => {
   /** the one receipt mailed */
   const receipt = () => {
     expect(send_email_or_throw).toHaveBeenCalledOnce();
@@ -569,7 +578,7 @@ describe("send_receipt - a gift to a nonprofit", () => {
       .props as donation_receipt.IData;
   };
 
-  test("a tipped gift is one receipt: the nonprofit and the tip", async () => {
+  test("a tipped gift is two receipts: the nonprofit's, then the tip's", async () => {
     const db = test_db.current!.db;
     await db
       .update(npos)
@@ -582,8 +591,8 @@ describe("send_receipt - a gift to a nonprofit", () => {
       amount: { base: 100, tip: 5, fee_allowance: 0 },
     });
 
-    const r = receipt();
-    expect(r.lines).toEqual([
+    const [r, tip] = mailed();
+    expect(r!.lines).toEqual([
       {
         kind: "beneficiary",
         name: "Freegan Food Foundation",
@@ -591,13 +600,16 @@ describe("send_receipt - a gift to a nonprofit", () => {
         msg: "Thank you for feeding a family.",
         program: "School Lunches",
       },
+    ]);
+    expect(r!.amount.value).toBe(100);
+    expect(tip!.lines).toEqual([
       {
-        kind: "tip",
+        kind: "beneficiary",
         name: "Better Giving",
         amount: { value: 5, currency: "USD", value_usd: 5 },
       },
     ]);
-    expect(r.amount.value).toBe(105);
+    expect(tip!.amount.value).toBe(5);
     // the program is the nonprofit's, so it prints on the nonprofit's line
     expect(r).not.toHaveProperty("program_name");
   });
@@ -610,15 +622,22 @@ describe("send_receipt - a gift to a nonprofit", () => {
     ]);
   });
 
-  test("a chariot gift carries no receipt number of ours", async () => {
+  test("a tipped chariot gift carries no receipt number of ours on either mail", async () => {
     // the daf issues the donor's tax receipt for a grant
-    await handle_don_receipt({ ...don(), via: "chariot" });
+    await handle_don_receipt({
+      ...don(),
+      via: "chariot",
+      amount: { base: 100, tip: 5, fee_allowance: 0 },
+    });
 
-    expect(receipt().tax_receipt_id).toBeUndefined();
+    expect(mailed().map((r) => r.tax_receipt_id)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });
 
-describe("send_receipt - who it goes to", () => {
+describe("send_receipts - who it goes to", () => {
   test("a donor with an address gets it under its own subject", async () => {
     await handle_don_receipt(don());
 
@@ -638,8 +657,8 @@ describe("send_receipt - who it goes to", () => {
   });
 });
 
-describe("send_receipt - the mail the donor reads", () => {
-  test("a tipped fund gift prints one receipt id", async () => {
+describe("send_receipts - the mail the donor reads", () => {
+  test("a fund gift's receipt prints its receipt id and the fund's grant wording", async () => {
     const db = test_db.current!.db;
     const rows = await db
       .insert(npos)
@@ -660,18 +679,16 @@ describe("send_receipt - the mail the donor reads", () => {
       to_name: "Climate Fund",
       to_type: "fund",
       to_members: rows.map((r) => String(r.id)),
-      amount: { base: 100, tip: 5, fee_allowance: 0 },
     });
 
     expect(send_email_or_throw).toHaveBeenCalledOnce();
     const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
       plainText: true,
     });
-    expect(text.match(/Receipt ID/g)).toHaveLength(1);
-    // a fund is not a nonprofit: better giving grants among its members.
-    // the text part sets headings in capitals
-    expect(text).toMatch(/^FUND$/m);
-    expect(text).not.toContain("GRANT BENEFICIARY");
+    expect(text).toContain(`Receipt ID: ${await tax_receipt_id(DON_ID)}`);
+    // a fund is not a nonprofit: better giving grants among its members
+    expect(text).toContain("Fund: Climate Fund");
+    expect(text).not.toContain("Grant Beneficiary");
     expect(text).toContain(
       "then grants the donation among the fund's member nonprofits on your behalf."
     );

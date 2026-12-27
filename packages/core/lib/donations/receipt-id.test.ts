@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { tax_receipt_id } from "./receipt-id";
+import { tax_receipt_id, tip_receipt_id } from "./receipt-id";
 
 describe("tax_receipt_id", () => {
   test("the same donation always gets the same number", async () => {
@@ -35,5 +35,15 @@ describe("tax_receipt_id", () => {
     expect(await tax_receipt_id("01JQZ8YQ2VJ8K9X0N3M4P5R6S7")).toBe(
       "a38b7b4b-5700-5598-9a81-cb1e25ab3be0"
     );
+  });
+});
+
+describe("tip_receipt_id", () => {
+  test("is pinned, and is not the gift's own number", async () => {
+    // two receipts under one number read as one document sent twice
+    const id = await tip_receipt_id("01JQZ8YQ2VJ8K9X0N3M4P5R6S7");
+
+    expect(id).not.toBe(await tax_receipt_id("01JQZ8YQ2VJ8K9X0N3M4P5R6S7"));
+    expect(id).toBe("a5629d67-4f87-56fa-b72c-f8df6d8c885d");
   });
 });

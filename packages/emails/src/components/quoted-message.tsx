@@ -41,12 +41,10 @@ export function QuotedMessage({ children, margin }: IQuotedMessage) {
 export interface ITitledMessage extends Omit<IQuotedMessage, "margin"> {
   /** says who wrote it */
   title: string;
-  /** sits right under an `Hr`, which brings its own space */
-  under_rule?: boolean;
 }
 
 /** a quoted message under a heading of its own */
-export function TitledMessage({ title, under_rule, children }: ITitledMessage) {
+export function TitledMessage({ title, children }: ITitledMessage) {
   return (
     <>
       <h2
@@ -54,7 +52,7 @@ export function TitledMessage({ title, under_rule, children }: ITitledMessage) {
           fontSize: 14,
           lineHeight: "20px",
           fontWeight: 600,
-          margin: `${under_rule ? 20 : 28}px 0 8px`,
+          margin: "28px 0 8px",
         }}
       >
         {title}
