@@ -21,7 +21,7 @@ export default function SecurityPolicy() {
         <strong>{app_name} Security Policy</strong>
       </h1>
       <p className="text-center">
-        <em>Last updated: December 26, 2026</em>
+        <em>Last updated: December 28, 2026</em>
       </p>
       <p>
         At {app_name}, safeguarding donor and member data is central to our
@@ -41,11 +41,11 @@ export default function SecurityPolicy() {
         We do not sell or rent donors' or users' personal data for money. If you
         accept analytics, advertising, or tracking cookies, the companies that
         provide them may collect information about your visit and what you do on
-        our pages, including our donation pages, and may receive details you
-        enter, such as your name and email address. Some of these tools can
-        record how you use a page. You can decline them when our cookie notice
-        appears. Our chat and payment providers run on our pages whether or not
-        you accept these cookies, so that you can contact us and give.
+        our pages, and may receive details you enter, such as your name and
+        email address. Some of these tools can record how you use a page. You
+        can decline them when our cookie notice appears. Our chat and payment
+        providers run on our pages whether or not you accept these cookies, so
+        that you can contact us and give.
       </p>
       <p>
         The information we collect is used for purposes that include completing
