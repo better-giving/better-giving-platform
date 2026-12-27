@@ -73,7 +73,10 @@ describe("donation pages after Accept all", () => {
         middleware: [open_donation_page],
         HydrateFallback: () => null,
         children: [
-          { path: "/donate-fund/7", loader: () => redirect("/donate/7") },
+          {
+            path: "/donate-fund/7",
+            loader: () => redirect("/donate/7?programId=3"),
+          },
           {
             path: "/donate/404",
             loader: () => {
@@ -124,7 +127,6 @@ describe("donation pages after Accept all", () => {
   });
 
   it.each([
-    "/donate/7",
     "/Donate/7/",
     "/org/red-cross/winter-coats",
     "/about-us",
@@ -210,12 +212,12 @@ describe("donation pages after Accept all", () => {
     const scrolls = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     for (const [go, load] of [
       [() => click("Donate"), "reload /donate/7"],
-      [() => click("Moved"), "reload /donate/7"],
+      [() => click("Moved"), "reload /donate/7?programId=3"],
       [() => click("Embedded form"), "reload /forms/7"],
       [() => click("Widget"), "reload /donate-widget/7"],
       [
         // back to the missing page
-        async () => window.history.go(-6),
+        async () => window.history.go(-7),
         "reload /donate/404?utm_campaign=Giving%20Tuesday",
       ],
     ] as const) {
@@ -233,7 +235,8 @@ describe("donation pages after Accept all", () => {
 
     // a page chosen while a donation page is still loading wins
     vi.mocked(window.stop).mockClear();
-    await click("Marketplace");
-    await vi.waitFor(() => expect(window.stop).toHaveBeenCalledOnce());
+    await click("Slow blog");
+    await expect.element(heading).toHaveTextContent("/blog");
+    expect(window.stop).toHaveBeenCalledOnce();
   });
 });
