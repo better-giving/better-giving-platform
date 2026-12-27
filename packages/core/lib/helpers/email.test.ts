@@ -117,12 +117,7 @@ describe("to_receipt", () => {
     bg_npo_id: 1,
     base_url: "https://staging.example",
   };
-  const npo = (
-    id: number,
-    name: string,
-    active = true,
-    receipt_msg: string | null = null
-  ) => ({ id, name, active, receipt_msg });
+  const npo = (id: number, name: string) => ({ id, name });
   /** the one recipient `build_receipts` hands over for a fund: the fund itself */
   const fund_receipt = (d: ReturnType<typeof don>) =>
     to_receipt(d, [0], [{ id: 0, name: d.to_name }], ctx);
@@ -155,6 +150,7 @@ describe("to_receipt", () => {
       ctx
     );
 
+    expect(r).toMatchObject({ is_bg: false, is_fund: false });
     expect(r.lines).toEqual([
       {
         kind: "beneficiary",

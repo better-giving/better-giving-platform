@@ -38,11 +38,10 @@ const store = vi.hoisted(() => ({
   npos: [] as {
     id: number;
     name: string;
-    active: boolean;
     receipt_msg?: string;
   }[],
   receipt_sent: false,
-  refund_statuses: [] as ("completed" | "loss" | "failed" | null)[],
+  refund_statuses: [] as ("completed" | "loss" | "failed")[],
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: async () => store.don,
@@ -53,8 +52,7 @@ vi.mock("$/pg/queries/npo", () => ({
 }));
 vi.mock("$/pg/queries/user", () => ({ user_get: async () => undefined }));
 vi.mock("$/pg/queries/dist", () => ({
-  donation_refund_started: async () =>
-    store.refund_statuses.some((s) => s !== null),
+  donation_refund_started: async () => store.refund_statuses.length > 0,
 }));
 
 import { send_receipts } from "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt";
@@ -80,11 +78,7 @@ const fund_don = (
     ...o,
   }) as unknown as IDonation;
 
-const npo = (id: number, name: string, active = true) => ({
-  id,
-  name,
-  active,
-});
+const npo = (id: number, name: string) => ({ id, name });
 
 const resend = (as = user) =>
   action({
@@ -303,8 +297,6 @@ describe("the resend and the queue send", () => {
     store.refund_statuses = [];
     store.npos = [
       npo(1, "Better Giving"),
-      npo(10, "Alpha"),
-      npo(11, "Beta", false),
       { ...npo(12, "Gamma"), receipt_msg: "Thank you from Gamma." },
     ];
   });

@@ -177,7 +177,8 @@ export const to_receipt = (
   };
 };
 
-/** the receipt for a gift's tip, which reads as any donation to better giving */
+/** the receipt for a gift's tip: a donation to better giving, without the
+ * employer matching paragraph (`is_tip`) */
 export const to_tip_receipt = (
   d: TReceiptDon,
   ctx: IReceiptCtx
