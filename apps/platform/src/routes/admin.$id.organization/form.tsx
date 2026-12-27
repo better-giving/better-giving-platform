@@ -254,7 +254,6 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
               field:
                 "rich-text-toolbar text-sm grid grid-rows-[auto_1fr] p-3 min-h-60",
               counter: "text-gray-11",
-              error: "text-right",
             }}
             error={
               page.errors.overview?.value?.message ||

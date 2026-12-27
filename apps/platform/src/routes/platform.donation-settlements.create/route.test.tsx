@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { createRoutesStub, Link, Outlet } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { local_today_iso } from "./bank-amounts";
 import type { ISettlementPreview } from "./types";
@@ -442,7 +442,13 @@ describe("settlement create — source-specific fields", () => {
       .element(screen.getByLabelText("Pledge donation ID"))
       .toBeVisible();
     expect(screen.getByText("Date received").query()).toBeNull();
+    const nonprofit = screen.getByRole("combobox", { name: /^Nonprofit/ });
+    press(screen, "Preview");
+    await expect
+      .element(nonprofit)
+      .toHaveAccessibleDescription("Select a nonprofit");
     await screen.getByLabelText("Pledge donation ID").fill("pledge-1");
+    await expect.element(nonprofit).not.toHaveAccessibleDescription();
     await screen.getByLabelText("Net amount (USD)").fill("1234.50");
     await screen.getByLabelText("Reference / Grant ID").fill("Check #7");
 
@@ -1024,83 +1030,74 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
   });
 
   test("switching from a Cheque preview back to Wire preserves bank entries, clears house email, and completes the bank flow", async () => {
-    const orig_w = window.innerWidth;
-    const orig_h = window.innerHeight;
-    await page.viewport(1440, 900);
-    try {
-      const { Stub, posted } = setup({
-        fail_first_500: false,
-        preview_data: wire_preview,
-      });
-      const screen = await render(
-        <Stub initialEntries={["/settlements/create"]} />
-      );
+    const { Stub, posted } = setup({
+      fail_first_500: false,
+      preview_data: wire_preview,
+    });
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
 
-      // Start on Wire and enter a bank-only field, then switch to Cheque and preview
-      await choose_method(screen, "Wire transfer");
-      await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
-      await choose_method(screen, "Cheque");
+    // Start on Wire and enter a bank-only field, then switch to Cheque and preview
+    await choose_method(screen, "Wire transfer");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+    await choose_method(screen, "Cheque");
 
-      await pick_npo(screen, "Freegan", "Freegan Food Foundation");
-      await screen.getByLabelText("Net amount (USD)").fill("995.75");
-      await screen.getByLabelText("Reference / Grant ID").fill("WIRE-SWAP-1");
-      press(screen, "Preview");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await screen.getByLabelText("Net amount (USD)").fill("995.75");
+    await screen.getByLabelText("Reference / Grant ID").fill("WIRE-SWAP-1");
+    press(screen, "Preview");
 
-      await expect
-        .element(screen.getByRole("heading", { name: "Confirm settlement" }))
-        .toBeVisible();
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
 
-      // Go Back and switch to Wire transfer: bank defaults and prior incoming_fee survive
-      press(screen, "Back");
-      await choose_method(screen, "Wire transfer");
-      await expect
-        .element(screen.getByLabelText(/^Incoming bank fee/))
-        .toHaveValue("3.99");
-      await expect
-        .element(screen.getByLabelText(/^Posted deposit/))
-        .toHaveValue("995.75");
+    // Go Back and switch to Wire transfer: bank defaults and prior incoming_fee survive
+    press(screen, "Back");
+    await choose_method(screen, "Wire transfer");
+    await expect
+      .element(screen.getByLabelText(/^Incoming bank fee/))
+      .toHaveValue("3.99");
+    await expect
+      .element(screen.getByLabelText(/^Posted deposit/))
+      .toHaveValue("995.75");
 
-      // Continue without touching received_on validates cleanly instead of throwing
-      press(screen, "Continue");
-      await expect
-        .element(screen.getByText("Enter the date the bank received the gift."))
-        .toBeVisible();
+    // Continue without touching received_on validates cleanly instead of throwing
+    press(screen, "Continue");
+    await expect
+      .element(screen.getByText("Enter the date the bank received the gift."))
+      .toBeVisible();
 
-      await screen.getByLabelText(/^Gross gift/).fill("1000.00");
+    await screen.getByLabelText(/^Gross gift/).fill("1000.00");
 
-      // Complete the switched Wire flow and verify house email was cleared
-      const today = local_today_iso();
-      const [tm, td, ty] = split_iso(today);
-      await fill_bank_date(screen, tm, td, ty);
-      press(screen, "Continue");
+    // Complete the switched Wire flow and verify house email was cleared
+    const today = local_today_iso();
+    const [tm, td, ty] = split_iso(today);
+    await fill_bank_date(screen, tm, td, ty);
+    press(screen, "Continue");
 
-      await expect
-        .element(screen.getByLabelText(/^Donor email/))
-        .toHaveValue("");
-      await screen.getByLabelText(/Do not send a tax receipt/).click();
-      press(screen, "Preview");
+    await expect.element(screen.getByLabelText(/^Donor email/)).toHaveValue("");
+    await screen.getByLabelText(/Do not send a tax receipt/).click();
+    press(screen, "Preview");
 
-      await expect
-        .element(screen.getByRole("heading", { name: "Confirm settlement" }))
-        .toBeVisible();
-      press(screen, "Confirm");
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    press(screen, "Confirm");
 
-      await expect
-        .element(screen.getByRole("heading", { name: "Settlement created" }))
-        .toBeVisible();
-      expect(posted[0]).toMatchObject({
-        from: "wire",
-        net: "995.75",
-        incoming_fee: "3.99",
-        intermediary_fee: "0.26",
-        gross: "1000.00",
-        received_on: today,
-        receipt_to: "none",
-        reference: "WIRE-SWAP-1",
-      });
-    } finally {
-      await page.viewport(orig_w, orig_h);
-    }
+    await expect
+      .element(screen.getByRole("heading", { name: "Settlement created" }))
+      .toBeVisible();
+    expect(posted[0]).toMatchObject({
+      from: "wire",
+      net: "995.75",
+      incoming_fee: "3.99",
+      intermediary_fee: "0.26",
+      gross: "1000.00",
+      received_on: today,
+      receipt_to: "none",
+      reference: "WIRE-SWAP-1",
+    });
   });
 
   test("shows a non-fatal receipt warning with the donation ID when automated receipt delivery fails", async () => {

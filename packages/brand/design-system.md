@@ -1368,9 +1368,9 @@ Two things the table shows and no single component would:
   checkbox instead steps fill and edge to `--primary-hover`, on a fine
   pointer only. An invalid field, checkbox or lone radio withholds the edge
   firm and keeps its `--destructive` edge, and a disabled one withholds it too;
-  the checked checkbox's fill step is gated on disabled alone, so it still
-  runs on an invalid checked box. The registry `Switch`
-  steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
+  the checked checkbox's fill step stops only on `disabled` or
+  `aria-disabled`, so it still runs on an invalid checked box. The registry
+  `Switch` steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
   thumb (`--primary-hover`). The hand-rolled switches give no acknowledgement until
   they are pressed.
 - **`pending` reaches the button alone.** A form whose submit is in flight has

@@ -259,7 +259,7 @@ describe("donation tab — validation", () => {
       .element(screen.getByText("1 character over the limit.", { exact: true }))
       .toBeVisible();
 
-    // disabled once saved: only the second press reached the server
+    // disabled once sent: only the second press reached the server
     await receipt.fill("x".repeat(500));
     await submit.click();
     await expect.element(submit).toBeDisabled();

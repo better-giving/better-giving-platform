@@ -387,7 +387,13 @@ export function SettleForm({
                 required={!from_gift && !from_pledge}
                 value={npo_field.value}
                 on_change={npo_field.onChange}
-                error={legacy_errors.npo?.message}
+                error={
+                  // an id below makes this optional, but its error stays until the
+                  // next submit
+                  from_gift || from_pledge
+                    ? undefined
+                    : legacy_errors.npo?.message
+                }
               />
               {from_gift && (
                 <p className="text-gray-11 text-sm mt-1">

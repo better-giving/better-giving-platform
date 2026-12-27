@@ -439,7 +439,6 @@ export function CampaignForm({
             field:
               "rich-text-toolbar text-sm grid min-w-0 grid-rows-[auto_1fr] p-3 min-h-60",
             counter: "text-gray-11",
-            error: "text-right",
           }}
           error={
             errors.description?.value?.message ||
