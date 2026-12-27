@@ -1,12 +1,13 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Text } from "react-email";
+import { Code } from "../components/code";
 import { Hr } from "../components/hr";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME, HELP } from "../constants";
-import { format_amount } from "../helpers";
+import { approx_usd, format_value } from "../helpers";
 import type { IAmount, IDonation, IDonor } from "../types";
 
 export interface IReceiptLine {
@@ -41,24 +42,55 @@ export interface IData extends Omit<IDonation, "program_name"> {
   lines: IReceiptLine[];
 }
 
-const line_label = (l: IReceiptLine) => {
-  if (l.kind === "tip") return `${l.name} (tip)`;
-  if (l.kind === "fee") return "Covered processing fee";
-  return l.name;
-};
+const extra_label = (l: IReceiptLine) =>
+  l.kind === "tip" ? `Tip to ${l.name}` : "Covered processing fee";
 
 const subheading_style = { fontSize: 14, marginBottom: 0 };
 
 interface IRow {
   label: string;
-  value: string;
+  value: ReactNode;
 }
 
-/** a fact as one line of text; the receipt keeps this over `KeyValue` */
+/** a fact as one line of text, not a `KeyValue`, by the owner's choice */
 function Row({ label, value }: IRow) {
   return (
     <Text style={{ margin: "2px 0" }}>
       <strong style={{ fontSize: 14 }}>{label}</strong>: <span>{value}</span>
+    </Text>
+  );
+}
+
+/** a non-usd amount's worth in dollars is gray, so it isn't read as the amount */
+function Money(a: IAmount) {
+  return (
+    <>
+      {format_value(a)} {a.currency}
+      {a.currency !== "USD" && (
+        <>
+          {" "}
+          <span style={{ color: flat_colors.gray_11, whiteSpace: "nowrap" }}>
+            ({approx_usd(a)})
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** as the nonprofit typed it, line breaks included */
+function Message({ children }: { children: string }) {
+  return (
+    <Text style={{ marginTop: 4 }}>
+      {children
+        .trim()
+        .split(/\r\n|\r|\n/)
+        .map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && <br />}
+            {line}
+          </Fragment>
+        ))}
     </Text>
   );
 }
@@ -78,9 +110,11 @@ function Jsx(d: IData) {
       <Text>
         We want to express our deepest gratitude for your generous{" "}
         {d.is_recurring && "recurring "}donation
-        {d.is_bg ? "." : ` via ${APP_NAME} to ${d.to_name}.`} Your support for{" "}
-        {d.is_bg ? APP_NAME : "them"} plays a pivotal role in driving positive
-        change within our global community.
+        {d.is_bg
+          ? "."
+          : ` via ${APP_NAME} to ${d.to_name}${d.to_name.endsWith(".") ? "" : "."}`}{" "}
+        Your support for {d.is_bg ? APP_NAME : "them"} plays a pivotal role in
+        driving positive change within our global community.
       </Text>
       <Text>
         {d.tax_receipt_id && (
@@ -132,7 +166,7 @@ function Jsx(d: IData) {
               <h2 style={{ fontSize: 14, marginBottom: 0 }}>
                 A message from {l.name}
               </h2>
-              <Text style={{ marginTop: 4 }}>{l.msg}</Text>
+              <Message>{l.msg}</Message>
             </Fragment>
           )
       )}
@@ -141,9 +175,9 @@ function Jsx(d: IData) {
       <h2 style={{ fontSize: 16, marginTop: 20 }}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </h2>
-      <Row label="Non-profit Organization" value={APP_NAME} />
-      <Row label="Full name" value={d.from.full_name} />
-      {d.from.address && <Row label="Address" value={d.from.address} />}
+      <Row label="Issued by" value={APP_NAME} />
+      <Row label="Donor" value={d.from.full_name} />
+      {d.from.address && <Row label="Donor address" value={d.from.address} />}
       <Row
         label="Item"
         value={
@@ -161,7 +195,10 @@ function Jsx(d: IData) {
       )}
       {beneficiaries.map((l, i) => (
         <Fragment key={`${l.kind}-${i}`}>
-          <Row label={line_label(l)} value={format_amount(l.amount)} />
+          <Row
+            label={d.is_bg ? "Donation" : l.name}
+            value={<Money {...l.amount} />}
+          />
           {l.program && (
             <Text
               style={{
@@ -187,14 +224,16 @@ function Jsx(d: IData) {
       {extras.map((l, i) => (
         <Row
           key={`${l.kind}-${i}`}
-          label={line_label(l)}
-          value={format_amount(l.amount)}
+          label={extra_label(l)}
+          value={<Money {...l.amount} />}
         />
       ))}
       {extras.length > 0 && <Hr />}
-      <Row label="Total" value={format_amount(d.amount)} />
-      {d.tax_receipt_id && <Row label="Receipt ID" value={d.tax_receipt_id} />}
-      <Row label="Transaction ID" value={d.id} />
+      <Row label="Total" value={<Money {...d.amount} />} />
+      {d.tax_receipt_id && (
+        <Row label="Receipt ID" value={<Code>{d.tax_receipt_id}</Code>} />
+      )}
+      <Row label="Transaction ID" value={<Code>{d.id}</Code>} />
       <Row label="Transaction date" value={d.date} />
 
       <Text

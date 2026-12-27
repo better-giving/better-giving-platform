@@ -98,7 +98,7 @@ describe("donation receipt mail", () => {
             kind: "beneficiary",
             name: "Freegan Food Foundation",
             program: "Pantry",
-            msg: "You filled forty plates.",
+            msg: "You filled forty plates.\nCome cook with us.",
             amount: eth(0.0153, 52.31),
           },
           { kind: "tip", name: "Better Giving", amount: eth(0.0009, 3.07) },
@@ -110,19 +110,29 @@ describe("donation receipt mail", () => {
 
     // the text part sets headings in capitals
     expect(text).toMatch(
-      /A MESSAGE FROM FREEGAN FOOD FOUNDATION\s+You filled forty plates\./
+      /A MESSAGE FROM FREEGAN FOOD FOUNDATION\s+You filled forty plates\.\nCome cook with us\./
     );
-    expect(text).toContain(
-      "Freegan Food Foundation: 0.0153 ETH (approx. 52.31 USD)"
+    expect(text).toMatch(
+      /GRANT BENEFICIARY\s+Freegan Food Foundation: 0\.0153 ETH \(approx\. 52\.31 USD\)/
     );
     expect(text).toContain("Program: Pantry");
-    expect(text).toContain(
-      "Better Giving (tip): 0.0009 ETH (approx. 3.07 USD)"
+    expect(text).toMatch(
+      /PAYMENT\s+Tip to Better Giving: 0\.0009 ETH \(approx\. 3\.07 USD\)/
     );
     expect(text).toContain(
       "Covered processing fee: 0.0006 ETH (approx. 1.90 USD)"
     );
     expect(text).toContain("Total: 0.0168 ETH (approx. 57.28 USD)");
+  });
+
+  test("a gift to Better Giving itself reads as a donation, with no grant", async () => {
+    const text = await render(dr.template({ ...data, is_bg: true }).node, {
+      plainText: true,
+    });
+
+    expect(text).toContain("Donation: 100.00 USD");
+    expect(text).not.toContain("GRANT BENEFICIARY");
+    expect(text).not.toContain("then grants the donation");
   });
 
   test.each([
