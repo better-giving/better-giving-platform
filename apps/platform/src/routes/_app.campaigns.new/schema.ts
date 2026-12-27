@@ -61,13 +61,6 @@ export interface IRefusal {
   failed?: boolean;
 }
 
-/** what the photo's field says of a file or an address it can't take */
-export const PHOTO_FAILURE: Record<string, string> = {
-  "invalid-type": "invalid file type",
-  "exceeds-size": "exceeds file size limit",
-  failure: "failed to upload",
-};
-
 /** what a field says of text that can't be taken as it is, with no reason to
  * give */
 export const TEXT_REFUSED =

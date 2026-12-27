@@ -815,23 +815,42 @@ describe("a charged-back transfer", () => {
     expect(send_alert).toHaveBeenCalledOnce();
     const [alert] = send_alert.mock.calls[0]!;
     expect(alert.title).toBe(`Wise transfer charged_back: npo:${npo.id}`);
-    expect(alert.body).toMatch(/charged back/);
-    expect(alert.body).toMatch(/nothing was credited or re-sent/);
-    expect(alert.body).toMatch(/resolve it by hand/);
-    expect(alert.body).not.toMatch(/hold lifts when Wise delivers/);
+    // money that never arrived is still owed: paid again, never cancelled
     expect(alert.body).toMatch(
-      /do not cancel, settle or return these payouts until the npo has a different bank account approved/
+      new RegExp(
+        String.raw`did not reach the npo.*never cancel the payouts.*run return_settlement\("${transfer}"\)`
+      )
     );
+    // settled early, the hold ends and the next run pays that account again
     expect(alert.body).toMatch(
-      /ends the hold, so the next grants run pays the npo's other pending payouts to the account that was charged back/
+      /did reach the npo.*to settled.*at once if the npo is paid by manual wire, otherwise only when a different account is its default/
     );
-    expect(alert.body).toContain(
-      "do not move the payouts to returned: that would also re-send them there."
-    );
-    // said once
-    expect(alert.body.match(/move the payouts to returned/g)).toHaveLength(1);
-    expect(alert.body).toMatch(/once the new account is approved/);
-    expect(alert.body).not.toMatch(/go out again/);
+  });
+
+  test("whose money never arrived is taken back as its alert says: held, then pending once another account is the default", async () => {
+    const npo = await seed_npo(500);
+    await seed_payout(npo.id, "p-1", 100);
+    const transfer = await funded(npo, ["p-1"]);
+    await poll_wise_returns(state("charged_back"));
+
+    await return_settlement(transfer);
+
+    expect(await types()).toEqual({ "p-1": "returned" });
+    expect(await npo_cash(npo.id)).toBe(500);
+    expect(await npo_return_hold(npo.id)).not.toBeNull();
+
+    await db().insert(banking_apps).values({
+      id: "bank-new",
+      npo_id: npo.id,
+      status: "default",
+      date_created: "2026-11-13T00:00:00.000Z",
+      updated_at: "2026-11-13T00:00:00.000Z",
+    });
+    await resend_returned(npo.id);
+
+    expect(await payout_rows()).toEqual({
+      "p-1": { type: "pending", settled_id: null, settled_date: null },
+    });
   });
 });
 
@@ -899,8 +918,10 @@ describe("a bounced transfer is Bounced and holds the npo", () => {
     await poll_wise_returns(state("bounced_back"));
 
     expect(send_alert).toHaveBeenCalledOnce();
-    expect(send_alert.mock.calls[0]![0].title).toBe(
-      `Wise transfer bounced_back: npo:${npo.id}`
+    const [alert] = send_alert.mock.calls[0]!;
+    expect(alert.title).toBe(`Wise transfer bounced_back: npo:${npo.id}`);
+    expect(alert.body).toMatch(
+      /held until a different bank account is made its default.*not held if.*after the transfer was sent.*paid by manual wire/
     );
   });
 });

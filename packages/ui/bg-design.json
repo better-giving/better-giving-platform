@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "11.0.2",
+  "registryVersion": "11.1.0",
   "items": {
     "app-shell": {
       "version": "3.2.1",
@@ -76,6 +76,20 @@
         "helpers/dialog-name.ts": "472363b572bc28d66efbea740a9e4f609a2a67f0c2a39156296b902f8481f051",
         "helpers/ejected-focus.ts": "1f38ad0c0988da6b5c412ae9b41c76b518f5adbfdff8550e6dd4407d50eef609",
         "helpers/modal-box.ts": "957b1908414c2047f31489aa192c78daa039784cff3a8cfc5b2455eba06226cc"
+      }
+    },
+    "ext-link": {
+      "version": "1.1.0",
+      "files": {
+        "components/ext-link.tsx": "8578d6a39297f9b79902907766e223dbd3302d0eec369cf7dcfce570212ea745",
+        "components/ext-link.usage.md": "6fcb0288e87cee975c5da38bde9a25b205c32eafebb0481150b9dab715d2168c"
+      }
+    },
+    "file-dropzone": {
+      "version": "2.2.0",
+      "files": {
+        "components/file-dropzone.tsx": "7dd10319a1b74c469e0d5867f5cfd1987fa141e18373e73f6b327d0b89194b0b",
+        "components/file-dropzone.usage.md": "b1666a4a4375a8c1402d3b767707cf5d2267eff5389fb644189935cc52e318f6"
       }
     },
     "fonts": {
@@ -165,6 +179,13 @@
         "components/page-state.usage.md": "9241d7256dd276afaefb239f5068eea44ec20cffa441d9e0c2853a64205260b4"
       }
     },
+    "progress": {
+      "version": "1.2.0",
+      "files": {
+        "components/progress.tsx": "3528f04efb51f61fed849b429fc086275870fb06def95386cc721ca35ad43d78",
+        "components/progress.usage.md": "95bd237ca051dbeb12955aed389329cefce108dcc3d2d4d7f7ac9c0f5cbd0f67"
+      }
+    },
     "radio": {
       "version": "1.0.1",
       "files": {
@@ -212,6 +233,13 @@
       "files": {
         "components/tabs.tsx": "69945f4c34ac2b192a92f7f40f8579a3da07ecf7fce3f33f2e9704a76038d0ef",
         "components/tabs.usage.md": "1361453cf936e7e481fe47ae4b327e78bd3f5a99975da5dbaf685964e7442707"
+      }
+    },
+    "text-button": {
+      "version": "1.0.0",
+      "files": {
+        "components/text-button.tsx": "3a1e5294099632398043c5175a280e969bd3c599221f9033891797705f4408cd",
+        "components/text-button.usage.md": "64acd668d0570d9438815ef7f0e1e48ac200ef413897e8a1d216f6da94723877"
       }
     },
     "tokens": {

@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import type { IDonation } from "@/donations";
+import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { user } from "$/pg/schema/auth";
 import { dists } from "$/pg/schema/dist";
 import {
@@ -617,6 +618,26 @@ describe("send_receipt - a gift to a nonprofit", () => {
   });
 });
 
+describe("send_receipt - who it goes to", () => {
+  test("a donor with an address gets it under its own subject", async () => {
+    await handle_don_receipt(don());
+
+    expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
+      to: ["donor@test.com"],
+      subject: "Tax receipt: Thank you for donating",
+    });
+  });
+
+  test("staff get it when the donor's address never came", async () => {
+    await handle_don_receipt({ ...don(), from_email: PLACEHOLDER_EMAIL });
+
+    expect(send_email_or_throw.mock.calls[0]![0]).toMatchObject({
+      to: ["inbox@staff.test"],
+      subject: "[Test] Tax receipt: Thank you for donating",
+    });
+  });
+});
+
 describe("send_receipt - the mail the donor reads", () => {
   test("a tipped fund gift prints one receipt id", async () => {
     const db = test_db.current!.db;
@@ -647,9 +668,10 @@ describe("send_receipt - the mail the donor reads", () => {
       plainText: true,
     });
     expect(text.match(/Receipt ID/g)).toHaveLength(1);
-    // a fund is not a nonprofit: better giving grants among its members
-    expect(text).toContain("Fund");
-    expect(text).not.toContain("Grant Beneficiary");
+    // a fund is not a nonprofit: better giving grants among its members.
+    // the text part sets headings in capitals
+    expect(text).toMatch(/^FUND$/m);
+    expect(text).not.toContain("GRANT BENEFICIARY");
     expect(text).toContain(
       "then grants the donation among the fund's member nonprofits on your behalf."
     );

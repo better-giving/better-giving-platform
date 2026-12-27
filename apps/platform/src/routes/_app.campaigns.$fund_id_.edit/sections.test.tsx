@@ -42,7 +42,7 @@ vi.mock("#/.server/toast", () => ({
   dataWithSuccess: vi.fn((d: unknown, _msg: string) => d),
   dataWithError: vi.fn((d: unknown, _msg: string) => d),
 }));
-// the dropzone's crop + upload is its own suite's; here only the value it
+// the field's crop and upload are its own suite's; here only the value it
 // reports matters to the section
 const img_editor = vi.hoisted(() => ({ real: false }));
 vi.mock("#/components/img-editor", async (original) => {
@@ -57,14 +57,14 @@ vi.mock("#/components/img-editor", async (original) => {
       ),
   };
 });
-function StubImgEditor({ id, on_change }: any) {
+function StubImgEditor({ label, on_change }: any) {
   return (
     <>
       <button type="button" onClick={() => on_change("loading")}>
-        {`upload ${id}`}
+        {`upload ${label}`}
       </button>
       <button type="button" onClick={() => on_change(NEW_LOGO)}>
-        {`finish ${id}`}
+        {`finish ${label}`}
       </button>
     </>
   );
@@ -230,13 +230,13 @@ describe("campaign edit — per-section save", () => {
       .toHaveDisplayValue("Original");
     const media = screen.getByRole("button", { name: "Save media" });
 
-    await screen.getByRole("button", { name: "upload fund-logo" }).click();
+    await screen.getByRole("button", { name: "upload Logo" }).click();
     await expect.element(media).toHaveAttribute("aria-disabled", "true");
     // a held press: playwright's own click waits out aria-disabled
     (media.element() as HTMLElement).click();
     expect(sent).toEqual([]);
 
-    await screen.getByRole("button", { name: "finish fund-logo" }).click();
+    await screen.getByRole("button", { name: "finish Logo" }).click();
     await expect.element(media).not.toHaveAttribute("aria-disabled");
     await media.click();
     await vi.waitFor(async () =>

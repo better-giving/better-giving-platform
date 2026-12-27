@@ -127,6 +127,32 @@ export const email = {
   optional: process.env.EMAIL_OPTIONAL === "on",
 } as const;
 
+/** a setting that lists addresses, split by commas */
+const addresses = (name: string, value: string | undefined): string[] => {
+  const list = (value ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
+  if (list.length === 0) throw new Error(`${name} is not set`);
+  return list;
+};
+
+// who mail to staff goes to
+export const staff_mail = {
+  /** contributions, investment trades, and transfers a donor says are coming */
+  activity: addresses(
+    "STAFF_ACTIVITY_EMAILS",
+    process.env.STAFF_ACTIVITY_EMAILS
+  ),
+  /** the grants run's schedule */
+  grants: addresses("STAFF_GRANTS_EMAILS", process.env.STAFF_GRANTS_EMAILS),
+  /** employer match claims filed or refunded, a copy of a nonprofit's gift
+   * notice and of every owed notice, and the receipt and match mails of a gift
+   * whose donor's address never came */
+  inbox: addresses("STAFF_INBOX_EMAILS", process.env.STAFF_INBOX_EMAILS),
+  subject_prefix: process.env.STAFF_SUBJECT_PREFIX?.trim() || undefined,
+} as const;
+
 export const finnhub = {
   api_key: process.env.FINNHUB_API_KEY,
 } as const;

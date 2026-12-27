@@ -5,7 +5,7 @@ import type { LoaderData } from "./api";
 import { type FV, schema } from "./types";
 
 export const avatar_spec: ImgSpec = {
-  type: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"],
+  types: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
   aspect: [1, 1],
   max_size: 4e6,
   rounded: true,
@@ -17,8 +17,6 @@ export function use_rhf(props: LoaderData) {
     control,
     reset,
     handleSubmit,
-    resetField,
-    trigger,
     formState: { isDirty, errors, dirtyFields },
   } = useForm({
     resolver: valibotResolver(schema),
@@ -38,9 +36,7 @@ export function use_rhf(props: LoaderData) {
     avatar_url,
     register,
     handleSubmit,
-    resetField,
     reset,
-    trigger,
     errors,
     isDirty,
     df: dirtyFields,

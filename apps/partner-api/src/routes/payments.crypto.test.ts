@@ -221,6 +221,7 @@ describe("POST /payments, crypto", () => {
         memo: null,
         coin: "BTC",
         network: "btc",
+        network_name: "Bitcoin",
         coin_amount: "0.0003",
         // the gift and its cover: 510 of the 600 cents
         gift_coin_amount: "0.000255",

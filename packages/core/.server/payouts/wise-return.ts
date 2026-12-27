@@ -119,6 +119,11 @@ export type ReturnResult =
       kept: IKept[];
     };
 
+/** what an ops alert says of the hold a returned or bounced transfer puts on
+ * its npo (`npo_return_hold`) */
+const HELD =
+  "the npo's grants are held until a different bank account is made its default (they are not held if that already happened after the transfer was sent, or if the npo is paid by manual wire)";
+
 interface IKept {
   id: string;
   reason: string;
@@ -158,7 +163,7 @@ export async function return_settlement(
     report_error(err, { settlement_id: id });
     await alert({
       title: `Wise transfer returned, not recorded: settlement ${id}`,
-      body: "the transfer's money came back to the Wise balance, but taking the run back failed and nothing was written; the next poll tries again. if it keeps failing, take it back by hand: its payouts to returned, the npo's cash credited by their gross, and the run's owed deductions undone",
+      body: `taking the run back failed and nothing was written. if the transfer's money is back in the Wise balance, the next poll tries again; if the transfer was charged back, no poll does, so run return_settlement("${id}") again.\nif it keeps failing, take it back by hand, in one transaction: set the settlement to returned (without that nothing holds the npo, and its payouts go out again to the account that bounced), set the settled, processing and bounced payouts whose settled_id is ${id} to returned, credit the npo's cash by the total of those payouts, and undo the run's owed deductions (unrecover_owed, with the settlement's other_id as ref).\nfor each payout with that settled_id already refunded to its donor (refunded_loss), also credit the cash by its amount, then, in a savepoint, run reverse_unfunded_payout_loss with its id, which redoes the refund as if the payout had never been sent. if that answers kept or fails, take its amount back off the cash and leave the payout as it is; unless it answered pre_ledger, also credit that amount on the gift's owed row, which still counts it`,
       fields: [{ name: "settlement", value: id }],
     });
     return { status: "failed" };
@@ -322,7 +327,7 @@ async function announce(
   if (res.status === "gross_mismatch") {
     await alert({
       title: `Wise transfer returned, run does not add up: npo:${s.npo_id}`,
-      body: `settlement ${s.id}'s transfer came back, but its payouts total ${res.recomputed} while the ledger says the run's gross was ${res.ledger} (settlement amount plus what the run netted under ref ${s.other_id}). nothing was changed, and each poll says so again until it is reconciled by hand`,
+      body: `settlement ${s.id}'s transfer came back or was charged back, but its payouts total ${res.recomputed} while the ledger says the run's gross was ${res.ledger} (settlement amount plus what the run netted under ref ${s.other_id}). nothing was changed. reconcile it by hand. if the money came back, each poll tries again; if the transfer was charged back, no poll does, so run return_settlement("${s.id}") again afterwards`,
       fields: [
         ...base,
         { name: "recomputed", value: res.recomputed.toString() },
@@ -335,7 +340,7 @@ async function announce(
     if (!res.first) return;
     await alert({
       title: `Wise transfer returned, payouts' owner unclear: npo:${s.npo_id}`,
-      body: `settlement ${s.id}'s transfer came back, but loss-refunded payouts listed in its sources carry no settlement and another settlement lists them too, so which run owns them can't be told. nothing was credited; the settlement is marked ${AWAITING_REPAIR} and each poll tries again. if this is the transfer that paid them, stamp settled_id on those payouts by hand; a hand-sent copy of another run owns none, so leave it. either way the npo's grants are held until a newer account is its default, as after any returned transfer. if a new account lifts the hold first, this repair is still pending`,
+      body: `settlement ${s.id}'s transfer came back or was charged back, but loss-refunded payouts listed in its sources carry no settlement and another settlement lists them too, so which run owns them can't be told. nothing was credited; the settlement is marked ${AWAITING_REPAIR} and each poll tries again, unless the transfer was charged back. if this is the transfer that paid them, stamp settled_id on those payouts by hand and, if it was charged back, then run return_settlement("${s.id}") again; a hand-sent copy of another run owns none, so leave it. either way, as after any returned transfer, ${HELD}. if a different account lifts the hold first, this repair is still pending`,
       fields: base,
     });
     return;
@@ -357,7 +362,7 @@ async function announce(
     title: `Wise transfer returned for npo:${s.npo_id}`,
     body: manual_wire
       ? `the npo's cash is credited back, and the npo is paid by manual wire: ${MANUAL_WIRE_REPENDED}`
-      : "the npo's cash is credited back and its payouts wait as returned until a newer approved account is the one grants pay, then go out with the next grants run (at once, if that account was already approved or made default while the transfer was out)",
+      : "the npo's cash is credited back and its payouts wait as returned until a different bank account is made its default, then go out with the next grants run (they are pending again at once if that already happened after the transfer was sent)",
     fields: [
       ...base,
       { name: "amount", value: res.credited.toString() },
@@ -420,10 +425,10 @@ export async function poll_wise_returns(state_of: TransferState) {
           title: `Wise transfer ${state}: npo:${s.npo_id}`,
           body:
             state === CHARGED_BACK
-              ? `this transfer was charged back: nothing was credited or re-sent, and it is not polled again. its payouts stay Bounced and the npo's grants stay held until a different bank account is approved. resolve it by hand, but do not cancel, settle or return these payouts until the npo has a different bank account approved: doing so ends the hold, so the next grants run pays the npo's other pending payouts to the account that was charged back. do not move the payouts to returned: that would also re-send them there. once the new account is approved: if the money did not reach the npo, credit its cash by the payouts' total and cancel them; if it did, settle them`
+              ? `this transfer was charged back: nothing was credited or re-sent, and it is not polled again. its payouts stay Bounced, and ${HELD}. resolve it by hand, on the server: no staff page does it.\nif the money did not reach the npo, it is still owed: never cancel the payouts, as a cancelled one is never paid. run return_settlement("${s.id}") instead: it credits the npo's cash, undoes the run's owed deductions and, once the npo's grants are not held, puts the payouts back to pending for the next grants run or wire to pay.\nif the money did reach the npo, set the bounced payouts whose settled_id is ${s.id} to settled, with a settled_date: at once if the npo is paid by manual wire, otherwise only when a different account is its default. settling them earlier can end the hold, and the next grants run would then pay the npo's other pending payouts to the account that was charged back`
               : RETURNING.has(state)
-                ? `Wise is returning this transfer, or may still deliver it: its payouts show as Bounced and the npo's grants are held. if it reaches ${MONEY_BACK}, the next poll takes the run back by itself; if Wise delivers it late, they are Settled again and the hold lifts. Change nothing by hand`
-                : `its payouts show as Bounced and the npo's grants are held: check the transfer in Wise. the hold lifts when Wise delivers it or refunds it, or when a different bank account is approved`,
+                ? `Wise is returning this transfer, or may still deliver it: its payouts show as Bounced, and ${HELD}. if the transfer reaches ${MONEY_BACK}, the next poll takes the run back by itself; if Wise delivers it late, the payouts become Settled and the hold lifts. Change nothing by hand`
+                : `its payouts show as Bounced, and ${HELD}. check the transfer in Wise. if Wise delivers it, the payouts become Settled and the hold lifts. if Wise refunds it, the next poll takes the run back, and they are pending again once the npo's grants are not held`,
           fields: [
             { name: "settlement", value: s.id },
             { name: "state", value: state },

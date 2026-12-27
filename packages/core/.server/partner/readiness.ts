@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
-import { is_custom, tokens_list } from "@better-giving/crypto";
+import { chains, is_custom, tokens_list } from "@better-giving/crypto";
 import { eq, sql } from "drizzle-orm";
 import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
 import { DEDUCTIBILITY_STATEMENT, logo_url } from "@/constants/common";
@@ -24,6 +24,7 @@ import type { DonateMethodId, TFrequency } from "@/schemas";
 import { connect_status, mirror_of } from "@/stripe-connect/readiness";
 import { is_deposit_chain } from "../deposit-addr";
 import { base_url, nowpayments } from "../env";
+import { open_coins } from "../open-coins";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npos } from "../pg/schema/npo";
 import { partner_tenants } from "../pg/schema/partner";
@@ -160,16 +161,20 @@ export interface IMemoFlags {
 export const memo_required_of = (t: IMemoFlags): boolean =>
   t.extra_id_exists === true && t.extra_id_optional !== true;
 
-/** the coins checkout's crypto intent takes: a custom token only on a chain
- * with a deposit address (api.donation-intents/crypto) */
-const coins = () =>
+type IsOpen = Awaited<ReturnType<typeof open_coins>>;
+
+/** the open coins, less a custom token on a chain with no deposit address:
+ * checkout's crypto intent refuses it (`$/donation-intents/crypto`) */
+const coins = (is_open: IsOpen) =>
   tokens_list
     .filter((x) => !is_custom(x.id) || is_deposit_chain(x.network))
+    .filter(is_open)
     .map((x) => ({
       coin: x.code,
       ticker: x.symbol,
       name: x.name,
       network: x.network,
+      network_name: chains[x.network].name,
       memo_required: memo_required_of(x as IMemoFlags),
       // a custom token's logo is a path on the site; the integrator renders it
       // on its own origin
@@ -221,7 +226,11 @@ function account_state(npo: INpoCheckout): RailState {
   }
 }
 
-function body_of(npo: INpoCheckout, wallet_hosts: IWalletHostRow[]) {
+function body_of(
+  npo: INpoCheckout,
+  wallet_hosts: IWalletHostRow[],
+  is_open: IsOpen
+) {
   const methods = npo.donate_methods ?? all_method_ids;
   const recurring = (freqs_shown(npo.donate_frequencies ?? undefined) ?? [])
     .map((f) => INTERVAL[f])
@@ -256,7 +265,7 @@ function body_of(npo: INpoCheckout, wallet_hosts: IWalletHostRow[]) {
       rails[x].offered && r.recurring ? recurring : []
     ),
     fee_rules: per_rail((_, r) => fee_rule(r)),
-    coins: coins(),
+    coins: coins(is_open),
     contribution: {
       // checkout's tip presets as fractions. not gated on the nonprofit's
       // `hide_bg_tip`: the hosted site's sponsor row is not that setting
@@ -291,12 +300,17 @@ const TENANT_PAIR = {
   fingerprint: partner_tenants.fingerprint,
 };
 
-/** the nonprofit's checkout settings and its wallet rows: what a body is made of */
+/** the nonprofit's checkout settings, its wallet rows and the open coins: what
+ * a body is made of */
 async function inputs_of(
   db: DbOrTx,
   npo_id: number
-): Promise<[INpoCheckout, IWalletHostRow[]]> {
-  return Promise.all([checkout_of(db, npo_id), list_wallet_hosts(db, npo_id)]);
+): Promise<[INpoCheckout, IWalletHostRow[], IsOpen]> {
+  return Promise.all([
+    checkout_of(db, npo_id),
+    list_wallet_hosts(db, npo_id),
+    open_coins(db),
+  ]);
 }
 
 async function checkout_of(db: DbOrTx, npo_id: number): Promise<INpoCheckout> {
@@ -326,11 +340,11 @@ const no_tenant = (npo_id: number) =>
  * the body and revision returned are always a pair stored on the tenant row:
  * the stored revision when the body hashes to the stored fingerprint, else
  * the revision that one UPDATE wrote together with the new body's fingerprint.
- * a matching body is answered from two plain reads. a changed one is settled
- * under the tenant row's lock, with the nonprofit re-read inside it, so
- * readiness calls for one tenant bump in turn and a higher revision never
- * carries an older body than a lower one. writers of the nonprofit's settings
- * take no such lock: a body is as fresh as the nonprofit row it read */
+ * a matching body is answered from plain reads. a changed one is settled under
+ * the tenant row's lock, with everything the body is made of re-read inside
+ * it, so readiness calls for one tenant bump in turn and a higher revision
+ * never carries an older body than a lower one. writers of those rows take no
+ * such lock: a body is as fresh as the rows it read */
 export async function readiness(
   db: DbOrTx,
   npo_id: number,
@@ -358,7 +372,12 @@ export async function readiness(
       .for("update");
     if (!locked) throw no_tenant(npo_id);
 
-    const settled = body_of(...(await inputs_of(tx, npo_id)));
+    // in turn: a transaction has one connection
+    const settled = body_of(
+      await checkout_of(tx, npo_id),
+      await list_wallet_hosts(tx, npo_id),
+      await open_coins(tx)
+    );
     const fingerprint = fingerprint_of(settled);
     if (locked.fingerprint === fingerprint) {
       return {

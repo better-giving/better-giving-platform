@@ -1,5 +1,4 @@
 import { donation_match_refund_notif as dmr } from "emails";
-import { emails } from "@/constants/common";
 import { report_error } from "@/errors/report";
 import { humanize } from "@/helpers/decimal";
 import { to_amount } from "@/helpers/email";
@@ -33,6 +32,7 @@ import {
   owed_total,
 } from "../pg/queries/owed";
 import type { MatchEvent } from "../pg/schema/match";
+import { to_staff } from "../staff-mail";
 import { apply_refund_plan, type OwedSource, StalePayoutError } from "./apply";
 import { donation_refund_status } from "./donation-status";
 import { ops_alert } from "./ops-alert";
@@ -524,7 +524,7 @@ async function notify_filed_claim_refunded(
   // the refund route — a top-level import would make every consumer of that
   // route mock the mailer just to load it.
   const { send_email } = await import("../email");
-  const res = await send_email({ node, subject, to: [emails.hi] });
+  const res = await send_email({ node, ...to_staff("inbox", subject) });
 
   // send_email swallows provider errors into its return, so a refusal is
   // reported here or it is lost entirely

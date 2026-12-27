@@ -1044,7 +1044,9 @@ describe("grants cron execute", () => {
       .filter((a) => a.title.startsWith("Grants held"));
     expect(held).toEqual([
       expect.objectContaining({
-        body: expect.stringContaining("bounced"),
+        body: expect.stringContaining(
+          "Wise may still deliver it late or refund it"
+        ),
         fields: expect.arrayContaining([
           {
             name: "returned",
@@ -1086,12 +1088,12 @@ describe("grants cron execute", () => {
     expect(held).toEqual([
       expect.objectContaining({
         body: expect.stringMatching(
-          /charged back.*ends the hold, so the next run pays/
+          /resolve them with the steps in the alert titled Wise transfer charged_back.*never cancel the payouts/
         ),
         fields: expect.arrayContaining([
           {
             name: "returned",
-            value: "bounced: not credited unless Wise refunds it",
+            value: "charged back: not credited",
           },
         ]),
       }),

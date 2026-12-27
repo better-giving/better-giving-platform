@@ -6,7 +6,7 @@ export const img_spec = (
 ): ImgSpec => {
   return {
     max_size: 4e6,
-    type: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"],
+    types: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
     aspect,
     rounded,
   };

@@ -9,6 +9,7 @@ import { to_amount } from "@/helpers/email";
 import { from_full } from "@/helpers/name";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
+import { to_donor } from "$/staff-mail";
 
 /**
  * the filing pack — what a donor copies into their employer's matching-gift
@@ -40,7 +41,7 @@ export async function send_match_pack(d: IDonation, employer_name: string) {
     base_url,
   };
   const { node, subject } = donation_match_pack.template(data);
-  const res = await send_email({ node, subject, to: [d.from_email] });
+  const res = await send_email({ node, ...to_donor(d.from_email, subject) });
 
   // `send_email` never throws — a provider refusal comes back as `data: null`.
   // logged rather than rethrown: the caller already burnt the send stamp, so a

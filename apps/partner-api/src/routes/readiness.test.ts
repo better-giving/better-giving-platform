@@ -138,6 +138,7 @@ describe("GET /api/partner/v1/readiness", () => {
       ticker: "BTC",
       name: "Bitcoin",
       network: "btc",
+      network_name: "Bitcoin",
       memo_required: false,
       logo: "https://nowpayments.io/images/coins/btc.svg",
     });

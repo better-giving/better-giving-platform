@@ -11,6 +11,7 @@ import {
 import { to_row } from "#/routes/dashboard.donations._index/helpers";
 import { loader as history } from "#/routes/platform.donation-settlements/api";
 import { via_name } from "@/donations/helpers";
+import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { list_donations } from "$/connector/reads";
 import { db } from "$/pg/db";
@@ -182,6 +183,7 @@ beforeEach(async () => {
 /** the donor's original gift — the one an employer is asked to match */
 async function seed_gift(o?: {
   company_name?: string | null;
+  email?: string;
   to_npo?: number;
   status?: "settled" | "refunded";
   stamps?: Partial<typeof donation_match_events.$inferInsert>;
@@ -210,7 +212,7 @@ async function seed_gift(o?: {
   });
   await db.insert(donation_donors).values({
     donation_id: id,
-    email: "donor@test.com",
+    email: o?.email ?? "donor@test.com",
     name: "Ada Lovelace",
     company_name:
       o?.company_name === null ? null : (o?.company_name ?? "Acme Inc"),
@@ -374,7 +376,21 @@ describe("settlement create — an employer's match arrives", () => {
     expect(evt!.matched_at).not.toBeNull();
 
     expect(send_email).toHaveBeenCalledTimes(1);
-    expect(send_email.mock.calls[0]![0].to).toEqual(["donor@test.com"]);
+    expect(send_email.mock.calls[0]![0]).toMatchObject({
+      to: ["donor@test.com"],
+      subject: "A matching gift arrived for your donation",
+    });
+  });
+
+  test("tells staff when the donor's address never came", async () => {
+    const gift = await seed_gift({ email: PLACEHOLDER_EMAIL });
+
+    await settle({ from: "match", for_donation_id: gift });
+
+    expect(send_email.mock.calls[0]![0]).toMatchObject({
+      to: ["inbox@staff.test"],
+      subject: "[Test] A matching gift arrived for your donation",
+    });
   });
 });
 

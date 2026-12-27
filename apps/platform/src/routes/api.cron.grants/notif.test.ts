@@ -7,6 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { grant_cells, row_cells } from "#/__tests__/fixtures/grants-text";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -20,6 +21,7 @@ vi.mock("cloudflare:workers", () => ({ env: { EMAIL: { send: send_mail } } }));
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
 vi.mock("$/env", () => ({
   email: { sender_name: "Better Giving 🧪", optional: true },
+  staff_mail: { grants: ["grants@staff.test"], subject_prefix: "[Test]" },
   wise: { profile_id: "1", balance_id_usd: "2" },
   stage: "test",
   get owed_deductions() {
@@ -166,14 +168,6 @@ async function seed_owed(name: string, donation_id: string, usd: number) {
   });
 }
 
-/** the text line beginning with `first`, split on the column gutter */
-const row_cells = (text: string, first: string) =>
-  text
-    .split("\n")
-    .find((l) => l.trimStart().startsWith(`${first} `))
-    ?.trim()
-    .split(/\s{2,}/);
-
 const sent_text = () => send_mail.mock.calls[0]![0].text as string;
 
 describe("grants schedule notice", () => {
@@ -181,10 +175,14 @@ describe("grants schedule notice", () => {
     await expect(index({ require_delivery: true })).resolves.toBe("empty");
     expect(send_mail).not.toHaveBeenCalled();
   });
-  test("reports a sent notice only after the mail provider accepts it", async () => {
+  test("mails the grants staff under the staff subject, and reports it sent once the mail provider accepts it", async () => {
     await seed_npo("Pending", { amount: 100 });
     await expect(index({ require_delivery: true })).resolves.toBe("sent");
     expect(send_mail).toHaveBeenCalledOnce();
+    expect(send_mail.mock.calls[0]![0]).toMatchObject({
+      to: ["grants@staff.test"],
+      subject: "[Test] Grants schedule",
+    });
   });
   test("a skipped notice cannot schedule a payment", async () => {
     await seed_npo("Pending", { amount: 100 });
@@ -258,23 +256,13 @@ describe("grants schedule notice", () => {
     await index();
 
     const text = sent_text();
-    expect(row_cells(text, `${npo_ids.Nets}`)).toEqual([
-      `${npo_ids.Nets}`,
-      "Nets",
-      "$500.00",
-      "−$93.20",
-      "$406.80",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Nets")).toEqual([
+      [`ID ${npo_ids.Nets}`, "pass"],
+      ["$500.00", "−$93.20", "$406.80", "$50.00"],
     ]);
-    expect(row_cells(text, `${npo_ids.Covered}`)).toEqual([
-      `${npo_ids.Covered}`,
-      "Covered",
-      "$80.00",
-      "−$80.00",
-      "$0.00",
-      "$50.00",
-      "recovered",
+    expect(grant_cells(text, "Covered")).toEqual([
+      [`ID ${npo_ids.Covered}`, "recovered"],
+      ["$80.00", "−$80.00", "$0.00", "$50.00"],
     ]);
     expect(row_cells(text, "don-owed")).toEqual([
       "don-owed",
@@ -298,12 +286,9 @@ describe("grants schedule notice", () => {
     await index();
 
     const text = sent_text();
-    expect(row_cells(text, `${npo_ids.Gross}`)).toEqual([
-      `${npo_ids.Gross}`,
-      "Gross",
-      "$500.00",
-      "$50.00",
-      "pass",
+    expect(grant_cells(text, "Gross")).toEqual([
+      [`ID ${npo_ids.Gross}`, "pass"],
+      ["$500.00", "$50.00"],
     ]);
     expect(text).not.toContain("don-owed");
     expect(text).toMatch(/Grant total: \$500\.00/);
@@ -317,14 +302,9 @@ describe("grants schedule notice", () => {
     await index();
 
     const text = sent_text();
-    expect(row_cells(text, `${npo_ids.Small}`)).toEqual([
-      `${npo_ids.Small}`,
-      "Small",
-      "$80.00",
-      "−$50.00",
-      "$30.00",
-      "$50.00",
-      "skipped",
+    expect(grant_cells(text, "Small")).toEqual([
+      [`ID ${npo_ids.Small}`, "skipped"],
+      ["$80.00", "−$50.00", "$30.00", "$50.00"],
     ]);
     expect(row_cells(text, "don-owed")).toEqual([
       "don-owed",
@@ -343,14 +323,9 @@ describe("grants schedule notice", () => {
     await index();
 
     const text = sent_text();
-    expect(row_cells(text, `${npo_ids.NoRecipient}`)).toEqual([
-      `${npo_ids.NoRecipient}`,
-      "NoRecipient",
-      "$500.00",
-      "−$93.20",
-      "$406.80",
-      "$50.00",
-      "skipped",
+    expect(grant_cells(text, "NoRecipient")).toEqual([
+      [`ID ${npo_ids.NoRecipient}`, "skipped"],
+      ["$500.00", "−$93.20", "$406.80", "$50.00"],
     ]);
     expect(text).toMatch(/Grant total: \$100\.00/);
   });
@@ -377,7 +352,7 @@ describe("grants schedule notice", () => {
     expect(data.total_grant).toBe(100);
     expect(data.low_balance).toBe(false);
     const text = sent_text();
-    expect(text).toContain("Manual wires: $2,906.80 · 1 nonprofit");
+    expect(text).toMatch(/Manual wires: \$2,906\.80\s+1 nonprofit\n/);
     expect(row_cells(text, "don-owed")).toEqual([
       "don-owed",
       `${npo_ids.Wired}`,
@@ -412,14 +387,9 @@ describe("grants schedule notice", () => {
     await index();
 
     const text = sent_text();
-    expect(row_cells(text, `${npo_ids.Small}`)).toEqual([
-      `${npo_ids.Small}`,
-      "Small",
-      "$80.00",
-      "−$50.00",
-      "$30.00",
-      "$50.00",
-      "skipped",
+    expect(grant_cells(text, "Small")).toEqual([
+      [`ID ${npo_ids.Small}`, "skipped"],
+      ["$80.00", "−$50.00", "$30.00", "$50.00"],
     ]);
     expect(text).not.toContain("Manual wires:");
     expect(text).toMatch(/Grant total: \$100\.00/);
@@ -438,14 +408,9 @@ describe("grants schedule notice", () => {
       await index();
 
       const text = sent_text();
-      expect(row_cells(text, `${npo_ids.Covered}`)).toEqual([
-        `${npo_ids.Covered}`,
-        "Covered",
-        "$80.00",
-        "−$80.00",
-        "$0.00",
-        "$50.00",
-        "recovered",
+      expect(grant_cells(text, "Covered")).toEqual([
+        [`ID ${npo_ids.Covered}`, "recovered"],
+        ["$80.00", "−$80.00", "$0.00", "$50.00"],
       ]);
       expect(text).not.toContain("Manual wires:");
     }
