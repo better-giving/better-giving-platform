@@ -378,7 +378,7 @@ export function SettleForm({
                 </p>
               )}
               {legacy_errors.npo && (
-                <p className="text-xs text-destructive-subtle-fg mt-1">
+                <p className="field-err text-destructive-subtle-fg mt-1">
                   {legacy_errors.npo.message}
                 </p>
               )}
@@ -471,7 +471,7 @@ export function SettleForm({
             )}
 
             {error && (
-              <p role="alert" className="text-xs text-destructive-subtle-fg">
+              <p role="alert" className="field-err text-destructive-subtle-fg">
                 {error}
               </p>
             )}
@@ -1003,7 +1003,7 @@ export function SettleForm({
             </div>
 
             {error && (
-              <p role="alert" className="text-xs text-destructive-subtle-fg">
+              <p role="alert" className="field-err text-destructive-subtle-fg">
                 {error}
               </p>
             )}
