@@ -90,6 +90,7 @@ export {
   type SortDirection,
   SortHeader,
 } from "./components/sort-header";
+export { SplitDonut } from "./components/split-donut";
 export type { StatusProps } from "./components/status/types";
 // not in the published set: parts of `Tabs`, not cards of their own.
 export { Tab, TabList, TabPanel } from "./components/tabs";

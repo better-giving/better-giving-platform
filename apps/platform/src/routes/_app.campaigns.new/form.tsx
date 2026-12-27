@@ -427,7 +427,9 @@ function CampaignForm({
       </div>
       <div data-invalid={errors.videos ? "" : undefined}>
         <Videos {...(videos as any)} no_hint />
-        <p className="field-err mt-1 empty:hidden">{errors.videos}</p>
+        <p className="field-err text-destructive-subtle-fg mt-1 empty:hidden">
+          {errors.videos}
+        </p>
       </div>
       {/* the box marks itself invalid over a file it refused, which never
           reached the form. `data-accepted` keeps the move to the first error

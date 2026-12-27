@@ -3,7 +3,9 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
+  useState,
 } from "react";
 
 type Group = { name: string; invalid: boolean };
@@ -14,8 +16,8 @@ type GroupProps = Omit<ComponentProps<"fieldset">, "className"> & {
   legend: ReactNode;
   /** the name every radio in the group submits under. */
   name: string;
-  /** the predicate under the group, lowercase: "required". the group is
-   *  refused as a whole, so it is said once, here. */
+  /** the predicate, lowercase: "required". the group is refused as a whole, so
+   *  it is said once, under the legend, in red words, and no radio turns red. */
   error?: string;
   /** appended last, on the fieldset. */
   classes?: string;
@@ -30,26 +32,51 @@ export function RadioGroup({
   classes = "",
   children,
   "aria-describedby": described_by,
+  onChange,
   ...props
 }: GroupProps) {
   const error_id = useId();
+  // an error that clears as a radio is picked leaves its height until the form
+  // is sent. sooner, the radios would jump up under the pointer, and a press on
+  // the send button would miss it
+  const [held, set_held] = useState<{
+    line: string;
+    form: HTMLFormElement | null;
+  } | null>(null);
+  const line = error || held?.line;
+  useEffect(() => {
+    const form = held?.form;
+    if (!form) return;
+    const release = () => set_held(null);
+    form.addEventListener("submit", release);
+    return () => form.removeEventListener("submit", release);
+  }, [held]);
   return (
     <fieldset
       {...props}
+      onChange={(event) => {
+        if (error) set_held({ line: error, form: event.currentTarget.form });
+        onChange?.(event);
+      }}
       aria-describedby={
         [described_by, error ? error_id : undefined]
           .filter(Boolean)
           .join(" ") || undefined
       }
-      className={`m-0 min-inline-0 border-0 p-0 ${classes}`}
+      className={`check-group m-0 min-inline-0 border-0 p-0 ${classes}`}
     >
-      <legend className="label mbe-2 p-0">{legend}</legend>
-      <GroupContext value={{ name, invalid: !!error }}>{children}</GroupContext>
-      {error && (
-        <p id={error_id} className="mbs-1 text-xs text-destructive-subtle-fg">
-          {error}
+      <legend className={`label p-0 ${line ? "mbe-1" : "mbe-2"}`}>
+        {legend}
+      </legend>
+      {line && (
+        <p
+          id={error_id}
+          className={`field-err mbe-2 ${error ? "" : "invisible"}`}
+        >
+          {line}
         </p>
       )}
+      <GroupContext value={{ name, invalid: !!error }}>{children}</GroupContext>
     </fieldset>
   );
 }
@@ -65,7 +92,7 @@ type Props = Omit<
 };
 
 /** a native radio in its own label, on a row at least 24px tall. inside a
- *  `RadioGroup` it takes the group's name, and its edge when the group is
+ *  `RadioGroup` it takes the group's name, and `aria-invalid` when the group is
  *  refused. */
 export function Radio({ children, classes = "", ...props }: Props) {
   const group = useContext(GroupContext);

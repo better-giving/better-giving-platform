@@ -505,7 +505,9 @@ export function SettleForm({
                     }}
                   />
                   {bank_errors.npo && (
-                    <p className="field-err mt-1">{bank_errors.npo}</p>
+                    <p className="field-err text-destructive-subtle-fg mt-1">
+                      {bank_errors.npo}
+                    </p>
                   )}
                 </div>
               </div>

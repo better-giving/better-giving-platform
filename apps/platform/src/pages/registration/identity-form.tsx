@@ -168,7 +168,10 @@ export function IdentityForm({
               }}
             />
             {errors.o_type && (
-              <p role="alert" className="field-err mt-1">
+              <p
+                role="alert"
+                className="field-err text-destructive-subtle-fg mt-1"
+              >
                 Choose your organization type.
               </p>
             )}

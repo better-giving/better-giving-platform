@@ -25,19 +25,20 @@ export function FloatingField({
   required,
 }: Props) {
   return (
-    <Field.Root invalid={!!error} className={`${classes} group/field relative`}>
-      {input}
-      <Field.Label data-required={required} className="label-floating">
-        {label}{" "}
-        {error && (
-          <span
-            data-error
-            className="text-destructive-subtle-fg mt-0.5 text-right text-xs font-normal"
-          >
-            {error}
-          </span>
-        )}
-      </Field.Label>
+    <Field.Root invalid={!!error} className={classes}>
+      {/* the label places itself by this box's height, so the error stays
+          outside it */}
+      <div className="relative">
+        {input}
+        <Field.Label data-required={required} className="label-floating">
+          {label}
+        </Field.Label>
+      </div>
+      <Field.ErrorText asChild>
+        <p data-error className="field-err mt-1">
+          {error}
+        </p>
+      </Field.ErrorText>
     </Field.Root>
   );
 }

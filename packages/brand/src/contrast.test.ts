@@ -718,10 +718,10 @@ const pairings: Pairing[] = [
   // legend above prints each value as text, so only the hairline floor binds;
   // the lower of the two polarities is the one recorded.
   p(
-    "slider grant (gray-4) beside savings (--warning)",
+    "slider grant (--primary) beside savings (--warning)",
+    colors.primary,
     colors.warning,
-    colors.gray_4,
-    28.4,
+    33.1,
     min.hairline
   ),
   p(
@@ -731,8 +731,16 @@ const pairings: Pairing[] = [
     24.9,
     min.hairline
   ),
-  // a thumb's gray-11 edge where it reads least: on the savings segment. a
-  // control boundary, so the spot floor binds.
+  p(
+    "slider grant (--primary) beside investment (--success)",
+    colors.primary,
+    colors.success,
+    0,
+    min.hairline,
+    "they touch only at 0% savings, where both thumbs sit on the boundary"
+  ),
+  // a thumb's gray-11 edge on the track. a control boundary, so the spot floor
+  // binds.
   p(
     "slider thumb edge (gray-11) on savings (--warning)",
     colors.gray_11,
@@ -741,11 +749,20 @@ const pairings: Pairing[] = [
     min.spot
   ),
   p(
-    "slider thumb edge (gray-11) on the grant track (gray-4)",
+    "slider thumb edge (gray-11) on grant (--primary)",
     colors.gray_11,
-    colors.gray_4,
-    66.1,
-    min.spot
+    colors.primary,
+    0,
+    min.spot,
+    "the thumb stands 6px past the track above and below, on the popover, where the same edge is gray-11 on gray-1"
+  ),
+  p(
+    "slider thumb edge (gray-11) on investment (--success)",
+    colors.gray_11,
+    colors.success,
+    8.8,
+    min.spot,
+    "identified past the track, as on grant"
   ),
 ];
 

@@ -41,7 +41,7 @@ export function AllocationSlider({
       <div className="grid grid-cols-[auto_auto_1fr_auto] gap-y-2">
         <Row
           title="Grant"
-          icon={<HandCoins className="text-gray-11 icon-xl" />}
+          icon={<HandCoins className="text-primary icon-xl" />}
           pct={value.cash}
         />
         <Row
@@ -70,7 +70,7 @@ export function AllocationSlider({
               disabled
                 ? undefined
                 : {
-                    backgroundImage: `linear-gradient(to right, var(--gray-4) 0%, var(--gray-4) ${boundary[0]}%, var(--success) ${boundary[0]}%, var(--success) 100%)`,
+                    backgroundImage: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${boundary[0]}%, var(--success) ${boundary[0]}%, var(--success) 100%)`,
                   }
             }
             className="inset-shadow-track bg-gray-4 group-aria-disabled/slider:bg-gray-3 relative grow rounded-full h-2"
@@ -83,6 +83,9 @@ export function AllocationSlider({
           />
           <Slider.Thumb
             index={1}
+            // at 100% grants neither side is free to it, and the slider hands
+            // its focus back to the first thumb: a stop here would hold Tab
+            tabIndex={boundary[0] === 100 ? -1 : undefined}
             className="block size-5 rounded-full bg-surface shadow-track-fill border-2 border-gray-11 group-aria-disabled/slider:bg-gray-11"
           />
         </Slider.Control>

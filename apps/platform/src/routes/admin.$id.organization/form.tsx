@@ -261,7 +261,7 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
               page.errors.overview?.length?.message
             }
           />
-          <p className="static field-error -mt-4 empty:hidden">
+          <p className="static field-error text-destructive-subtle-fg -mt-4 empty:hidden">
             {page.errors.overview?.message}
           </p>
         </Fieldset>

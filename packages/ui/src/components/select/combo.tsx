@@ -1,4 +1,5 @@
 import { Combobox } from "@ark-ui/react/combobox";
+import { useFieldContext } from "@ark-ui/react/field";
 import { useFilter } from "@ark-ui/react/locale";
 import { X } from "lucide-react";
 import {
@@ -113,6 +114,8 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
   // `query` state has settled — the ref is what the open reads
   const query_ref = useRef("");
   const err_id = useId();
+  // a `FloatingField` around this draws the error, and names it here
+  const field = useFieldContext();
 
   const limit = p.limit ?? RESULT_LIMIT;
   const match = p.filter ?? contains;
@@ -209,7 +212,7 @@ export function Combo<T>({ ref, ...p }: Props<T>) {
             ref={ref}
             placeholder={p.placeholder}
             aria-required={p.required || undefined}
-            aria-describedby={p.error ? err_id : undefined}
+            aria-describedby={p.error ? err_id : field?.ariaDescribedby}
             spellCheck={false}
             className={input_cls}
           />

@@ -446,7 +446,10 @@ export function RecipientDetailsForm({
           grid would still open a gap above them */}
       <div>
         {/* rendered while empty, so its first message is announced as a change */}
-        <div role="alert" className="field-err not-empty:mb-5">
+        <div
+          role="alert"
+          className="field-err text-destructive-subtle-fg not-empty:mb-5"
+        >
           {unplaced.map((message) => (
             <p key={message}>{message}</p>
           ))}

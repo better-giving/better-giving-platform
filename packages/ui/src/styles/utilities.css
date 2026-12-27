@@ -66,8 +66,10 @@
   }
 }
 
+/* `.field-err` laid over the space under the field: 4px below it, and hung from
+   its top, so a second line grows down and never over the control */
 @utility field-error {
-  @apply absolute -bottom-5 start-0 text-xs font-normal text-start text-destructive-subtle-fg;
+  @apply absolute inset-bs-[calc(100%+var(--spacing))] start-0 max-inline-full text-sm font-normal text-start text-gray-12 wrap-break-word;
 }
 
 /* focus-visible, never focus — the house trigger, the same one `.btn` and every
@@ -83,7 +85,20 @@
 @utility radio {
   @apply flex items-center-safe gap-4 data-[required=true]:after:ms-1 data-[required=true]:after:content-['*'] data-[required=true]:after:text-destructive-subtle-fg;
   & > input {
-    @apply appearance-none block-4 relative aspect-square border border-input not-disabled:not-aria-invalid:hover:border-input-hover bg-surface rounded-full before:content-[''] before:block-2.5 before:aspect-square before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full checked:before:bg-primary disabled:bg-gray-3 disabled:border-hairline disabled:checked:before:bg-gray-11 aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-ring;
+    @apply appearance-none block-4 relative aspect-square border border-input bg-surface rounded-full before:content-[''] before:block-2.5 before:aspect-square before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full checked:before:bg-primary disabled:bg-gray-3 disabled:border-hairline disabled:checked:before:bg-gray-11 focus-visible:outline-2 focus-visible:outline-ring;
+    /* not inside a `check-group` (see `checkbox`) */
+    &[aria-invalid="true"]:where(:not(.check-group *)) {
+      border-color: var(--destructive);
+    }
+    /* an edge that is red stays red under the pointer */
+    @media (hover: hover) and (pointer: fine) {
+      &:not(
+          :disabled,
+          [aria-invalid="true"]:where(:not(.check-group *))
+        ):hover {
+        border-color: var(--input-hover);
+      }
+    }
   }
   /* forced colors repaint every background, which would erase a dot drawn as
      one: the dot opts out and takes the system ink */
@@ -101,14 +116,28 @@
    so it sat beside every field on the page in a different grey. the check is
    two borders of a rotated box, so it takes --primary-fg like any other ink on
    the fill and needs no image; indeterminate (set from script) unrotates that
-   box into a flat bar, its bottom border alone. */
+   box into a flat bar, its bottom border alone.
+   `check-group` on a fieldset is a question its boxes or radios answer
+   together: refused, each control says `aria-invalid` and keeps its own edge,
+   because no single one is wrong. the group's `.field-err` is red instead. */
 @utility checkbox {
-  @apply appearance-none relative size-4 shrink-0 rounded border border-input bg-surface not-disabled:not-aria-invalid:hover:border-input-hover checked:bg-primary checked:border-primary before:hidden checked:before:block before:absolute before:top-1/2 before:left-1/2 before:-mbs-0.5 before:inline-1.5 before:block-2.5 before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-45 before:border-r-2 before:border-b-2 before:border-primary-fg indeterminate:bg-primary indeterminate:border-primary indeterminate:before:block indeterminate:before:mbs-0 indeterminate:before:inline-2 indeterminate:before:block-0 indeterminate:before:border-r-0 indeterminate:before:rotate-0 disabled:bg-gray-3 disabled:border-hairline disabled:before:border-gray-11 aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-ring;
-  /* the hover edge above out-specifies the checked and indeterminate edges, so
-     each filled state restates its own, gated as `hover:` is */
+  @apply appearance-none relative size-4 shrink-0 rounded border border-input bg-surface checked:bg-primary checked:border-primary before:hidden checked:before:block before:absolute before:top-1/2 before:left-1/2 before:-mbs-0.5 before:inline-1.5 before:block-2.5 before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-45 before:border-r-2 before:border-b-2 before:border-primary-fg indeterminate:bg-primary indeterminate:border-primary indeterminate:before:block indeterminate:before:mbs-0 indeterminate:before:inline-2 indeterminate:before:block-0 indeterminate:before:border-r-0 indeterminate:before:rotate-0 disabled:bg-gray-3 disabled:border-hairline disabled:before:border-gray-11 aria-disabled:bg-gray-3 aria-disabled:border-hairline aria-disabled:before:border-gray-11 focus-visible:outline-2 focus-visible:outline-ring;
+  /* biome-ignore lint/style/noDescendingSpecificity: unrelated to the radio's input above */
+  &[aria-invalid="true"]:where(:not(.check-group *)) {
+    border-color: var(--destructive);
+  }
+  /* gated as `hover:` is. an edge that is red stays red under the pointer; the
+     hover edge out-specifies the filled ones, so they restate their own */
   @media (hover: hover) and (pointer: fine) {
-    &:checked:not(:disabled):hover,
-    &:indeterminate:not(:disabled):hover {
+    &:not(
+        :disabled,
+        [aria-disabled="true"],
+        [aria-invalid="true"]:where(:not(.check-group *))
+      ):hover {
+      border-color: var(--input-hover);
+    }
+    &:checked:not(:disabled, [aria-disabled="true"]):hover,
+    &:indeterminate:not(:disabled, [aria-disabled="true"]):hover {
       background-color: var(--primary-hover);
       border-color: var(--primary-hover);
     }
@@ -123,8 +152,9 @@
   & > input {
     @apply checkbox;
   }
+  /* `.field-err`'s look */
   & > [data-error] {
-    @apply col-span-full text-xs text-destructive-subtle-fg;
+    @apply col-span-full text-sm text-gray-12 wrap-break-word;
   }
 }
 

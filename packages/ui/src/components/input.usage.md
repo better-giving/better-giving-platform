@@ -5,7 +5,7 @@ Registry item `input` (files: `components/form/input.tsx`, `field.tsx`, `label.t
 ## API
 
 - `Field` (`./components/form/field`): label, optional help text, control and error as one unit.
-  - `label` (required, string or element), `action` (a button or buttons beside the control), `status` (what a button in `action` reports, see below), `name`, `type` (any input type, or `"textarea"`), `sub` (help text under the label), `tooltip` (the hint under the control), `error` (message), `warning` (a message that does not block), `mono` (a key, secret or id), `prefix` and `suffix` (a unit or sign inside the edge, see below), `limit`, `hard`, `count_label`, `over_message` and `limit_messages` (a character counter, see below), `id` (the control's own id), `required`, `describedby` (ids of help text rendered outside), `classes`, `ref`, and the native input or textarea props.
+  - `label` (required, string or element), `action` (a button or buttons beside the control), `status` (what a button in `action` reports, see below), `name`, `type` (any input type, or `"textarea"`), `sub` (help text under the label), `tooltip` (the hint under the control), `error` (what is wrong), `error_help` (what to do about it, under the error), `warning` (a message that does not block), `mono` (a key, secret or id), `prefix` and `suffix` (a unit or sign inside the edge, see below), `limit`, `hard`, `count_label`, `over_message` and `limit_messages` (a character counter, see below), `id` (the control's own id), `required`, `describedby` (ids of help text rendered outside), `classes`, `ref`, and the native input or textarea props.
   - Ids are minted per field with `useId`, so two fields with the same `name` (a repeated row, the same form twice on a page) never share an id.
   - `id` names the control itself, for an error summary's link (`<a href="#work_email">`) or a `<label for>` outside the field; the help text keeps its minted ids and stays wired to the control. Without it the control's id is minted too, so a link to `#__<name>` resolves to nothing: pass `id`.
   - `required` only draws the marker and sets `aria-required`; native `required` is withheld so your own validation runs and reports the error.
@@ -21,22 +21,27 @@ Registry item `input` (files: `components/form/input.tsx`, `field.tsx`, `label.t
 
 One slot under the input holds at most one message, at the input's start edge: `error`, or `warning`. The hint (`tooltip`) goes under the message, never beside it.
 
-- `error`: destructive ink, the destructive edge, `aria-invalid="true"` and `aria-errormessage`.
+- `error`: what is wrong, in `--gray-12` at 14px under the control. The control's destructive edge is the only color. Sets `aria-invalid="true"` and `aria-errormessage`.
+- `error_help`: what to do about it, in `--gray-11` at 12px under the error. It shows only while `error` does. Leave it out when the error already says what to do.
 - `warning`: a note that does not block (a value that differs from a record, a link that was used before). Warning ink and a warning mark, the edge unchanged, never `aria-invalid`; it never stops a submit. Give both and the error wins: the warning does not render. An empty string counts as absent. The warning's paragraph is a polite live region that is in the page, rendered and taking no room, before its text, so a warning that appears while the user types is read out.
 - `tooltip`: the hint under the control, small and muted, under the message when one shows.
 
 ```tsx
 <Field label="Display name" name="display_name" warning={differs ? "Differs from your registered name." : ""} />
 <Field label="Campaign link" name="slug" tooltip="Letters, numbers and dashes. It ends your public link." error={errors.slug} />
+<Field label="Tax ID" name="tax_id" error="A digit is missing." error_help="Enter nine digits, like 12-3456789." />
 ```
+
+An error takes no icon. Where no edge turns red, its words are red instead, in `--destructive-subtle-fg` at the same size: a group of checkboxes or radios, a whole block, a picture already held in a file field, a file field during an upload, or a spam check with no box of its own. The `checkbox` note has the group.
 
 ## A note for a whole block
 
-`BlockNote` (`./components/form/block-note`) is one plain line of help for a whole block or card rather than one field ("3 more settings can be changed in the chat"), or an error about the whole section. It is the field hint's styling used above field level, so it lives with the field, not the card: it takes the `field-help` class, so its size, ink and line height are the hint's and follow it.
+`BlockNote` (`./components/form/block-note`) is one plain line of help for a whole block or card rather than one field ("3 more settings can be changed in the chat"), or an error about the whole section. It is the field's hint and error styling used above field level, so it lives with the field, not the card: help takes the `field-help` class and an error `field-err`, so each follows the field's.
 
 - `children`: the text; for an error, nothing while there is none.
-- `tone`: `"help"` (default), `--gray-11` ink and no role; `"error"`, the field error's `--destructive-subtle-fg` ink at the same size, in a polite live region (`role="status"`, with `aria-live="polite"` and `aria-atomic="true"` beside it, which `role="status"` implies but older screen readers need written out). Keep the error note mounted, empty, from the start: empty it stays in the page with no height and no margin. It takes no room in a block of its own, but inside a flex or grid container with a `gap` it is still an item, so its container draws a gap beside it: leave the gap off that container, or place the note where there is none. It writes its text a frame after the text changes, so an error there when the page loads is announced, and so is a new one. To say the same error again (a second failed save), clear it first, then set it: the clear has to render before the error is set again, as a clear batched into the same update as the new error does nothing.
+- `tone`: `"help"` (default), `--gray-11` ink and no role; `"error"`, the field error's look in red words, since a block has no red edge. The error is a polite live region, a `<div>` that holds its line and the `error_help` under it (`role="status"`, with `aria-live="polite"` and `aria-atomic="true"` beside it, which `role="status"` implies but older screen readers need written out). Keep the error note mounted, empty, from the start: empty it stays in the page with no height and no margin. It takes no room in a block of its own, but inside a flex or grid container with a `gap` it is still an item, so its container draws a gap beside it: leave the gap off that container, or place the note where there is none. It writes its text a frame after the text changes, so an error there when the page loads is announced, and so is a new one. To say the same error again (a second failed save), clear it first, then set it: the clear has to render before the error is set again, as a clear batched into the same update as the new error does nothing.
 - Point the control the error is about at it: `aria-describedby` on the Save button names the note, so the button carries the error with it.
+- `error_help`: what to do about the error, in `--gray-11` at 12px under it. It shows only while there is an error, and is read out with it. Leave it out when the error already says what to do.
 - `id`: lets the card name the help as its description, `aria-describedby` on the card's root.
 - `classes`: appended last. The note carries no outer spacing (the hint's 4px top margin is taken off); its place in the block is yours.
 
@@ -53,7 +58,9 @@ Keep a field's own error and hint on the field (`error`, `tooltip`); a note is f
   </form>
 </Card>
 <Button type="submit" form="alerts" aria-describedby="alerts-error">Save changes</Button>
-<BlockNote id="alerts-error" tone="error">{failed ? "These settings could not be saved. Try again." : null}</BlockNote>
+<BlockNote id="alerts-error" tone="error" error_help="Check your connection, then save again.">
+  {failed ? "These settings could not be saved." : null}
+</BlockNote>
 ```
 
 ## Errors stay with their input
@@ -161,7 +168,7 @@ To place a custom control (such as a read-only `<output>`) beside a `Field` in `
 
 ## Accessibility
 
-- The label is associated by `htmlFor`; help text and the message are listed in `aria-describedby` in reading order (the sub under the label, the message, the hint, then your `describedby` ids), and `aria-errormessage` and `aria-invalid` follow `error`.
+- The label is associated by `htmlFor`; help text and the message are listed in `aria-describedby` in reading order (the sub under the label, the message, its `error_help`, the hint, then your `describedby` ids), and `aria-errormessage` and `aria-invalid` follow `error`.
 - A warning reads as "Warning: " and its text: the prefix is visually hidden, the mark is hidden from assistive technology.
 - The error never replaces the help text for assistive technology: both are read.
 - `action` changes the layout only. The error is still in the input's `aria-describedby` and `aria-errormessage`.
@@ -180,4 +187,4 @@ The attribute changes the look only. The browser still checks the constraint whe
 
 ## Theming
 
-The control uses `--surface`, `--input` and `--input-hover` for fill and edge, `--ring` for focus (the house ring: a 2px outline 2px out, on `:focus-visible`, which a text field matches on a click too; `.field-input-container` draws it when its input is focused) and `--destructive-subtle-fg` for the error text and the required asterisk (`.field-err`, the label markers; `--destructive` is a fill and reads too faint as ink on the dark page), `--warning-subtle-fg` for the warning (`.field-warn`) and the near counter, `--gray-11` for the hint (`.field-help`), and `--font-mono` with `--gray-12` for the mono box (`.field-input-mono`). Its height is `--field-size`, shared with `btn-field`. All of these are roles over scale steps, so a theme or `.dark` recolors the field.
+The control uses `--surface`, `--input` and `--input-hover` for fill and edge, `--ring` for focus (the house ring: a 2px outline 2px out, on `:focus-visible`, which a text field matches on a click too; `.field-input-container` draws it when its input is focused), `--gray-12` for the error (`.field-err`), `--destructive-subtle-fg` for an error with no red edge, the required asterisk and the counter over its limit, `--warning-subtle-fg` for the warning (`.field-warn`) and the near counter, `--gray-11` for the hint and the `error_help` (`.field-help`), and `--font-mono` with `--gray-12` for the mono box (`.field-input-mono`). Its height is `--field-size`, shared with `btn-field`. All of these are roles over scale steps, so a theme or `.dark` recolors the field.

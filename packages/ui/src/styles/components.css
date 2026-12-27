@@ -595,11 +595,19 @@
     }
   }
 
+  /* what is wrong: the label's size and full ink, since the control's
+     destructive edge carries the color. a refused group has no such edge, so
+     its words are red. what to do goes under it in `.field-help`. */
   .field-err {
     text-align: start;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
     font-weight: normal;
-    color: var(--destructive-subtle-fg);
+    color: var(--gray-12);
+    overflow-wrap: break-word;
+    .check-group > & {
+      color: var(--destructive-subtle-fg);
+    }
   }
 
   /* the warning shares the error's slot and never colours the edge. the mark
@@ -626,7 +634,8 @@
     }
   }
 
-  /* the hint under the control, below the message when one shows */
+  /* the hint under the control, or what to do about an error, below the
+     message when one shows */
   .field-help {
     margin-block-start: calc(var(--spacing) * 1);
     text-align: start;
@@ -1345,8 +1354,8 @@
   /* pressed: a small control gives under the finger, where motion is wanted */
   @media (prefers-reduced-motion: no-preference) {
     .radio > input:active:not(:disabled),
-    .checkbox:active:not(:disabled),
-    .check-field > input:active:not(:disabled),
+    .checkbox:active:not(:disabled, [aria-disabled="true"]),
+    .check-field > input:active:not(:disabled, [aria-disabled="true"]),
     .switch:active:not(:disabled, [aria-busy="true"]) {
       scale: 0.95;
     }

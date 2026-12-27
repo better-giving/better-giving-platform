@@ -70,7 +70,7 @@ export function RichText({
         )}
       </div>
       {props.counter === "below" ? (
-        <div className="mt-1 flex items-start gap-x-3">
+        <div className="mt-1 flex items-baseline gap-x-3">
           <p
             id={error_id}
             className={`field-err min-w-0 flex-1 ${style.error}`}
