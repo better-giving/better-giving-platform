@@ -38,7 +38,7 @@ export const create_subs = async (i: IInput): Promise<string> => {
       plan_id: plan_id,
       // one subscription at the gift's exact total, in place of the plan's price
       // of one unit of its currency. the total can't be the quantity: paypal's
-      // spec allows a decimal one, but its api refuses it
+      // api refuses a fraction, and its window won't open one written "25.00"
       quantity: "1",
       plan: {
         billing_cycles: [

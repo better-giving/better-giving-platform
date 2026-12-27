@@ -235,7 +235,7 @@ describe("paypal_intent recurring", () => {
     const res = (await paypal_intent(
       ctx({
         frequency: "monthly",
-        amount: { base: 100000, tip: 0, fee_allowance: 0 },
+        amount: { base: 99000, tip: 900, fee_allowance: 100 },
       })
     )) as Response;
 
@@ -259,6 +259,20 @@ describe("paypal_intent recurring", () => {
     expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
       plan: priced("USD", "99999.99"),
     });
+  });
+
+  it("takes a one-time gift over the recurring cap", async () => {
+    upusd.v = 150;
+    await paypal_intent(
+      ctx({
+        currency: "JPY",
+        amount: { base: 150000, tip: 0, fee_allowance: 0 },
+      })
+    );
+
+    expect(
+      create_order_mock.mock.calls[0]![0].purchase_units[0].amount.value
+    ).toBe("150000");
   });
 
   it("prices a currency without cents in whole units", async () => {

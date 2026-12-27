@@ -37,8 +37,9 @@ export const paypal_create = async ({
   }
   const charge = paypal_charge(intent.amount, scale);
 
-  // refused before a row or a paypal object exists. the negation also takes a
-  // total too large to print as a plain decimal, which reads as NaN
+  // refused before the donation row or a paypal object exists. in a currency
+  // with cents, a total too large to print as a plain decimal reads as NaN, and
+  // the negation refuses that too
   if (intent.frequency !== "one-time" && !(Number(charge.total) < CYCLE_CAP)) {
     console.info(`[resp] 400 - paypal cycle total: ${charge.total}`);
     return refuse("invalid", REFUSED_COPY);
