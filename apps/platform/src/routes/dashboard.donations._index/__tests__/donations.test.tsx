@@ -1,6 +1,8 @@
-import { createRoutesStub } from "react-router";
+import { http } from "msw";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -46,10 +48,13 @@ vi.mock("remix-client-cache", () => ({
 
 // --- imports after mocks ---
 
+import { catch_downloads, first_cells } from "#/__tests__/fixtures/download";
+import { mswWorker } from "#/setup-tests-browser";
 import { user_ctx } from "$/auth/test-utils";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import DonationsPage, { loader } from "../../dashboard.donations._index/route";
 import DonationsLayout from "../../dashboard.donations/route";
+import { loader as export_loader } from "../../dashboard.donations_.export";
 
 // --- setup ---
 
@@ -88,7 +93,11 @@ async function seed_npo() {
   return row;
 }
 
-async function seed_donation(npo_id: number, i: number) {
+async function seed_donation(
+  npo_id: number,
+  i: number,
+  over: Partial<typeof donations.$inferInsert> = {}
+) {
   const id = `don-${i.toString().padStart(3, "0")}`;
   // stagger dates so cursor pagination works (oldest last)
   const date = new Date(2025, 0, 1 + i).toISOString();
@@ -106,6 +115,7 @@ async function seed_donation(npo_id: number, i: number) {
     via: "stripe:card",
     created_at: date,
     updated_at: date,
+    ...over,
   });
   await test_db.current!.db.insert(donation_recipients).values({
     donation_id: id,
@@ -240,5 +250,73 @@ describe("my donations — the empty table", () => {
     await expect
       .element(screen.getByRole("link", { name: /browse nonprofits/i }))
       .not.toBeInTheDocument();
+  });
+});
+
+describe("my donations — Export CSV", () => {
+  beforeEach(() => {
+    mswWorker.use(
+      http.get("*/dashboard/donations/export", ({ request }) => {
+        const context = new RouterContextProvider();
+        context.set(user_ctx, { email: TEST_EMAIL } as any);
+        return export_loader({ context, url: new URL(request.url) } as any);
+      })
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("saves every gift, not only the ones the table has loaded", async () => {
+    const npo = await seed_npo();
+    for (let i = 1; i <= 12; i++) {
+      await seed_donation(npo.id, i);
+    }
+    const files = catch_downloads();
+
+    const screen = await render_donations();
+    await vi.waitFor(() =>
+      expect(screen.getByText("Test NPO").elements()).toHaveLength(10)
+    );
+    await screen.getByRole("button", { name: "Export CSV" }).click();
+
+    await vi.waitFor(() => expect(files).toHaveLength(1));
+    expect(files[0].name).toBe("my_donations.csv");
+    expect(files[0].text.split("\n")[0]).toBe(
+      "id,date,status,recipient,recipient id,program,program id,currency,amount,usd value,payment method,frequency"
+    );
+    expect(first_cells(files[0])).toEqual(
+      Array.from(
+        { length: 12 },
+        (_, i) => `don-${(12 - i).toString().padStart(3, "0")}`
+      )
+    );
+  });
+
+  it("saves only the gifts under the status filter", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, 1, { status: "refunded" });
+    await seed_donation(npo.id, 2);
+    await seed_donation(npo.id, 3, { status: "refunded" });
+    const files = catch_downloads();
+
+    const screen = await render_donations(
+      "/dashboard/donations?status=refunded"
+    );
+    await screen.getByRole("button", { name: "Export CSV" }).click();
+
+    await vi.waitFor(() => expect(files).toHaveLength(1));
+    expect(first_cells(files[0])).toEqual(["don-003", "don-001"]);
+  });
+
+  it("an account with no gifts gets the header row alone", async () => {
+    const files = catch_downloads();
+
+    const screen = await render_donations();
+    await screen.getByRole("button", { name: "Export CSV" }).click();
+
+    await vi.waitFor(() => expect(files).toHaveLength(1));
+    expect(files[0].text).toMatch(/^id,date,status,[^\n]*$/);
   });
 });

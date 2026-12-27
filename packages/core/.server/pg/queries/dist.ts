@@ -441,15 +441,15 @@ export async function dist_unroute(
   return unrouted.length > 0;
 }
 
-/** paginated donations received by npo */
-export async function npo_donations(
-  npo_id: number,
-  opts?: IDonationsSearch
-): Promise<IPage<INpoDonation>> {
-  const { limit = 10, next, date_start, date_end } = opts || {};
-  const cursor = decode_date_cursor(next);
+type TDateRange = Pick<IDonationsSearch, "date_start" | "date_end">;
 
-  const rows = await dist_base()
+/** the dists an npo's donations list shows, newest first */
+const npo_dists = (
+  npo_id: number,
+  { date_start, date_end }: TDateRange,
+  cursor?: string
+) =>
+  dist_base()
     .where(
       and(
         eq(dists.to_id, npo_id),
@@ -462,8 +462,29 @@ export async function npo_donations(
         cursor ? sql`${dists.date_created} < ${cursor}` : undefined
       )
     )
-    .orderBy(desc(dists.date_created))
-    .limit(limit + 1);
+    .orderBy(desc(dists.date_created));
+
+/** every donation received by npo, for its csv export. one read, not pages
+ * joined up: `npo_donations`' cursor skips a row that shares its date with the
+ * last row of a page */
+export async function npo_donations_all(
+  npo_id: number,
+  range: TDateRange = {}
+): Promise<INpoDonation[]> {
+  const rows = await npo_dists(npo_id, range);
+  return rows.map((r) => to_npo_donation(r as JoinedRow));
+}
+
+/** paginated donations received by npo */
+export async function npo_donations(
+  npo_id: number,
+  opts?: IDonationsSearch
+): Promise<IPage<INpoDonation>> {
+  const { limit = 10, next, ...range } = opts || {};
+
+  const rows = await npo_dists(npo_id, range, decode_date_cursor(next)).limit(
+    limit + 1
+  );
 
   const has_more = rows.length > limit;
   const items = rows

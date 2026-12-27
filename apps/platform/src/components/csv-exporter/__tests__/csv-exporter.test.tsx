@@ -1,55 +1,129 @@
-import { describe, expect, test, vi } from "vitest";
+import { Toaster } from "@better-giving/ui";
+import { clear_toasts } from "@better-giving/ui";
+import { HttpResponse, http } from "msw";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { catch_downloads } from "#/__tests__/fixtures/download";
+import { mswWorker } from "#/setup-tests-browser";
+
+const report_mock = vi.hoisted(() => vi.fn());
+vi.mock("@/errors/report", () => ({ report_error: report_mock }));
+
 import { CsvExporter } from "../csv-exporter";
 
-describe("CsvExporter", () => {
-  test("icon-only button is named by its label and downloads on press", async () => {
-    const headers = [
-      { key: "key1", label: "Key1" },
-      { key: "key2", label: "Key2" },
-    ];
-    const data = [
-      { key1: "value11", key2: "value12" },
-      { key1: "value21", key2: "value22" },
-    ];
-    const filename = "testfile.csv";
+const ROWS = "*/rows";
+const headers = [
+  { key: "key1", label: "Key1" },
+  { key: "key2", label: "Key2" },
+];
 
-    const click_spy = vi.fn();
-    const original_create = document.createElement.bind(document);
-    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
-      if (tag === "a") {
-        return {
-          click: click_spy,
-          href: "",
-          download: "",
-        } as unknown as HTMLAnchorElement;
-      }
-      return original_create(tag);
-    });
-    const create_url = vi
-      .spyOn(URL, "createObjectURL")
-      .mockReturnValue("blob:mock");
-    const revoke_url = vi
-      .spyOn(URL, "revokeObjectURL")
-      .mockImplementation(() => {});
-
-    const screen = await render(
+const render_exporter = () =>
+  render(
+    <Toaster>
       <CsvExporter
-        data={data}
+        href="/rows"
         headers={headers}
-        filename={filename}
+        filename="testfile.csv"
         label="Export donations as CSV"
       >
         <svg aria-hidden="true" />
       </CsvExporter>
-    );
+    </Toaster>
+  );
 
+beforeEach(() => {
+  report_mock.mockReset();
+});
+
+afterEach(() => {
+  clear_toasts();
+  vi.restoreAllMocks();
+});
+
+describe("CsvExporter", () => {
+  test("icon-only button is named by its label and saves the rows its href answers", async () => {
+    mswWorker.use(
+      http.get(ROWS, () =>
+        HttpResponse.json({
+          items: [
+            { key1: "value11", key2: "value12" },
+            { key1: "value21", key2: "value22" },
+          ],
+        })
+      )
+    );
+    const files = catch_downloads();
+
+    const screen = await render_exporter();
     await screen
       .getByRole("button", { name: "Export donations as CSV", exact: true })
       .click();
 
-    expect(click_spy).toHaveBeenCalled();
-    expect(create_url).toHaveBeenCalledWith(expect.any(Blob));
-    expect(revoke_url).toHaveBeenCalledWith("blob:mock");
+    await vi.waitFor(() =>
+      expect(files).toEqual([
+        {
+          name: "testfile.csv",
+          // the blob's text drops the byte order mark
+          text: "Key1,Key2\nvalue11,value12\nvalue21,value22",
+        },
+      ])
+    );
+  });
+
+  test("a second press while the rows load starts no second export", async () => {
+    let calls = 0;
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    mswWorker.use(
+      http.get(ROWS, async () => {
+        calls++;
+        await gate;
+        return HttpResponse.json({ items: [] });
+      })
+    );
+    const files = catch_downloads();
+
+    const screen = await render_exporter();
+    const button = screen.getByRole("button");
+    await button.click();
+    await expect.element(button).toHaveAttribute("aria-busy", "true");
+    (button.element() as HTMLElement).click();
+    release();
+
+    await vi.waitFor(() => expect(files).toHaveLength(1));
+    expect(calls).toBe(1);
+    await expect.element(button).not.toHaveAttribute("aria-busy");
+  });
+
+  test.each([
+    ["a server error", () => new HttpResponse("oops", { status: 500 })],
+    [
+      "the page a signed-out visitor is sent to",
+      () => HttpResponse.html("<p>Sign up</p>"),
+    ],
+    [
+      "an answer cut off partway",
+      () =>
+        new HttpResponse('{"items":[{"key1":"value11","key2":"value12"},{"ke', {
+          headers: { "content-type": "application/json" },
+        }),
+    ],
+  ])("%s saves no file and says so", async (_, answer) => {
+    mswWorker.use(http.get(ROWS, answer));
+    const files = catch_downloads();
+
+    const screen = await render_exporter();
+    await screen.getByRole("button").first().click();
+
+    await expect
+      .element(
+        screen.getByText("We couldn't export the CSV. Please try again later.")
+      )
+      .toBeVisible();
+    expect(files).toEqual([]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(report_mock).toHaveBeenCalledOnce();
   });
 });
