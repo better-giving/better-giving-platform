@@ -4,10 +4,6 @@ import type { ClientId } from "#/components/connector/clients";
 const note_id = (app: ClientId, n: number) => `note-${n}-${app}`;
 const mark_id = (app: ClientId, n: number) => `ref-${n}-${app}`;
 
-/** a link inside running text: underlined in the text's own ink */
-export const inline_link =
-  "underline underline-offset-3 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
 interface INoteMark {
   app: ClientId;
   n: number;
@@ -22,7 +18,7 @@ export function NoteMark({ app, n }: INoteMark) {
         href={`#${note_id(app, n)}`}
         aria-label={`Note ${n}`}
         onClick={go_to}
-        className={`${inline_link} relative after:absolute after:top-1/2 after:left-1/2 after:h-8 after:w-11 after:-translate-1/2`}
+        className="link relative after:absolute after:top-1/2 after:left-1/2 after:h-8 after:w-11 after:-translate-1/2"
       >
         {n}
       </a>
@@ -57,7 +53,7 @@ export function Notes({ app, notes }: INotes) {
               href={`#${mark_id(app, i + 1)}`}
               aria-label="Back to the claim"
               onClick={go_to}
-              className={`${inline_link} py-3`}
+              className="link py-3"
             >
               Back
             </a>

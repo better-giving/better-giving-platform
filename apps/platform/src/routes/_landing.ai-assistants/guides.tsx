@@ -5,7 +5,7 @@ import type { ClientId } from "#/components/connector/clients";
 import { CONNECTOR_URL } from "#/routes/agents/connector";
 import { Address } from "./address";
 import { ASK } from "./example";
-import { inline_link, NoteMark } from "./notes";
+import { NoteMark } from "./notes";
 
 const CHATGPT_PLUGIN_URL =
   "https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14";
@@ -30,7 +30,7 @@ export function Facts({ app }: IFacts) {
         privacy policy. You remain{" "}
         <ExtLink
           href="https://app.connect.better.giving/terms"
-          className={`${inline_link} py-3`}
+          className="link py-3"
         >
           responsible
         </ExtLink>{" "}

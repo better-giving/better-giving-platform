@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import type { ClientId } from "#/components/connector/clients";
+import { use_hydrated } from "#/hooks/use-hydrated";
 
 /** the order the page shows them in */
 export const APPS = [
@@ -24,11 +25,7 @@ interface IApp {
 /** the chosen app lives in the address, so a link can open any of them and a
  *  return to the page finds the same one */
 export function use_app(): IApp {
-  const hydrated = useSyncExternalStore(
-    never_changes,
-    () => true,
-    () => false
-  );
+  const hydrated = use_hydrated();
   const location = useLocation();
   const [picked, set_picked] = useState({
     location,
@@ -47,8 +44,6 @@ export function use_app(): IApp {
   const app = picked.location === location ? picked.app : app_in(location.hash);
   return { app: hydrated ? app : undefined, pick };
 }
-
-const never_changes = () => () => {};
 
 /** the router saves scroll positions by key, and every hash jump it didn't make
  *  (an edited address) has the same one. so its scroll restoration can take the

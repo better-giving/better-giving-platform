@@ -147,7 +147,7 @@ function Panel({ id, shown }: IPanel) {
       aria-labelledby={tab_id(id)}
       // none without the script, which shows every app's
       tabIndex={shown ? 0 : undefined}
-      className={`${hides} scroll-mt-47 pt-8 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:scroll-mt-60 md:pt-14 [@media(scripting:none)]:scroll-mt-0 [@media(scripting:none)]:not-first-of-type:pt-28`}
+      className={`${hides} mt-8 scroll-mt-55 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:mt-14 md:scroll-mt-74 [@media(scripting:none)]:scroll-mt-0 [@media(scripting:none)]:not-first-of-type:mt-28`}
     >
       {/* the tabs name the app, and without the script there are none */}
       <h3 className="mb-6 hidden items-center gap-3 text-2xl/8 font-semibold [@media(scripting:none)]:flex">
