@@ -24,8 +24,10 @@ import {
   claim_paid,
   type RefundTake,
   record_dispute_fees,
+  settled_takes,
   take_chargeback,
   take_refund,
+  takes_whole,
 } from "./takes";
 
 export type { Rail } from "@/donations/rail";
@@ -118,9 +120,10 @@ export interface ChargeReversal {
   rail: Rail;
   source: ReversalSource;
   /** this event's own part of the charge: one refund, or one chargeback. it
-   * goes on the gift's ledger of takes, and the gift reverses once they take
-   * the whole; less records each party's share of them as owed. null when the
-   * provider can't say: nothing is reversed, ops told */
+   * goes on the gift's ledger of takes, and the gift reverses once its
+   * refunds and lost disputes take the whole; less records each party's share
+   * of the takes as owed. null when the provider can't say: nothing is
+   * reversed, ops told */
   share: Share | null;
   /** the provider's refunds the event confirms: each one's own amount, in
    * `share.of`'s unit, and its time at the provider, each its own take, put
@@ -364,7 +367,8 @@ export async function reverse_charge(
   const payment_id = r.intent_id ?? don.settlement?.id;
   if (end_subscription && payment_id) {
     const takes = await takes_of(db, don.id);
-    if (refunds_take_all(takes, refunds(takes))) {
+    const settled = await settled_takes(db, don.id, takes);
+    if (refunds_take_all(settled, refunds(takes))) {
       await end_subscription(payment_id);
     }
   }
@@ -528,8 +532,8 @@ function own_refunds(
   };
 }
 
-/** whether the takes on record, with these refunds added in place of the
- * claims they pay, take the whole */
+/** whether `takes`, with these refunds added in place of the claims they pay,
+ * take the whole */
 const refunds_take_all = (
   takes: ITake[],
   refunds: { ref: string; share: number }[]
@@ -545,7 +549,7 @@ const refunds_take_all = (
     }
     taken += x.share;
   }
-  return taken >= 1;
+  return takes_whole(taken);
 };
 
 /** part of the charge: each party's share recorded as owed, nothing reversed */

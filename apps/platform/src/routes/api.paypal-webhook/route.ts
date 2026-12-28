@@ -18,9 +18,14 @@ import {
   is_reversed,
   settle_msgs,
 } from "@/donations";
-import { charged_amount, paypal_donor_update } from "@/donations/helpers";
+import {
+  amnt_sum,
+  charged_amount,
+  paypal_donor_update,
+} from "@/donations/helpers";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { report_degraded, report_error, report_resp } from "@/errors/report";
+import { currency_precision } from "@/helpers/stripe";
 import { msg } from "@/queue";
 import type { IMsg } from "@/queue/types";
 import type { Alert, Field } from "@/slack";
@@ -45,7 +50,7 @@ import {
 } from "$/partner/recurring";
 import { try_stop } from "$/partner/recurring-stop";
 import { db } from "$/pg/db";
-import { dispute_close, dispute_get } from "$/pg/queries/dispute";
+import { dispute_get } from "$/pg/queries/dispute";
 import {
   donation_by_sttl_id,
   donation_get,
@@ -73,7 +78,11 @@ import {
   recipient_field,
   recipient_name,
 } from "$/refund/alert";
-import { dispute_opened, dispute_won } from "$/refund/dispute";
+import {
+  dispute_closed_for_buyer,
+  dispute_opened,
+  dispute_won,
+} from "$/refund/dispute";
 import {
   type ReversalSource,
   reverse_charge,
@@ -750,6 +759,13 @@ const share_of = (parts: IMoney[], whole: IMoney): Share => {
   };
 };
 
+/** what a dispute is sized against: its events state no gross of the charge,
+ * and the gift's record holds what the charge took */
+const charge_total = (don: IDonation): IMoney => ({
+  value: amnt_sum(don.amount).toFixed(currency_precision(don.currency)),
+  currency: don.currency,
+});
+
 const REFUND_ALERT_FROM = "paypal-refund";
 
 const SALE_UNSIZED =
@@ -779,9 +795,9 @@ interface IReversal {
 
 /**
  * takes back the donation a capture or sale settled by this refund's or
- * reversal's own part of the charge: once the gift's takes are the whole it
- * reverses, less records each party's share as owed. the entry posts the
- * notices.
+ * reversal's own part of the charge: once the gift's refunds and lost disputes
+ * are the whole it reverses, less records each party's share as owed. the
+ * entry posts the notices.
  */
 const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
   const don = await donation_by_sttl_id(c.sttl_id);
@@ -880,12 +896,15 @@ interface IDispute {
   reason?: string;
   /** e.g. WAITING_FOR_SELLER_RESPONSE, UNDER_REVIEW, RESOLVED */
   status?: string;
-  dispute_outcome?: { outcome_code?: string };
+  dispute_outcome?: {
+    outcome_code?: string;
+    /** what the buyer got back, however it was paid */
+    amount_refunded?: { value?: string; currency_code?: string };
+  };
   dispute_amount?: { value?: string; currency_code?: string };
   seller_response_due_date?: string;
   disputed_transactions?: {
     seller_transaction_id?: string;
-    gross_amount?: { value?: string; currency_code?: string };
   }[];
   fund_movements?: {
     party?: string;
@@ -960,12 +979,15 @@ const humanize_code = (code: string) => {
 
 /** "6.00 of 6.00 USD": the dispute's amount out of the charge's, when both
  * are known in one currency */
-const disputed_value = (d: IDispute): string | undefined => {
+const disputed_value = (
+  d: IDispute,
+  don: IDonation | undefined
+): string | undefined => {
   const amount = d.dispute_amount;
   if (!amount?.value) return undefined;
-  const gross = d.disputed_transactions?.[0]?.gross_amount;
-  if (gross?.value && gross.currency_code === amount.currency_code) {
-    return `${amount.value} of ${money(gross.value, gross.currency_code)}`;
+  const whole = don && charge_total(don);
+  if (whole && whole.currency === amount.currency_code) {
+    return `${amount.value} of ${money(whole.value, whole.currency)}`;
   }
   return money(amount.value, amount.currency_code);
 };
@@ -991,7 +1013,7 @@ const notify_dispute = async (
     t.seller_transaction_id ? [t.seller_transaction_id] : []
   );
   const gift = `${amount_label(d.dispute_amount?.value, d.dispute_amount?.currency_code)} to ${recipient_name(don)}`;
-  const disputed = disputed_value(d);
+  const disputed = disputed_value(d, don);
   // a deadline is news only on the alert that asks for a response
   const respond_by = n.action && alert_deadline(d.seller_response_due_date);
   const fields = [
@@ -1047,8 +1069,7 @@ const notify_dispute = async (
  */
 async function dispute_created(ev: WebhookEvent): Promise<Response> {
   const d = ev.resource as IDispute;
-  const tx = d.disputed_transactions?.[0];
-  const charge = tx?.seller_transaction_id;
+  const charge = d.disputed_transactions?.[0]?.seller_transaction_id;
   const don = charge ? await donation_by_sttl_id(charge) : undefined;
   if (!d.dispute_id || !charge || !don) {
     // keyed on the event: nothing is put on record to stop a redelivery
@@ -1068,10 +1089,7 @@ async function dispute_created(ev: WebhookEvent): Promise<Response> {
     opened_at: d.create_time ?? new Date().toISOString(),
     // the core adds what the gift has on record as taken back; one paypal
     // states no amount for, in the charge's currency, is the rest of it
-    disputed: share_of(
-      [v2_money(d.dispute_amount)],
-      v2_money(tx?.gross_amount)
-    ),
+    disputed: share_of([v2_money(d.dispute_amount)], charge_total(don)),
     fee_usd: fee.usd,
   });
   // what of the charge the open counted taken back, for the explainer
@@ -1177,17 +1195,13 @@ const notify_outcome_changed = (
  * its filing recorded; one this can't read is ops' to settle */
 async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
   const d = ev.resource as IDispute;
-  const tx = d.disputed_transactions?.[0];
-  const charge = tx?.seller_transaction_id;
+  const charge = d.disputed_transactions?.[0]?.seller_transaction_id;
   const don = charge ? await donation_by_sttl_id(charge) : undefined;
   if (!d.dispute_id || !don)
     return new Response("no donation", { status: 200 });
   const outcome = d.dispute_outcome?.outcome_code;
   // finds a chargeback of it recorded before its filing was
-  const disputed = share_of(
-    [v2_money(d.dispute_amount)],
-    v2_money(tx?.gross_amount)
-  );
+  const disputed = share_of([v2_money(d.dispute_amount)], charge_total(don));
   const record = {
     id: d.dispute_id,
     donation_id: don.id,
@@ -1225,8 +1239,18 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
     return new Response(`dispute ${outcome}`, { status: 200 });
   }
   if (outcome === "RESOLVED_BUYER_FAVOUR") {
-    // paypal's own REVERSED takes the money back
-    const stands = await dispute_close(db, { ...record, status: "lost" });
+    // paypal's own event takes the money back: its REVERSED, or the refund
+    // that paid the claim, only part of it when the buyer took an offer
+    const stands = await dispute_closed_for_buyer({
+      donation_id: don.id,
+      dispute_id: record.id,
+      refunded: share_of(
+        [v2_money(d.dispute_outcome?.amount_refunded)],
+        charge_total(don)
+      ),
+      opened_at: record.opened_at,
+      closed_at: record.closed_at,
+    });
     if (stands !== "lost") {
       await notify_outcome_changed(
         ev,

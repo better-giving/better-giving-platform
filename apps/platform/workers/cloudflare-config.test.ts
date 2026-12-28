@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { paypal_currencies } from "@/constants/paypal";
 
 // the config imports the worker entry for its build; the entry's own graph is
 // not what is under test
@@ -420,12 +421,14 @@ describe("cloudflare.config.ts stages", () => {
     }
   });
 
-  test("the paypal plan vars are json objects keyed by currency", async () => {
+  test("paypal has a plan of every interval for each currency it is offered in", async () => {
     for (const w of [await load(), await load("production")]) {
       const t = texts(w);
       for (const k of ["WEEKLY", "MONTHLY", "ANNUAL"]) {
         const plans = JSON.parse(String(t[`PAYPAL_PLANS_${k}`]));
-        expect(Object.keys(plans)).toHaveLength(23);
+        expect(Object.keys(plans).sort()).toEqual(
+          Object.keys(paypal_currencies).sort()
+        );
         expect(plans.USD).toMatch(/^P-/);
       }
     }

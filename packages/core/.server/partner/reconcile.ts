@@ -340,17 +340,25 @@ const opened_rows = (db: DbOrTx, only?: string) =>
     .orderBy(asc(donation_disputes.opened_at))
     .limit(only ? 1 : BATCH);
 
-const chargeback = alias(donation_takes, "chargeback");
+const own = alias(donation_takes, "own");
+
+/** how the site is told a dispute closed: as its record says, but one lost
+ * whose take a refund undid was paid by that refund, whose own event carries
+ * the money, so it closes `accepted` with nothing moved */
+const told_status = sql<string>`case when ${donation_disputes.status} = 'lost' and ${own.chargeback_ref} is null and ${own.status} = 'undone' then 'accepted' else ${donation_disputes.status} end`;
 
 // a close is told only for a dispute the site was told opened, and a loss
 // only once its chargeback is on record: the close is written before the
-// reversal, which writes the loss's event sized by the chargeback's take
+// reversal, which writes the loss's event sized by the chargeback's take.
+// a dispute paid by a refund is recorded lost too, with no chargeback to
+// come: `told_status` tells it
 const closed_rows = (db: DbOrTx, only?: string) =>
   db
     .select({
       ...dispute_base,
+      status: told_status,
       share:
-        sql<number>`case when ${donation_disputes.status} = 'lost' then ${chargeback.share} else ${donation_disputes.share} end`.mapWith(
+        sql<number>`case when ${donation_disputes.status} = 'lost' then ${own.share} else ${donation_disputes.share} end`.mapWith(
           Number
         ),
     })
@@ -360,12 +368,11 @@ const closed_rows = (db: DbOrTx, only?: string) =>
       eq(partner_payments.donation_id, donation_disputes.donation_id)
     )
     .leftJoin(
-      chargeback,
+      own,
       and(
-        eq(chargeback.donation_id, donation_disputes.donation_id),
-        eq(chargeback.ref, donation_disputes.id),
-        eq(chargeback.kind, "dispute"),
-        isNotNull(chargeback.chargeback_ref)
+        eq(own.donation_id, donation_disputes.donation_id),
+        eq(own.ref, donation_disputes.id),
+        eq(own.kind, "dispute")
       )
     )
     .where(
@@ -377,10 +384,10 @@ const closed_rows = (db: DbOrTx, only?: string) =>
           partner_payments.npo_id,
           sql`'payment.disputed:' || ${donation_disputes.id}`
         ),
-        sql`(${donation_disputes.status} <> 'lost' or ${chargeback.id} is not null)`,
+        sql`(${told_status} <> 'lost' or ${own.chargeback_ref} is not null)`,
         no_event(
           partner_payments.npo_id,
-          sql`'payment.dispute_closed:' || ${donation_disputes.id} || ':' || ${donation_disputes.status}`
+          sql`'payment.dispute_closed:' || ${donation_disputes.id} || ':' || ${told_status}`
         )
       )
     )
@@ -592,7 +599,8 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  * time (the payment's, the refund's, the dispute's open or close, the
  * settlement's), and at most `BATCH` rows of each kind per run, oldest
  * first. only what the live path writes is rebuilt: a change it reports to
- * no site stays unreported.
+ * no site stays unreported. a dispute lost but paid by a refund is the
+ * exception: its close is written here only (`told_status`).
  *
  * reads each lost event's source, one kind at a time: a kind that fails is
  * reported and the rest still run. returns how many events it wrote

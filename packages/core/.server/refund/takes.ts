@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { report_error } from "@/errors/report";
 import { db } from "../pg/db";
-import { dispute_get } from "../pg/queries/dispute";
+import { dispute_get, disputes_of_donation } from "../pg/queries/dispute";
 import type { DbOrTx } from "../pg/queries/helpers";
 import {
   type IOwed,
@@ -37,15 +37,34 @@ import {
 const active = (t: ITake) => t.status === "active";
 const same_share = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
+/** whether shares added up to `sum` take the whole charge: 0.7, 0.2 and 0.1
+ * add up to just under 1 */
+export const takes_whole = (sum: number) => sum > 1 || same_share(sum, 1);
+
 /** how much of the charge the active takes take back, at most the whole;
- * of the disputes only, with `kind` */
-export const taken_of = (takes: ITake[], kind?: ITake["kind"]) =>
-  Math.min(
-    takes
-      .filter((t) => active(t) && (!kind || t.kind === kind))
-      .reduce((sum, t) => sum + t.share, 0),
-    1
+ * of one kind only, with `kind` */
+export const taken_of = (takes: ITake[], kind?: ITake["kind"]) => {
+  const sum = takes
+    .filter((t) => active(t) && (!kind || t.kind === kind))
+    .reduce((sum, t) => sum + t.share, 0);
+  return takes_whole(sum) ? 1 : sum;
+};
+
+/** `takes` without the disputes still open that no chargeback is on record
+ * for: each can still be won, or paid by a refund, which is a take of its
+ * own */
+export async function settled_takes(
+  tx: DbOrTx,
+  donation_id: string,
+  takes: ITake[]
+): Promise<ITake[]> {
+  const open = new Set(
+    (await disputes_of_donation(donation_id, tx))
+      .filter((d) => d.status === "open")
+      .map((d) => d.id)
   );
+  return takes.filter((t) => t.chargeback_ref !== null || !open.has(t.ref));
+}
 
 const party_key = (p: OwedParty) => JSON.stringify(p);
 
@@ -297,9 +316,14 @@ export async function owe_takes(
   const ds = await settled_dists_locked(tx, donation_id);
   // read again under the lock: a take an event undid meanwhile is seen undone
   const takes = await takes_of(tx, donation_id);
-  const first = takes.find(active);
-  // all of it taken back: the gift is reversed, or its reversal is retried
-  if (!first || taken_of(takes) >= 1) return;
+  // recorded against a dispute when one counts: a reversal credits what it
+  // takes from the npo to a dispute's row only (`recorded_at_open`)
+  const first =
+    takes.find((t) => active(t) && t.kind === "dispute") ?? takes.find(active);
+  if (!first) return;
+  // all of it taken back: the gift is reversed, or its reversal is still to
+  // come or retried. an open dispute with no chargeback reverses nothing
+  if (taken_of(await settled_takes(tx, donation_id, takes)) >= 1) return;
   const src = {
     source: first.kind === "dispute" ? "dispute" : "refund",
     source_ref: first.ref,
@@ -337,7 +361,7 @@ export async function owe_takes_of_dists(dist_ids: string[]): Promise<void> {
 }
 
 /** the take that gave back part of what it took between `before` and
- * `after`: undone, or shrunk by its chargeback */
+ * `after`: undone, or shrunk by its chargeback or its close */
 const given_back = (before: ITake[], after: ITake[]) =>
   after.find((t) => {
     const b = before.find((x) => x.id === t.id);
@@ -425,7 +449,8 @@ export async function move_owed(
 
 /** the credits a take's fall is booked under, one per figure, each keyed on
  * the take so a redelivery adds nothing: a dispute shrunk by its chargeback
- * on that chargeback, so its later win books apart */
+ * on that chargeback, and one shrunk by its close (`close_claim`) on the
+ * close, so what undoes it later books apart */
 function undo_parts(
   t: ITake,
   fall: { r: number; p: number; f: number }
@@ -437,7 +462,7 @@ function undo_parts(
     ];
   }
   const id = active(t)
-    ? `${t.id}:${t.chargeback_ref}`
+    ? `${t.id}:${t.chargeback_ref ?? "closed"}`
     : (t.dispute_id ?? t.ref);
   return [
     ["dispute_won", fall.r, id],
@@ -445,6 +470,14 @@ function undo_parts(
     ["dispute_won_fee_dispute", fall.f, `${id}:fee_dispute`],
   ];
 }
+
+/** the parts of the charge an event of `share` can stand for: that much, or
+ * only what the refunds left, since paypal's event that finishes the charge is
+ * sized as all of it */
+const parts_of = (takes: ITake[], share: number) => [
+  share,
+  Math.min(share, 1 - taken_of(takes, "refund")),
+];
 
 /** the open claim a refund of `share` pays: an active dispute of the same
  * part with no chargeback, which the refund's own take then counts instead */
@@ -456,6 +489,43 @@ export const claim_paid = (takes: ITake[], share: number) =>
       t.chargeback_ref === null &&
       same_share(t.share, share)
   );
+
+/**
+ * a claim the provider closed for the buyer, with no chargeback on record: its
+ * share is cut to what the close says the buyer got back (`paid`; null cuts
+ * nothing), so a refund or chargeback still to come matches it. it is undone
+ * when the refunds known to be made since it opened cover that much
+ */
+export async function close_claim(
+  tx: DbOrTx,
+  c: {
+    donation_id: string;
+    dispute_id: string;
+    paid: number | null;
+    opened_at: string;
+  }
+) {
+  const takes = await takes_of(tx, c.donation_id);
+  const claim = takes.find(
+    (t) => active(t) && t.ref === c.dispute_id && t.chargeback_ref === null
+  );
+  if (!claim) return;
+  const paid = Math.min(c.paid ?? claim.share, claim.share);
+  const refunded = takes
+    .filter(
+      (t) =>
+        active(t) &&
+        t.kind === "refund" &&
+        t.refunded_at !== null &&
+        Date.parse(t.refunded_at) > Date.parse(c.opened_at)
+    )
+    .reduce((sum, t) => sum + t.share, 0);
+  const covered = refunded > paid || same_share(refunded, paid);
+  await take_update(tx, claim.id, {
+    share: paid,
+    ...(covered && { status: "undone" as const }),
+  });
+}
 
 /** a refund: its id, its own part of the charge, and its time at the
  * provider when the event states it */
@@ -475,7 +545,9 @@ export async function take_refund(
   if (r.share <= 0) return;
   const takes = await takes_of(tx, donation_id);
   if (takes.some((t) => t.ref === r.ref)) return;
-  const claim = claim_paid(takes, r.share);
+  const [claim] = parts_of(takes, r.share).flatMap(
+    (part) => claim_paid(takes, part) ?? []
+  );
   if (claim) await take_undo(tx, donation_id, claim.ref);
   await take_add(tx, {
     donation_id,
@@ -489,9 +561,9 @@ export async function take_refund(
 /**
  * a chargeback onto its dispute's take: a redelivery finds its take by its
  * own ref; else the dispute it names, else the dispute filed on the gift
- * whose own part it matches, won or not (its chargeback delivered late),
- * else the latest open one. with none, a take of its own, which a later
- * filing claims as `orphan_of` says
+ * whose own part it matches, one still counted before one undone (its
+ * chargeback delivered late); else the latest still counted. with none, a
+ * take of its own, which a later filing claims as `orphan_of` says
  */
 export async function take_chargeback(
   tx: DbOrTx,
@@ -511,7 +583,9 @@ export async function take_chargeback(
   );
   const own = c.dispute_id
     ? takes.find((t) => t.ref === c.dispute_id)
-    : (filed.find((t) => same_share(t.share, c.share)) ??
+    : (parts_of(takes, c.share)
+        .flatMap((part) => filed.filter((t) => same_share(t.share, part)))
+        .sort((a, b) => Number(active(b)) - Number(active(a)))[0] ??
       filed.filter(active).at(-1));
   if (own) {
     await take_update(tx, own.id, {
@@ -538,8 +612,8 @@ export async function take_chargeback(
 
 /** whether the dispute closed without the buyer keeping the money: a
  * chargeback of one undone by its win is its late delivery, which owes
- * nothing; one undone while still open was paired with a refund it turns
- * out not to be, and counts again */
+ * nothing; one undone while open, or closed lost, was paired with a refund it
+ * turns out not to be, and counts again */
 async function closed_for_gift(tx: DbOrTx, dispute_id: string | null) {
   const d = dispute_id ? await dispute_get(dispute_id, tx) : undefined;
   return (

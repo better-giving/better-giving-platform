@@ -6,7 +6,7 @@ import { type IOwed, owed_total } from "../pg/queries/owed";
 import { type ITake, takes_of } from "../pg/queries/take";
 import type { OwedSource } from "./apply";
 import { grant_went_out, settled_dists_locked } from "./share";
-import { move_owed, taken_of } from "./takes";
+import { move_owed, settled_takes, taken_of } from "./takes";
 
 export interface TakesPut {
   donation_id: string;
@@ -25,13 +25,16 @@ export type TakesRecorded =
   /** no dist left to take a share of: none distributed yet, or every one
    * reversed since the gift was read. nothing written */
   | { status: "undistributed" }
-  /** the takes on record now take the whole charge: the caller reverses the
-   * gift, nothing owed written here */
+  /** the refunds and lost disputes on record now take the whole charge: the
+   * caller reverses the gift, nothing owed written here. an open dispute
+   * with no chargeback doesn't count: it can close won, or paid by one of
+   * the refunds */
   | { status: "whole"; events: IMsg[] }
   | {
       status: "share";
       events: IMsg[];
-      /** the share all the gift's takes take back now */
+      /** the share the refunds and lost disputes take back now, without what
+       * is only disputed */
       taken: number;
       /** what each party now owes back, one line per row */
       owed_msgs: string[];
@@ -42,10 +45,10 @@ export type TakesRecorded =
     };
 
 /**
- * puts an event's takes on the gift's ledger under its lock and, while they
- * take less than the whole charge, moves each party's row by what that
- * changes. a redelivery finds its takes on record and changes nothing.
- * reverses nothing
+ * puts an event's takes on the gift's ledger under its lock and, while its
+ * refunds and lost disputes take less than the whole charge, moves each
+ * party's row by what that changes. a redelivery finds its takes on record
+ * and changes nothing. reverses nothing
  */
 export async function record_takes(s: TakesPut): Promise<TakesRecorded> {
   const now = new Date().toISOString();
@@ -55,7 +58,7 @@ export async function record_takes(s: TakesPut): Promise<TakesRecorded> {
     const before = await takes_of(tx, s.donation_id);
     await s.put(tx, before);
     const after = await takes_of(tx, s.donation_id);
-    const taken = taken_of(after);
+    const taken = taken_of(await settled_takes(tx, s.donation_id, after));
     const events = () => s.events?.(tx, before, after) ?? Promise.resolve([]);
     if (taken >= 1) return { status: "whole", events: await events() };
 

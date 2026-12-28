@@ -2727,7 +2727,7 @@ const PARTNER_REVERSAL = {
     amount: {
       ...PARTNER_AMOUNT,
       description:
-        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state fewer parts than its `dispute_opened` when a refund came between them, or more when a refund failed. When a refund fails after a dispute was lost and the dispute now takes more, another `payment.dispute_closed` follows with a higher `seq` and the same reversal `id`, unless the dispute's last close is past the 90 days events are kept. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
+        "The parts taken back, in `currency`, out of what earlier refunds and disputes left of the payment. The refund or dispute that reaches the whole payment takes all that is left, so nothing remains of any part. When the refunds and a dispute still open would together pass the whole payment, a new refund's parts are worked out without the dispute's. Events with the same reversal `id` are one refund or dispute: only the one with the highest `seq` counts, so don't add them up. A `dispute_lost` can state less than its `dispute_opened` when a refund came between them or only part of the disputed amount was taken, and more when a refund failed. When a refund fails after a dispute was lost and the dispute now takes more, another `payment.dispute_closed` follows with a higher `seq` and the same reversal `id`, unless the dispute's last close is past the 90 days events are kept. After a `refund_failed` or `dispute_won` the refund or dispute takes nothing, so count 0 for that `id`: the parts stated are given back. They are exactly the ones it took, unless the event that stated those is past the 90 days events are kept. They are then worked out again and can differ.",
     },
     currency: { type: "string" },
     amount_usd: {
@@ -2739,9 +2739,13 @@ const PARTNER_REVERSAL = {
       type: "string",
       format: "date-time",
       description:
-        "When the refund was made or failed, or the dispute opened or closed, as `kind` says. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
+        "When the refund was made or failed, or the dispute opened or closed, whichever the event reports. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
     },
-    reason: { type: "string" },
+    reason: {
+      type: "string",
+      description:
+        "Why a dispute closed with `nothing_moved`: `accepted` when the donor was paid by a refund, which has its own event, or `inquiry_closed` when no money was taken. Ignore one you don't recognize.",
+    },
     respond_by: { type: "string", format: "date-time" },
   },
 };

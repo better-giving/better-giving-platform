@@ -119,7 +119,7 @@ export async function guarded(
   }
 }
 
-/** sends the push messages `emit_event` returned, after the commit. a push
+/** sends the push messages an event write returned, after the commit. a push
  * that can't be sent is left to the retry sweep and the pull */
 export async function push_events(msgs: IMsg[]): Promise<void> {
   if (msgs.length === 0) return;

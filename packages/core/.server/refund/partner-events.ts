@@ -133,7 +133,7 @@ async function close_told(
     : null;
 }
 
-/** the close of a dispute as its record holds it: a win or a loss is that
+/** the close of a dispute, told as `status` says: a win or a loss is that
  * kind, and a claim accepted (its refund carries the money) or an inquiry
  * closed moved nothing, which is told only to a site told the dispute
  * opened. the dedupe key is the dispute's and its outcome's */

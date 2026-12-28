@@ -22,6 +22,7 @@ import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
 import { npos } from "../pg/schema/npo";
 import { owed_amounts } from "../pg/schema/owed";
+import { partner_events } from "../pg/schema/partner";
 import { payouts } from "../pg/schema/payout";
 import { referrer_commissions } from "../pg/schema/referrer";
 import { loss_logs } from "../pg/schema/revenue";
@@ -82,6 +83,7 @@ import { dispute_opened, dispute_won } from "./dispute";
 import { refund_failed } from "./failed";
 import type { RefundPlan } from "./plan";
 import { reverse_charge } from "./reverse";
+import { owe_takes_of_dists } from "./takes";
 
 // --- setup ---
 
@@ -970,6 +972,19 @@ describe("a paid commission on a disputed gift", () => {
 
     expect(await referrer_row(id)).toMatchObject({ outstanding_usd: 0 });
   });
+
+  test("paid while the dispute is open beside a refund, owes the refund's share after a win", async () => {
+    const gift = await seed(PAID_GRANT);
+    const { id } = gift;
+    await dispute_opened(opened_on(id));
+    await refund(id, "refund", 40);
+    await seed_commission(gift);
+    await owe_takes_of_dists([`dist-${id}-0`]);
+
+    await dispute_won(won_on(id));
+
+    expect(await referrer_row(id)).toMatchObject({ outstanding_usd: 2 });
+  });
 });
 
 /** the dispute closed lost: the gift reverses through the one reversal entry */
@@ -1049,6 +1064,61 @@ describe("a refund after a dispute opened on a pending payout", () => {
     expect((await refund(id, "refund", 40)).status).toBe("partial_pending");
 
     expect(await debited(id, npo_id, before)).toBeCloseTo(42.96, 10);
+  });
+});
+
+describe("partial refunds beside an open dispute of the whole charge", () => {
+  test("one leaves the gift settled, and the dispute's win leaves the refund's share owed", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id));
+
+    expect((await refund(id, "refund", 40)).status).toBe("partial_owed");
+    await dispute_won(won_on(id));
+
+    expect(await owed_of(id)).toMatchObject([{ outstanding_usd: 37.28 }]);
+  });
+
+  test("the ones that together take the whole charge reverse the gift", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id));
+
+    await refund(id, "refund", 40, "re_1");
+
+    expect((await refund(id, "refund", 60, "re_2")).status).toBe("reversed");
+  });
+});
+
+describe("a chargeback, and a refund or dispute of the rest of the charge", () => {
+  test("a refund reverses the gift while the charged-back dispute is still open", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id, 15, 40));
+    await lose(id, 40);
+
+    expect((await refund(id, "refund", 60)).status).toBe("reversed");
+  });
+
+  test("another dispute still open leaves the gift settled, and its win leaves the chargeback's share owed", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id, 0, 60));
+    const other = { ...opened_on(id, 0, 40), dispute_id: "du_other" };
+    await dispute_opened(other);
+
+    const res = await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "dispute",
+      share: { taken: 40, of: 100 },
+      source_ref: "du_other",
+      alert_from: "charge-dispute",
+      notice: { id: "evt_lost_other", lines: [] },
+    });
+    await dispute_won(won_on(id));
+
+    expect(res.status).toBe("partial_owed");
+    expect(JSON.stringify(vi.mocked(enqueue).mock.calls)).toContain(
+      "40.00% of the charge"
+    );
+    expect(await owed_of(id)).toMatchObject([{ outstanding_usd: 37.28 }]);
   });
 });
 
@@ -1914,6 +1984,18 @@ describe("partner events of a dispute", () => {
       { gift: 5400 },
       { gift: 7200 },
       { gift: 9000 },
+    ]);
+  });
+
+  test("a refund that fails once the loss's event is past the days events are kept doesn't tell it again", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40);
+    await test_db.current!.db.delete(partner_events);
+
+    await fail(id, "re_1");
+
+    expect((await events(npo_id)).map((e) => e.data.kind)).toEqual([
+      "refund_failed",
     ]);
   });
 
