@@ -84,7 +84,6 @@ const to_pair = (start: string, end: string): DateInputDateValue[] => {
  *  this changes */
 const hash_of = (v: DateInputDateValue[]) =>
   v.map((d) => d?.toString() ?? "").join(",");
-const pad = (n: number, size: number) => String(n).padStart(size, "0");
 
 /** two months side by side from 40rem (640px) of viewport, one below it */
 const WIDE = "(width >= 40rem)";
@@ -183,19 +182,24 @@ function Field({
   });
 
   // each date is read off its own segments, whole only while every segment
-  // shows a whole value, so a partly typed or cleared date reads as empty
-  // whatever zag still holds committed for it
+  // holds a value and shows it whole (a 0 typed into an empty one shows but
+  // sets no value), so a partly typed or cleared date reads as empty whatever
+  // zag still holds committed for it
   const date_of = (index: number) => {
     const segs = api.getSegments({ index }).filter((s) => s.isEditable);
     const whole =
       segs.length > 0 &&
-      segs.every(
-        (s) => !s.isPlaceholder && s.text.length >= s.placeholder.length
-      );
+      segs.every((s) => s.value && s.text.length >= s.placeholder.length);
     if (!whole) return "";
     const part = (type: string) =>
       segs.find((s) => s.type === type)?.value ?? 0;
-    return `${pad(part("year"), 4)}-${pad(part("month"), 2)}-${pad(part("day"), 2)}`;
+    // a segment's value is the number typed or stepped to: April's day can
+    // hold 31 while the field draws 30. `set` pulls each part into range as
+    // zag does to draw it. the text drawn is no source for the date: its
+    // digits and its calendar are the locale's
+    return parseDate("2000-01-01")
+      .set({ year: part("year"), month: part("month"), day: part("day") })
+      .toString();
   };
   const shown = [date_of(0), date_of(1)] as const;
   const outside = shown.map(

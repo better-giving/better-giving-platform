@@ -23,8 +23,8 @@ export const next_segment = (at: HTMLElement, root: HTMLElement | null) => {
 };
 
 /** both dates as a `DateRangeField` inside `root` shows them. what the field
- *  reports differs: a part-typed date is an empty one, day 31 typed in april is
- *  `04-31` though it shows 04/30, and each report comes a frame late. */
+ *  reports differs: a part-typed date is an empty one, and each report comes a
+ *  frame late. */
 export function typed_dates(root: HTMLElement): [ITyped, ITyped] {
   const groups = root.querySelectorAll('[data-part="segment-group"]');
   const read = (side: Side, index: number): ITyped => {

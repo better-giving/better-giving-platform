@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
+import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -766,6 +767,41 @@ describe("applications — date range filter", () => {
       .element(screen.getByText("Pending Org"))
       .not.toBeInTheDocument();
     await expect.element(screen.getByText("Old Org")).not.toBeInTheDocument();
+  });
+
+  it("an end day of 31 typed in April filters to April 30, as shown", async () => {
+    const at_noon = (name: string, month: number, day: number) => {
+      const noon = new Date(2026, month - 1, day, 12).toISOString();
+      return {
+        id: `reg-${name}`,
+        r_id: `user-${name}`,
+        status: "02" as const,
+        o_name: `${name} Org`,
+        o_hq_country: "Kenya",
+        created_at: noon,
+        updated_at: noon,
+      };
+    };
+    await test_db
+      .current!.db.insert(registrations)
+      .values([at_noon("April", 4, 30), at_noon("May", 5, 1)]);
+    const screen = await render_applications();
+    await expect.element(screen.getByText("May Org")).toBeVisible();
+    await screen.getByRole("button", { name: /^filter$/i }).click();
+    await screen.getByRole("spinbutton", { name: /month/i }).last().click();
+    // a whole date first: a 31 typed over it stays held under the 30 shown
+    await type_digits("04302026");
+    const day = screen.getByRole("spinbutton", { name: /day/i }).last();
+    await day.click();
+    await type_digits("3");
+    await expect.element(day).not.toHaveTextContent("30");
+    await type_digits("1");
+    await expect.element(day).toHaveTextContent("30");
+
+    await screen.getByRole("button", { name: /apply filters/i }).click();
+
+    await expect.element(screen.getByText("May Org")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("April Org")).toBeVisible();
   });
 });
 
