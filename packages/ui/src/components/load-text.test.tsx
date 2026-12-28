@@ -85,3 +85,21 @@ test("in a .btn, a label beside an icon keeps the button's width", async () => {
     screen.getByTestId(id).element().getBoundingClientRect().width;
   expect(width("load")).toBe(width("bare"));
 });
+
+test("in a .btn, a spinner with no loading text sits in the middle", async () => {
+  const screen = await render(
+    <button type="button" className="btn btn-icon" aria-label="Save">
+      <LoadText is_loading text="" />
+    </button>
+  );
+  const btn = screen.getByRole("button").element();
+  const middle = (el: Element) => {
+    const { left, width } = el.getBoundingClientRect();
+    return left + width / 2;
+  };
+  // under a pixel off is the browser's rounding
+  expect(middle(btn.querySelector("svg") as Element)).toBeCloseTo(
+    middle(btn),
+    0
+  );
+});

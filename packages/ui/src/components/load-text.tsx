@@ -11,7 +11,8 @@ export function LoadText({
       {/* a .btn spaces its children with its own gap; any other host gets the
           margin */}
       <LoaderCircle className="inline animate-spin inset-be-px relative me-1 in-[.btn]:me-0" />
-      <span>{text}</span>
+      {/* none for an empty text: a .btn's gap would push the spinner off center */}
+      {text && <span>{text}</span>}
     </>
   ) : (
     boxed_text(children)

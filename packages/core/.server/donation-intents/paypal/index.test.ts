@@ -236,18 +236,33 @@ describe("paypal_intent recurring", () => {
 
   it("asks the donor for no shipping address, and to subscribe on paypal's page", async () => {
     await paypal_intent(ctx({ frequency: "monthly" }));
-    const don_id = donation_put_mock.mock.calls[0]![1].id;
-    const gift_url = `https://bg.test/donations/${don_id}`;
 
     expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
       application_context: {
         shipping_preference: "NO_SHIPPING",
         user_action: "SUBSCRIBE_NOW",
-        return_url: gift_url,
-        cancel_url: gift_url,
       },
     });
   });
+
+  it.each([
+    ["npo", "https://bg.test/donate/1"],
+    ["fund", "https://bg.test/donate-fund/1"],
+  ])(
+    "sends a donor who approves to the gift, and one who cancels back to the %s's form",
+    async (to_type, cancel_url) => {
+      const c = ctx({ frequency: "monthly" });
+      await paypal_intent({ ...c, to: { ...c.to, to_type } } as Ctx);
+      const don_id = donation_put_mock.mock.calls[0]![1].id;
+
+      expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
+        application_context: {
+          return_url: `https://bg.test/donations/${don_id}`,
+          cancel_url,
+        },
+      });
+    }
+  );
 
   it("refuses a per-cycle total of 100,000 units before any row or subscription exists", async () => {
     const res = (await paypal_intent(

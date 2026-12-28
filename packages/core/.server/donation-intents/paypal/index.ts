@@ -87,6 +87,7 @@ export const paypal_create = async ({
     } else {
       tx_id = await create_subs({
         charge,
+        to,
         order_id: don.id,
         freq: intent.frequency,
         currency: don.currency,
