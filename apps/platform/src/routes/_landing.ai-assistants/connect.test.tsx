@@ -296,12 +296,13 @@ describe("choosing an app", () => {
     await reduce_motion();
     const at = await setup();
     await at.open("Claude").click();
-    const place = () => at.tab("Gemini").element().getBoundingClientRect();
+    // one number: `toEqual` finds any two DOMRects equal
+    const place = () => at.tab("Gemini").element().getBoundingClientRect().top;
     const before = place();
 
     await at.tab("Gemini").click();
     await at.expect_chosen("Gemini");
-    expect(place()).toEqual(before);
+    expect(place()).toBe(before);
   });
 
   test("arrow keys move between the apps, and Enter or Space chooses", async () => {
