@@ -1,12 +1,14 @@
 import { addMinutes } from "date-fns";
+import type { ITo } from "@/donations";
 import type { ICharge } from "@/donations/paypal-charge";
-import { paypal as paypal_env } from "$/env";
+import { base_url, paypal as paypal_env } from "$/env";
 import { paypal } from "$/kit/paypal";
 
 type TFreq = "monthly" | "weekly" | "annual";
 
 export interface IInput {
   order_id: string;
+  to: Pick<ITo, "to_id" | "to_type">;
   currency: string;
   freq: TFreq;
   charge: ICharge;
@@ -29,6 +31,7 @@ const plan_id_of = (freq: TFreq, currency: string): string => {
 
 export const create_subs = async (i: IInput): Promise<string> => {
   const plan_id = plan_id_of(i.freq, i.currency);
+  const donate_path = i.to.to_type === "fund" ? "donate-fund" : "donate";
 
   // order_id is stable per intent — use it as the idempotency key so a retry
   // after a timeout returns the original subscription instead of a duplicate
@@ -57,6 +60,19 @@ export const create_subs = async (i: IInput): Promise<string> => {
         ],
       },
       auto_renewal: true,
+      application_context: {
+        // a gift ships nothing. unset, paypal asks a donor paying by card for a
+        // shipping address, then can't create the subscription
+        shipping_preference: "NO_SHIPPING",
+        // approving on paypal's page starts the subscription, with no step
+        // left for us to activate it
+        user_action: "SUBSCRIBE_NOW",
+        // paypal's spec requires both. only a full-page visit to paypal ends at
+        // them, and our donation form opens paypal in a window. the gift's page
+        // thanks the donor, so a cancelled gift goes back to the form
+        return_url: `${base_url}/donations/${i.order_id}`,
+        cancel_url: `${base_url}/${donate_path}/${i.to.to_id}`,
+      },
       start_time: addMinutes(new Date(), 5).toISOString(),
     },
     `subs-${i.order_id}`

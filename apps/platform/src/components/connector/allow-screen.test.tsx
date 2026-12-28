@@ -1,6 +1,8 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { AllowScreen, type IAllowScreen } from "./allow-screen";
 
 const disclosure =
@@ -159,6 +161,27 @@ describe("AllowScreen", () => {
       'input[name="redirect"]'
     );
     expect(back?.value).toBe(CONSENT_URL);
+  });
+
+  test("a long email can be read whole on a small phone, with the button in the card", async () => {
+    await page.viewport(320, 800);
+    onTestFinished(reset_viewport);
+    const email = "development.and.partnerships.coordinator@hopeshelter.org";
+    const screen = await render_screen({
+      email,
+      state: "oauth-state",
+      nonprofits: [{ id: 7, name: "Only Kitchen" }],
+    });
+
+    const shown = screen.getByText(email, { exact: true });
+    await expect.element(shown).toBeVisible();
+    const { scrollWidth, clientWidth } = shown.element();
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    const swap = screen.getByRole("button", { name: "Switch account" });
+    const card = swap.element().closest("section")!;
+    expect(swap.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      card.getBoundingClientRect().right
+    );
   });
 
   test("the only nonprofit is already selected", async () => {

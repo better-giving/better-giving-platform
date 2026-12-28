@@ -48,7 +48,7 @@ export function TokenField({ ref, ...props }: ITokenField & { ref?: Ref<El> }) {
             <div className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2">
               <span className="invisible mr-1">{money.value}</span>{" "}
               <span className="text-gray-11 text-sm">
-                ~${humanize(props.amount_usd)}
+                {`~$${humanize(props.amount_usd)}`}
               </span>
             </div>
           ) : null}

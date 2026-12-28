@@ -1,4 +1,5 @@
 import type { LoaderFunction } from "react-router";
+import { CONNECTOR_GUIDE } from "./agents/connector";
 import { GUIDE, MCP_PROTOCOL_VERSION, MCP_URL, tools } from "./agents/tools";
 
 interface ISchema {
@@ -66,7 +67,8 @@ ${tools.map(tool_section).join("\n\n")}
 JSON-RPC 2.0 over HTTP POST (MCP Streamable HTTP, JSON responses) at
 \`${mcp_url}\`. \`initialize\` returns protocol version
 \`${MCP_PROTOCOL_VERSION}\`; then call \`tools/list\` and \`tools/call\`.
-`;
+
+${CONNECTOR_GUIDE}`;
   return new Response(body, {
     headers: {
       "content-type": "text/markdown; charset=utf-8",

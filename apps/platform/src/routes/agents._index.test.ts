@@ -47,6 +47,8 @@ vi.mock("./agents/engine", async (importOriginal) => {
 });
 
 const { action, loader } = await import("./agents._index");
+const { CONNECTOR_GUIDE, CONNECTOR_DOCS_URL, CONNECTOR_URL } =
+  await import("./agents/connector");
 const { tool_inputs } = await import("./agents/engine");
 const v = await import("valibot");
 
@@ -143,6 +145,7 @@ describe("/agents MCP endpoint", () => {
     expect(text).toContain("onboarding_url");
     expect(text).toContain("error.data.code");
     expect(text).toContain("invalid_input");
+    expect(text).toContain(CONNECTOR_GUIDE);
     const errors = text.slice(text.indexOf("## Errors")).split("\n## ")[0];
     expect(errors).toContain("## Errors");
     for (const code of RPC_ERROR_CODES) {
@@ -158,7 +161,8 @@ describe("/agents MCP endpoint", () => {
       params: {},
     });
 
-    await expect(response.json()).resolves.toMatchObject({
+    const body = await response.json();
+    expect(body).toMatchObject({
       jsonrpc: "2.0",
       id: 1,
       result: {
@@ -166,6 +170,9 @@ describe("/agents MCP endpoint", () => {
         capabilities: { tools: { listChanged: false } },
       },
     });
+    // a donor's agent gets a pointer to the connector, not its endpoint or setup
+    expect(body.result.instructions).toContain(CONNECTOR_DOCS_URL);
+    expect(body.result.instructions).not.toContain(CONNECTOR_URL);
   });
 
   test("tools/list advertises the four donation tools", async () => {
