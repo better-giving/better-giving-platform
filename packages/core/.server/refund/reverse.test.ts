@@ -963,6 +963,23 @@ describe("owe_takes — dists settled after their gift's dispute opened", () => 
     expect(await by_npo()).toEqual([[30, 0, 30]]);
   });
 
+  test("records it against the dispute, which its reversal credits, though a refund came first", async () => {
+    const { id, settle, first } = await opened_before_settling();
+    await test_db.current!.db.insert(donation_takes).values({
+      donation_id: id,
+      ref: "re_1",
+      kind: "refund",
+      share: 0.2,
+      created_at: "2026-07-02T00:00:00.000Z",
+    });
+
+    await settle(first);
+
+    expect(await owed_rows()).toMatchObject([
+      { source: "dispute", source_ref: "du_1", outstanding_usd: 30 },
+    ]);
+  });
+
   test("its loss then owes the fee split over every dist, never more than the fee", async () => {
     const { id, settle, first, second } = await opened_before_settling();
     await settle(first);
@@ -1296,6 +1313,28 @@ describe("reverse_charge — a subscription payment", () => {
     });
 
     expect((await sub()).status).toBe("active");
+  });
+
+  test("stripe refunds that add up to the whole charge end it and reverse the gift", async () => {
+    const { id, npo_id } = await seed("stripe:card");
+    await seed_sub(npo_id);
+    const refund = (taken: number) =>
+      reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "refund",
+        share: { taken, of: 100 },
+        source_ref: `re_${taken}`,
+        alert_from: "charge-refunded",
+        notice,
+      });
+
+    // 0.7 + 0.2 + 0.1 is just under 1
+    await refund(70);
+    await refund(20);
+
+    expect((await refund(10)).status).toBe("reversed");
+    expect((await sub()).status).toBe("inactive");
   });
 
   test("a stripe refund of a gift whose subscription already ended still reverses", async () => {

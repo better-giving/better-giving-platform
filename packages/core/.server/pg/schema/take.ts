@@ -24,8 +24,8 @@ export const donation_takes = pgTable(
     fee_usd: numeric_as_number("fee_usd", { precision: 38, scale: 18 })
       .notNull()
       .default(0),
-    /** `undone`: the refund failed, or the dispute was won, accepted as a
-     * claim the refund pays, or closed as an inquiry: it no longer counts */
+    /** `undone`: the refund failed, or the dispute was won, paid by a refund,
+     * or closed as an inquiry: it no longer counts */
     status: text("status")
       .$type<"active" | "undone">()
       .notNull()

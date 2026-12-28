@@ -132,7 +132,8 @@ describe("GET /api/partner/v1/readiness", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     // the coin list is the committed token catalog, too long to spell out: it
     // is pinned by one entry. the currencies' terms are pinned by two fields,
-    // the rest being the readiness tests' own (`$/partner`). all else is whole
+    // the rest being the readiness tests' own (`$/partner`). the rest of the
+    // body is pinned whole
     const { coins, currency_options, ...body } = await res.json();
     expect(currency_options).toMatchObject([
       { code: "USD", usd_per_unit: "1" },

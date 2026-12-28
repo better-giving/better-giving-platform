@@ -362,9 +362,10 @@ export interface DisputeClosedForBuyer {
 /**
  * a dispute the provider closed for the buyer without saying how the money
  * went back: a chargeback of its own event, or a refund, of part of what was
- * disputed when the buyer took an offer. records it lost, and leaves on its
- * take only what no refund has paid (`close_claim`); each party's row is
- * credited the difference. reverses nothing: the refund or the chargeback does
+ * disputed when the buyer took an offer. records it lost, cuts its take to what
+ * the buyer got back, and undoes it when refunds have paid that much
+ * (`close_claim`); each party's row is credited the difference. reverses
+ * nothing: the refund or the chargeback does
  *
  * the status that stands: `lost`, or another the dispute was closed with first,
  * and then nothing moves. safe to rerun

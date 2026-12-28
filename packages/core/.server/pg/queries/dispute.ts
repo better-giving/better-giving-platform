@@ -43,7 +43,8 @@ export async function dispute_open(
 export interface IDisputeClose extends IDisputeOpen {
   /** `inquiry_closed`: an inquiry that ended with no chargeback, so nothing
    * was taken or owed. `accepted`: the claim was accepted and the buyer paid
-   * through a refund, which counts it, so it is not a loss */
+   * through a refund, which counts it, so it is not a loss. `lost`: decided
+   * for the buyer, who on paypal can be paid through a refund too */
   status: Exclude<IDispute["status"], "open">;
   closed_at: string;
 }

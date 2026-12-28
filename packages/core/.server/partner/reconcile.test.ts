@@ -420,13 +420,22 @@ describe("refunds and disputes a failed write lost", () => {
     const { npo_id, id } = await seed("settled");
     // the live path closes the row lost before its reversal runs
     await dispute(id, { status: "lost", closed_at: days_ago(15) });
+    await take(id, {
+      ref: "du_1",
+      kind: "dispute",
+      share: 1,
+      dispute_id: "du_1",
+    });
 
     await reconcile_events(db());
     expect((await dispute_events(npo_id)).map((e) => e.type)).toEqual([
       "payment.disputed",
     ]);
 
-    await chargeback(id, 0.5);
+    await t.db
+      .update(donation_takes)
+      .set({ chargeback_ref: "cb_1", share: 0.5 })
+      .where(eq(donation_takes.ref, "du_1"));
     await reconcile_events(db());
     await reconcile_events(db());
 

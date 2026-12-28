@@ -350,7 +350,8 @@ const told_status = sql<string>`case when ${donation_disputes.status} = 'lost' a
 // a close is told only for a dispute the site was told opened, and a loss
 // only once its chargeback is on record: the close is written before the
 // reversal, which writes the loss's event sized by the chargeback's take.
-// paypal closes a dispute a refund paid as lost too, and sends no chargeback
+// a dispute paid by a refund is recorded lost too, with no chargeback to
+// come: `told_status` tells it
 const closed_rows = (db: DbOrTx, only?: string) =>
   db
     .select({
@@ -598,7 +599,8 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
  * time (the payment's, the refund's, the dispute's open or close, the
  * settlement's), and at most `BATCH` rows of each kind per run, oldest
  * first. only what the live path writes is rebuilt: a change it reports to
- * no site stays unreported.
+ * no site stays unreported. a dispute lost but paid by a refund is the
+ * exception: its close is written here only (`told_status`).
  *
  * reads each lost event's source, one kind at a time: a kind that fails is
  * reported and the rest still run. returns how many events it wrote

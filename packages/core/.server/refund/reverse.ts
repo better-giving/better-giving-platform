@@ -27,6 +27,7 @@ import {
   settled_takes,
   take_chargeback,
   take_refund,
+  takes_whole,
 } from "./takes";
 
 export type { Rail } from "@/donations/rail";
@@ -530,8 +531,8 @@ function own_refunds(
   };
 }
 
-/** whether the takes on record, with these refunds added in place of the
- * claims they pay, take the whole */
+/** whether `takes`, with these refunds added in place of the claims they pay,
+ * take the whole */
 const refunds_take_all = (
   takes: ITake[],
   refunds: { ref: string; share: number }[]
@@ -547,7 +548,7 @@ const refunds_take_all = (
     }
     taken += x.share;
   }
-  return taken >= 1;
+  return takes_whole(taken);
 };
 
 /** part of the charge: each party's share recorded as owed, nothing reversed */

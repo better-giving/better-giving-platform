@@ -1240,7 +1240,7 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
   }
   if (outcome === "RESOLVED_BUYER_FAVOUR") {
     // paypal's own event takes the money back: its REVERSED, or the refund
-    // that paid the claim, of part of it when the buyer took an offer
+    // that paid the claim, only part of it when the buyer took an offer
     const stands = await dispute_closed_for_buyer({
       donation_id: don.id,
       dispute_id: record.id,
