@@ -113,7 +113,9 @@ const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => {
   return {
     id: d.id,
     date: to_pretty_utc(d.created_at),
-    is_securities: d.via === "stocks",
+    stock: d.stock && stock_text(d.stock),
+    is_securities: d.via === "stocks" && !d.stock,
+    is_part_of_sale: d.via === "stocks" && d.amount.tip > 0,
     is_ira_qcd,
     // staff record these with the day they arrived, not the time
     received_on: d.stock || is_ira_qcd ? to_utc_day(d.created_at) : undefined,
@@ -183,8 +185,6 @@ export const to_receipt = (
     to_name,
     is_bg,
     is_fund: d.to_type === "fund",
-    stock: d.stock && stock_text(d.stock),
-    is_securities: d.via === "stocks" && !d.stock,
     gift_url: ctx.gift_url,
     lines,
   };

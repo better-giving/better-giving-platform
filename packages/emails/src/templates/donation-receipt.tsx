@@ -29,7 +29,8 @@ export interface IData extends Omit<IDonation, "program_name"> {
   /** the sending environment's origin, no trailing slash; every app link is built on it */
   base_url: string;
   /** the gift's page on the nonprofit's own site; a private link, for the donor
-   * only. without one, the receipt links to the gift's page on `base_url` */
+   * only. without one, the gift's receipt links to its page on `base_url`; a
+   * tip's receipt links to neither */
   gift_url?: string;
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
@@ -45,6 +46,9 @@ export interface IData extends Omit<IDonation, "program_name"> {
   /** is a stock gift whose shares staff didn't record; `amount` is the sale
    * proceeds */
   is_securities?: boolean;
+  /** the shares paid for a tip too: this receipt, the gift's or the tip's,
+   * covers part of them, and `amount` is its part of the sale */
+  is_part_of_sale?: boolean;
   /** is a gift from the donor's IRA, whose receipt makes no deduction claim */
   is_ira_qcd?: boolean;
   /** the day the shares or the IRA gift reached us, in place of `date` */
@@ -149,13 +153,14 @@ function Message({ children }: { children: string }) {
 }
 
 const item = (d: IData) => {
-  if (d.stock) return d.stock;
+  if (d.stock) return d.is_part_of_sale ? `Part of ${d.stock}` : d.stock;
   if (d.is_ira_qcd) return "Donation from your IRA";
   if (d.bank_transfer) return `Donation by ${d.bank_transfer}`;
   return "Online donation";
 };
 
 function Jsx(d: IData) {
+  const part = d.is_part_of_sale ? "this receipt's part of " : "";
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
@@ -175,7 +180,7 @@ function Jsx(d: IData) {
   if (d.is_securities) {
     about.push({
       label: "Gift type",
-      value: "Securities (stock), sold — amount shown is the sale proceeds",
+      value: `Securities (stock), sold — amount shown is ${part}the sale proceeds`,
     });
   }
   about.push(
@@ -296,7 +301,7 @@ function Jsx(d: IData) {
         value={<Money {...d.amount} />}
         note={
           d.stock
-            ? "This is the amount we received when we sold the shares, not the value of your gift. IRS Publication 561 explains how to work out that value."
+            ? `This is ${part}the amount we received when we sold the shares, not the value of your gift. IRS Publication 561 explains how to work out that value.`
             : undefined
         }
       />

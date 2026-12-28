@@ -2,7 +2,7 @@ import { donation_receipt } from "emails";
 
 const usd = (value: number) => ({ value, currency: "USD", value_usd: value });
 
-/** a tip's receipt is this one without the employer matching paragraph
+/** a card gift's tip gets this receipt without the employer matching paragraph
  * (`is_tip`) */
 const { node } = donation_receipt.template({
   base_url: "https://better.giving",

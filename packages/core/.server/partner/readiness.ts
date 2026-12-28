@@ -99,7 +99,8 @@ interface IRail {
   /** the smallest gift, in usd. absent where the nonprofit's checkout has none
    * (a pledge) or each coin has its own */
   min_usd?: number;
-  /** the largest totals its processor charges. absent where none is stated */
+  /** the largest totals it takes: its processor's limit, or our own for
+   * paypal. absent where there is none */
   max?: (
     currency: string
   ) => Pick<ICurrencyLimits, "max_total_minor" | "max_recurring_total_minor">;

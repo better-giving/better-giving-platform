@@ -2,7 +2,7 @@ import { donation_receipt as dr } from "emails";
 import { render } from "react-email";
 import { describe, expect, test } from "vitest";
 import type { IStock } from "@/donations";
-import { to_receipt } from "@/helpers/email";
+import { to_receipt, to_tip_receipt } from "@/helpers/email";
 
 const data: dr.IData = {
   base_url: "https://staging.example",
@@ -30,35 +30,44 @@ describe("donation receipt mail", () => {
     expect(html).not.toContain("better.giving/register");
   });
 
-  /** the receipt `build_receipts` mails for a $250 gift to one nonprofit, as plain text */
-  const receipt_text = (via: string, stock?: IStock) =>
-    render(
-      dr.template(
-        to_receipt(
-          {
-            id: "don-9",
-            to_id: "20",
-            to_name: "Freegan Food Foundation",
-            to_type: "npo",
-            created_at: "2026-10-03T00:00:00.000Z",
-            amount: { base: 250, tip: 0, fee_allowance: 0 },
-            upusd: 1,
-            currency: "USD",
-            via,
-            stock,
-          },
-          [20],
-          [{ id: 20, name: "Freegan Food Foundation" }],
-          {
-            from: { first_name: "Jane", full_name: "Jane Doe" },
-            tax_receipt_id: "R-9",
-            bg_npo_id: 1,
-            base_url: "https://staging.example",
-          }
-        )
-      ).node,
-      { plainText: true }
+  const text_of = (d: dr.IData) =>
+    render(dr.template(d).node, { plainText: true });
+
+  /** a $250 gift to one nonprofit */
+  const don_by = (via: string, stock?: IStock, tip = 0) => ({
+    id: "don-9",
+    to_id: "20",
+    to_name: "Freegan Food Foundation",
+    to_type: "npo" as const,
+    created_at: "2026-10-03T00:00:00.000Z",
+    amount: { base: 250, tip, fee_allowance: 0 },
+    upusd: 1,
+    currency: "USD",
+    via,
+    stock,
+  });
+
+  const ctx = {
+    from: { first_name: "Jane", full_name: "Jane Doe" },
+    tax_receipt_id: "R-9",
+    bg_npo_id: 1,
+    base_url: "https://staging.example",
+  };
+
+  /** the receipt `build_receipts` mails for the gift, as plain text */
+  const receipt_text = (via: string, stock?: IStock, tip?: number) =>
+    text_of(
+      to_receipt(
+        don_by(via, stock, tip),
+        [20],
+        [{ id: 20, name: "Freegan Food Foundation" }],
+        ctx
+      )
     );
+
+  /** the receipt it mails for a $25 tip on that gift */
+  const tip_text = (via: string, stock?: IStock) =>
+    text_of(to_tip_receipt(don_by(via, stock, 25), ctx));
 
   test("a stock gift's receipt names the shares and the day they came, says its amount is not their value, and makes no deduction claim", async () => {
     const text = await receipt_text("stocks", {
@@ -79,6 +88,40 @@ describe("donation receipt mail", () => {
     );
     expect(text).not.toContain("the full amount you paid");
   });
+
+  test("shares that paid for a gift and its tip are named on both receipts as a part, each with its part of the sale", async () => {
+    const stock = { name: "ACME Corporation", ticker: "ACME", shares: 10 };
+    const gift = await receipt_text("stocks", stock, 25);
+    const tip = await tip_text("stocks", stock);
+
+    expect(gift).toMatch(
+      /Sale amount: 250\.00 USD\s+This is this receipt's part of the amount we received when we sold the shares, not the value of your gift\./
+    );
+    expect(tip).toMatch(
+      /Sale amount: 25\.00 USD\s+This is this receipt's part of the amount we received when we sold the shares, not the value of your gift\./
+    );
+    for (const text of [gift, tip]) {
+      expect(text).toContain("Item: Part of 10 shares of ACME Corporation");
+      expect(text).not.toContain("the full amount you paid");
+    }
+  });
+
+  test.each([
+    [
+      "stocks",
+      "Gift type: Securities (stock), sold — amount shown is this receipt's part of the sale proceeds",
+    ],
+    ["ira_qcd", "Item: Donation from your IRA"],
+  ])(
+    "the tip on a %s gift is receipted as one, with no deduction claim",
+    async (via, line) => {
+      const text = await tip_text(via);
+
+      expect(text).toContain(line);
+      expect(text).toContain("Total: 25.00 USD");
+      expect(text).not.toContain("the full amount you paid");
+    }
+  );
 
   test("a gift of one share is not called shares", async () => {
     expect(
