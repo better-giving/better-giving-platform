@@ -391,6 +391,8 @@ export async function reverse_charge(
     return { status: "held" };
   }
 
+  // the late event of a loss its dispute's close finished and told ops of
+  let known = false;
   const recorded = await record_takes({
     donation_id: don.id,
     src,
@@ -400,13 +402,13 @@ export async function reverse_charge(
         await take_refund(tx, don.id, t);
       }
       if (chargeback !== false) {
-        await take_chargeback(tx, {
+        ({ known } = await take_chargeback(tx, {
           donation_id: don.id,
           ref,
           share: chargeback,
           fee_usd: r.dispute_fee_usd ?? 0,
           dispute_id: r.dispute_id,
-        });
+        }));
       }
     },
     events: (tx, before, after) =>
@@ -422,7 +424,11 @@ export async function reverse_charge(
     return { status: "failed", reason: "not_distributed" };
   }
   await push_events(recorded.events);
-  if (recorded.status === "share") return notify_share(r, don, recorded);
+  if (recorded.status === "share") {
+    return known
+      ? { status: "partial_owed", owed_msgs: recorded.owed_msgs }
+      : notify_share(r, don, recorded);
+  }
 
   // `r.donation_id` may be the v1 id `donation_get` also matches
   const graphs = await dists_for_refund(don.id);

@@ -32,7 +32,8 @@ export const donation_takes = pgTable(
       .default("active"),
     /** the dispute it is, once known */
     dispute_id: text("dispute_id"),
-    /** the chargeback's own ref, so a redelivered chargeback finds its take */
+    /** the chargeback's own ref, so a redelivered chargeback finds its take;
+     * the dispute's id when its close put the chargeback on record */
     chargeback_ref: text("chargeback_ref"),
     /** a refund's time at the provider, when its event states it: what tells
      * a claim's refund from one made before the claim, whatever order the

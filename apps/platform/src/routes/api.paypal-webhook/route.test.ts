@@ -4749,13 +4749,17 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
     );
   });
 
-  it("resolved RESOLVED_BUYER_FAVOUR, records the dispute lost, leaves the reversal to paypal's own event and tells ops nothing", async () => {
+  it("a dispute opened at paypal resolved RESOLVED_BUYER_FAVOUR, records it lost, leaves the reversal to paypal's own event and tells ops nothing", async () => {
     const { id, sttl_id } = await paypal_gift();
     await deliver(created_ev(sttl_id));
     const owed = await owed_rows();
     enqueue_mock.mockClear();
 
-    const res = await deliver(resolved_ev(sttl_id, "RESOLVED_BUYER_FAVOUR"));
+    const res = await deliver(
+      resolved_ev(sttl_id, "RESOLVED_BUYER_FAVOUR", {
+        dispute_channel: "INTERNAL",
+      })
+    );
 
     expect(res.status).toBe(200);
     expect(await owed_rows()).toEqual(owed);
@@ -4852,22 +4856,28 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
     });
   });
 
-  describe("a dispute on a partner's gift, paid by a refund", () => {
-    /** what the site has left of the gift: the newest event of each refund and
-     * dispute states what it takes, or that it gives it back */
-    const site_keeps = async (npo_id: number) => {
-      const evs = (await events_of(db(), npo_id)).filter((e) => e.ref);
-      const taken = new Map(
-        evs.map((e) => [
-          e.ref,
-          ["dispute_won", "refund_failed"].includes(e.data.kind as string)
-            ? 0
-            : (e.data.amount as { gift: number }).gift,
-        ])
-      );
-      return 9000 - [...taken.values()].reduce((sum, n) => sum + n, 0);
-    };
+  /** what the site has left of the gift: the newest event of each refund and
+   * dispute states what it takes, or that it gives it back */
+  const site_keeps = async (npo_id: number) => {
+    const evs = (await events_of(db(), npo_id)).filter((e) => e.ref);
+    const taken = new Map(
+      evs.map((e) => [
+        e.ref,
+        ["dispute_won", "refund_failed"].includes(e.data.kind as string)
+          ? 0
+          : (e.data.amount as { gift: number }).gift,
+      ])
+    );
+    return 9000 - [...taken.values()].reduce((sum, n) => sum + n, 0);
+  };
 
+  /** how paypal closes a dispute a refund paid, which it opened itself */
+  const PAID_BY_REFUND = {
+    dispute_channel: "INTERNAL",
+    dispute_life_cycle_stage: "INQUIRY",
+  };
+
+  describe("a dispute on a partner's gift, paid by a refund", () => {
     /** the close paypal sends once `value` went back to the buyer, now: the
      * sweep tells the closes of the last 60 days only */
     const refunded_close = (charge: string, value: string) => {
@@ -4875,8 +4885,10 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
       return resolved_ev(charge, "RESOLVED_BUYER_FAVOUR", {
         update_time: new Date().toISOString(),
         dispute_amount: amount,
+        ...PAID_BY_REFUND,
         dispute_outcome: {
           outcome_code: "RESOLVED_BUYER_FAVOUR",
+          outcome_reason: "SELLER_ISSUED_REFUND",
           amount_refunded: amount,
         },
       });
@@ -5035,6 +5047,329 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
       });
       expect(await site_keeps(npo_id)).toBe(0);
       expect((await donation_get(id))?.status).toBe("refunded_loss");
+    });
+  });
+
+  // paypal's sandbox sent no REVERSED for a chargeback the bank won
+  describe("a bank's chargeback on a partner's gift, closed for the buyer", () => {
+    /** the close as the sandbox sent it once the bank took `value` back, now:
+     * the sweep tells the closes of the last 60 days only. the transaction it
+     * names is no refund of the capture's */
+    const lost_close = (
+      charge: string,
+      value: string,
+      outcome: Record<string, unknown> = {}
+    ) => {
+      const amount = { currency_code: "USD", value };
+      return resolved_ev(charge, "RESOLVED_BUYER_FAVOUR", {
+        update_time: new Date().toISOString(),
+        dispute_amount: amount,
+        dispute_outcome: {
+          outcome_code: "RESOLVED_BUYER_FAVOUR",
+          outcome_reason: "INELIGIBLE_SELLER_PROTECTION_POLICY",
+          amount_refunded: amount,
+          ...outcome,
+        },
+        money_movements: [
+          {
+            affected_party: "SELLER",
+            type: "DEBIT",
+            reason: "DISPUTE_SETTLEMENT",
+            amount,
+          },
+        ],
+        refund_details: {
+          allowed_refund_amount: amount,
+          transactions: [{ id: "TX-BANK-1", gross_amount: amount }],
+        },
+      });
+    };
+    const filed = (charge: string, value: string) =>
+      created_ev(charge, {
+        dispute_amount: { currency_code: "USD", value },
+      });
+
+    const partner_gift = async () => {
+      const gift = await paypal_gift();
+      await seed_partner(db(), {
+        npo_id: gift.npo_id,
+        donation_id: gift.id,
+      });
+      return gift;
+    };
+
+    /** the notices of money taken back, one per dedupe id, as the queue sends
+     * them */
+    const losses = () => {
+      const sent = new Map(
+        enqueue_mock.mock.calls
+          .flat()
+          .filter((m: any) => m.id === "fiat-notice")
+          .map((m: any) => [m.payload.id, m.payload.alert.title as string])
+      );
+      return [...sent.values()].filter((t) => /^(Dispute lost|Lost)/.test(t));
+    };
+
+    const closes_told = async (npo_id: number) =>
+      (await events_of(db(), npo_id)).filter(
+        (e) => e.type === "payment.dispute_closed"
+      );
+
+    const whole = {
+      value: "100.00",
+      status: "refunded_loss",
+      owed: 93.2,
+      kept: 0,
+      notice: "Dispute lost, donation reversed · $100.00 to Save the Kids",
+    };
+    const part = {
+      value: "40.00",
+      status: "settled",
+      owed: 37.28,
+      kept: 5400,
+      notice: "Lost dispute share recorded as owed · $40.00 to Save the Kids",
+    };
+
+    it.each([
+      ["the whole charge, no REVERSED", whole, ["filed", "close"]],
+      [
+        "the whole charge, REVERSED before the close",
+        whole,
+        ["filed", "reversed", "close"],
+      ],
+      [
+        "the whole charge, REVERSED after the close",
+        whole,
+        ["filed", "close", "reversed"],
+      ],
+      ["the whole charge, closed twice", whole, ["filed", "close", "close"]],
+      ["the whole charge, never filed", whole, ["close", "filed"]],
+      ["$40 of it, no REVERSED", part, ["filed", "close"]],
+      [
+        "$40 of it, REVERSED before the close",
+        part,
+        ["filed", "reversed", "close"],
+      ],
+      [
+        "$40 of it, REVERSED after the close, twice",
+        part,
+        ["filed", "close", "reversed", "reversed", "close"],
+      ],
+      ["$40 of it, closed twice", part, ["filed", "close", "close"]],
+      ["$40 of it, never filed", part, ["close", "filed"]],
+      [
+        "$40 of it, REVERSED before the close, never filed",
+        part,
+        ["reversed", "close"],
+      ],
+    ] as const)(
+      "%s: taken back once, and the site and ops are told once",
+      async (_, want, order) => {
+        const { id, sttl_id, npo_id } = await partner_gift();
+        const evs = {
+          filed: filed(sttl_id, want.value),
+          reversed: chargeback_ev(sttl_id, want.value),
+          close: lost_close(sttl_id, want.value),
+        };
+
+        for (const e of order) {
+          const res = await deliver(evs[e]);
+          expect(res.status).toBe(200);
+        }
+        await reconcile_events(db() as unknown as DbOrTx);
+
+        expect((await donation_get(id))?.status).toBe(want.status);
+        expect(await owed_rows()).toMatchObject([
+          { npo_id, outstanding_usd: want.owed },
+        ]);
+        expect(await closes_told(npo_id)).toMatchObject([
+          { data: { kind: "dispute_lost" } },
+        ]);
+        expect(await site_keeps(npo_id)).toBe(want.kept);
+        expect(losses()).toEqual([want.notice]);
+        expect(await disputes_of(db(), id)).toMatchObject([
+          { id: DISPUTE_ID, status: "lost" },
+        ]);
+      }
+    );
+
+    it("tells ops the dispute, the charge and what the nonprofit owes", async () => {
+      const { id, sttl_id, npo_id } = await partner_gift();
+      await deliver(filed(sttl_id, "40.00"));
+      enqueue_mock.mockClear();
+
+      await deliver(lost_close(sttl_id, "40.00"));
+
+      const [alert, ...rest] = notices();
+      expect(rest).toEqual([]);
+      expect(alert.fields).toEqual(
+        expect.arrayContaining([
+          ...names_parties(npo_id),
+          expect.objectContaining({ name: "Disputed", value: "$40.00" }),
+        ])
+      );
+      expect(alert.table.rows[0]).toEqual([
+        `Save the Kids (#${npo_id})`,
+        "36.00",
+        "1.28",
+        "0.00",
+        "37.28",
+      ]);
+      expect(alert.context[0]).toContain(
+        `donation ${id} · dispute ${DISPUTE_ID} · charge ${sttl_id}`
+      );
+      expect(JSON.stringify(alert)).not.toContain("Bea Buyer");
+    });
+
+    it("cut to what the bank gave back, credits the rest of what the filing recorded", async () => {
+      const { id, sttl_id, npo_id } = await partner_gift();
+      await deliver(filed(sttl_id, "100.00"));
+
+      await deliver(lost_close(sttl_id, "40.00"));
+
+      expect((await donation_get(id))?.status).toBe("settled");
+      expect(await owed_rows()).toMatchObject([{ outstanding_usd: 37.28 }]);
+      expect(await site_keeps(npo_id)).toBe(5400);
+    });
+
+    it("of the $60 an earlier refund left, reverses the gift", async () => {
+      const { id, sttl_id, npo_id } = await partner_gift();
+      await deliver(refunded_ev(sttl_id, "REF-40", "40.00", "40.00"));
+      await deliver(filed(sttl_id, "60.00"));
+
+      await deliver(lost_close(sttl_id, "60.00"));
+
+      expect((await donation_get(id))?.status).toBe("refunded_loss");
+      expect(await owed_rows()).toMatchObject([{ outstanding_usd: 93.2 }]);
+      expect(await site_keeps(npo_id)).toBe(0);
+    });
+
+    it("on a gift already refunded in full, changes nothing", async () => {
+      const { id, sttl_id, npo_id } = await partner_gift();
+      get_capture_mock.mockResolvedValue({
+        ...capture_copy(),
+        id: sttl_id,
+        status: "REFUNDED",
+      });
+      await deliver(refunded_ev(sttl_id, "REF-1", "100.00", "100.00"));
+      await deliver(filed(sttl_id, "100.00"));
+      await reconcile_events(db() as unknown as DbOrTx);
+      const before = {
+        status: (await donation_get(id))?.status,
+        owed: await owed_rows(),
+        told: await events_of(db(), npo_id),
+      };
+      enqueue_mock.mockClear();
+
+      const res = await deliver(lost_close(sttl_id, "100.00"));
+      await reconcile_events(db() as unknown as DbOrTx);
+
+      expect(res.status).toBe(200);
+      expect({
+        status: (await donation_get(id))?.status,
+        owed: await owed_rows(),
+        told: await events_of(db(), npo_id),
+      }).toEqual(before);
+      expect(before.status).toBe("refunded_loss");
+      expect(notices()).toEqual([]);
+    });
+
+    // the seller accepted the chargeback, so a refund pays it
+    it.each([
+      ["the refund first", ["refunded", "close"]],
+      ["the close first", ["close", "refunded"]],
+    ] as const)(
+      "paid by a refund, %s: owed once, and the site is told nothing moved",
+      async (_, order) => {
+        const { id, sttl_id, npo_id } = await partner_gift();
+        await deliver(filed(sttl_id, "40.00"));
+        const refund = refunded_ev(sttl_id, "REF-1", "40.00", "40.00");
+        const evs = {
+          refunded: {
+            ...refund,
+            resource: {
+              ...refund.resource,
+              create_time: "2026-10-02T12:00:00.000Z",
+            },
+          },
+          close: lost_close(sttl_id, "40.00", {
+            outcome_reason: "SELLER_ISSUED_REFUND",
+          }),
+        };
+
+        for (const e of order) await deliver(evs[e]);
+        await reconcile_events(db() as unknown as DbOrTx);
+
+        expect((await donation_get(id))?.status).toBe("settled");
+        expect(await owed_rows()).toMatchObject([{ outstanding_usd: 37.28 }]);
+        expect(await closes_told(npo_id)).toMatchObject([
+          { data: { kind: "nothing_moved", reason: "accepted" } },
+        ]);
+        expect(await site_keeps(npo_id)).toBe(5400);
+      }
+    );
+
+    it("whose reversal failed is finished by the close's redelivery", async () => {
+      const { id, sttl_id } = await partner_gift();
+      await deliver(filed(sttl_id, "100.00"));
+      reverse_charge_mock.mockRejectedValueOnce(new Error("db gone"));
+
+      await expect(deliver(lost_close(sttl_id, "100.00"))).rejects.toThrow(
+        "db gone"
+      );
+      const status = (await donation_get(id))?.status;
+      await deliver(lost_close(sttl_id, "100.00"));
+
+      expect(status).toBe("settled");
+      expect((await donation_get(id))?.status).toBe("refunded_loss");
+      expect(losses()).toEqual([whole.notice]);
+    });
+
+    it("whose notice was lost posts it on the close's redelivery, and owes once", async () => {
+      const { sttl_id } = await partner_gift();
+      await deliver(filed(sttl_id, "40.00"));
+      enqueue_mock.mockClear();
+      enqueue_mock.mockImplementation(async (m: any) => {
+        if (m.id === "fiat-notice") throw new Error("queue down");
+      });
+
+      await expect(deliver(lost_close(sttl_id, "40.00"))).rejects.toThrow(
+        "queue down"
+      );
+      enqueue_mock.mockReset();
+      await deliver(lost_close(sttl_id, "40.00"));
+
+      expect(losses()).toEqual([part.notice]);
+      expect(await owed_rows()).toMatchObject([{ outstanding_usd: 37.28 }]);
+    });
+
+    it("a REVERSED of another size after the close: the loss is what it says, once", async () => {
+      const { sttl_id, npo_id } = await partner_gift();
+      await deliver(filed(sttl_id, "40.00"));
+      await deliver(lost_close(sttl_id, "40.00"));
+
+      await deliver(chargeback_ev(sttl_id, "30.00"));
+      await deliver(lost_close(sttl_id, "40.00"));
+
+      expect(await owed_rows()).toMatchObject([
+        { npo_id, outstanding_usd: 27.96 },
+      ]);
+    });
+
+    it("a late REVERSED beside a second dispute of the same size, still open, leaves that one open", async () => {
+      const { id, sttl_id } = await partner_gift();
+      await deliver(filed(sttl_id, "50.00"));
+      await deliver(lost_close(sttl_id, "50.00"));
+      await deliver(
+        created_ev(sttl_id, {
+          dispute_id: "PP-D000-000-002",
+          dispute_amount: { currency_code: "USD", value: "50.00" },
+        })
+      );
+
+      await deliver(chargeback_ev(sttl_id, "50.00"));
+
+      expect((await donation_get(id))?.status).toBe("settled");
     });
   });
 

@@ -84,6 +84,7 @@ import {
   dispute_won,
 } from "$/refund/dispute";
 import {
+  type ReversalResult,
   type ReversalSource,
   reverse_charge,
   type Share,
@@ -845,6 +846,16 @@ const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
       lines,
     },
   });
+  return reversal_answer(ev, { donation_id: don.id, sttl_id: c.sttl_id }, res);
+};
+
+/** what a reversal answers paypal: a failure it redelivers for, or that the
+ * event is dealt with */
+const reversal_answer = (
+  ev: WebhookEvent,
+  c: { donation_id: string; sttl_id: string | undefined },
+  res: ReversalResult
+): Response => {
   switch (res.status) {
     case "reversed":
       return new Response("donation reversed", { status: 200 });
@@ -862,7 +873,7 @@ const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
     case "held":
       report_error(new Error("[paypal webhook] reversal held"), {
         event_id: ev.id,
-        donation_id: don.id,
+        donation_id: c.donation_id,
         sttl_id: c.sttl_id,
       });
       return new Response("reversal held", { status: 200 });
@@ -874,13 +885,13 @@ const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
       return new Response("reversal incomplete", { status: 503 });
     // the dist lands on the queue after the settle; a redelivery finds it
     case "not_distributed":
-      throw new Error(`no settled dists for donation: ${don.id}`);
+      throw new Error(`no settled dists for donation: ${c.donation_id}`);
     // the row was just read by this charge's id: no redelivery changes it
     case "no_donation":
     case "wrong_rail":
       report_error(new Error(`[paypal webhook] not reversed: ${res.reason}`), {
         event_id: ev.id,
-        donation_id: don.id,
+        donation_id: c.donation_id,
         sttl_id: c.sttl_id,
       });
       return new Response(`not reversed: ${res.reason}`, { status: 200 });
@@ -896,8 +907,12 @@ interface IDispute {
   reason?: string;
   /** e.g. WAITING_FOR_SELLER_RESPONSE, UNDER_REVIEW, RESOLVED */
   status?: string;
+  /** who the buyer went to: INTERNAL is paypal, EXTERNAL their bank */
+  dispute_channel?: string;
+  dispute_life_cycle_stage?: string;
   dispute_outcome?: {
     outcome_code?: string;
+    outcome_reason?: string;
     /** what the buyer got back, however it was paid */
     amount_refunded?: { value?: string; currency_code?: string };
   };
@@ -1176,6 +1191,32 @@ const SELLER_KEEPS_OUTCOMES = new Set([
   "RESOLVED_WITH_PAYOUT",
 ]);
 
+/** reasons a dispute closed for the buyer that say a refund paid it, which
+ * has its own event */
+const PAID_BY_REFUND = new Set([
+  "INQUIRY_OFFER_PARTIAL_REFUND",
+  "INQUIRY_OFFER_REFUND_WITH_ITEM_RETURN",
+  "INQUIRY_OFFER_REFUND_WITH_REPLACEMENT",
+  "PARTIAL_REFUND_ISSUED_FOR_MISSING_ITEMS",
+  "PARTIAL_REFUND_OFFER_ACCEPTED",
+  "PAYMENT_REVERSED_ALREADY",
+  "SELLER_AGREED_REFUND_WITHOUT_RETURN",
+  "SELLER_AGREED_TO_ISSUE_CREDIT",
+  "SELLER_ISSUED_CREDIT_TO_BUYER",
+  "SELLER_ISSUED_REFUND",
+  "VALID_PROOF_OF_REFUND",
+]);
+
+/** whether a dispute closed for the buyer is their bank's chargeback, which
+ * paypal's sandbox closes with no REVERSED: not an inquiry, which takes
+ * nothing, nor one a refund paid. its stage isn't asked to be CHARGEBACK:
+ * paypal documents that one for its own claims, and moves an appealed
+ * dispute on from it */
+const is_bank_chargeback = (d: IDispute) =>
+  d.dispute_channel === "EXTERNAL" &&
+  d.dispute_life_cycle_stage !== "INQUIRY" &&
+  !PAID_BY_REFUND.has(d.dispute_outcome?.outcome_reason ?? "");
+
 /** an outcome paypal sent after the dispute was recorded closed otherwise
  * (an appeal): the first close stands and nothing moves, so ops settle it.
  * keyed on the event, so a redelivery collapses into it */
@@ -1239,27 +1280,51 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
     return new Response(`dispute ${outcome}`, { status: 200 });
   }
   if (outcome === "RESOLVED_BUYER_FAVOUR") {
-    // paypal's own event takes the money back: its REVERSED, or the refund
-    // that paid the claim, only part of it when the buyer took an offer
-    const stands = await dispute_closed_for_buyer({
+    const refunded = d.dispute_outcome?.amount_refunded;
+    const closed = await dispute_closed_for_buyer({
       donation_id: don.id,
       dispute_id: record.id,
-      refunded: share_of(
-        [v2_money(d.dispute_outcome?.amount_refunded)],
-        charge_total(don)
-      ),
+      refunded: share_of([v2_money(refunded)], charge_total(don)),
+      chargeback: is_bank_chargeback(d),
       opened_at: record.opened_at,
       closed_at: record.closed_at,
     });
-    if (stands !== "lost") {
+    if (closed.status !== "lost") {
       await notify_outcome_changed(
         ev,
         d,
         don,
-        `Lost on appeal after it was recorded ${stands}. Nothing is owed again; recover it by hand.`
+        `Lost on appeal after it was recorded ${closed.status}. Nothing is owed again; recover it by hand.`
       );
     }
-    return new Response(`dispute ${outcome}`, { status: 200 });
+    // else paypal's own event takes the money back: its REVERSED, or the
+    // refund that paid the claim, only part of it when the buyer took an offer
+    if (!closed.due) return new Response(`dispute ${outcome}`, { status: 200 });
+    const taken = refunded ?? d.dispute_amount;
+    const whole = charge_total(don);
+    const res = await reverse_charge({
+      donation_id: don.id,
+      rail: "paypal",
+      source: "dispute",
+      share: closed.due,
+      dispute_id: record.id,
+      // the dispute's own: a REVERSED still to come has another, and finds it
+      source_ref: record.id,
+      alert_from: REFUND_ALERT_FROM,
+      // keyed on the dispute, so a close sent again posts one notice
+      notice: {
+        id: `paypal-dispute-lost_${record.id}`,
+        amount: taken_label(taken?.value, taken?.currency_code),
+        fields: d.reason
+          ? [{ name: "Reason", value: humanize_code(d.reason), inline: true }]
+          : [],
+        ids: [`dispute ${record.id}`, `charge ${charge}`, `event ${ev.id}`],
+        lines: [
+          `PayPal closed the bank's chargeback for the donor. Charge was ${money(whole.value, whole.currency)}.`,
+        ],
+      },
+    });
+    return reversal_answer(ev, { donation_id: don.id, sttl_id: charge }, res);
   }
   if (!outcome || !SELLER_KEEPS_OUTCOMES.has(outcome)) {
     // its own share on record: its filing recorded what is owed, into
