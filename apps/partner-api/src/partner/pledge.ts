@@ -73,8 +73,8 @@ export function to_pledge(
 }
 
 /** `POST /payments/{id}/told`: the donor mailed the pledge, or asked their
- * broker or custodian to send it. the request that stamps it mails staff, and a repeat answers
- * the first one's time */
+ * broker or custodian to send it. the request that stamps it mails staff, and a
+ * repeat answers the first one's time */
 export async function tell_pledge(
   db: Db,
   npo_id: number,

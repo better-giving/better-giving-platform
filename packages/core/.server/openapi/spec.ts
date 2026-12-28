@@ -1066,7 +1066,22 @@ const PARTNER_READINESS = {
 /** what `availability.changed` carries: readiness less the currencies' terms,
  * which a revision doesn't cover (`revised_part`) */
 const PARTNER_AVAILABILITY = (() => {
-  const { currency_options: _, ...properties } = PARTNER_READINESS.properties;
+  const { currency_options: _, ...rest } = PARTNER_READINESS.properties;
+  // an event keeps the body it was written with
+  const as_written = ({
+    required: _,
+    ...map
+  }: ReturnType<typeof per_rail>) => ({
+    ...map,
+    description:
+      "Keyed by method. An older event's `data` can lack a method: read that as not offered. Ignore a key you don't recognize.",
+  });
+  const properties = {
+    ...rest,
+    rails: as_written(rest.rails),
+    intervals: as_written(rest.intervals),
+    fee_rules: as_written(rest.fee_rules),
+  };
   return {
     type: "object",
     description:
@@ -2521,7 +2536,7 @@ const PARTNER_TRANSFER = {
     reference: {
       type: "string",
       description:
-        "What the donor quotes to their broker or custodian. On a `check` it is part of `memo`.",
+        "What the donor quotes to their broker or custodian. On a `check` it is already in `memo`.",
     },
     contact_email: {
       type: "string",
@@ -2549,7 +2564,7 @@ const PARTNER_TRANSFER = {
     memo: {
       type: "string",
       description:
-        "What the donor writes on the check, so that Better Giving's staff can match it: `reference`, then the nonprofit's name, or `reference` alone when it is that name.",
+        "What the donor writes on the check's memo line, so that Better Giving's staff can match it: `reference`, then the nonprofit's name, or `reference` alone when it is that name.",
     },
   },
 };
@@ -3740,7 +3755,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock`, `ira_qcd` and `check`, below). The four `amount` parts are integer minor units of `currency` (`decimals` in readiness `currency_options` says how many decimals that is) and are charged as sent, never repriced. A `method` that doesn't take the `currency` is 422 `unsupported`. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock`, `ira_qcd` and `check` are pledges: the donor sends the gift through their own broker or IRA custodian, or mails a check, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; a check is in `amount`; none has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes there or, on a check, writes in its memo with the nonprofit's name (`transfer.memo`): the campaign's or nonprofit's name when absent. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the gift's receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it replaces a voided PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the gift's receipt links to the gift's page on better.giving.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock`, `ira_qcd` and `check`, below). The four `amount` parts are integer minor units of `currency` (`decimals` in readiness `currency_options` says how many decimals that is) and are charged as sent, never repriced. A `method` that doesn't take the `currency` is 422 `unsupported`. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock`, `ira_qcd` and `check` are pledges: the donor sends the gift through their own broker or IRA custodian, or mails a check, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; a check is in `amount`; none has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes to their broker or custodian or, on a check, writes in its memo with the nonprofit's name (`transfer.memo`). Without one, `reference` is the campaign's or nonprofit's name. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the gift's receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it replaces a voided PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the gift's receipt links to the gift's page on better.giving.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {

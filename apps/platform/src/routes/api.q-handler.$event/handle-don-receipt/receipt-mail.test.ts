@@ -33,7 +33,7 @@ describe("donation receipt mail", () => {
   const text_of = (d: dr.IData) =>
     render(dr.template(d).node, { plainText: true });
 
-  /** a $250 gift to one nonprofit; `source` is staff's own records unless given */
+  /** a $250 gift to one nonprofit, from better.giving unless `source` is given */
   const don_by = (
     via: string,
     stock?: IStock,

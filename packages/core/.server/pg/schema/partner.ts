@@ -157,8 +157,9 @@ export interface IPartnerProviderState {
   deposit?: IPartnerDeposit & { via_extra: string; usdpu: number };
 }
 
-/** a gift the donor sends through their broker or IRA custodian, as they
- * pledged it: `reference` is what they quote there */
+/** a gift the donor sends by mail or through their broker or IRA custodian, as
+ * they pledged it: `reference` is what they quote there, or write in a check's
+ * memo */
 export type IPartnerPledge =
   | {
       method: "stock";
@@ -252,8 +253,8 @@ export const partner_payments = pgTable(
     superseded_at: timestamptz("superseded_at"),
     // a crypto payment's settled deposit, written with its settle
     arrival: jsonb("arrival").$type<IPartnerArrival>(),
-    // when the donor of a pledge said their broker or custodian was asked to
-    // send it: staff are mailed once, by the request that stamps it
+    // when the donor of a pledge said they mailed it, or asked their broker or
+    // custodian to send it: staff are mailed once, by the request that stamps it
     told_at: timestamptz("told_at"),
     // the recurring gift this row is the plan of, or one collection of
     recurring_id: text("recurring_id"),

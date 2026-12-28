@@ -114,6 +114,9 @@ function Jsx(d: IData) {
 export const template = (data: IData) => {
   return {
     node: <Jsx {...data} />,
-    subject: "Donor confirmed — incoming transfer expected",
+    subject:
+      data.type === "check"
+        ? "Donor confirmed: cheque in the mail"
+        : "Donor confirmed: incoming transfer expected",
   };
 };

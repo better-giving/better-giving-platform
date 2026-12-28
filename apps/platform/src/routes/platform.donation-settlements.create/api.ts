@@ -109,7 +109,7 @@ const schema = v.object({
    * cheque that names nothing is still money that has to be recorded.
    */
   for_donation_id: v.optional(v.string(), ""),
-  /** the donation of the stock, IRA or check pledge this money settles. the
+  /** the donation of the stock, IRA or cheque pledge this money settles. the
    * pledge names its nonprofit and donor, and the donor gets a tax receipt */
   pledge_id: v.optional(v.string(), ""),
   /**

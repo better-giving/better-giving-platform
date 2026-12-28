@@ -1705,7 +1705,6 @@ describe("settlement create — a pledge arrives", () => {
   test.each([
     ["stock", "stocks", "1234.50", { gift: 111_105, contribution: 12_345 }],
     ["ira_qcd", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
-    ["check", "cheque", "1000", { gift: 90_000, contribution: 10_000 }],
     ["check", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
   ] as const)(
     "a %s pledge settles by %s for the %s that came in, split as pledged: the site is told and the receipts are queued once",
@@ -1802,6 +1801,33 @@ describe("settlement create — a pledge arrives", () => {
     expect(text).toContain("Received on: Nov 30, 2026");
   });
 
+  test("a check with a contribution has a receipt for each part, once, with the day it arrived", async () => {
+    const pledge_id = await seed_pledge("check");
+    await settle({
+      from: "cheque",
+      pledge_id,
+      net: "1000",
+      received_on: "2026-11-30",
+    });
+
+    const { payload } = enqueued("don-sttl-receipt")[0]!;
+    await handle_don_receipt(payload);
+    await handle_don_receipt(payload);
+
+    const texts = await Promise.all(
+      send_email_or_throw.mock.calls.map(([{ node }]) =>
+        render(node, { plainText: true })
+      )
+    );
+    expect(texts).toHaveLength(2);
+    for (const text of texts) {
+      expect(text).toContain("Item: Donation by check");
+      expect(text).toContain("Received on: Nov 30, 2026");
+    }
+    expect(texts[0]).toContain("900.00");
+    expect(texts[1]).toContain("100.00");
+  });
+
   test("a settled pledge's receipt opens the gift's page on the nonprofit's own site", async () => {
     const pledge_id = await seed_pledge("stock");
     const gift_url = "https://freegan.better.giving/gift/tok_1";
@@ -1837,15 +1863,15 @@ describe("settlement create — a pledge arrives", () => {
   });
 
   test.each([
-    ["stock", "cheque", "Stocks"],
-    ["ira_qcd", "stocks", "Cheque"],
-    ["check", "stocks", "Cheque"],
+    ["stock", "cheque", "is a stock pledge, so set the method to Stocks."],
+    ["ira_qcd", "stocks", "is an IRA pledge, so set the method to Cheque."],
+    ["check", "stocks", "is a cheque pledge, so set the method to Cheque."],
   ] as const)(
     "a %s pledge recorded as %s is sent to the other method, before and after the preview",
-    async (method, from, right) => {
+    async (method, from, refusal) => {
       const input = { from, net: "50", pledge_id: await seed_pledge(method) };
       const { error } = await preview(input);
-      expect(error).toContain(`set the method to ${right}.`);
+      expect(error).toContain(refusal);
       expect(await settle({ ...input, received_on: "2026-11-30" })).toEqual({
         ok: false,
         error,

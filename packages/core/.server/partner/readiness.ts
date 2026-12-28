@@ -202,8 +202,8 @@ const RAIL: Record<Rail, IRail> = {
   },
   stock: { ...pledged, method: "stocks" },
   ira_qcd: { ...pledged, method: "ira_qcd" },
-  // anyone can mail us a check for any nonprofit: the donate page's questions
-  // say how (routes/donate.$id/faq.tsx), whatever its methods are
+  // anyone can mail us a check for any nonprofit, whatever methods it has on:
+  // its donate page says how (apps/platform/src/routes/donate.$id/faq.tsx)
   check: pledged,
 };
 

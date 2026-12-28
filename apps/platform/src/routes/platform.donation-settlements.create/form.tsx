@@ -137,6 +137,14 @@ const sub_line = (text: string) => (
   <p className="text-xs text-gray-11 mb-2">{text}</p>
 );
 
+const sub_lines = (texts: string[]) => (
+  <div className="grid gap-1 mb-2 text-xs text-gray-11">
+    {texts.map((text) => (
+      <p key={text}>{text}</p>
+    ))}
+  </div>
+);
+
 /** where staff find a pledge's id */
 const PLEDGED_ON_SITE =
   "pledged on a nonprofit's own site: the Donation ID in the email that said it was coming, or on its row in Donations under the Awaiting funds status.";
@@ -513,10 +521,18 @@ export function SettleForm({
               <Field
                 {...register("pledge_id")}
                 label="Pledge donation ID"
-                sub={sub_line(
+                sub={sub_lines(
                   from === "stocks"
-                    ? `For stock ${PLEDGED_ON_SITE} Leave empty for any other gift.`
-                    : `For an IRA gift or a cheque ${PLEDGED_ON_SITE} Leave empty for any other gift, and for a cheque from a donor-advised fund, foundation or business: the receipt goes to whoever pledged. Record a donor's own cheque once it clears.`
+                    ? [
+                        `For stock ${PLEDGED_ON_SITE}`,
+                        "Leave empty for any other gift.",
+                      ]
+                    : [
+                        `For an IRA gift or a cheque ${PLEDGED_ON_SITE}`,
+                        "Leave empty for any other gift, and for a cheque from a donor-advised fund, foundation or business: the receipt goes to whoever pledged.",
+                        "A cheque from an IRA custodian goes only on an IRA pledge.",
+                        "Record a donor's own cheque once it clears.",
+                      ]
                 )}
                 placeholder="e.g. 7c3f9a2e-..."
                 classes={{ input: "w-full" }}
@@ -529,7 +545,15 @@ export function SettleForm({
                 label="Date received"
                 sub={
                   from_pledge
-                    ? "The donor is emailed a tax receipt with this date. Balances use today."
+                    ? sub_lines([
+                        ...(from === "cheque"
+                          ? [
+                              "The day the cheque reached us, not the day it cleared.",
+                            ]
+                          : []),
+                        "The donor is emailed a tax receipt with this date.",
+                        "Balances use today.",
+                      ])
                     : "A tax receipt, if the donor asks for one, shows this date. Balances use today."
                 }
                 required
