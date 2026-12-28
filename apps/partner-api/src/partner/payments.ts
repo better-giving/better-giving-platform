@@ -24,7 +24,13 @@ import { paypal } from "$/kit/paypal";
 import { push_events, whole_of } from "$/partner/events";
 import { min_gift_minor, to_major } from "$/partner/money";
 import { emit_payment_event } from "$/partner/payment-events";
-import { asked_in_usd, payment_of, SUPERSEDED } from "$/partner/payment-read";
+import {
+  asked_in_usd,
+  ever_settled,
+  is_paid,
+  payment_of,
+  SUPERSEDED,
+} from "$/partner/payment-read";
 import {
   type Interval,
   is_pledge_method,
@@ -203,6 +209,10 @@ const answer_of = (
   }
 };
 
+/** paypal no longer has the order or subscription asked about */
+const is_gone = (err: unknown): boolean =>
+  err instanceof PayPalApiError && err.http_status === 404;
+
 /** a PayPal order whose donation is already expired (the webhook found its
  * approved order dead), or one the donor has had for over an hour that PayPal
  * has since voided. any other answer, or a lookup that fails, leaves the order
@@ -227,10 +237,8 @@ async function order_voided(
   if (!don || !["created", "intent"].includes(don.status)) return false;
   const order = await paypal
     .get_order(answer.client.token)
-    // a 404 is an order paypal no longer has: it expired unapproved
-    .catch((err) =>
-      err instanceof PayPalApiError && err.http_status === 404 ? "gone" : null
-    );
+    // paypal no longer has the order, so it can't be paid
+    .catch((err) => (is_gone(err) ? "gone" : null));
   if (order === "gone") return true;
   // an order still `CREATED` may yet be approved, whatever its age: only
   // paypal's own word that it is void releases the gift id
@@ -1327,4 +1335,65 @@ export async function read_payment(
   const body = await payment_of(db, npo_id, id);
   if (!body) return problem("not_found");
   return resp.json(body, 200, { "cache-control": "no-store" });
+}
+
+/** paypal's statuses for an order or subscription the donor hasn't approved,
+ * and for a void order */
+const UNAPPROVED = new Set<string | undefined>([
+  "CREATED",
+  "PAYER_ACTION_REQUIRED",
+  "VOIDED",
+  "APPROVAL_PENDING",
+]);
+
+/** `GET /paypal-approvals/{token}`: whether the donor approved the order or
+ * subscription `token` names. it captures nothing. the site offers its form
+ * again on `unapproved`, so that is only ever paypal's own word: a lookup that
+ * fails is a 503 */
+export async function read_paypal_approval(
+  db: Db,
+  npo_id: number,
+  token: string
+): Promise<Response> {
+  // a recurring gift's later collections keep its token, a row each. no index
+  // serves the token: the primary key narrows the read to one nonprofit's rows
+  const rows = await db
+    .select({
+      recurring_id: partner_payments.recurring_id,
+      status: donations.status,
+      settled: ever_settled,
+    })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        eq(partner_payments.npo_id, npo_id),
+        inArray(partner_payments.method, ["paypal", "venmo"]),
+        sql`${partner_payments.response} -> 'client' ->> 'token' = ${token}`
+      )
+    );
+  const [gift] = rows;
+  if (!gift) return problem("not_found");
+  const answer = (state: "approved" | "unapproved") =>
+    resp.json({ state }, 200, { "cache-control": "no-store" });
+  if (rows.some((r) => is_paid(r.status, r.settled))) return answer("approved");
+
+  try {
+    const { status } = gift.recurring_id
+      ? await paypal.get_subscription(token)
+      : await paypal.get_order(token);
+    return answer(UNAPPROVED.has(status) ? "unapproved" : "approved");
+  } catch (err) {
+    // `provider_failure` is called for its reporting: the response it builds is
+    // not used. null is an error it doesn't know and hasn't reported, such as
+    // the Worker runtime's plain `Error` for a dropped connection
+    if (!is_gone(err) && !provider_failure(err)) {
+      report_error(err, { where: "partner", provider: "PayPal" });
+    }
+    return provider_error(
+      503,
+      "PayPal gave no answer on whether the donor approved this gift. Retry the same request.",
+      SHORT_RETRY_AFTER_S
+    );
+  }
 }
