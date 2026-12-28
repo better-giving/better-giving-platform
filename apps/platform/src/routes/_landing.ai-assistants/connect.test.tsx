@@ -12,6 +12,7 @@ import {
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { cdp, page, userEvent } from "vitest/browser";
+import { translate } from "#/__tests__/fixtures/translate";
 import { use_route_focus } from "#/hooks/use-route-focus";
 import { CONNECTOR_GUIDE } from "#/routes/agents/connector";
 import Page from "./route";
@@ -147,6 +148,17 @@ describe("the steps", () => {
     await expect.element(at.copy).not.toBeInTheDocument();
     await expect.element(at.copy, { timeout: 5_000 }).toBeVisible();
     await expect.element(at.status).toBeEmptyDOMElement();
+  });
+
+  test("Copy address still copies on a translated page", async () => {
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const at = await setup(start + "#claude");
+    await expect.element(at.copy).toBeVisible();
+    translate(at.copy.element());
+
+    await at.copy.click();
+    await expect.element(at.status).toHaveTextContent("Copied to clipboard");
+    await expect.element(at.copy, { timeout: 5_000 }).toBeVisible();
   });
 
   test("Copy address selects the address where it can't copy", async () => {
