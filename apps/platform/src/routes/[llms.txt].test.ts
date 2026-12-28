@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { loader } from "./[llms.txt]";
+import { CONNECTOR_GUIDE } from "./agents/connector";
 import { tools } from "./agents/tools";
 
 const guide = readFileSync(
@@ -24,6 +25,16 @@ describe("/llms.txt", () => {
   test("names the MCP endpoint and every agent tool", () => {
     expect(guide).toContain("https://better.giving/agents/mcp");
     for (const { name } of tools) expect(guide).toContain(`\`${name}\``);
+  });
+
+  test("carries the whole connector guide the agent pages serve", () => {
+    expect(guide).toContain(CONNECTOR_GUIDE);
+  });
+
+  test("says who handles donor data and who answers for it, in the words of the legal check", () => {
+    expect(guide).toContain(
+      "Your AI assistant's provider handles donor data under its own terms and privacy policy. You remain [responsible](https://app.connect.better.giving/terms) for that data."
+    );
   });
 
   test("links the agent skill and the MCP server card", () => {

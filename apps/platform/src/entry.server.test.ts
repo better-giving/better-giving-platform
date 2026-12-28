@@ -14,6 +14,7 @@ import { describe, expect, test, vi } from "vitest";
 import { Layout } from "#/root-layout";
 import { report_error } from "@/errors/report";
 import * as entry from "./entry.server";
+import * as ai_assistants from "./routes/_landing.ai-assistants/route";
 import * as pricing from "./routes/_landing.pricing/route";
 
 const server_env = vi.hoisted(() => ({
@@ -195,6 +196,12 @@ const build = {
       path: "pricing",
       module: pricing,
     },
+    "ai-assistants": {
+      id: "ai-assistants",
+      parentId: "root",
+      path: "ai-assistants",
+      module: ai_assistants,
+    },
   },
   assets: {
     entry: { imports: [], module: "/entry.client.js" },
@@ -213,6 +220,12 @@ const build = {
       "opted-404": entry_route("opted-404", "opted-404", "root"),
       "no-main": entry_route("no-main", "no-main", "root", false),
       pricing: entry_route("pricing", "pricing", "root", false),
+      "ai-assistants": entry_route(
+        "ai-assistants",
+        "ai-assistants",
+        "root",
+        false
+      ),
     },
     url: "/manifest.js",
     version: "test",
@@ -317,6 +330,37 @@ describe("markdown negotiation in the document entry", () => {
     );
     expect(md).toContain("Free. Forever.");
     expect(md).not.toMatch(/\]\(\//);
+  });
+
+  test("/ai-assistants gives every app's facts and steps, without the pictures' made-up content", async () => {
+    const html = await (await serve("/ai-assistants", BROWSER)).text();
+    const res = await serve("/ai-assistants", "text/markdown");
+    const md = (await res.text()).replaceAll(/\s+/g, " ");
+
+    for (const made_up of ["$25,000", "Lanternfield"]) {
+      expect(html).toContain(made_up);
+      expect(md).not.toContain(made_up);
+    }
+
+    const apps = md.split("Before you connect").slice(1);
+    const steps = [
+      "Add custom connector",
+      "Install plugin",
+      "Agree and continue",
+    ];
+    expect(apps).toHaveLength(steps.length);
+    for (const [i, app] of apps.entries()) {
+      // word for word: fixed by a legal check
+      expect(app).toContain(
+        "It can read donors’ names, email addresses and donations. Your AI assistant’s provider handles donor data under its own terms and privacy policy. You remain [responsible](https://app.connect.better.giving/terms) for that data."
+      );
+      expect(app).toContain(
+        "New donation forms can go live without asking you."
+      );
+      expect(app).toContain("Publishing or ending a campaign needs your yes.");
+      expect(app).toContain("It can’t move money.");
+      expect(app).toContain(steps[i]);
+    }
   });
 
   test("a shell error re-render lists Accept in Vary once", async () => {

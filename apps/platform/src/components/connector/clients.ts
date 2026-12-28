@@ -1,7 +1,7 @@
 /** the assistants the consent screen can name. the allow URL carries the id as
  *  `?client=`; it is a label only and grants nothing, so an unknown or absent
  *  value just falls back to the neutral tile. */
-export const CLIENT_IDS = ["chatgpt", "claude"] as const;
+export const CLIENT_IDS = ["chatgpt", "claude", "gemini"] as const;
 export type ClientId = (typeof CLIENT_IDS)[number];
 
 export interface IClient {
@@ -23,6 +23,11 @@ export const clients: Record<ClientId, IClient> = {
     // the square icon carries its own fill and margin
     logo: "/icons/clients/claude-icon-square.svg",
     tile: "",
+  },
+  gemini: {
+    name: "Gemini",
+    logo: "/icons/clients/gemini-sparkle-aurora.svg",
+    tile: "border bg-surface p-2",
   },
 };
 

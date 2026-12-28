@@ -30,6 +30,7 @@ const staticUrls: SitemapUrl[] = [
   { url: "/fiscal-sponsorship", changeFrequency: "weekly", priority: 0.8 },
   { url: "/open-source", changeFrequency: "weekly", priority: 0.7 },
   { url: "/pricing", changeFrequency: "weekly", priority: 0.7 },
+  { url: "/ai-assistants", changeFrequency: "monthly", priority: 0.7 },
   { url: "/donor", changeFrequency: "weekly", priority: 0.8 },
   { url: "/donation-calculator", changeFrequency: "monthly", priority: 0.7 },
   { url: "/giving-tuesday", changeFrequency: "monthly", priority: 0.6 },
