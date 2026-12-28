@@ -150,7 +150,7 @@ describe("the steps", () => {
     await expect.element(at.status).toBeEmptyDOMElement();
   });
 
-  test("Copy address still copies on a translated page", async () => {
+  test("Copy address says Copied and comes back on a translated page", async () => {
     vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     const at = await setup(start + "#claude");
     await expect.element(at.copy).toBeVisible();
@@ -158,6 +158,9 @@ describe("the steps", () => {
 
     await at.copy.click();
     await expect.element(at.status).toHaveTextContent("Copied to clipboard");
+    await expect
+      .element(page.getByRole("button", { name: "Copied", exact: true }))
+      .toBeVisible();
     await expect.element(at.copy, { timeout: 5_000 }).toBeVisible();
   });
 
@@ -296,6 +299,9 @@ describe("choosing an app", () => {
     await reduce_motion();
     const at = await setup();
     await at.open("Claude").click();
+    // opening an app has scrolled to the choice: move off it, so a pick that
+    // scrolls there again is caught
+    window.scrollBy(0, 40);
     // one number: `toEqual` finds any two DOMRects equal
     const place = () => at.tab("Gemini").element().getBoundingClientRect().top;
     const before = place();
