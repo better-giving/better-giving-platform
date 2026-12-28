@@ -42,11 +42,16 @@ vi.mock("../kit/stripe", () => ({
 
 // --- imports (after mocks) ---
 
+import { enqueue } from "../kit/queue";
 import { dispute_close } from "../pg/queries/dispute";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { owed_for_donation } from "../pg/queries/owed";
 import { create_test_db } from "../pg/test-utils/pglite";
-import { dispute_opened, dispute_won } from "./dispute";
+import {
+  dispute_closed_for_buyer,
+  dispute_opened,
+  dispute_won,
+} from "./dispute";
 import { refund_failed } from "./failed";
 import { reverse_charge } from "./reverse";
 
@@ -191,6 +196,43 @@ describe("the takes ledger, in the orders the review found", () => {
 
     expect(await outstanding(id)).toEqual([27.96]);
   });
+
+  test.each([
+    ["filed", 30, 27.96],
+    ["never filed", 40, 37.28],
+  ])(
+    "a dispute %s, its $%i chargeback landing between its lost close and that close's reversal, counts once",
+    async (filed, usd, owed) => {
+      const { id } = await seed_card_gift(test_db.current!.db, PAID_GRANT);
+      const e = on(id);
+      if (filed === "filed") await e.open("D0", 40);
+      const { due } = await dispute_closed_for_buyer({
+        donation_id: id,
+        dispute_id: `${id}:D0`,
+        refunded: { taken: 40, of: 100 },
+        chargeback: true,
+        opened_at: OPENED,
+        closed_at: CLOSED,
+      });
+
+      await e.chargeback("REV-0", usd);
+      vi.mocked(enqueue).mockClear();
+      await reverse_charge({
+        donation_id: id,
+        rail: "stripe",
+        source: "dispute",
+        share: due,
+        dispute_id: `${id}:D0`,
+        source_ref: `${id}:D0`,
+        alert_from: "paypal-refund",
+        notice: { id: "WH-close", lines: [] },
+      });
+
+      expect(due).not.toBeNull();
+      expect(await outstanding(id)).toEqual([owed]);
+      expect(enqueue).not.toHaveBeenCalled();
+    }
+  );
 
   test("T5: a chargeback redelivered after its filing claimed it finds its take", async () => {
     const { id } = await seed_card_gift(test_db.current!.db, PAID_GRANT);

@@ -367,8 +367,10 @@ export interface ClosedForBuyer {
   /** the status that stands: `lost`, or another the dispute was closed with
    * first, and then nothing moves */
   status: IDispute["status"];
-  /** the part of the charge a chargeback has still to take off the gift, for
-   * `reverse_charge` under the dispute's own id; null when nothing is due */
+  /** the part of the charge the chargeback takes off the gift, for
+   * `reverse_charge` under the dispute's own id, which counts it once however
+   * often it is asked; null when another status stands, it isn't a chargeback
+   * or refunds paid it */
   due: Share | null;
 }
 
@@ -377,8 +379,9 @@ export interface ClosedForBuyer {
  * chargeback, or by a refund, only part of what was disputed when the buyer
  * took an offer. records it lost, cuts its take to what the buyer got back,
  * and undoes it when refunds have paid that much (`close_claim`); each party's
- * row is credited the difference. reverses nothing: a refund does by its own
- * event, and so does a chargeback, or the caller with what is still `due`
+ * row is credited the difference. reverses nothing: the caller's
+ * `reverse_charge` does with what is `due`, else the refund's or the
+ * chargeback's own event
  *
  * safe to rerun
  */

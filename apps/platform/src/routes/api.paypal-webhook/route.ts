@@ -835,7 +835,8 @@ const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
     refunded_to_date: c.refunded_to_date,
     refunded_at: c.refunded_at,
     // a chargeback names no dispute: the entry lands it on the dispute filed
-    // on the gift, or keeps it under its own ref for the filing to claim
+    // on the gift, counts nothing more when that dispute's close already took
+    // it, or keeps it under its own ref for the filing to claim
     source_ref: c.ref,
     alert_from: REFUND_ALERT_FROM,
     // keyed on the event, so a duplicate delivery posts one notice
@@ -907,7 +908,8 @@ interface IDispute {
   reason?: string;
   /** e.g. WAITING_FOR_SELLER_RESPONSE, UNDER_REVIEW, RESOLVED */
   status?: string;
-  /** who the buyer went to: INTERNAL is paypal, EXTERNAL their bank */
+  /** who the buyer went to: INTERNAL is paypal, EXTERNAL their bank, ALERT a
+   * bank's warning ahead of a chargeback */
   dispute_channel?: string;
   dispute_life_cycle_stage?: string;
   dispute_outcome?: {
@@ -1191,27 +1193,27 @@ const SELLER_KEEPS_OUTCOMES = new Set([
   "RESOLVED_WITH_PAYOUT",
 ]);
 
-/** reasons a dispute closed for the buyer that say a refund paid it, which
- * has its own event */
+/** outcome reasons naming the refund or offer that pays a dispute closed for
+ * the buyer: the refund has its own event. one that only says the seller agreed
+ * to credit the buyer, or that the payment was "refunded or reversed", is left
+ * out */
 const PAID_BY_REFUND = new Set([
   "INQUIRY_OFFER_PARTIAL_REFUND",
   "INQUIRY_OFFER_REFUND_WITH_ITEM_RETURN",
   "INQUIRY_OFFER_REFUND_WITH_REPLACEMENT",
   "PARTIAL_REFUND_ISSUED_FOR_MISSING_ITEMS",
   "PARTIAL_REFUND_OFFER_ACCEPTED",
-  "PAYMENT_REVERSED_ALREADY",
   "SELLER_AGREED_REFUND_WITHOUT_RETURN",
-  "SELLER_AGREED_TO_ISSUE_CREDIT",
   "SELLER_ISSUED_CREDIT_TO_BUYER",
   "SELLER_ISSUED_REFUND",
   "VALID_PROOF_OF_REFUND",
 ]);
 
 /** whether a dispute closed for the buyer is their bank's chargeback, which
- * paypal's sandbox closes with no REVERSED: not an inquiry, which takes
- * nothing, nor one a refund paid. its stage isn't asked to be CHARGEBACK:
- * paypal documents that one for its own claims, and moves an appealed
- * dispute on from it */
+ * paypal's sandbox closes with no REVERSED: not an inquiry, which only a
+ * refund pays, nor one closed as refunded. its stage isn't asked to be
+ * CHARGEBACK: paypal's api reference keeps that one for its own claims, and an
+ * appealed dispute moves on from it */
 const is_bank_chargeback = (d: IDispute) =>
   d.dispute_channel === "EXTERNAL" &&
   d.dispute_life_cycle_stage !== "INQUIRY" &&
@@ -1297,8 +1299,9 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
         `Lost on appeal after it was recorded ${closed.status}. Nothing is owed again; recover it by hand.`
       );
     }
-    // else paypal's own event takes the money back: its REVERSED, or the
-    // refund that paid the claim, only part of it when the buyer took an offer
+    // nothing due: another close stands, refunds already paid it, or paypal's
+    // own event takes it: the refund that pays the claim, only part of it when
+    // the buyer took an offer, or a REVERSED
     if (!closed.due) return new Response(`dispute ${outcome}`, { status: 200 });
     const taken = refunded ?? d.dispute_amount;
     const whole = charge_total(don);
@@ -1308,10 +1311,12 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
       source: "dispute",
       share: closed.due,
       dispute_id: record.id,
-      // the dispute's own: a REVERSED still to come has another, and finds it
+      // the dispute's own id: a later REVERSED has its own ref, and finds this
+      // loss on record
       source_ref: record.id,
       alert_from: REFUND_ALERT_FROM,
-      // keyed on the dispute, so a close sent again posts one notice
+      // keyed on the dispute: a close sent again collapses into it in the
+      // queue's dedupe window
       notice: {
         id: `paypal-dispute-lost_${record.id}`,
         amount: taken_label(taken?.value, taken?.currency_code),
@@ -1320,7 +1325,7 @@ async function dispute_resolved(ev: WebhookEvent): Promise<Response> {
           : [],
         ids: [`dispute ${record.id}`, `charge ${charge}`, `event ${ev.id}`],
         lines: [
-          `PayPal closed the bank's chargeback for the donor. Charge was ${money(whole.value, whole.currency)}.`,
+          `PayPal closed the bank's chargeback on the ${money(whole.value, whole.currency)} charge in the donor's favor.`,
         ],
       },
     });

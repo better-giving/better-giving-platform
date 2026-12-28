@@ -391,7 +391,7 @@ export async function reverse_charge(
     return { status: "held" };
   }
 
-  // the late event of a loss its dispute's close finished and told ops of
+  // a loss another event put on record, and told ops of
   let known = false;
   const recorded = await record_takes({
     donation_id: don.id,
