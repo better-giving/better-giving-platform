@@ -30,13 +30,13 @@ function focus_page(hash: string) {
   const main = document.querySelector("main");
   if (main?.contains(document.activeElement)) return;
 
-  const anchor = hash_target(hash);
-  // focus without preventScroll keeps the anchor the browser scrolled to in view
-  if (anchor) return focus_without_ring(anchor);
-
-  const target = (main ?? document.body).querySelector("h1") ?? main;
+  const target =
+    hash_target(hash) ??
+    (main ?? document.body).querySelector<HTMLElement>("h1") ??
+    main;
   if (!target) return;
-  // ScrollRestoration owns the scroll position
+  // ScrollRestoration has already moved the page: to the hash on a new visit,
+  // on Back to where the reader left it
   focus_without_ring(target, { preventScroll: true });
 }
 

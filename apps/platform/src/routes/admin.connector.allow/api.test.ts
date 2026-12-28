@@ -284,8 +284,9 @@ describe("connector allow", () => {
   test.each([
     ["chatgpt", "chatgpt", "chatgpt"],
     ["claude", "claude", "claude"],
-    ["gemini", null, "gemini"],
+    ["gemini", "gemini", "gemini"],
     ["ChatGPT", null, null],
+    ["copilot", null, null],
     ["", null, null],
   ])(
     "a client of %j shows as %j and is saved with the code as %j",

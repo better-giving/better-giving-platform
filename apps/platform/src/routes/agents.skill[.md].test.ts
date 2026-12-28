@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { loader } from "./agents.skill[.md]";
+import { CONNECTOR_GUIDE } from "./agents/connector";
 import { GUIDE, MCP_PROTOCOL_VERSION, MCP_URL, tools } from "./agents/tools";
 
 const get = (url: string) =>
@@ -32,6 +33,7 @@ describe("/agents/skill.md", () => {
     }
     expect(text).toContain("https://preview.better.giving/agents/mcp");
     expect(text).toContain(MCP_PROTOCOL_VERSION);
+    expect(text).toContain(CONNECTOR_GUIDE);
   });
 
   test("on production, serves the guide unchanged", async () => {

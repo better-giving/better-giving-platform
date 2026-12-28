@@ -52,7 +52,7 @@ function Incrementer({
       onClick={() => on_increment(value)}
     >
       <span className="text-left text-sm font-medium text-(--form-primary) group-active/incrementer:translate-x-1">
-        +{shortenHumanize(value, rate, precision)} {code.toUpperCase()}
+        {`+${shortenHumanize(value, rate, precision)} ${code.toUpperCase()}`}
       </span>
       {inc.label && (
         <span data-label className="text-left text-xs text-(--form-primary)">

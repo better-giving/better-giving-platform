@@ -19,6 +19,7 @@ import { meta as signup } from "#/routes/_app.signup/route";
 import { meta as wp } from "#/routes/_app.wp-plugin/route";
 import { home_faqs } from "#/routes/_landing._index/faqs";
 import { meta as home } from "#/routes/_landing._index/route";
+import { meta as ai_assistants } from "#/routes/_landing.ai-assistants/route";
 import { meta as donation_forms } from "#/routes/_landing.donation-forms/route";
 import { meta as fiscal } from "#/routes/_landing.fiscal-sponsorship/route";
 import { meta as fund_mgmt } from "#/routes/_landing.fund-management/route";
@@ -55,6 +56,7 @@ const pages = [
   ["/wp-plugin", wp],
   ["/privacy-policy", privacy],
   ["/security-policy", security],
+  ["/ai-assistants", ai_assistants],
   ["/donation-forms", donation_forms],
   ["/fiscal-sponsorship", fiscal],
   ["/fund-management", fund_mgmt],
