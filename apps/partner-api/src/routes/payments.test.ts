@@ -481,7 +481,8 @@ describe("POST /api/partner/v1/payments", () => {
     expect(don!.status).toBe("created");
   });
 
-  test("a paypal order still open after an hour is replayed", async () => {
+  // a second order would let the donor approve both
+  test("a paypal order paypal times out on is replayed, not replaced", async () => {
     const { key } = await seed();
     const first = await (
       await post(key.key, body({ method: "paypal" }))
@@ -489,7 +490,7 @@ describe("POST /api/partner/v1/payments", () => {
     await db()
       .update(partner_payments)
       .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
-    get_order.mockResolvedValue({ status: "CREATED" });
+    get_order.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
 
     expect(
       await (await post(key.key, body({ method: "paypal" }))).json()
