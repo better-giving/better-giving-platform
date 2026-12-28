@@ -61,6 +61,8 @@ export const loader = partner_route(
         payout_to(pm, b.npo, stripe_env.connect_routing)
       ),
       bank_pending: !pm && in_review,
+      bank_in_review: in_review,
+      by_hand: b.npo?.payout_method === "manual_wire",
       returned: returned_row(returned),
       bounced: returned_row(bounced),
       hold: hold_row(hold_flags(hold)),

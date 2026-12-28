@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { img_output } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 import { $req } from "@/schemas";
 import { amount_num, decimal_str } from "@/schemas/amount";
 import { MAX_CHARS } from "../common";
@@ -15,7 +15,7 @@ export const schema = v.object({
       )
     ),
   }),
-  image: img_output(),
+  image: upload_value(),
   target_raise: v.lazy((val) => {
     if (val === "") return v.string();
     return v.pipe(

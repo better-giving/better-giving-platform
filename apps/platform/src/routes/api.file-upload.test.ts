@@ -194,7 +194,7 @@ describe("file upload", () => {
 
 describe("upload size limits", () => {
   test("the registration dropzones' limit fits under the server cap", () => {
-    expect(registration_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+    expect(registration_spec.max_size).toBeLessThanOrEqual(
       upload_limits.max_bytes
     );
   });
@@ -208,12 +208,11 @@ describe("client upload limits", () => {
     ["bannerSpec", bannerSpec],
     ["program img_spec", program_img_spec([1, 1])],
   ])("the %s image editor limit fits under the server cap", (_, spec) => {
-    expect(spec.max_size).toBeGreaterThan(0);
-    expect(spec.max_size!).toBeLessThanOrEqual(upload_limits.max_bytes);
+    expect(spec.max_size).toBeLessThanOrEqual(upload_limits.max_bytes);
   });
 
   test("the recipient-details dropzone limit fits under the server cap", () => {
-    expect(bank_statement_spec.mbLimit * 1e6).toBeLessThanOrEqual(
+    expect(bank_statement_spec.max_size).toBeLessThanOrEqual(
       upload_limits.max_bytes
     );
   });

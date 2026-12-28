@@ -21,7 +21,6 @@ Registry item `slider` (file: `components/slider.tsx`). Needs the `tokens` item,
 
 <Slider
   label="Gift size"
-  hint="The smallest and largest single gift to include."
   stops={["$1", "$5", "$10", "$25", "$100", "$500", "$1,000", "$10,000"]}
   value={bounds}
   on_change={set_bounds}

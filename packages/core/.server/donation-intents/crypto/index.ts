@@ -3,7 +3,7 @@ import type { IDonation } from "@/donations";
 import { amnt_sum } from "@/donations/helpers";
 import { report_error, report_null } from "@/errors/report";
 import { resp } from "@/helpers/https";
-import { NowpaymentsError, NowpaymentsNotPayableError } from "@/nowpayments";
+import { is_coin_refusal } from "@/nowpayments";
 import { donation_quote } from "@/nowpayments/min";
 import type { Payment } from "@/types/crypto";
 import { deposit_addr, is_deposit_chain } from "$/deposit-addr";
@@ -30,13 +30,7 @@ const try_later = () =>
 /** the donor's answer to a failed quote or invoice */
 const np_failure = (err: unknown, order_id: string, t: IToken) => {
   report_error(err, { order_id, currency: t.code });
-  // a pair nowpayments won't quote or a coin disabled on the account:
-  // retrying it can never succeed
-  if (err instanceof NowpaymentsNotPayableError) return unavailable();
-  if (!(err instanceof NowpaymentsError)) return try_later();
-  const s = err.http_status;
-  if (s === 400 || s === 404) return unavailable();
-  return try_later();
+  return is_coin_refusal(err) ? unavailable() : try_later();
 };
 
 const min_msg = (min: number, t: IToken) =>

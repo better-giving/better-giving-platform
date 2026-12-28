@@ -494,7 +494,8 @@ export function SettleForm({
                   mono
                   placeholder="e.g. TRANSFER-401"
                   classes={{
-                    container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                    container:
+                      "grid sm:row-span-4 sm:grid-rows-subgrid *:contents",
                     input: "w-full",
                   }}
                   error={bank_errors.reference}
@@ -547,7 +548,8 @@ export function SettleForm({
                     required
                     placeholder="0.00"
                     classes={{
-                      container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                      container:
+                        "grid sm:row-span-4 sm:grid-rows-subgrid *:contents",
                       input: "w-full figures",
                     }}
                     error={bank_errors.net}
@@ -580,7 +582,8 @@ export function SettleForm({
                     required
                     placeholder="0.00"
                     classes={{
-                      container: "grid sm:row-span-4 sm:grid-rows-subgrid",
+                      container:
+                        "grid sm:row-span-4 sm:grid-rows-subgrid *:contents",
                       input: "w-full figures",
                     }}
                     error={bank_errors.incoming_fee}

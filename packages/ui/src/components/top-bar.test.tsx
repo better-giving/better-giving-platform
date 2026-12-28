@@ -52,17 +52,6 @@ describe("TopBar standalone", () => {
     expect(header()).toBeNull();
   });
 
-  test("a phone title alone is drawn under 768px and gone from it", async () => {
-    await phone();
-    const narrow = await mount({ phone_title: "Banking" });
-    await expect.element(narrow.getByText("Banking")).toBeVisible();
-    await cleanup();
-
-    await desktop();
-    await mount({ phone_title: "Banking" });
-    expect(getComputedStyle(header() as HTMLElement).display).toBe("none");
-  });
-
   test("actions keep the bar at both widths while secondary leaves under 768px", async () => {
     const bar = {
       actions: <button type="button">Save</button>,
@@ -177,25 +166,6 @@ describe("TopBar crumbs fold under 768px", () => {
     expect(
       screen.container.querySelector('nav[aria-label="Fil d\'Ariane"]')
     ).not.toBeNull();
-  });
-});
-
-describe("TopBar title", () => {
-  test("title shows at every width alone, and under 768px yields to phone_title", async () => {
-    await phone();
-    const alone = await mount({ title: "Acme" });
-    await expect.element(alone.getByText("Acme")).toBeVisible();
-    await cleanup();
-
-    const both = await mount({ title: "Acme", phone_title: "Home" });
-    await expect.element(both.getByText("Home")).toBeVisible();
-    await expect.element(both.getByText("Acme")).not.toBeVisible();
-    await cleanup();
-
-    await desktop();
-    const wide = await mount({ title: "Acme", phone_title: "Home" });
-    await expect.element(wide.getByText("Acme")).toBeVisible();
-    await expect.element(wide.getByText("Home")).not.toBeVisible();
   });
 });
 

@@ -465,15 +465,9 @@ export interface IUserDonation {
   recipient_type: "npo" | "fund";
 }
 
-/** paginated donations by donor email, optional status filter */
-export async function user_donations_page(
-  email: string,
-  opts?: { limit?: number; next?: string; status?: string }
-): Promise<IPage<IUserDonation>> {
-  const { limit = 10, next, status } = opts || {};
-  const cursor = decode_date_cursor(next);
-
-  const rows = await db
+/** the donations a donor's list shows, newest first */
+const user_dons = (email: string, status?: string, cursor?: string) =>
+  db
     .select({
       don: {
         id: donations.id,
@@ -512,27 +506,42 @@ export async function user_donations_page(
         cursor ? sql`${donations.created_at} < ${cursor}` : undefined
       )
     )
-    .orderBy(desc(donations.created_at))
-    .limit(limit + 1);
+    .orderBy(desc(donations.created_at));
+
+const to_user_donation = ({
+  don,
+  recip,
+}: Awaited<ReturnType<typeof user_dons>>[number]): IUserDonation => ({
+  ...don,
+  recipient_name: recip.name,
+  recipient_id: String(recip.npo_id ?? recip.fund_id ?? ""),
+  recipient_type: recip.type as "npo" | "fund",
+});
+
+/** every donation by donor email, optional status filter, for the donor's csv
+ * export. one read, not pages joined up: `user_donations_page`'s cursor skips
+ * a row that shares its `created_at` with the last row of a page */
+export async function user_donations_all(
+  email: string,
+  status?: string
+): Promise<IUserDonation[]> {
+  const rows = await user_dons(email, status);
+  return rows.map(to_user_donation);
+}
+
+/** paginated donations by donor email, optional status filter */
+export async function user_donations_page(
+  email: string,
+  opts?: { limit?: number; next?: string; status?: string }
+): Promise<IPage<IUserDonation>> {
+  const { limit = 10, next, status } = opts || {};
+
+  const rows = await user_dons(email, status, decode_date_cursor(next)).limit(
+    limit + 1
+  );
 
   const has_more = rows.length > limit;
-  const items: IUserDonation[] = rows.slice(0, limit).map((r) => ({
-    id: r.don.id,
-    status: r.don.status,
-    dist_status: r.don.dist_status,
-    created_at: r.don.created_at,
-    amount_base: r.don.amount_base,
-    upusd: r.don.upusd,
-    currency: r.don.currency,
-    frequency: r.don.frequency,
-    via: r.don.via,
-    via_extra: r.don.via_extra,
-    program_id: r.don.program_id,
-    program_name: r.don.program_name,
-    recipient_name: r.recip.name,
-    recipient_id: String(r.recip.npo_id ?? r.recip.fund_id ?? ""),
-    recipient_type: r.recip.type as "npo" | "fund",
-  }));
+  const items = rows.slice(0, limit).map(to_user_donation);
 
   return {
     items,
@@ -1081,13 +1090,13 @@ export const RECEIPT_LEASE_MS = 15 * 60 * 1000;
  * place that knows the money went back, and no receipt goes out for it.
  *
  * the claim is burnt before the send, so two deliveries racing the sends
- * cannot both mail the donor: there is no unsend, and a receipt carries a tax
- * id, so two of them for one gift is worse than none. it is a *lease*, not a
- * tombstone, in both directions — a holder whose sends throw gives it back
- * with `release_receipt_send`, and a holder that dies without giving it back
- * loses it to the `RECEIPT_LEASE_MS` expiry here. without the expiry a killed
- * worker takes the donor's receipt with it: `receipt_sent_at` would assert a
- * send that never happened and no redelivery could get past it.
+ * cannot both mail the donor: there is no unsend, and a repeated receipt can
+ * read as a second gift. it is a *lease*, not a tombstone, in both directions
+ * — a holder whose sends throw gives it back with `release_receipt_send`, and
+ * a holder that dies without giving it back loses it to the `RECEIPT_LEASE_MS`
+ * expiry here. without the expiry a killed worker takes the donor's receipt
+ * with it: `receipt_sent_at` would assert a send that never happened and no
+ * redelivery could get past it.
  *
  * only `receipt_claimed_at` expires. `receipt_sent_at` is written after the
  * mails are away (`mark_receipt_sent`) and is permanent, so an expiry can only

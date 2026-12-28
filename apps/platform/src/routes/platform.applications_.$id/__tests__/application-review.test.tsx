@@ -365,18 +365,21 @@ describe("rejection", () => {
     clear_queue_events();
     screen = await render_registration(id);
 
-    // dashboard shows rejected message
+    // the applicant reads the reason staff typed
     await expect
-      .element(screen.getByText(/application has been rejected/i))
-      .toBeInTheDocument();
+      .element(
+        screen.getByRole("heading", { name: "Your application was rejected" })
+      )
+      .toBeVisible();
+    await expect.element(screen.getByText("docs incomplete")).toBeVisible();
 
-    // resubmit
-    await screen.getByRole("button", { name: /resubmit/i }).click();
+    await screen.getByRole("button", { name: "Resubmit" }).click();
 
-    // now shows "submitted for review"
     await expect
-      .element(screen.getByText(/submitted for review/i))
-      .toBeInTheDocument();
+      .element(
+        screen.getByRole("heading", { name: "Your application is in review" })
+      )
+      .toBeVisible();
   });
 });
 

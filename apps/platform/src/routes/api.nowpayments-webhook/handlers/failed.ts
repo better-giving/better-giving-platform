@@ -41,10 +41,17 @@ export async function handle_failed(
   // before the write: a throw after it would redeliver onto a `failed` row,
   // which never emails
   const pay = await np.min_amount(payment.pay_currency);
-  const failure_reason =
+  const currency = payment.pay_currency.toUpperCase();
+  const failure: Pick<email.IData, "reason" | "below_minimum"> =
     payment.actually_paid < pay.min
-      ? `Paid amount: ${payment.actually_paid} ${payment.pay_currency} is less than the minimum processing amount: ${pay.min} ${payment.pay_currency}`
-      : "Unknown error occurred";
+      ? {
+          reason: "The amount paid is less than the minimum we can process.",
+          below_minimum: {
+            paid: { value: payment.actually_paid, currency },
+            minimum: { value: pay.min, currency },
+          },
+        }
+      : { reason: "Unknown error occurred" };
 
   const now = await write_on(
     order.id,
@@ -59,7 +66,7 @@ export async function handle_failed(
   const x: email.IData = {
     recipient_name: order.to_name,
     donor_first_name: order.from_name?.split(" ")[0] ?? "Donor",
-    error_message: failure_reason,
+    ...failure,
   };
   const { node, subject } = email.template(x);
 

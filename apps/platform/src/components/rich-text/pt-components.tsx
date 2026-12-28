@@ -16,7 +16,7 @@ export const pt_components: PortableTextComponents = {
           href={value.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary underline"
+          className="link"
         >
           {children}
         </a>

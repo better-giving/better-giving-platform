@@ -21,6 +21,8 @@ export const loader = partner_route(
       next_cursor: p.page.next ?? null,
       has_bank: p.has_bank,
       bank_pending: p.bank_pending,
+      bank_in_review: p.bank_in_review,
+      by_hand: p.by_hand,
       ...(!q.next && {
         held: p.held && held_row(p.held.money, p.held.rails),
         stripe_sent: p.sent && sent_row(p.sent),

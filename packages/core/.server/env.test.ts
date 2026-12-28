@@ -224,6 +224,14 @@ describe("env: stage-agnostic behavior flags", () => {
     );
   });
 
+  it("reads a staff list split by commas and refuses one with no address", async () => {
+    const env = await load({ STAFF_GRANTS_EMAILS: " a@x.org, b@x.org ," });
+    expect(env.staff_mail.grants).toEqual(["a@x.org", "b@x.org"]);
+    await expect(load({ STAFF_GRANTS_EMAILS: " , " })).rejects.toThrow(
+      /STAFF_GRANTS_EMAILS/
+    );
+  });
+
   it("reads optional flags only for exact value on", async () => {
     const on = await load({
       EMAIL_OPTIONAL: "on",

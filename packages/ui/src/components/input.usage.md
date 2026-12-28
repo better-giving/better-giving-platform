@@ -88,7 +88,7 @@ The affix is `aria-hidden` and not selectable, so a copied value has no sign in 
 `limit` puts a counter at the end of the message slot: the slot becomes one row, the message at the start taking the free width, the counter at the end, `text-xs` gray-11 with tabular figures, "612 of 1,500". A single-line field uses the same slot ("34 of 80"). It counts a controlled `value`, or what is typed into an uncontrolled field from its `defaultValue`; your `onChange` still runs. An uncontrolled count follows its form's `reset` (a reset button or `form.reset()`), back to the default value; a controlled one follows your `value`.
 
 - Near, from 90% of the limit: the counter takes `--warning-subtle-fg`. Nothing else changes.
-- Over: `--destructive-subtle-fg` at weight 600 and "1,512 of 1,500 · 12 over"; the control takes `aria-invalid="true"` and the destructive edge, and the message slot names the overage, "12 characters over the limit.", unless you pass an `error`, which wins. `over_message(over)` replaces the default line; `count_label(count, limit)` the counter's text.
+- Over: `--destructive-subtle-fg` at weight 600, "1,512 of 1,500"; the control takes `aria-invalid="true"` and the destructive edge, and the message slot names the overage, "12 characters over the limit.", unless you pass an `error`, which wins. `over_message(over)` replaces the default line; `count_label(count, limit)` the counter's text.
 - Soft by default: there is no `maxlength`, so a paste over the limit keeps every character and the reader decides what to cut. `hard` adds `maxlength={limit}` for a field whose store cannot take more.
 - The counter is `aria-hidden`. A `role="status"` region after the slot is mounted, empty, with the field, and speaks only when the count crosses a threshold, a second after the typing stops: "88 characters left" on reaching 90%, "12 characters over the limit" past the limit, "Within the limit" on coming back under it. It says nothing on mount and nothing for each keystroke. `limit_messages` (`{ near(left), over(over), within }`) replaces any of the three.
 
@@ -123,6 +123,41 @@ const [done, mark] = useDone();
 A second button sits after it in the same `action`, for example a `destructive-outline` Regenerate with a `RefreshCw` mark that opens a confirm. The done look of a `[data-done="true"]` button is the button's own.
 
 Pass the buttons as `action`; a row built by hand around a `Field` puts its error under the whole row. `.field-err` is `text-align: start`, so the message begins at the input's start edge whatever the direction of the page.
+
+## Side-by-side fields
+
+Put side-by-side fields in a `.field-grid` container (from the `tokens` item): one column under 40rem (640px), two columns from 40rem, with a 16px column gap and a 20px row gap. Override columns or gaps with utilities (`md:grid-cols-2`, `sm:grid-cols-3`, `gap-6`), and span a full-width field across columns with `classes="sm:col-span-2"` or `classes="col-span-full"`.
+
+Each `.field` child takes two subgridded rows, head (label and optional `sub`) and body (control and messages, or `.field-row`), with `row-gap: 0`, so a wrapping or omitted `sub` in one column never pushes its sibling's control out of line, while the parent's `row-gap` still separates stacked rows of fields. `Field`, `DateField`, `PasswordField`, `NativeSelect` (at the default `field` size) and `Select` emit `.field` with those two slots automatically.
+
+To place a custom control (such as a read-only `<output>`) beside a `Field` in `.field-grid`, wrap it in `<div className="field">` with two direct children: `<Label className="mbe-1">` (or `<div className="field-head">` holding the label and its subtitle) and the control (or `<div className="field-body">` holding the control and any messages). `align-items: start` keeps a bare control at its own height beside an invalid sibling.
+
+```tsx
+<div className="field-grid">
+  <Field
+    label="Gross amount"
+    name="gross"
+    prefix="$"
+    sub="Total received before bank or wire charges are deducted."
+  />
+  <Field
+    label="Processing fee"
+    name="fee"
+    prefix="$"
+    sub="Charged by the bank."
+  />
+  <div className="field">
+    <Label htmlFor="net" className="mbe-1">Net settled</Label>
+    <output id="net" className="field-input flex items-center-safe">$97.00</output>
+  </div>
+  <Field
+    label="Reference ID"
+    name="ref"
+    sub="Printed on the bank statement."
+    error={errors.ref}
+  />
+</div>
+```
 
 ## Accessibility
 

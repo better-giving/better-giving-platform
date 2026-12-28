@@ -64,7 +64,7 @@ export function Table({ classes = "", ...v }: Props) {
           const x = v.projection[p.value - 1];
           return (
             <TabPanel key={p.value} value={p.label}>
-              <div className="table-scroll">
+              <div className="table-scroll rounded-none border-0 bg-transparent">
                 <table className="table">
                   <thead>
                     <tr>

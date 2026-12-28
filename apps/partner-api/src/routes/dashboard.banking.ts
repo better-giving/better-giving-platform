@@ -45,6 +45,8 @@ export const loader = partner_route(
       methods: page.items.map(method_row),
       has_bank: !!bank,
       bank_pending: !bank && in_review,
+      bank_in_review: in_review,
+      by_hand: npo?.payout_method === "manual_wire",
       stripe,
       held:
         held &&

@@ -50,8 +50,9 @@ export type ChecklistWords = {
   score: string;
   /** the words after the ticked figure, given the number of items. */
   count: (total: number) => string;
-  /** each tier's headline and the line under it. */
-  verdict: Record<Tier, { headline: string; sub: string }>;
+  /** each tier's headline, and a line under it when the app has a fact to
+   *  add. */
+  verdict: Record<Tier, { headline: string; sub?: string }>;
   /** the tally while nothing is ticked: the flagged items to check. */
   to_check: (flag_total: number) => string;
   /** the tally while a flagged item is unticked. */
@@ -74,26 +75,14 @@ const items_word = (n: number) => `priority item${n === 1 ? "" : "s"}`;
  *  through `words`. */
 export const DEFAULT_WORDS: ChecklistWords = {
   flag: "Priority",
-  legend: "Items that matter most. If you can't check one, find out why.",
+  legend: "If you can't check one, find out why.",
   score: "Your score",
   count: (total) => `of ${total} checked`,
   verdict: {
-    empty: {
-      headline: "Start ticking boxes",
-      sub: "Your score updates as you go.",
-    },
-    gaps: {
-      headline: "Gaps to raise",
-      sub: "Some items are still unchecked. The flagged ones matter most.",
-    },
-    flags_clear: {
-      headline: "No red flags, with a few items left",
-      sub: "Every flagged item is checked. Finish the remaining items.",
-    },
-    done: {
-      headline: "Every item checked",
-      sub: "The whole list is complete.",
-    },
+    empty: { headline: "Start ticking boxes" },
+    gaps: { headline: "Gaps to raise" },
+    flags_clear: { headline: "No red flags, with a few items left" },
+    done: { headline: "Every item checked" },
   },
   to_check: (n) => `${n} ${items_word(n)} to check`,
   unchecked: (n) => `${n} ${items_word(n)} unchecked`,
@@ -176,12 +165,15 @@ const tones: Record<Tone, { icon: LucideIcon; vars: string }> = {
   },
 };
 
-// a linked row or section scrolls to just below the pinned header and the
-// status card: the header's height, the card's (--ds-checklist-status-h, which
-// the root measures and writes itself; before the first measure,
-// --_status-est, an estimate of its tallest state) and a 16px gap
-const linked =
-  "scroll-mbs-[calc(var(--ds-header-h,var(--ds-bar-h,0px))_+_var(--ds-checklist-status-h,var(--_status-est))_+_--spacing(4))]";
+// every tab stop, and a linked row or section, scrolls to just below the
+// pinned header and the status card: the header's height, the card's
+// (--ds-checklist-status-h, which the root measures and writes itself; before
+// the first measure, --_status-est, an estimate of its tallest state) and a
+// 16px gap, less the room the page already keeps for AppShell's phone bar
+// (--ds-scroll-pad). the stops take it from the root.
+const clear_of_card =
+  "[--_clear:calc(var(--ds-header-h,var(--ds-bar-h,0px))_+_var(--ds-checklist-status-h,var(--_status-est))_+_--spacing(4)_-_var(--ds-scroll-pad,0px))] [&_:is(a,button,input)]:scroll-mbs-(--_clear)";
+const linked = "scroll-mbs-(--_clear)";
 
 // a space that adds no width: the word break for text and accessible name,
 // while the badge's own 8px margin is the whole visible gap, in any font
@@ -263,7 +255,7 @@ export function ChecklistView({
     (confirming ? keep_ref : reset_ref).current?.focus();
   }, [confirming]);
 
-  // the card's real height, for a linked row's scroll margin: long words, a
+  // the card's real height, for the scroll margins: long words, a
   // wrapped tally badge or text zoom make it taller than the estimate
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -284,7 +276,7 @@ export function ChecklistView({
   return (
     <div
       ref={root}
-      className={`flex flex-col gap-4 text-gray-12 [--_status-est:--spacing(56)] [print-color-adjust:exact] sm:gap-5 sm:[--_status-est:--spacing(48)] ${classes}`}
+      className={`flex flex-col gap-4 text-gray-12 [--_status-est:--spacing(56)] [print-color-adjust:exact] sm:gap-5 sm:[--_status-est:--spacing(48)] ${clear_of_card} ${classes}`}
     >
       {flag_total > 0 && (
         // inline, so on a phone the sentence runs on after the badge
@@ -349,7 +341,9 @@ export function ChecklistView({
             <p className="font-display text-base font-bold">
               {words.verdict[tier].headline}
             </p>
-            <p className="text-sm">{words.verdict[tier].sub}</p>
+            {words.verdict[tier].sub && (
+              <p className="text-sm">{words.verdict[tier].sub}</p>
+            )}
           </div>
         </div>
       </Card>

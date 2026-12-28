@@ -18,7 +18,7 @@ import {
   is_reversed,
   settle_msgs,
 } from "@/donations";
-import { paypal_donor_update } from "@/donations/helpers";
+import { charged_amount, paypal_donor_update } from "@/donations/helpers";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { report_degraded, report_error, report_resp } from "@/errors/report";
 import { msg } from "@/queue";
@@ -2080,6 +2080,11 @@ export async function action({ request }: Route.ActionArgs) {
                 kind: "rebill",
                 order_id: don_id,
                 prior: don as IDonationSettled,
+                amount: charged_amount(
+                  don.amount,
+                  +sale_amount.total,
+                  don.currency
+                ),
                 settlement: sttl_record,
                 subs_id,
                 new_id: crypto.randomUUID(),

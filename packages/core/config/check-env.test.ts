@@ -325,7 +325,7 @@ describe("check_env", () => {
   // at runtime, so a build must pass without them while dev still refuses.
   describe("build vs serve", () => {
     // pinned literal: a key moved in or out of the optional set changes it
-    const SERVE_REQUIRED_COUNT = 58;
+    const SERVE_REQUIRED_COUNT = 61;
     const blank = (keys: readonly string[]) =>
       Object.fromEntries(keys.map((k) => [k, ""]));
 
@@ -625,6 +625,7 @@ describe("missing_keys", () => {
       "EMAIL_OPTIONAL",
       "HUBSPOT_OPTIONAL",
       "SLACK_OPTIONAL",
+      "STAFF_SUBJECT_PREFIX",
       "ANVIL_TEST_MODE",
       "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",

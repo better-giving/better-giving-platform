@@ -1,24 +1,23 @@
 import { ADDRESS, EIN, LEGAL_NAME } from "@better-giving/brand";
 import { flat_colors } from "@better-giving/brand/flat";
-import { Fragment } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 import { Text } from "react-email";
+import { Code } from "../components/code";
 import { Hr } from "../components/hr";
-import { KeyValue } from "../components/key-value";
 import { Link } from "../components/link";
 import { PublicLayout } from "../components/public-layout";
 import { APP_NAME, HELP } from "../constants";
-import { format_amount } from "../helpers";
+import { approx_usd, format_value } from "../helpers";
 import type { IAmount, IDonation, IDonor } from "../types";
 
 export interface IReceiptLine {
   name: string;
   amount: IAmount;
   /**
-   * `tip`: the donor's tip to Better Giving.
    * `fee`: the processing fee the donor chose to cover; labelled
    * "Covered processing fee", its `name` ignored
    */
-  kind: "beneficiary" | "tip" | "fee";
+  kind: "beneficiary" | "fee";
   /** this nonprofit's receipt message to the donor */
   msg?: string;
   /** the beneficiary's program the gift is for */
@@ -31,6 +30,9 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
+  /** is a gift's tip: leaves out the employer matching paragraph, since the
+   * donation page it links to shows only the gift */
+  is_tip?: boolean;
   /** is donation to a fund, which Better Giving grants among its members */
   is_fund?: boolean;
   /** is a gift of securities Better Giving sold; `amount` is the sale proceeds */
@@ -38,36 +40,127 @@ export interface IData extends Omit<IDonation, "program_name"> {
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
   tax_receipt_id?: string;
-  /** every part of the gift under this one receipt; `amount` is their total */
+  /** every part of what this receipt covers, `amount` their total. a gift's tip
+   * is never on the gift's receipt: it is a donation to Better Giving, with a
+   * receipt of its own */
   lines: IReceiptLine[];
 }
 
-const line_label = (l: IReceiptLine) => {
-  if (l.kind === "tip") return `${l.name} (tip)`;
-  if (l.kind === "fee") return "Covered processing fee";
-  return l.name;
-};
+interface IRow {
+  label: string;
+  value: ReactNode;
+  /** first of its group: the space above it is what sets the group apart */
+  opens?: boolean;
+  /** `total` is the one line that stands out, `reference` is there to look up */
+  kind?: "total" | "reference";
+}
 
-const subheading_style = { fontSize: 14, marginBottom: 0 };
+/** a fact as one line of text, not a `KeyValue`, by the owner's choice */
+function Row({ label, value, opens, kind }: IRow) {
+  return (
+    <Text
+      style={{
+        margin: opens ? "20px 0 2px" : "2px 0",
+        ...(kind && row_styles[kind]),
+      }}
+    >
+      <strong>{label}</strong>: {value}
+    </Text>
+  );
+}
+
+const row_styles = {
+  total: { fontSize: 18, lineHeight: "28px", fontWeight: 600 },
+  reference: {
+    fontSize: 12,
+    lineHeight: "20px",
+    color: flat_colors.gray_11,
+  },
+} satisfies Record<NonNullable<IRow["kind"]>, CSSProperties>;
+
+/** a non-usd amount's worth in dollars is gray, so it isn't read as the amount
+ * given */
+function Money(a: IAmount) {
+  return (
+    <>
+      {format_value(a)} {a.currency}
+      {a.currency !== "USD" && (
+        <>
+          {" "}
+          <span
+            style={{
+              fontSize: 14,
+              fontWeight: 400,
+              color: flat_colors.gray_11,
+              whiteSpace: "nowrap",
+            }}
+          >
+            ({approx_usd(a)})
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** as the nonprofit typed it, line breaks included */
+function Message({ children }: { children: string }) {
+  return (
+    <Text
+      style={{
+        marginTop: 4,
+        overflowWrap: "anywhere",
+        // for clients that don't know "anywhere"
+        wordBreak: "break-word",
+      }}
+    >
+      {children
+        .trim()
+        .split(/\r\n|\r|\n/)
+        .map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && <br />}
+            {line}
+          </Fragment>
+        ))}
+    </Text>
+  );
+}
 
 function Jsx(d: IData) {
   const beneficiaries = d.lines.filter((l) => l.kind === "beneficiary");
-  // tip before fee coverage, whatever order the lines arrive in
-  const extras = [
-    ...d.lines.filter((l) => l.kind === "tip"),
-    ...d.lines.filter((l) => l.kind === "fee"),
-  ];
   // a gift to Better Giving itself is kept, not granted on
   const n_grants = d.is_bg ? 0 : beneficiaries.length;
+  const about: IRow[] = beneficiaries.flatMap((l) => [
+    ...(n_grants > 0
+      ? [{ label: d.is_fund ? "Fund" : "Grant Beneficiary", value: l.name }]
+      : []),
+    ...(l.program ? [{ label: "Program", value: l.program }] : []),
+  ]);
+  about.push({
+    label: "Item",
+    value: d.bank_transfer
+      ? `Donation by ${d.bank_transfer}`
+      : "Online donation",
+  });
+  if (d.is_securities) {
+    about.push({
+      label: "Gift type",
+      value: "Securities (stock), sold — amount shown is the sale proceeds",
+    });
+  }
+  about.push({ label: "Transaction date", value: d.date });
   return (
     <PublicLayout type="donation">
       <Text>Hi {d.from.first_name}</Text>
       <Text>
         We want to express our deepest gratitude for your generous{" "}
         {d.is_recurring && "recurring "}donation
-        {d.is_bg ? "." : ` via ${APP_NAME} to ${d.to_name}.`} Your support for{" "}
-        {d.is_bg ? APP_NAME : "them"} plays a pivotal role in driving positive
-        change within our global community.
+        {d.is_bg
+          ? "."
+          : ` via ${APP_NAME} to ${d.to_name}${d.to_name.endsWith(".") ? "" : "."}`}{" "}
+        Your support for {d.is_bg ? APP_NAME : "them"} plays a pivotal role in
+        driving positive change within our global community.
       </Text>
       <Text>
         {d.tax_receipt_id && (
@@ -88,13 +181,15 @@ function Jsx(d: IData) {
         <Link href={`${d.base_url}/register`}>registration page</Link> so they
         can sign up and start to collect donations.
       </Text>
-      <Text>
-        Many employers match their employees' charitable donations, but the
-        match only happens if the employee files a short form with them. If
-        yours has a matching program, everything that form asks for — our legal
-        name, EIN and address, and this donation's details — is on your{" "}
-        <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
-      </Text>
+      {!d.is_tip && (
+        <Text>
+          Many employers match their employees' charitable donations, but the
+          match only happens if the employee files a short form with them. If
+          yours has a matching program, everything that form asks for — our
+          legal name, EIN and address, and this donation's details — is on your{" "}
+          <Link href={`${d.base_url}/donations/${d.id}`}>donation page</Link>.
+        </Text>
+      )}
       <Text>
         Thank you once again for your incredible support. We look forward to
         continuing this journey of giving with you.
@@ -119,7 +214,7 @@ function Jsx(d: IData) {
               <h2 style={{ fontSize: 14, marginBottom: 0 }}>
                 A message from {l.name}
               </h2>
-              <Text style={{ marginTop: 4 }}>{l.msg}</Text>
+              <Message>{l.msg}</Message>
             </Fragment>
           )
       )}
@@ -128,67 +223,61 @@ function Jsx(d: IData) {
       <h2 style={{ fontSize: 16, marginTop: 20 }}>
         {d.tax_receipt_id ? "Your Tax Receipt" : "Your donation summary"}
       </h2>
-      <KeyValue label="Non-profit Organization" value={APP_NAME} />
-      <KeyValue label="Full name" value={d.from.full_name} />
-      {d.from.address && <KeyValue label="Address" value={d.from.address} />}
-      <KeyValue
-        label="Item"
-        value={
-          d.bank_transfer ? `Donation by ${d.bank_transfer}` : "Online donation"
-        }
+      {/* who */}
+      <Row label="Issued by" value={APP_NAME} />
+      <Row label="Donor" value={d.from.full_name} />
+      {d.from.address && <Row label="Donor address" value={d.from.address} />}
+
+      {/* what, and when */}
+      {about.map((r, i) => (
+        <Row key={i} opens={i === 0} {...r} />
+      ))}
+
+      {/* how much: one amount is its own total */}
+      {d.lines.length > 1 && (
+        <>
+          {d.lines.map((l, i) => (
+            <Row
+              key={i}
+              opens={i === 0}
+              label={
+                l.kind === "fee"
+                  ? "Covered processing fee"
+                  : beneficiaries.length > 1
+                    ? l.name
+                    : "Donation"
+              }
+              value={<Money {...l.amount} />}
+            />
+          ))}
+          <Hr style={{ margin: "4px 0" }} />
+        </>
+      )}
+      <Row
+        opens={d.lines.length === 1}
+        kind="total"
+        label="Total"
+        value={<Money {...d.amount} />}
       />
-      {n_grants > 0 && (
-        <h3 style={subheading_style}>
-          {d.is_fund
-            ? "Fund"
-            : n_grants === 1
-              ? "Grant Beneficiary"
-              : "Grant Beneficiaries"}
-        </h3>
-      )}
-      {beneficiaries.map((l, i) => (
-        <Fragment key={`${l.kind}-${i}`}>
-          <KeyValue label={line_label(l)} value={format_amount(l.amount)} />
-          {l.program && (
-            <Text
-              style={{
-                margin: "2px 0",
-                fontSize: 12,
-                color: flat_colors.gray_11,
-              }}
-            >
-              Program: {l.program}
-            </Text>
-          )}
-        </Fragment>
-      ))}
-      <Hr />
-      {/* a sibling of the beneficiaries heading, so the rows below leave its outline scope */}
-      <h3 style={subheading_style}>Payment</h3>
-      {d.is_securities && (
-        <KeyValue
-          label="Gift type"
-          value="Securities (stock), sold — amount shown is the sale proceeds"
-        />
-      )}
-      {extras.map((l, i) => (
-        <KeyValue
-          key={`${l.kind}-${i}`}
-          label={line_label(l)}
-          value={format_amount(l.amount)}
-        />
-      ))}
-      {extras.length > 0 && <Hr />}
-      <KeyValue label="Total" value={format_amount(d.amount)} />
+
       {d.tax_receipt_id && (
-        <KeyValue label="Receipt ID" value={d.tax_receipt_id} />
+        <Row
+          opens
+          kind="reference"
+          label="Receipt ID"
+          value={<Code>{d.tax_receipt_id}</Code>}
+        />
       )}
-      <KeyValue label="Transaction ID" value={d.id} />
-      <KeyValue label="Transaction date" value={d.date} />
+      <Row
+        opens={!d.tax_receipt_id}
+        kind="reference"
+        label="Transaction ID"
+        value={<Code>{d.id}</Code>}
+      />
 
       <Text
         style={{
-          marginTop: 10,
+          marginTop: 20,
           fontSize: 12,
           color: flat_colors.gray_11,
           lineHeight: 1.4,

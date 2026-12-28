@@ -1,7 +1,7 @@
 import { type IToken, is_custom, tokens_map } from "@better-giving/crypto";
 import { eq } from "drizzle-orm";
 import { report_error } from "@/errors/report";
-import { NowpaymentsError, NowpaymentsNotPayableError } from "@/nowpayments";
+import { is_coin_refusal, NowpaymentsError } from "@/nowpayments";
 import { donation_quote } from "@/nowpayments/min";
 import { deposit_addr, is_deposit_chain } from "$/deposit-addr";
 import { manual_intent_notice, to_row } from "$/donation-intents/crypto";
@@ -98,12 +98,8 @@ async function np_refusal(
       provider_error(502, "The crypto processor refused this request.")
     );
   }
-  const not_payable =
-    err instanceof NowpaymentsNotPayableError ||
-    (err instanceof NowpaymentsError &&
-      (err.http_status === 400 || err.http_status === 404));
   return refused(
-    not_payable
+    is_coin_refusal(err)
       ? problem("coin_not_accepted", {
           detail: `${t.code} can't be paid right now.`,
         })

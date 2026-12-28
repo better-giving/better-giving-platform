@@ -1,23 +1,28 @@
 import { type IToken, tokens_list } from "@better-giving/crypto";
 import Fuse from "fuse.js";
 import { resp } from "@/helpers/https";
+import { open_coins } from "$/open-coins";
+import { db } from "$/pg/db";
 import { public_api_route, read_only } from "$/public-api";
 import type { Route } from "./+types/api.tokens._index";
 
 const tokens_fuse = new Fuse<IToken>(tokens_list, {
   keys: ["name", "code", "network", "symbol"],
 });
-const subset = tokens_list.slice(0, 10);
+const LIMIT = 10;
 
-const cache = "public, max-age=3600, s-maxage=3600";
+/** ten minutes: how far this answer can run behind the saved open coins */
+const cache = "public, max-age=600, s-maxage=600";
 
 export const loader = public_api_route(async ({ url }: Route.LoaderArgs) => {
   const q = url.searchParams.get("q") || "";
 
-  if (!q) return resp.json(subset, 200, { "cache-control": cache });
-  const filtered = tokens_fuse.search(q, { limit: 10 }).map((x) => x.item);
+  const matches = q ? tokens_fuse.search(q).map((x) => x.item) : tokens_list;
+  const is_open = await open_coins(db);
 
-  return resp.json(filtered, 200, { "cache-control": cache });
+  return resp.json(matches.filter(is_open).slice(0, LIMIT), 200, {
+    "cache-control": cache,
+  });
 });
 
 export const action = read_only;

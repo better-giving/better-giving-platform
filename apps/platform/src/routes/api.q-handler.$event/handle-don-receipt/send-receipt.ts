@@ -2,9 +2,11 @@ import { donation_receipt, type IDonor } from "emails";
 import type { IDonation } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
 import { send_email_or_throw } from "$/email";
-import { build_receipt } from "$/receipt";
+import { build_receipts } from "$/receipt";
+import { to_donor } from "$/staff-mail";
 
-export const send_receipt = async (d: IDonation) => {
+/** mails the gift's receipt, then its tip's when it has one */
+export const send_receipts = async (d: IDonation) => {
   const donor: IDonor = {
     // bank gifts often come from organizations, whose first word is no greeting
     first_name:
@@ -21,9 +23,12 @@ export const send_receipt = async (d: IDonation) => {
       .filter(Boolean)
       .join(", "),
   };
-  const x = await build_receipt(d, donor);
-
-  const { node, subject } = donation_receipt.template(x);
-  const res = await send_email_or_throw({ node, subject, to: [d.from_email] });
-  console.info("sent receipt:", res.id, x);
+  for (const x of await build_receipts(d, donor)) {
+    const { node, subject } = donation_receipt.template(x);
+    const res = await send_email_or_throw({
+      node,
+      ...to_donor(d.from_email, subject),
+    });
+    console.info("sent receipt:", res.id, x);
+  }
 };

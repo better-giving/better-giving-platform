@@ -114,7 +114,7 @@ export function Panel({
 
         <p className="text-sm text-gray-11">
           For non-USD transfers, contact{" "}
-          <a href={`mailto:${EMAILS.hi}`} className="link underline">
+          <a href={`mailto:${EMAILS.hi}`} className="link">
             {EMAILS.hi}
           </a>{" "}
           for specific instructions.

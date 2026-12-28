@@ -281,7 +281,7 @@ function BankConfirm({
                       onClick={() =>
                         on_edit_step("bank", { focus_reference: true })
                       }
-                      className="link underline underline-offset-2 text-xs font-semibold mt-1.5 cursor-pointer"
+                      className="link text-xs font-semibold mt-1.5 cursor-pointer"
                     >
                       Edit bank transfer reference
                     </button>

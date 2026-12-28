@@ -272,32 +272,64 @@ describe("Crypto form: price estimate after a token pick", () => {
     await expect.element(screen.getByText("~$10")).toBeVisible();
   });
 
-  test("a failed estimate clears the pick, and picking the same token again retries", async () => {
+  test.each([
+    ["answered 500", () => new HttpResponse(null, { status: 500 })],
+    ["never answered", () => HttpResponse.error()],
+  ])(
+    "an estimate that %s clears the pick, and picking the same token again retries",
+    async (_, reply) => {
+      don_mock.value = live_init();
+      const failed_msg =
+        "Couldn't get a price for this token. Pick it again or choose another.";
+      hold_estimate(reply);
+
+      const screen = await render(<Form type="crypto" step="form" />);
+      await pick_btc(screen);
+      await screen.getByPlaceholder(/enter amount/i).fill("5");
+      expect(screen.getByText(failed_msg).query()).toBeNull();
+
+      release_estimate();
+
+      await expect.element(screen.getByText(failed_msg)).toBeVisible();
+      await expect.element(screen.getByRole("combobox")).toHaveValue("");
+      await expect
+        .element(screen.getByPlaceholder(/enter amount/i))
+        .toHaveValue("5");
+      expect(screen.getByText("~$").query()).toBeNull();
+
+      hold_estimate(estimate_ok);
+      await pick_btc(screen);
+      await expect
+        .element(screen.getByText(failed_msg))
+        .not.toBeInTheDocument();
+      release_estimate();
+
+      await expect.element(screen.getByRole("combobox")).toHaveValue("BTC");
+      await expect.element(screen.getByText("~$10")).toBeVisible();
+    }
+  );
+
+  test("a coin that can't be given now says so and clears the pick", async () => {
     don_mock.value = live_init();
-    const failed_msg =
-      "Couldn't get a price for this token. Pick it again or choose another.";
-    hold_estimate(() => new HttpResponse(null, { status: 500 }));
+    mswWorker.use(
+      http.get(estimate_url, () =>
+        HttpResponse.json(
+          { error: { code: "coin_not_accepted", message: "" } },
+          { status: 422 }
+        )
+      )
+    );
 
     const screen = await render(<Form type="crypto" step="form" />);
     await pick_btc(screen);
-    await screen.getByPlaceholder(/enter amount/i).fill("5");
-    expect(screen.getByText(failed_msg).query()).toBeNull();
 
-    release_estimate();
-
-    await expect.element(screen.getByText(failed_msg)).toBeVisible();
-    await expect.element(screen.getByRole("combobox")).toHaveValue("");
     await expect
-      .element(screen.getByPlaceholder(/enter amount/i))
-      .toHaveValue("5");
-    expect(screen.getByText("~$").query()).toBeNull();
-
-    hold_estimate(estimate_ok);
-    await pick_btc(screen);
-    await expect.element(screen.getByText(failed_msg)).not.toBeInTheDocument();
-    release_estimate();
-
-    await expect.element(screen.getByRole("combobox")).toHaveValue("BTC");
-    await expect.element(screen.getByText("~$10")).toBeVisible();
+      .element(
+        screen.getByText(
+          "This token isn't available right now. Choose another."
+        )
+      )
+      .toBeVisible();
+    await expect.element(screen.getByRole("combobox")).toHaveValue("");
   });
 });

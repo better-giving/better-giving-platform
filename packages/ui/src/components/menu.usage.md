@@ -1,6 +1,6 @@
 # menu
 
-Registry item `menu` (files: `components/menu.tsx`, `helpers/theme-host.ts`). Needs the `tokens` item, the `tooltip` item (for the shared popup motion in `components/popup.ts`), `react`, `react-router` and `@ark-ui/react`.
+Registry item `menu` (files: `components/menu.tsx`, `helpers/held-anchor.ts`, `helpers/theme-host.ts`). Needs the `tokens` item, the `tooltip` item (for the shared popup motion in `components/popup.ts`), `react`, `react-router` and `@ark-ui/react`.
 
 A dropdown of actions: a row's "more", an account button's menu, and a list of checkbox rows ticked one after another (a column filter's values). Not a select (that picks one value in a form) and not navigation (a `nav-list` is).
 
@@ -49,6 +49,8 @@ A dropdown of actions: a row's "more", an account button's menu, and a list of c
 - `trigger` (required): one element that opens the menu and spreads the props it is given onto its `<button>`: a `BareIconButton` (the row's 16px "more", from the `bare-icon-button` item), a `Button`, an `Avatar as="button"`. It gets `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, so a bare icon button or a button draws its held-open look while the menu shows. Name a trigger that repeats per row after its row: "More actions for <name>". The panel is named by the trigger, unless `label` names it.
 - `children`: `MenuItem`, `MenuCheckboxItem`, `MenuGroup`, `MenuScroller`, `MenuSeparator`, `MenuHeader`.
 - `placement`: `"bottom-end" | "bottom-start" | "top-start" | "top-end"`, default `"bottom-end"`: under a row's trigger, its end on the trigger's end. `top-start` opens above a sidebar's account button. The panel sits 4px from the trigger and flips or shifts to stay in the viewport.
+- `hold_place`: default `false`. The open panel stays where it opened while the page around its trigger changes, for a list whose ticks move the trigger (a column filter's). It follows the reader's scroll, and goes back to its trigger when the window changes size and each time it opens.
+- `anchor`: a ref to an element whose two side edges the panel takes, 4px under it, in place of the trigger's: a row of actions on a phone, whose menu runs as wide as the row (`page-header`). The panel is exactly that wide, so a long label wraps in it. If the anchor is set or cleared while the menu is open, the panel moves to match. Without it the panel is as wide as its rows, between 12rem and 20rem.
 - `open` and `onOpenChange(open)`: controlled. Without them the menu keeps its own state.
 - `close_on_select`: default `true`, the menu closes after a row is chosen. `false` keeps it open, for a list of `MenuCheckboxItem`s ticked one after another; Escape, Tab and a click outside still close it.
 - `label`: the panel's name in place of the trigger's, for a trigger named for its value: a button named "Greenfield Food Bank, switch organization" opens a panel named "Switch organization".

@@ -2,6 +2,10 @@ import type { ReactNode, Ref } from "react";
 
 interface IFormNotice {
   classes?: string;
+  id?: string;
+  /** it sits on a `--panel` surface, whose color is the notice's own: takes the
+   *  page's fill instead */
+  on_panel?: boolean;
   /** the form focuses this when the notice appears, so it is announced and in view */
   ref?: Ref<HTMLDivElement>;
   children: ReactNode;
@@ -9,13 +13,20 @@ interface IFormNotice {
 
 /** a form-level refusal no field owns. nothing typed was wrong, so it takes the
  * muted surface rather than the destructive one. */
-export function FormNotice({ classes = "", ref, children }: IFormNotice) {
+export function FormNotice({
+  classes = "",
+  id,
+  on_panel = false,
+  ref,
+  children,
+}: IFormNotice) {
   return (
     <div
+      id={id}
       ref={ref}
       role="alert"
       tabIndex={-1}
-      className={`${classes} grid gap-2.5 bg-gray-3 rounded p-4 text-sm/relaxed focus-visible:outline-2 focus-visible:outline-offset-2`}
+      className={`${classes} grid gap-2.5 ${on_panel ? "bg-background" : "bg-gray-3"} rounded p-4 text-sm/relaxed focus-visible:outline-2 focus-visible:outline-offset-2`}
     >
       {children}
     </div>

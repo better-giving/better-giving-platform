@@ -233,7 +233,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
           Already have an account?
           <Link
             to={login_url(to)}
-            className="link aria-disabled:text-gray-11 font-medium underline"
+            className="link aria-disabled:text-gray-11 font-medium"
             aria-disabled={is_submitting}
           >
             Login

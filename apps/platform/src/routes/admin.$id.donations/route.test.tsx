@@ -1,0 +1,170 @@
+import { eq } from "drizzle-orm";
+import { http } from "msw";
+import { createRoutesStub, RouterContextProvider } from "react-router";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { render } from "vitest-browser-react";
+import type { TestDb } from "$/pg/test-utils/pglite";
+
+const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
+
+vi.mock("$/pg/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_, prop) {
+        const real = test_db.current?.db;
+        if (!real) throw new Error("test_db not initialized");
+        return (real as any)[prop];
+      },
+    }
+  ),
+}));
+vi.mock("#/.server/auth", async () =>
+  (await import("$/auth/test-utils")).make_auth_mock({ middleware: true })
+);
+vi.mock("remix-client-cache", () => ({
+  CacheRoute: (Component: any) => Component,
+  createClientLoaderCache: () => undefined,
+}));
+
+import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
+import { mswWorker } from "#/setup-tests-browser";
+import { seed_npo } from "$/__tests__/fixtures/funds";
+import { admin_ctx } from "$/auth/test-utils";
+import { dists } from "$/pg/schema/dist";
+import { donation_donors, donations } from "$/pg/schema/donation";
+import { forms } from "$/pg/schema/form";
+import { create_test_db } from "$/pg/test-utils/pglite";
+import { loader as export_loader } from "../admin.$id.donations_.export";
+import DonationsPage, { loader } from "./route";
+
+beforeAll(async () => {
+  test_db.current = await create_test_db();
+}, 30_000);
+
+afterAll(async () => {
+  await test_db.current?.client.close();
+});
+
+test("Export CSV saves every gift, not only the ones the table has loaded", async () => {
+  const db = test_db.current!.db;
+  const npo = (await seed_npo(db, { registration_number: "EIN-EXPORT" }))!;
+  const nums = Array.from({ length: 12 }, (_, i) => i + 1);
+  await db.insert(donations).values(
+    nums.map((i) => ({
+      id: `don-${i}`,
+      upusd: 1,
+      status: "settled" as const,
+      amount_base: 10,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    }))
+  );
+  await db.insert(donation_donors).values(
+    nums.map((i) => ({
+      donation_id: `don-${i}`,
+      email: `donor${i}@test.com`,
+    }))
+  );
+  await db.insert(dists).values(
+    nums.map((i) => ({
+      id: `dist-${i}`,
+      donation_id: `don-${i}`,
+      to_id: npo.id,
+      status: "settled" as const,
+      date_created: new Date(Date.UTC(2026, 0, i)).toISOString(),
+      amount: 10,
+      amount_usd: 10,
+      amount_denom: "USD",
+      net: 9,
+    }))
+  );
+  // the newest gift fills every column, no two alike
+  await db.insert(forms).values({
+    id: "form-1",
+    owner_npo_id: npo.id,
+    name: "Spring form",
+    tag: "spring",
+  });
+  await db
+    .update(donations)
+    .set({
+      source: "bg-widget",
+      form_id: "form-1",
+      program_id: "prog-1",
+      program_name: "Clean water",
+    })
+    .where(eq(donations.id, "don-12"));
+  await db
+    .update(donation_donors)
+    .set({
+      name: "Ana Cruz",
+      company_name: "Cruz Bakery",
+      addr: {
+        street: "1 Main St",
+        city: "Austin",
+        state: "TX",
+        zip_code: "78701",
+        country: "United States",
+      },
+    })
+    .where(eq(donation_donors.donation_id, "don-12"));
+  await db
+    .update(dists)
+    .set({ amount: 20, amount_usd: 25, amount_denom: "GBP", net: 24 })
+    .where(eq(dists.id, "dist-12"));
+  mswWorker.use(
+    http.get("*/admin/:id/donations/export", ({ request, params }) => {
+      const context = new RouterContextProvider();
+      context.set(admin_ctx, Number(params.id));
+      return export_loader({ context, url: new URL(request.url) } as any);
+    })
+  );
+  const files = catch_downloads();
+
+  const Stub = createRoutesStub([
+    {
+      path: "/admin/:id/donations",
+      Component: DonationsPage,
+      loader: loader as any,
+      middleware: [
+        async ({ context }, next) => {
+          context.set(admin_ctx, npo.id);
+          return next();
+        },
+      ],
+    },
+  ]);
+  const screen = await render(
+    <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
+  );
+  // the table opens on 10 gifts, so the oldest two are off it
+  await expect.element(screen.getByText("donor3@test.com")).toBeVisible();
+  expect(screen.getByText("donor2@test.com").query()).toBeNull();
+
+  await screen.getByRole("button", { name: "Export CSV" }).click();
+
+  await vi.waitFor(() => expect(files).toHaveLength(1));
+  expect(files[0].name).toBe("received_donations.csv");
+  const { header, rows, ids } = csv_of(files[0]);
+  expect(header).toBe(
+    "id,date,currency,amount,usd_value,net_usd,program,payment method,frequency,donation origin,form id,form tag,donor name,donor company,donor email,street,city,state,zip code,country"
+  );
+  expect(rows[0]).toBe(
+    "dist-12,2026-01-12T00:00:00.000Z,GBP,20,25,24,Clean water,Card,one-time,Donation Form,form-1,spring,Ana Cruz,Cruz Bakery,donor12@test.com,1 Main St,Austin,TX,78701,United States"
+  );
+  expect(ids).toEqual(nums.map((i) => `dist-${i}`).reverse());
+
+  // the rest of the table follows its first page, each gift once
+  await screen.getByRole("button", { name: /view more/i }).click();
+  await expect.element(screen.getByText("donor2@test.com")).toBeVisible();
+  for (const i of nums) {
+    expect(
+      screen.getByText(`donor${i}@test.com`, { exact: true }).elements()
+    ).toHaveLength(1);
+  }
+});

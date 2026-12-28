@@ -31,13 +31,14 @@ export const items: Item[] = [
     icon: <ZapIcon className="text-primary-fg pictogram-sm" />,
   },
   {
-    title: "Bulletproof Security & Compliance",
+    title: "Security & Compliance",
     description: (
       <>
-        Card data is handled by Stripe (PCI SAQ A). <SavingsCoverage />
+        Card data is handled by Stripe, a PCI DSS Level 1 processor.{" "}
+        <SavingsCoverage />
       </>
     ),
-    result: "Result: Sleep easy knowing everything's secure.",
+    result: "Result: Full card numbers never reach our servers.",
     icon: <Shield className="text-primary-fg pictogram-sm" />,
   },
   {

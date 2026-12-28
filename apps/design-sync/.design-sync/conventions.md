@@ -55,11 +55,11 @@ than a fourth size — it squares the control on whichever tier it accompanies. 
 (`btn-lg md:btn-md`).
 
 A **text link**, a run of text that navigates rather than a button-shaped one, is `.link`. It
-carries the ink, the hover ink and the focus ring and nothing else, so size, weight and spacing stay
-yours. Never hand-spell one (`text-primary hover:underline`): the hover is a colour shift in every
-context and never an underline. Two things are not this: a link that paints a surface of its own (a
-menu row, a tile, a tab), and a link on a `.surface-primary` band, which keeps the contrast ink it
-inherits.
+carries the ink, the hover ink, an underline on hover and keyboard focus only, and the focus ring,
+and nothing else, so size, weight and spacing stay yours. Never hand-spell one
+(`text-primary hover:underline`), and never write an `underline` beside `.link`. Two things are not
+this: a link that paints a surface of its own (a menu row, a tile, a tab), and a link on a
+`.surface-primary` band, which keeps the contrast ink it inherits.
 
 The other real class names, for when you compose a control by hand rather than using a component:
 `.field-input`, `.field-input-container`, `.field-err`, `.label`, `.label-floating`,
@@ -251,7 +251,8 @@ Two scrollers, both classes:
 
 - `table-scroll` — the wrapper a wide table sits in. Goes on the element **around** the `<table>`,
   never on the table. A table's columns are the data and cannot reflow, so past a narrow viewport it
-  scrolls sideways instead of pushing the whole page wider.
+  scrolls sideways instead of pushing the whole page wider. A data table is its own card: it brings
+  its fill, edge and corner, and drops them only inside a dialog, so never put one in a `card`.
 - `scrollbars` — the thin, themed scrollbar skin for anything else that scrolls: a popup list, a
   code block, a drawer. `table-scroll` already includes it.
 

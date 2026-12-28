@@ -2,6 +2,7 @@ import { BareIconButton, Modal } from "@better-giving/ui";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { href, useLocation } from "react-router";
+import { is_donation_page } from "#/donation-pages";
 import {
   mount_hubspot_newsletter_form,
   watch_recaptcha_challenge,
@@ -56,14 +57,18 @@ export function NewsletterForm() {
   useEffect(() => {
     if (!mount_form || !slot) return;
 
-    return mount_hubspot_newsletter_form(slot, {
-      on_ready: () => set_phase("ready"),
-      on_submitting: () => set_phase("submitting"),
-      on_submitted: () => set_phase("confirmed"),
-      on_validation_failed: () => set_phase("ready"),
-      on_failed: () => set_phase("failed"),
-      on_blocked: () => set_phase("blocked"),
-    });
+    return mount_hubspot_newsletter_form(
+      slot,
+      {
+        on_ready: () => set_phase("ready"),
+        on_submitting: () => set_phase("submitting"),
+        on_submitted: () => set_phase("confirmed"),
+        on_validation_failed: () => set_phase("ready"),
+        on_failed: () => set_phase("failed"),
+        on_blocked: () => set_phase("blocked"),
+      },
+      { untracked: is_donation_page(opened_path.current) }
+    );
   }, [mount_form, slot]);
 
   const open_modal = () => {
@@ -237,7 +242,7 @@ export function NewsletterForm() {
                     href={href("/privacy-policy")}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="link font-medium underline underline-offset-2"
+                    className="link font-medium"
                   >
                     Privacy Policy
                   </a>

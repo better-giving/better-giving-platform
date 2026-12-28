@@ -36,6 +36,8 @@ const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
+const { NowpaymentsError, NowpaymentsNotPayableError } =
+  await import("@/nowpayments");
 const partner = await import("./tokens.$code.estimate");
 
 type Db = Parameters<typeof mint_key>[0];
@@ -149,6 +151,27 @@ describe("GET /api/partner/v1/tokens/:code/estimate", () => {
     }
     expect(np.min_amount).not.toHaveBeenCalled();
     expect(coingecko).not.toHaveBeenCalled();
+  });
+
+  test("answers a coin nowpayments won't take now with coin_not_accepted, and reports it", async () => {
+    const { key } = await seed_key();
+    np.estimate.mockResolvedValue({ usdpu: 0.1 });
+
+    for (const refusal of [
+      new NowpaymentsError(400, "Currency DOGE is not convertable", "/x"),
+      new NowpaymentsNotPayableError("no quote"),
+    ]) {
+      np.min_amount.mockRejectedValueOnce(refusal);
+      const res = await get("DOGE", key);
+
+      expect(res.status).toBe(422);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect((await res.json()).code).toBe("coin_not_accepted");
+      expect(report_error).toHaveBeenLastCalledWith(
+        refusal,
+        expect.objectContaining({ currency: "DOGE" })
+      );
+    }
   });
 
   test("answers a failed price provider with a reported 500", async () => {

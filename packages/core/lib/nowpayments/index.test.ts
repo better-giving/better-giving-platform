@@ -88,6 +88,23 @@ describe("nowpayments client", () => {
     }
   );
 
+  // Get available currencies, 200, cut short.
+  it("the documented currency list is its codes", async () => {
+    fetch_mock().mockResolvedValueOnce(
+      Response.json({ currencies: ["btg", "eth", "xmr"] })
+    );
+    expect(await client.currencies()).toEqual(["btg", "eth", "xmr"]);
+  });
+
+  it.each([
+    ["no list", { message: "ok" }],
+    // what the same endpoint answers with `fixed_rate=true`
+    ["entries that aren't codes", { currencies: [{ currency: "eth" }] }],
+  ])("a currency answer with %s is an error", async (_, body) => {
+    fetch_mock().mockResolvedValueOnce(Response.json(body));
+    await expect(client.currencies()).rejects.toThrow("not a list of codes");
+  });
+
   it("asks for the minimum to the account's payout coin, usdc on base", async () => {
     const fetch = fetch_mock().mockResolvedValueOnce(Response.json(min_amount));
     await client.min_amount("eth");

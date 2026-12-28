@@ -293,6 +293,46 @@ describe("GET /dashboard", () => {
     expect(r.body.hold).toEqual({ kind: "returned" });
   });
 
+  test.each([
+    [
+      "a default and one under review",
+      ["default", "under-review"],
+      false,
+      true,
+    ],
+    ["one under review and no default", ["under-review"], true, true],
+    ["a default and none under review", ["default"], false, false],
+  ] as const)(
+    "%s: what the bank flags say",
+    async (_, statuses, bank_pending, bank_in_review) => {
+      const id = await hosted();
+      await db()
+        .insert(banking_apps)
+        .values(
+          statuses.map((status, i) => ({
+            id: `${301 + i}`,
+            npo_id: id,
+            status,
+          }))
+        );
+
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+      expect(r.body).toMatchObject({ bank_pending, bank_in_review });
+    }
+  );
+
+  test.each([
+    ["manual_wire", true],
+    ["wise", false],
+  ] as const)("paid by %s: by_hand is %s", async (payout_method, by_hand) => {
+    const id = await hosted({ payout_method });
+
+    const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+    expect(r.body.by_hand).toBe(by_hand);
+  });
+
   test("a member without money access gets 403 and no figures", async () => {
     const npo = (await seed_npo(db(), { cash: 99 }))!;
     await seed_hosted_member(db(), npo.id, {

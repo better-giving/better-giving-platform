@@ -12,7 +12,7 @@ export function CoverageLink({
   return (
     <Link
       to={{ pathname: href("/security-policy"), hash: "savings" }}
-      className="link underline"
+      className="link"
     >
       {children}
     </Link>

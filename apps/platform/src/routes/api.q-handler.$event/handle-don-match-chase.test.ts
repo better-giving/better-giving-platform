@@ -7,6 +7,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import type { IDonMatchChasePayload } from "@/queue";
 import {
   donation_donors,
@@ -155,7 +156,21 @@ describe("handle_don_match_chase — first delivery", () => {
     expect(rows[0]!.chased_at).not.toBeNull();
 
     expect(send_email).toHaveBeenCalledTimes(1);
-    expect(send_email.mock.calls[0]![0].to).toEqual(["donor@test.com"]);
+    expect(send_email.mock.calls[0]![0]).toMatchObject({
+      to: ["donor@test.com"],
+      subject: "A reminder: your matching-gift details",
+    });
+  });
+
+  test("staff get the reminder when the donor's address never came", async () => {
+    const { payload } = await seed({ email: PLACEHOLDER_EMAIL });
+
+    await handle_don_match_chase(payload);
+
+    expect(send_email.mock.calls[0]![0]).toMatchObject({
+      to: ["inbox@staff.test"],
+      subject: "[Test] A reminder: your matching-gift details",
+    });
   });
 
   test("echoes the employer the donor named, and the same donation figures", async () => {

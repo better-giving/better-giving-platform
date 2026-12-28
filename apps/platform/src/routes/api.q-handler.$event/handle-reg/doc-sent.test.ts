@@ -32,19 +32,23 @@ beforeEach(() => {
 });
 
 test.each([
-  ["w9", "Your W-9 is ready to sign"],
-  ["fsa", "Your fiscal sponsorship agreement is ready to sign"],
+  ["w9", "Your W-9 is ready to sign", "Grants can count as taxable income."],
+  [
+    "fsa",
+    "Your fiscal sponsorship agreement is ready to sign",
+    "This makes Better Giving your sponsor.",
+  ],
 ] as const)(
-  "sending the %s mails its link to the applicant",
-  async (doc, s) => {
+  "sending the %s mails the applicant its link and why it is asked for",
+  async (doc, s, reason) => {
     on_row({});
     await handle_reg_doc_sent({ id: "reg-1", doc, sent_at: SENT });
 
     const { node, subject, to } = send_email_or_throw.mock.calls[0]![0];
     expect({ subject, to }).toEqual({ subject: s, to: ["ada@test.com"] });
-    expect(await render(node, { plainText: true })).toContain(
-      "http://x/register/reg-1/sign"
-    );
+    const text = await render(node, { plainText: true });
+    expect(text).toContain("http://x/register/reg-1/sign");
+    expect(text).toContain(reason);
   }
 );
 

@@ -41,8 +41,8 @@ export {
   EmptyRow,
   EmptyState,
 } from "../../../packages/ui/src/components/empty-state";
-export { ExtLink } from "../../../packages/ui/src/components/ext-link";
-export { FileDropzone } from "../../../packages/ui/src/components/file-dropzone/file-dropzone";
+export { ExtLink } from "../../../packages/ui/src/components/new-tab-link";
+export { FileDropzone } from "../../../packages/ui/src/components/file-dropzone";
 // where a form or a dialog ends: the submit and whatever sits beside it.
 // cancel first, and the row stacks full-width on a phone.
 export { Actions } from "../../../packages/ui/src/components/form/actions";

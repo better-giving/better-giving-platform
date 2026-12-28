@@ -32,7 +32,8 @@ export const CONNECTOR_ACTIONS = [
  * no route for: Platform's `invalid` (`unserved.ts`) points a classic
  * nonprofit at the block actions. `record_donation` is not here: its path is
  * a Platform route whose POST is `unknown_action`, which a classic nonprofit
- * gets */
+ * gets. The connector reads the `/content/catalog` answers to tell the two
+ * kinds apart: tell its owner before changing them */
 export const HOSTED_SITE_PATHS: readonly RegExp[] = [
   /^\/connector\/v1\/campaigns\/[^/]+\/content\/?$/i,
   /^\/connector\/v1\/donation-page\/content\/?$/i,

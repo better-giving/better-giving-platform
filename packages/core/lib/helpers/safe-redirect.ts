@@ -3,9 +3,8 @@ const SELF = "http://self.invalid";
  * would make `redirect()`'s Headers throw — a 500 */
 const NOT_PRINTABLE_ASCII = /[^\x20-\x7e]/;
 
-/** `raw` when it stays on this origin, else `fallback`. judged decoded once,
- * because magic-link verify decodes its `callbackURL` again, which must not
- * turn `/%2Fevil` into `//evil`. */
+/** `raw` when it stays on this origin, else `fallback`. judged decoded once, so
+ * a reader that decodes it again cannot turn `/%2Fevil` into `//evil`. */
 export function safe_redirect<F extends string | null>(
   raw: string | null | undefined,
   fallback: F

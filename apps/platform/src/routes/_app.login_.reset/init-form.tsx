@@ -78,7 +78,7 @@ export function InitForm(props: Props) {
 
       <Link
         to={login_url(props.to)}
-        className="mt-5 link aria-disabled:text-gray-11 max-sm:text-sm font-medium underline text-center"
+        className="mt-5 link aria-disabled:text-gray-11 max-sm:text-sm font-medium text-center"
         aria-disabled={fetcher.state !== "idle"}
       >
         Back to sign in

@@ -1,3 +1,4 @@
+import { AskHost } from "@better-giving/ui";
 import { eq } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
 import { createRoutesStub, Link, Outlet, useFetcher } from "react-router";
@@ -586,7 +587,6 @@ describe("organization — renders pre-filled", () => {
     });
     await expect.element(page_link).toHaveAttribute("href", `/org/${npo.id}`);
     await expect.element(page_link).toHaveAttribute("target", "_blank");
-    expect(page_link.element().querySelector("svg")).not.toBeNull();
     await expect
       .element(screen.getByLabelText(/address/i))
       .toHaveDisplayValue("123 Main St");
@@ -599,18 +599,6 @@ describe("organization — renders pre-filled", () => {
     await expect
       .element(screen.getByRole("button", { name: "Save Better Giving Page" }))
       .toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Save Better Giving Page" }).element()
-        .className
-    ).toContain("btn-primary");
-    expect(
-      screen.getByRole("button", { name: "Save organization" }).element()
-        .className
-    ).toContain("btn-primary");
-    expect(
-      screen.getByRole("button", { name: "Save social media" }).element()
-        .className
-    ).toContain("btn-primary");
   });
 
   it("puts the org facts above the Better Giving Page section, in outline order", async () => {
@@ -629,7 +617,7 @@ describe("organization — renders pre-filled", () => {
     const pos = (el: Element) =>
       [...document.querySelectorAll("*")].indexOf(el as HTMLElement);
     const org_facts = [
-      screen.getByLabelText("Logo of your organization"),
+      screen.getByLabelText("Logo of your organization", { exact: true }),
       screen.getByLabelText(/ein.*registration/i),
       screen.getByPlaceholder("Select a country"),
       screen.getByLabelText(/website/i),
@@ -639,7 +627,7 @@ describe("organization — renders pre-filled", () => {
     ].map((l) => pos(l.element()));
     const outline = [
       screen.getByLabelText(/tagline/i),
-      screen.getByLabelText("Banner"),
+      screen.getByLabelText("Banner", { exact: true }),
       screen.getByText("Content", { exact: true }),
     ].map((l) => pos(l.element()));
 
@@ -779,7 +767,7 @@ describe("organization — organization fields", () => {
     const key = project_registration_number();
     const npo = await seed_npo({ registration_number: key });
     const screen = await render_org(npo.id);
-    const number = screen.getByLabelText(/ein.*registration/i);
+    const number = screen.getByLabelText("EIN", { exact: true });
     await expect.element(number).toHaveValue("");
 
     await screen.getByLabelText(/address/i).fill("456 New Ave");
@@ -801,20 +789,20 @@ describe("organization — organization fields", () => {
       registration_number: project_registration_number(),
     });
     const screen = await render_org(npo.id);
-    const number = screen.getByLabelText(/ein.*registration/i);
+    const number = screen.getByLabelText("EIN", { exact: true });
     const save = screen.getByRole("button", { name: "Save organization" });
     await expect.element(number).toHaveValue("");
-    await number.fill("!invalid");
+    await number.fill("12-345");
     await save.click();
     await expect.element(number).toHaveFocus();
     await expect
-      .element(screen.getByText("must only contain letters and numbers"))
+      .element(screen.getByText("9 digits, like 12-3456789"))
       .toBeVisible();
 
-    await number.fill("NEW999");
+    await number.fill("12-3456789");
     await save.click();
     await vi.waitFor(async () =>
-      expect((await npo_get(npo.id))?.registration_number).toBe("NEW999")
+      expect((await npo_get(npo.id))?.registration_number).toBe("123456789")
     );
     await expect.element(save).toBeDisabled();
 
@@ -822,7 +810,7 @@ describe("organization — organization fields", () => {
     await save.click();
     await expect.element(screen.getByText(/required/i).first()).toBeVisible();
     await expect.element(number).toHaveFocus();
-    expect((await npo_get(npo.id))?.registration_number).toBe("NEW999");
+    expect((await npo_get(npo.id))?.registration_number).toBe("123456789");
   });
 
   it("an address save leaves designation + hq_country → DB + profile", async () => {
@@ -849,6 +837,165 @@ describe("organization — organization fields", () => {
     await expect
       .element(profile.getByText(/united states/i).first())
       .toBeVisible();
+  });
+});
+
+describe("organization — registration number", () => {
+  /** the page's action, with the body of every save it was sent */
+  function recorded() {
+    const sent: INpoUpdate[] = [];
+    const route_action: typeof action = async (args) => {
+      sent.push(await args.request.clone().json());
+      return action(args);
+    };
+    return { sent, route_action };
+  }
+
+  async function pick_country(screen: Screen, name: string) {
+    await screen.getByPlaceholder("Select a country").fill(name);
+    await screen.getByRole("option", { name, exact: true }).click();
+  }
+
+  it("shows a U.S. EIN with its hyphen, and saves one typed that way as nine digits", async () => {
+    const npo = await seed_npo({ registration_number: "123456789" });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const number = screen.getByLabelText("EIN", { exact: true });
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await expect.element(number).toHaveValue("12-3456789");
+    await number.fill("");
+    await number.fill("12-3456789");
+    await expect.element(save).toBeDisabled();
+
+    await number.fill("00-7654321");
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("007654321")
+    );
+    expect(sent).toEqual([{ registration_number: "007654321" }]);
+  });
+
+  it("treats the saved EIN typed with a hyphen as no change", async () => {
+    const npo = await seed_npo({
+      hq_country: "Kenya",
+      registration_number: "123456789",
+    });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const number = screen.getByLabelText("EIN / Registration#");
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await number.fill("12-3456789");
+    await save.click();
+    await expect.element(number).toHaveValue("123456789");
+    await expect.element(save).toBeDisabled();
+
+    await screen.getByLabelText(/address/i).fill("456 New Ave");
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.street_address).toBe("456 New Ave")
+    );
+    expect(sent).toEqual([{ street_address: "456 New Ave" }]);
+  });
+
+  it("takes letters in a non-U.S. project's first number, and refuses a hyphen in it", async () => {
+    const npo = await seed_npo({
+      hq_country: "Kenya",
+      registration_number: project_registration_number(),
+    });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText("EIN / Registration#");
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await expect.element(number).toHaveValue("");
+
+    await number.fill("NGO-98765");
+    await save.click();
+    await expect
+      .element(screen.getByText("must only contain letters and numbers"))
+      .toBeVisible();
+    await expect.element(number).toHaveFocus();
+
+    await number.fill("NGO98765");
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("NGO98765")
+    );
+  });
+
+  it("leaves a U.S. number that is no EIN whole, and takes a hyphenated EIN in its place", async () => {
+    const npo = await seed_npo({ registration_number: "12345" });
+    const screen = await render_org(npo.id);
+    const number = screen.getByLabelText("EIN / Registration#");
+    await expect.element(number).toHaveValue("12345");
+
+    await number.fill("12-3456789");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("123456789")
+    );
+    await expect
+      .element(screen.getByLabelText("EIN", { exact: true }))
+      .toHaveValue("12-3456789");
+  });
+
+  it("a change of headquarters leaves the number in the field as it is", async () => {
+    const npo = await seed_npo({
+      hq_country: "Kenya",
+      registration_number: "123456789",
+    });
+    const { sent, route_action } = recorded();
+    const screen = await render_org(npo.id, route_action);
+    const plain = screen.getByLabelText("EIN / Registration#");
+    await expect.element(plain).toHaveValue("123456789");
+
+    await pick_country(screen, "United States");
+    await expect
+      .element(screen.getByLabelText("EIN", { exact: true }))
+      .toHaveValue("12-3456789");
+
+    await pick_country(screen, "Kenya");
+    await plain.fill("1234567890");
+    await pick_country(screen, "United States");
+    await expect.element(plain).toHaveValue("1234567890");
+
+    const save = screen.getByRole("button", { name: "Save organization" });
+    await save.click();
+    await vi.waitFor(async () =>
+      expect((await npo_get(npo.id))?.registration_number).toBe("1234567890")
+    );
+    expect(sent).toEqual([
+      { registration_number: "1234567890", hq_country: "United States" },
+    ]);
+
+    // an EIN saved in its place brings the mask
+    await plain.fill("12-3456789");
+    await save.click();
+    await expect
+      .element(screen.getByLabelText("EIN", { exact: true }))
+      .toHaveValue("12-3456789");
+  });
+
+  it("holds an unfinished number to nine digits only while headquarters is in the U.S.", async () => {
+    const npo = await seed_npo({ registration_number: "123456789" });
+    const screen = await render_org(npo.id);
+    const ein = screen.getByLabelText("EIN", { exact: true });
+    const refusal = screen.getByText("9 digits, like 12-3456789");
+    await ein.fill("12-345");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await expect.element(refusal).toBeVisible();
+    await ein.fill("12-3456");
+    await expect.element(refusal).toBeVisible();
+
+    await pick_country(screen, "Kenya");
+    await expect
+      .element(screen.getByLabelText("EIN / Registration#"))
+      .toHaveValue("123456");
+    await expect.element(refusal).not.toBeInTheDocument();
+
+    await pick_country(screen, "United States");
+    await expect.element(ein).toHaveValue("12-3456");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+    await expect.element(refusal).toBeVisible();
+    expect((await npo_get(npo.id))?.registration_number).toBe("123456789");
   });
 });
 
@@ -1527,17 +1674,72 @@ describe("organization — card image", () => {
   });
 });
 
+/** a picture the cropper can draw */
+async function photo(name: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  canvas.getContext("2d")!.fillRect(0, 0, 32, 32);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
+  return new File([blob!], name, { type: "image/png" });
+}
+
 describe("organization — image fields", () => {
-  it("each upload is named by its caption; a missing one is invalid and described by its error", async () => {
+  it("a new logo is cropped, uploaded, and can be given up for the saved one", async () => {
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mswWorker.use(
+      http.post("/api/file-upload", async () => {
+        await held;
+        return HttpResponse.json({ url: "https://uploads.test/u/new.png" });
+      })
+    );
+    const npo = await seed_npo();
+    const Stub = stub(npo.id);
+    const screen = await render(
+      <>
+        <Stub initialEntries={[`/admin/${npo.id}/organization`]} />
+        <AskHost />
+      </>
+    );
+    const button = (name: string) =>
+      screen.getByRole("button", { name, exact: true });
+    const replace = button("Replace Logo of your organization");
+    const remove = button("Remove Logo of your organization");
+    const save = button("Save organization");
+    await expect.element(replace).toBeVisible();
+    // the saved logo is required: it can be replaced, never removed
+    expect(remove.query()).toBeNull();
+
+    const picker = replace
+      .element()
+      .closest("[data-scope='file-upload']")!
+      .parentElement!.querySelector("input[type='file']")!;
+    (replace.element() as HTMLElement).focus();
+    await userEvent.upload(picker, await photo("logo.png"));
+    await button("Save cropped image").click();
+
+    await expect.element(button("Cancel")).toHaveFocus();
+    await expect.element(save).toBeDisabled();
+    finish();
+    await expect.element(remove).toBeVisible();
+    await expect.element(save).toBeEnabled();
+    // the keyboard is still in the field once the cropper has closed
+    await expect.element(replace).toHaveFocus();
+
+    await remove.click();
+    await expect.element(replace).toBeVisible();
+    await expect.element(save).toBeDisabled();
+  });
+
+  it("a missing banner is invalid and described by its error once Save is pressed", async () => {
     const npo = await seed_npo({ image: "", logo: "", card_img: "" });
     const screen = await render_org(npo.id);
 
-    const captions = ["Banner"];
-    const inputs = captions.map((c) => screen.getByLabelText(c));
-    for (const [i, input] of inputs.entries()) {
-      await expect.element(input).toHaveAccessibleName(captions[i]);
-      await expect.element(input).not.toHaveAttribute("aria-invalid", "true");
-    }
+    const banner = screen.getByRole("button", { name: /^Banner/ });
+    await expect.element(banner).toBeVisible();
+    await expect.element(banner).not.toHaveAttribute("aria-invalid", "true");
 
     const tagline = screen.getByLabelText(/tagline/i);
     await tagline.clear();
@@ -1546,10 +1748,8 @@ describe("organization — image fields", () => {
       .getByRole("button", { name: "Save Better Giving Page" })
       .click();
 
-    for (const input of inputs) {
-      await expect.element(input).toHaveAttribute("aria-invalid", "true");
-      await expect.element(input).toHaveAccessibleDescription(/required/);
-    }
+    await expect.element(banner).toHaveAttribute("aria-invalid", "true");
+    await expect.element(banner).toHaveAccessibleDescription(/required/);
   });
 });
 

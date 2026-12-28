@@ -290,7 +290,9 @@ function HeldShell({
           <span className="text-gray-11">{net_caption(held, adjustment)}</span>
         )}
       </p>
-      <div className="table-scroll">{children}</div>
+      <div className="table-scroll rounded-none border-0 bg-transparent">
+        {children}
+      </div>
       {rails === "stripe" && !covered && (
         <p className="text-gray-11">{release_line(bank_pending, netted)}</p>
       )}

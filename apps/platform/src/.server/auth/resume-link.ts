@@ -1,5 +1,5 @@
 import { auth } from "./auth";
-import { check_email_url } from "./login-link";
+import { check_email_url, verify_target } from "./login-link";
 import { hash_link_token, RESUME_LINK_TTL_S } from "./options";
 
 /** a sign-in link minted for a mail rather than for a form.
@@ -46,12 +46,18 @@ export async function mint_resume_link(a: {
     base.origin
   );
   url.searchParams.set("token", token);
-  url.searchParams.set("callbackURL", a.redirect_to);
+  url.searchParams.set(
+    "callbackURL",
+    verify_target(ctx.baseURL, a.redirect_to)
+  );
   // a token a scanner already burned, or one opened after three days, is not a
   // dead end — this is the screen that offers a fresh link
   url.searchParams.set(
     "errorCallbackURL",
-    check_email_url({ email, redirect_to: a.redirect_to, stale: true })
+    verify_target(
+      ctx.baseURL,
+      check_email_url({ email, redirect_to: a.redirect_to, stale: true })
+    )
   );
   return url.toString();
 }

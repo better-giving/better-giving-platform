@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { sources_of } from "./conformance/walk";
+import {
+  REGISTRY_SPELLINGS,
+  registry_key,
+  sources_of,
+} from "./conformance/walk";
 
 /**
  * the sweep for depth picked by eye rather than spent by name.
@@ -71,12 +75,23 @@ const line_of = (text: string, i: number) =>
  *  out without either of them being named anywhere. */
 const findings = (needle: RegExp) =>
   sources.flatMap(({ file, text }) =>
-    [...text.matchAll(needle)].map(
-      (m) => `${file}:${line_of(text, m.index)} ${m[0]}`
-    )
+    [...text.matchAll(needle)]
+      .filter(
+        (m) => !REGISTRY_SPELLINGS.elevation.includes(registry_key(file, m[0]))
+      )
+      .map((m) => `${file}:${line_of(text, m.index)} ${m[0]}`)
   );
 
 describe("depth is spent by name", () => {
+  test("every registry exemption is still spelled", () => {
+    const text = sources.map((x) => registry_key(x.file, x.text));
+    const unused = REGISTRY_SPELLINGS.elevation.filter((key) => {
+      const [file, token] = key.split(" ");
+      return !text.some((x) => x.startsWith(`${file} `) && x.includes(token));
+    });
+    expect(unused).toEqual([]);
+  });
+
   test("no stock shadow utility", () => {
     // every one of these is a rung of a scale this system does not have. the
     // named set is `shadow-floating`, the two recessed tokens,

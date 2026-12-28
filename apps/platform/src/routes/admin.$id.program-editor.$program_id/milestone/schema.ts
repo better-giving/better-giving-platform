@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { img_output } from "#/components/img-editor";
+import { upload_value } from "#/components/upload/types";
 import { richtext_content } from "#/types/components";
 import { $req } from "@/schemas";
 import { MAX_CHARS } from "../common";
@@ -13,7 +13,7 @@ export const schema = v.object({
   ),
   description: richtext_content({ maxChars: MAX_CHARS, required: true }),
   title: $req,
-  media: img_output(),
+  media: upload_value(),
 });
 
 export interface FV extends v.InferOutput<typeof schema> {}

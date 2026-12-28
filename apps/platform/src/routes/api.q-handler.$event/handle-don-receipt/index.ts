@@ -16,7 +16,7 @@ import {
   release_receipt_send,
 } from "$/pg/queries/donation";
 import { npo_admins } from "$/pg/queries/user";
-import { send_receipt } from "./send-receipt";
+import { send_receipts } from "./send-receipt";
 
 export async function handle_don_receipt(don: IDonation) {
   // the stamp goes first and the loser stops here. every provider's settle
@@ -42,12 +42,11 @@ export async function handle_don_receipt(don: IDonation) {
   //
   // what the lease does not cover: `sends` is several mails and the release is
   // all-or-nothing, so a failure partway through gives back the right to send
-  // the ones that already went. a gift with a private message and a tribute
-  // that dies on the tribute mail re-sends the receipt and the message on the
-  // retry. the receipt carries the same number it did the first time —
-  // `tax_receipt_id` is derived from the donation — so what is left is a
-  // duplicate email, not a second tax document the donor cannot reconcile
-  // against the first.
+  // the ones that already went. a tipped gift with a tribute that dies on the
+  // tribute mail re-sends both receipts on the retry. each carries the same
+  // number it did the first time — `tax_receipt_id` and `tip_receipt_id` are
+  // derived from the donation — so what is left is a duplicate email, not
+  // another tax document the donor cannot reconcile against the first.
   try {
     await sends(don);
   } catch (e) {
@@ -117,7 +116,7 @@ export async function handle_don_fund_receipt(p: IDonFundReceiptPayload) {
 }
 
 async function sends(don: IDonation) {
-  await send_receipt(don);
+  await send_receipts(don);
 
   // private message email
   if (don.from_private_msg_to_npo) {
