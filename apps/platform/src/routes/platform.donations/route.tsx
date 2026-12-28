@@ -223,9 +223,10 @@ function Row({ payment: c }: { payment: PaymentRow }) {
   const method = c.via.startsWith("crypto:") ? c.via : via_name(c.via);
   const can_refund = c.status === "settled" && c.via.startsWith("stripe:");
   const tag = donation_tag(c.status, c.via);
-  // a stock or IRA gift its donor pledged: staff settle it by its donation id
+  // a stock, IRA or cheque gift its donor pledged: staff settle it by its
+  // donation id
   const pledged =
-    c.status === "intent" && (c.via === "stocks" || c.via === "ira_qcd");
+    c.status === "intent" && ["stocks", "ira_qcd", "cheque"].includes(c.via);
   return (
     <tr className="text-sm">
       <td className="whitespace-nowrap">

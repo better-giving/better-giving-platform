@@ -20,7 +20,7 @@ export function pledge_refusal(req: PledgeRequest): FieldError | null {
   if (gift_fee_cover + contribution_fee_cover > 0) {
     return { path: "amount", message: "This method has no fee to cover." };
   }
-  if (req.method === "ira_qcd") {
+  if (req.method !== "stock") {
     return gift > 0
       ? null
       : { path: "amount.gift", message: "Must be more than 0." };
@@ -51,13 +51,16 @@ export function to_pledge(
   fallback_reference: string
 ): IPartnerPledge {
   const reference = req.reference ?? fallback_reference;
-  if (req.method === "ira_qcd") {
-    return {
-      method: "ira_qcd",
-      reference,
-      amount_minor: req.amount.gift + req.amount.contribution,
-      ...(req.custodian && { custodian: req.custodian }),
-    };
+  if (req.method !== "stock") {
+    const amount_minor = req.amount.gift + req.amount.contribution;
+    return req.method === "check"
+      ? { method: "check", reference, amount_minor }
+      : {
+          method: "ira_qcd",
+          reference,
+          amount_minor,
+          ...(req.custodian && { custodian: req.custodian }),
+        };
   }
   const { ticker = "", shares = "", contribution_shares } = req.stock ?? {};
   return {
@@ -69,8 +72,8 @@ export function to_pledge(
   };
 }
 
-/** `POST /payments/{id}/told`: the donor asked their broker or custodian to
- * send the pledge. the request that stamps it mails staff, and a repeat answers
+/** `POST /payments/{id}/told`: the donor mailed the pledge, or asked their
+ * broker or custodian to send it. the request that stamps it mails staff, and a repeat answers
  * the first one's time */
 export async function tell_pledge(
   db: Db,

@@ -11,7 +11,7 @@ import { to_staff } from "$/staff-mail";
 
 const usd = (minor: number) => (minor / 100).toFixed(2);
 
-/** tells staff a pledged stock or IRA gift is on its way */
+/** tells staff a pledged stock, IRA or check gift is on its way */
 export async function handle_pledge_told(
   db: DbOrTx,
   { id }: IPledgeToldPayload
@@ -38,12 +38,13 @@ export async function handle_pledge_told(
     ...(pledge.method === "stock"
       ? { type: "stocks", details: pledge }
       : {
-          type: "ira_qcd",
+          type: pledge.method,
           details: {
             amount: usd(pledge.amount_minor),
             contribution:
               amount.contribution > 0 ? usd(amount.contribution) : undefined,
-            custodian: pledge.custodian,
+            custodian:
+              pledge.method === "ira_qcd" ? pledge.custodian : undefined,
           },
         }),
   });

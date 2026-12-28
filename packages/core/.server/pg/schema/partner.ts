@@ -175,6 +175,12 @@ export type IPartnerPledge =
       /** the whole distribution, in usd cents */
       amount_minor: number;
       custodian?: string;
+    }
+  | {
+      method: "check";
+      reference: string;
+      /** the whole check, in usd cents */
+      amount_minor: number;
     };
 
 /** the answer to `POST /payments`, kept to replay */
@@ -280,7 +286,7 @@ export const partner_payments = pgTable(
     primaryKey({ columns: [t.npo_id, t.gift_id] }),
     check(
       "partner_payments_method_check",
-      sql`${t.method} in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd')`
+      sql`${t.method} in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd','check')`
     ),
     check(
       "partner_payments_currency_upper_check",

@@ -13,7 +13,8 @@ interface IStocksDetails {
   amount?: string;
 }
 
-interface IIraQcdDetails {
+/** an IRA gift's or a check's, both in dollars */
+interface IAmountDetails {
   amount: string;
   /** the part of `amount` that is the contribution to Better Giving */
   contribution?: string;
@@ -21,16 +22,17 @@ interface IIraQcdDetails {
 }
 
 export interface IData {
-  type: "stocks" | "ira_qcd";
+  type: "stocks" | "ira_qcd" | "check";
   recipient_name: string;
   recipient_url: string;
   donor_email: string;
   donor_name?: string;
   /** the gift's donation, which staff settle it on */
   donation_id?: string;
-  /** what the donor quotes to their broker or custodian */
+  /** what the donor quotes to their broker or custodian, or writes in a check's
+   * memo */
   reference?: string;
-  details: IStocksDetails | IIraQcdDetails;
+  details: IStocksDetails | IAmountDetails;
   campaign_name?: string;
   campaign_url?: string;
 }
@@ -42,14 +44,18 @@ function is_stocks(
   return type === "stocks";
 }
 
+/** a check goes by the name staff record it under */
+const TYPE: Record<IData["type"], string> = {
+  stocks: "Stock Donation",
+  ira_qcd: "IRA/QCD Donation",
+  check: "Cheque Donation",
+};
+
 function Jsx(d: IData) {
   return (
     <PlatformLayout>
       <KeyValues>
-        <KeyValue
-          label="Type"
-          value={d.type === "stocks" ? "Stock Donation" : "IRA/QCD Donation"}
-        />
+        <KeyValue label="Type" value={TYPE[d.type]} />
         {d.donation_id && (
           <KeyValue label="Donation ID" value={<Code>{d.donation_id}</Code>} />
         )}

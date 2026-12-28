@@ -10,6 +10,7 @@ import {
 import type { DbOrTx } from "../pg/queries/helpers";
 import { npo_get_locked } from "../pg/queries/npo";
 import { donations } from "../pg/schema/donation";
+import { npos } from "../pg/schema/npo";
 import {
   type IPartnerAmount,
   type IPartnerPledge,
@@ -23,11 +24,33 @@ import { PLEDGE_METHODS, type PledgeMethod } from "./payment-schema";
 export const PLEDGE_VIA: Record<PledgeMethod, string> = {
   stock: "stocks",
   ira_qcd: "ira_qcd",
+  check: "cheque",
 };
+
+/** what the donor writes on the check, for staff to find the pledge by. the
+ * reference comes first: a memo line can be too short for the whole name */
+async function memo_of(
+  db: DbOrTx,
+  npo_id: number,
+  reference: string
+): Promise<string> {
+  const [npo] = await db
+    .select({ name: npos.name })
+    .from(npos)
+    .where(eq(npos.id, npo_id));
+  // a pledge sent with no reference has the nonprofit's or campaign's name
+  return !npo || npo.name === reference
+    ? reference
+    : `${reference}, ${npo.name}`;
+}
 
 /** the pledge with where to send it, as `POST /payments` answers it. added on
  * every send and never kept, so a repeat carries the details as they are now */
-export const transfer_of = ({ method, ...pledge }: IPartnerPledge) => ({
+export const transfer_of = async (
+  db: DbOrTx,
+  npo_id: number,
+  { method, ...pledge }: IPartnerPledge
+) => ({
   ...pledge,
   contact_email: emails.hi,
   ein: EIN,
@@ -39,6 +62,9 @@ export const transfer_of = ({ method, ...pledge }: IPartnerPledge) => ({
         account_name: LEGAL_NAME,
       }
     : { payee_name: LEGAL_NAME, mailing_address: [...ADDRESS_LINES] }),
+  ...(method === "check" && {
+    memo: await memo_of(db, npo_id, pledge.reference),
+  }),
 });
 
 export interface IPledgeRow {
@@ -81,13 +107,13 @@ export async function has_pledges(db: DbOrTx): Promise<boolean> {
 }
 
 /** `usd` split between the gift and the contribution as the donor pledged
- * them: a stock's by shares, an IRA gift's by its amounts */
+ * them: a stock's by shares, an IRA gift's or a check's by its amounts */
 export function pledge_amount(
   { pledge, amount }: IPledgeRow,
   usd: number
 ): IPartnerAmount {
   const cents = Math.round(usd * 100);
-  if (pledge.method === "ira_qcd") return restate_amount(amount, cents);
+  if (pledge.method !== "stock") return restate_amount(amount, cents);
   const contribution = Number(pledge.contribution_shares ?? 0);
   return restate_amount(
     { ...amount, gift: Number(pledge.shares) - contribution, contribution },

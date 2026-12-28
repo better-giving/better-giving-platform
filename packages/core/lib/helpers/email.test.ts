@@ -109,6 +109,7 @@ describe("to_receipt", () => {
     upusd: 1,
     currency: "USD",
     via: "stripe:card",
+    source: "bg-marketplace",
     ...o,
   });
   const ctx = {

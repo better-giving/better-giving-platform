@@ -55,7 +55,7 @@ const seed = async (
   { status = "intent", contribution = 0 } = {}
 ) => {
   const id = "don-pledge";
-  const total = pledge.method === "ira_qcd" ? pledge.amount_minor : 0;
+  const total = pledge.method === "stock" ? 0 : pledge.amount_minor;
   await db()
     .insert(donations)
     .values({
@@ -157,6 +157,21 @@ describe("the mail telling staff a pledge is on its way", () => {
     expect(text).toContain("$5500.00");
     expect(text).toContain("$500.00");
     expect(text).toContain("T. Rowe & Co");
+  });
+
+  test("a check pledge is named as staff record it, with the reference in its memo, its amount and the contribution in it", async () => {
+    const id = await seed(
+      { method: "check", reference: "RIVER-7Q2D", amount_minor: 27_500 },
+      { contribution: 2_500 }
+    );
+
+    await handle_pledge_told(db() as unknown as DbOrTx, { id });
+
+    const text = await mailed();
+    expect(text).toContain("Cheque Donation");
+    expect(text).toContain("RIVER-7Q2D");
+    expect(text).toContain("$275.00");
+    expect(text).toContain("$25.00");
   });
 
   test("a pledge settled before its mail went out sends none", async () => {

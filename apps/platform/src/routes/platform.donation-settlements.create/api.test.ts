@@ -1584,7 +1584,7 @@ describe("settlement create — the shares of a stock gift", () => {
   });
 });
 
-describe("settlement create — a stock or IRA pledge arrives", () => {
+describe("settlement create — a pledge arrives", () => {
   const NO_PARTS: IPartnerAmount = {
     gift: 0,
     gift_fee_cover: 0,
@@ -1612,12 +1612,24 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
         amount_minor: 100_000,
       } satisfies IPartnerPledge,
     },
+    check: {
+      via: "cheque",
+      amount: { ...NO_PARTS, gift: 90_000, contribution: 10_000 },
+      pledge: {
+        method: "check",
+        reference: "Freegan",
+        amount_minor: 100_000,
+      } satisfies IPartnerPledge,
+    },
   };
 
   /** a pledge made on the nonprofit's own site: nine parts gift, one part
    * contribution */
-  async function seed_pledge(method: keyof typeof PLEDGES) {
-    const { via, amount, pledge } = PLEDGES[method];
+  async function seed_pledge(
+    method: keyof typeof PLEDGES,
+    amount: IPartnerAmount = PLEDGES[method].amount
+  ) {
+    const { via, pledge } = PLEDGES[method];
     const db = test_db.current!.db;
     const id = `pledge-${method}`;
     await db.insert(donations).values({
@@ -1693,8 +1705,10 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
   test.each([
     ["stock", "stocks", "1234.50", { gift: 111_105, contribution: 12_345 }],
     ["ira_qcd", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
+    ["check", "cheque", "1000", { gift: 90_000, contribution: 10_000 }],
+    ["check", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
   ] as const)(
-    "a %s pledge settles for what came in, split as pledged: the site is told and the receipts are queued once",
+    "a %s pledge settles by %s for the %s that came in, split as pledged: the site is told and the receipts are queued once",
     async (method, from, net, parts) => {
       const pledge_id = await seed_pledge(method);
       const input = {
@@ -1764,6 +1778,30 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     }
   );
 
+  test("a check with no contribution goes to the nonprofit whole, and has one receipt", async () => {
+    const pledge_id = await seed_pledge("check", {
+      ...NO_PARTS,
+      gift: 100_000,
+    });
+    await settle({
+      from: "cheque",
+      pledge_id,
+      net: "1000",
+      received_on: "2026-11-30",
+    });
+
+    await handle_don_receipt(enqueued("don-sttl-receipt")[0]!.payload);
+
+    expect(await dist_rows()).toMatchObject([{ to_id: npo_id, net: 1000 }]);
+    expect(await test_db.current!.db.select().from(rev_logs)).toEqual([]);
+    expect(send_email_or_throw).toHaveBeenCalledTimes(1);
+    const { to, node } = send_email_or_throw.mock.calls[0]![0];
+    expect(to).toEqual(["donor@test.com"]);
+    const text = await render(node, { plainText: true });
+    expect(text).toContain("Item: Donation by check");
+    expect(text).toContain("Received on: Nov 30, 2026");
+  });
+
   test("a settled pledge's receipt opens the gift's page on the nonprofit's own site", async () => {
     const pledge_id = await seed_pledge("stock");
     const gift_url = "https://freegan.better.giving/gift/tok_1";
@@ -1801,6 +1839,7 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
   test.each([
     ["stock", "cheque", "Stocks"],
     ["ira_qcd", "stocks", "Cheque"],
+    ["check", "stocks", "Cheque"],
   ] as const)(
     "a %s pledge recorded as %s is sent to the other method, before and after the preview",
     async (method, from, right) => {
@@ -1815,20 +1854,26 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     }
   );
 
-  test("a second settlement of the same pledge is refused and adds nothing", async () => {
-    const pledge_id = await seed_pledge("stock");
-    const input = { from: "stocks", pledge_id, received_on: "2026-11-30" };
-    await settle(input);
+  test.each([
+    ["stock", "stocks"],
+    ["check", "cheque"],
+  ] as const)(
+    "a second settlement of the same %s pledge is refused and adds nothing",
+    async (method, from) => {
+      const pledge_id = await seed_pledge(method);
+      const input = { from, pledge_id, received_on: "2026-11-30" };
+      await settle(input);
 
-    const res = await settle({ ...input, net: "75" });
+      const res = await settle({ ...input, net: "75" });
 
-    expect(res).toEqual({
-      ok: false,
-      error: expect.stringContaining("already recorded"),
-    });
-    expect(await dist_rows()).toHaveLength(1);
-    expect(enqueued("don-sttl-receipt")).toHaveLength(1);
-  });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.stringContaining("already recorded"),
+      });
+      expect(await dist_rows()).toHaveLength(1);
+      expect(enqueued("don-sttl-receipt")).toHaveLength(1);
+    }
+  );
 
   test("an id that is no pledge, or another nonprofit's, is refused before and after the preview", async () => {
     const gift = await seed_gift();

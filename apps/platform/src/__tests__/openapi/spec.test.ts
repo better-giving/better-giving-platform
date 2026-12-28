@@ -1138,8 +1138,8 @@ describe("fee_rules against the checkout's fee", () => {
     if (rail === "crypto") {
       return min_fee_allowance(usd, fee_terms.crypto.rate) * 100;
     }
-    // a stock or ira gift's checkout has no fee to cover
-    if (rail === "stock" || rail === "ira_qcd") return 0;
+    // a pledge's checkout has no fee to cover
+    if (["stock", "ira_qcd", "check"].includes(rail)) return 0;
     const terms = {
       card: fee_terms.stripe,
       apple_pay: fee_terms.stripe,
@@ -1206,6 +1206,7 @@ describe("fee_rules against the checkout's fee", () => {
       crypto: undefined,
       stock: undefined,
       ira_qcd: undefined,
+      check: undefined,
     });
   });
 

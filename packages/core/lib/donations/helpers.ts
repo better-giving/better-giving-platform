@@ -104,6 +104,11 @@ export const bank_transfer_name = (via: string): string | undefined => {
   if (via === "wire") return "wire transfer";
 };
 
+/** a check its donor pledged on the nonprofit's own site, so staff recorded the
+ * day it arrived. any other cheque's date is the day staff recorded it */
+export const is_pledged_check = (d: { via: string; source: string }): boolean =>
+  d.via === "cheque" && d.source === "partner-api";
+
 export const via_name = (via: string): string => {
   if (via.startsWith("crypto")) return "Crypto";
   if (via.startsWith("chariot") || via === "daf") return "DAF";

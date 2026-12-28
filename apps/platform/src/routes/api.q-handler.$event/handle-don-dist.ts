@@ -1,6 +1,6 @@
 import { getWeek } from "date-fns";
 import { donation_nonprofit_notif } from "emails";
-import { bank_transfer_name } from "@/donations/helpers";
+import { bank_transfer_name, is_pledged_check } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
@@ -173,7 +173,8 @@ async function send_npo_notice(r: IDonDistPayload) {
     program_name: r.program?.name,
     is_recurring,
     bank_transfer: bank_transfer_name(r.via),
-    received_before: r.via === "stocks" || r.via === "ira_qcd",
+    received_before:
+      r.via === "stocks" || r.via === "ira_qcd" || is_pledged_check(r),
     from: {
       full_name: r.from?.name || "Anonymous",
       first_name: r.from?.name ? r.from.name.split(" ")[0] : "Anonymous",

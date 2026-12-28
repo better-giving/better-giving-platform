@@ -144,7 +144,15 @@ const ira_body = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-const BODY = { stock: stock_body, ira_qcd: ira_body };
+const check_body = (patch: Record<string, unknown> = {}) => ({
+  ...common,
+  gift_id: "gift-c1",
+  method: "check",
+  amount: { ...NOTHING, gift: 25_000, contribution: 2_500 },
+  ...patch,
+});
+
+const BODY = { stock: stock_body, ira_qcd: ira_body, check: check_body };
 
 const send = (
   handler: (args: never) => unknown,
@@ -254,6 +262,47 @@ describe("POST /payments, a pledge", () => {
     });
   });
 
+  test("a check answers its payee, address and memo, for the gift and the contribution together", async () => {
+    const { npo, key } = await seed();
+    const sponsor = await sponsor_of(npo.id);
+
+    const res = await post(key, check_body({ reference: "RIVER-7Q2D" }));
+
+    expect(res.status).toBe(200);
+    const { id, transfer } = await res.json();
+    expect(transfer).toEqual({
+      reference: "RIVER-7Q2D",
+      contact_email: emails.hi,
+      ein: sponsor.ein,
+      amount_minor: 27_500,
+      payee_name: sponsor.legal_name,
+      mailing_address: sponsor.address,
+      memo: "RIVER-7Q2D, River School",
+    });
+    const [don] = await db().select().from(donations);
+    expect(don).toMatchObject({
+      id,
+      status: "intent",
+      via: "cheque",
+      amount_base: 250,
+      amount_tip: 25,
+    });
+  });
+
+  test("a check sent with no reference has the nonprofit's name in its memo once", async () => {
+    const { key } = await seed();
+
+    const res = await post(key, check_body());
+
+    expect((await res.json()).transfer.memo).toBe("River School");
+  });
+
+  test("a check is taken whatever methods the nonprofit has on", async () => {
+    const { key } = await seed({ donate_methods: ["stripe"] });
+
+    expect((await post(key, check_body())).status).toBe(200);
+  });
+
   test.each([
     ["one character", "Société Générale & Núñez".normalize("NFC")],
     ["a letter and its mark", "Société Générale & Núñez".normalize("NFD")],
@@ -302,6 +351,7 @@ describe("POST /payments, a pledge", () => {
       { stock: { ...STOCK, contribution_shares: "1" } },
     ],
     ["ira_qcd", "custodian", { custodian: "Another Custodian" }],
+    ["check", "amount", { amount: { ...NOTHING, gift: 27_500 } }],
   ] as const)(
     "a repeated %s gift id answers the first pledge, and one with another %s is a conflict",
     async (method, _, changed) => {
@@ -349,6 +399,7 @@ describe("POST /payments, a pledge", () => {
       "stock.contribution_shares",
     ],
     ["an ira gift of nothing", ira_body({ amount: NOTHING }), "amount.gift"],
+    ["a check of nothing", check_body({ amount: NOTHING }), "amount.gift"],
     [
       "a covered fee",
       ira_body({ amount: { ...NOTHING, gift: 5000, gift_fee_cover: 100 } }),
@@ -426,7 +477,7 @@ describe("POST /payments, a pledge's gift_url", () => {
 });
 
 describe("POST /payments/{id}/told", () => {
-  test.each(["stock", "ira_qcd"] as const)(
+  test.each(["stock", "ira_qcd", "check"] as const)(
     "staff are told of a %s gift once, however often the donor says it was sent",
     async (method) => {
       const { key } = await seed();

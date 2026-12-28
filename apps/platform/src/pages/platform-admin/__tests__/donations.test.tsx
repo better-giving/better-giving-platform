@@ -369,6 +369,9 @@ describe("donations list — a pledged gift", () => {
     const ira = await seed_donation(npo.id, npo.name, {
       donation: { via: "ira_qcd", status: "intent", amount_base: 5000 },
     });
+    const check = await seed_donation(npo.id, npo.name, {
+      donation: { via: "cheque", status: "intent", amount_base: 250 },
+    });
     const settled = await seed_donation(npo.id, npo.name, {
       donation: { via: "stocks" },
     });
@@ -376,6 +379,7 @@ describe("donations list — a pledged gift", () => {
     const screen = await render_list(undefined, "?status=all");
 
     await expect.element(screen.getByText(ira)).toBeVisible();
+    await expect.element(screen.getByText(check)).toBeVisible();
     await expect.element(screen.getByText("5,000.00")).toBeVisible();
     await expect.element(screen.getByText("Stocks")).toBeVisible();
     expect(screen.getByText(settled).query()).toBeNull();

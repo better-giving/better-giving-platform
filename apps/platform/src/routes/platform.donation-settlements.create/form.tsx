@@ -137,9 +137,13 @@ const sub_line = (text: string) => (
   <p className="text-xs text-gray-11 mb-2">{text}</p>
 );
 
+/** where staff find a pledge's id */
+const PLEDGED_ON_SITE =
+  "pledged on a nonprofit's own site: the Donation ID in the email that said it was coming, or on its row in Donations under the Awaiting funds status.";
+
 interface IFormProps {
   defaults: IFormValues;
-  /** a stock or IRA pledge was made, so the form can take one */
+  /** a pledge was made, so the form can take one */
   has_pledges: boolean;
   initial_step?: TBankStep;
   focus_reference?: boolean;
@@ -510,7 +514,9 @@ export function SettleForm({
                 {...register("pledge_id")}
                 label="Pledge donation ID"
                 sub={sub_line(
-                  "For a stock or IRA gift pledged on a nonprofit's own site: the Donation ID in the email that said it was coming, or on its row in Donations under the Awaiting funds status. Leave empty for any other gift."
+                  from === "stocks"
+                    ? `For stock ${PLEDGED_ON_SITE} Leave empty for any other gift.`
+                    : `For an IRA gift or a cheque ${PLEDGED_ON_SITE} Leave empty for any other gift, and for a cheque from a donor-advised fund, foundation or business: the receipt goes to whoever pledged. Record a donor's own cheque once it clears.`
                 )}
                 placeholder="e.g. 7c3f9a2e-..."
                 classes={{ input: "w-full" }}
