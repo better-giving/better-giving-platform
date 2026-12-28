@@ -1,5 +1,5 @@
-/** what a browser's translation does to a page: every piece of text is taken
- * out and put back inside elements of the browser's own */
+/** what a browser's translation does to a page: each text node that isn't blank
+ * is replaced by a new one, inside elements of the browser's own */
 export function translate(root: Node) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts: Text[] = [];

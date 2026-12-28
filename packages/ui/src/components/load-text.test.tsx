@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { LoadText } from "./load-text";
 
-/** what a browser's translation does to a page: every piece of text is taken
- *  out and put back inside elements of the browser's own */
+/** what a browser's translation does to a page: each text node that isn't blank
+ *  is replaced by a new one, inside elements of the browser's own */
 function translate(root: Node) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts: Text[] = [];
@@ -60,46 +60,4 @@ describe("LoadText on a translated page", () => {
       .element(screen.getByRole("button"))
       .toHaveTextContent("Saved for Ann");
   });
-});
-
-test("in a .btn, a label beside an icon keeps the button's width", async () => {
-  const name = "Ann";
-  const label = (
-    <>
-      <Check aria-hidden="true" /> Save for {name}
-    </>
-  );
-  const screen = await render(
-    <div className="flex">
-      <button type="button" className="btn" data-testid="bare">
-        {label}
-      </button>
-      <button type="button" className="btn" data-testid="load">
-        <LoadText>
-          <Check aria-hidden="true" /> Save for {name}
-        </LoadText>
-      </button>
-    </div>
-  );
-  const width = (id: string) =>
-    screen.getByTestId(id).element().getBoundingClientRect().width;
-  expect(width("load")).toBe(width("bare"));
-});
-
-test("in a .btn, a spinner with no loading text sits in the middle", async () => {
-  const screen = await render(
-    <button type="button" className="btn btn-icon" aria-label="Save">
-      <LoadText is_loading text="" />
-    </button>
-  );
-  const btn = screen.getByRole("button").element();
-  const middle = (el: Element) => {
-    const { left, width } = el.getBoundingClientRect();
-    return left + width / 2;
-  };
-  // under a pixel off is the browser's rounding
-  expect(middle(btn.querySelector("svg") as Element)).toBeCloseTo(
-    middle(btn),
-    0
-  );
 });

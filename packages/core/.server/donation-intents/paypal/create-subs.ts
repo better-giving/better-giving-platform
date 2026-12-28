@@ -67,8 +67,8 @@ export const create_subs = async (i: IInput): Promise<string> => {
         // approving on paypal's page starts the subscription, with no step
         // left for us to activate it
         user_action: "SUBSCRIBE_NOW",
-        // paypal's spec requires both. they are where a full-page visit to
-        // paypal ends, and our donors approve in a window. the gift's page
+        // paypal's spec requires both. only a full-page visit to paypal ends at
+        // them, and our donation form opens paypal in a window. the gift's page
         // thanks the donor, so a cancelled gift goes back to the form
         return_url: `${base_url}/donations/${i.order_id}`,
         cancel_url: `${base_url}/${donate_path}/${i.to.to_id}`,
