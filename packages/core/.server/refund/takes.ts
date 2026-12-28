@@ -561,7 +561,7 @@ export async function take_refund(
 /**
  * a chargeback onto its dispute's take: a redelivery finds its take by its
  * own ref; else the dispute it names, else the dispute filed on the gift
- * whose own part it matches, one still counted before one won or paid (its
+ * whose own part it matches, one still counted before one undone (its
  * chargeback delivered late); else the latest still counted. with none, a
  * take of its own, which a later filing claims as `orphan_of` says
  */

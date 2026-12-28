@@ -1068,7 +1068,7 @@ describe("a refund after a dispute opened on a pending payout", () => {
 });
 
 describe("partial refunds beside an open dispute of the whole charge", () => {
-  test("one leaves the gift settled, and the dispute's win leaves its share owed", async () => {
+  test("one leaves the gift settled, and the dispute's win leaves the refund's share owed", async () => {
     const { id } = await seed(PAID_GRANT);
     await dispute_opened(opened_on(id));
 

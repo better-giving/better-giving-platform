@@ -120,9 +120,10 @@ export interface ChargeReversal {
   rail: Rail;
   source: ReversalSource;
   /** this event's own part of the charge: one refund, or one chargeback. it
-   * goes on the gift's ledger of takes, and the gift reverses once they take
-   * the whole; less records each party's share of them as owed. null when the
-   * provider can't say: nothing is reversed, ops told */
+   * goes on the gift's ledger of takes, and the gift reverses once its
+   * refunds and lost disputes take the whole; less records each party's share
+   * of the takes as owed. null when the provider can't say: nothing is
+   * reversed, ops told */
   share: Share | null;
   /** the provider's refunds the event confirms: each one's own amount, in
    * `share.of`'s unit, and its time at the provider, each its own take, put

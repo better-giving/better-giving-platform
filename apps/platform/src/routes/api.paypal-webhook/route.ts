@@ -795,9 +795,9 @@ interface IReversal {
 
 /**
  * takes back the donation a capture or sale settled by this refund's or
- * reversal's own part of the charge: once the gift's takes are the whole it
- * reverses, less records each party's share as owed. the entry posts the
- * notices.
+ * reversal's own part of the charge: once the gift's refunds and lost disputes
+ * are the whole it reverses, less records each party's share as owed. the
+ * entry posts the notices.
  */
 const reverse_settled = async (ev: WebhookEvent, c: IReversal) => {
   const don = await donation_by_sttl_id(c.sttl_id);

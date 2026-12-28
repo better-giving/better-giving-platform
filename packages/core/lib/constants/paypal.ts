@@ -56,5 +56,5 @@ export const paypal_currencies: Record<string, 0 | 2> = {
   // these are **blocked** for non-local receivers → payment fails
   // ──────────────────────────────────────────────────────────────
   // cny and myr are blocked – only in-country paypal accounts can receive them
-  // rub – paypal takes the order and refuses its payment
+  // rub – not a note 3 currency: paypal takes the order and refuses its payment
 };

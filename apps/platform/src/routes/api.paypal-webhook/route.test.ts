@@ -1983,13 +1983,18 @@ describe("refunds and reversals", () => {
     await seed_dist(ORDER_ID);
     get_sale_mock.mockResolvedValue({ ...sale_copy(), state: "refunded" });
 
-    const res = await deliver(sale_refund_ev());
+    const ev = sale_refund_ev();
+    const res = await deliver({
+      ...ev,
+      resource: { ...ev.resource, create_time: "2026-10-02T09:00:00Z" },
+    });
 
     expect(res.status).toBe(200);
     expect(get_sale_mock).toHaveBeenLastCalledWith(SALE_ID);
     expect(reversal()).toMatchObject({
       donation_id: ORDER_ID,
       source: "refund",
+      refunded_at: "2026-10-02T09:00:00Z",
     });
     expect(taken_back()).toBe(1);
   });
@@ -4227,6 +4232,10 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
 
   describe("a second dispute on the payment, the first closed with no decision", () => {
     const SECOND = "PP-D000-000-002";
+    const disputes_charged_back = async (id: string) =>
+      (await takes_of(db() as unknown as DbOrTx, id))
+        .filter((t) => t.chargeback_ref)
+        .map((t) => t.dispute_id);
     /** the first dispute filed, then closed NONE and the second filed, in
      * `order` */
     const second_filed = async (order: "none first" | "second first") => {
@@ -4275,6 +4284,15 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
         expect(notices()).toEqual([]);
       }
     );
+
+    it("a chargeback is the second's, and reverses the gift", async () => {
+      const { id, sttl_id } = await second_filed("none first");
+
+      await deliver(reversed_ev(sttl_id));
+
+      expect((await donation_get(id))?.status).toBe("refunded_loss");
+      expect(await disputes_charged_back(id)).toEqual([SECOND]);
+    });
   });
 
   /** paypal's refund of `value` off the capture, `total` refunded to date */
@@ -5016,6 +5034,7 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
         data: { kind: "dispute_lost" },
       });
       expect(await site_keeps(npo_id)).toBe(0);
+      expect((await donation_get(id))?.status).toBe("refunded_loss");
     });
   });
 

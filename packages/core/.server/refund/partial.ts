@@ -45,10 +45,10 @@ export type TakesRecorded =
     };
 
 /**
- * puts an event's takes on the gift's ledger under its lock and, while they
- * take less than the whole charge, moves each party's row by what that
- * changes. a redelivery finds its takes on record and changes nothing.
- * reverses nothing
+ * puts an event's takes on the gift's ledger under its lock and, while its
+ * refunds and lost disputes take less than the whole charge, moves each
+ * party's row by what that changes. a redelivery finds its takes on record
+ * and changes nothing. reverses nothing
  */
 export async function record_takes(s: TakesPut): Promise<TakesRecorded> {
   const now = new Date().toISOString();
