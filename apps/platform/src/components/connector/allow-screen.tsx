@@ -84,16 +84,19 @@ export function AllowScreen({
         >
           {email.charAt(0).toUpperCase()}
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-gray-11">Signed in as</p>
-          <p className="truncate font-bold">{email}</p>
+        {/* the button drops below an email too long to sit beside */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="max-w-full grow">
+            <p className="text-xs text-gray-11">Signed in as</p>
+            <p className="font-bold wrap-anywhere">{email}</p>
+          </div>
+          <Form method="post" action={href("/logout")} className="shrink-0">
+            <input type="hidden" name="redirect" value={pathname + search} />
+            <Button type="submit" variant="outline" size="sm">
+              Switch account
+            </Button>
+          </Form>
         </div>
-        <Form method="post" action={href("/logout")} className="shrink-0">
-          <input type="hidden" name="redirect" value={pathname + search} />
-          <Button type="submit" variant="outline" size="sm">
-            Switch account
-          </Button>
-        </Form>
       </div>
 
       <Form method="post" className="grid min-w-0 grid-cols-1 gap-6">

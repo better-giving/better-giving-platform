@@ -50,7 +50,8 @@ const MOBILE_ONLY = new Set(
  * the converter reads tags, not css: a span tailwind lays out as a block (its
  * own display, or a grid / column-flex parent's) becomes one, and the items of
  * a flex row, spaced by `gap` rather than text, get a space between them —
- * otherwise each runs into its sibling's text
+ * otherwise each runs into its sibling's text. a heading's lines stay spans, as
+ * markdown keeps a heading on one line
  */
 function lay_out(main: HTMLElement) {
   for (const el of main.querySelectorAll("span")) {
@@ -59,7 +60,12 @@ function lay_out(main: HTMLElement) {
       has_class(el, BLOCK_DISPLAY) ||
       (parent && has_class(parent, STACKS_CHILDREN))
     ) {
-      el.tagName = "div";
+      if (el.closest("h1, h2, h3, h4, h5, h6")) {
+        if (el.previousSibling) el.insertAdjacentHTML("beforebegin", " ");
+        if (el.nextSibling) el.insertAdjacentHTML("afterend", " ");
+      } else {
+        el.tagName = "div";
+      }
     }
   }
   for (const row of main.querySelectorAll("[class]")) {
