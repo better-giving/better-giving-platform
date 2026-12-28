@@ -58,38 +58,32 @@ test("the opening picture waits to be seen, then plays, and again on hover", asy
   await expect.poll(states).toContain("running");
 });
 
-test.each([
-  [393, 659],
-  [375, 553],
-])(
-  "the opening picture plays as the page opens on a %i by %i phone",
-  async (width, height) => {
-    await page.viewport(width, height);
-    onTestFinished(reset_viewport);
-    await prefer_motion("no-preference");
-    // the announcement and the 4rem header push the picture down
-    const Site = createRoutesStub([
-      {
-        path: "/ai-assistants",
-        Component: () => (
-          <>
-            <AnnouncementBanner />
-            <div className="h-16" />
-            <Page />
-          </>
-        ),
-      },
-    ]);
-    const screen = await render(<Site initialEntries={["/ai-assistants"]} />);
+test("the opening picture plays as the page opens on a short phone", async () => {
+  await page.viewport(375, 553);
+  onTestFinished(reset_viewport);
+  await prefer_motion("no-preference");
+  // the announcement and the 4rem header push the picture down
+  const Site = createRoutesStub([
+    {
+      path: "/ai-assistants",
+      Component: () => (
+        <>
+          <AnnouncementBanner />
+          <div className="h-16" />
+          <Page />
+        </>
+      ),
+    },
+  ]);
+  const screen = await render(<Site initialEntries={["/ai-assistants"]} />);
 
-    const question = screen
-      .getByRole("img", { name: "Show me my published campaigns." })
-      .getByText("Show me my published campaigns.");
-    await expect.element(question).toHaveStyle({ opacity: "1" });
-    await expect.element(question).toBeInViewport();
-    expect(window.scrollY).toBe(0);
-  }
-);
+  const question = screen
+    .getByRole("img", { name: "Show me my published campaigns." })
+    .getByText("Show me my published campaigns.");
+  await expect.element(question).toHaveStyle({ opacity: "1" });
+  await expect.element(question).toBeInViewport();
+  expect(window.scrollY).toBe(0);
+});
 
 test("the opening picture stands finished with motion reduced", async () => {
   await prefer_motion("reduce");

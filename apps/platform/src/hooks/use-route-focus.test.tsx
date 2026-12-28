@@ -158,19 +158,11 @@ describe("use_route_focus", () => {
     expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("none");
   });
 
-  test("a navigation to a #hash lands on the element it names", async () => {
+  test("a #hash link lands on the element it names, and Back returns to where the page was left", async () => {
     const at = await setup_scrolling();
-
     await at.go("/tall#section");
-
     await expect.element(at.section).toHaveFocus();
     expect(at.section.element().getBoundingClientRect().top).toBeCloseTo(0, 0);
-  });
-
-  test("Back to a #hash returns to where the page was left, with focus on the element", async () => {
-    const at = await setup_scrolling();
-    await at.go("/tall#section");
-    await expect.element(at.section).toHaveFocus();
     window.scrollTo(0, document.documentElement.scrollHeight);
     const left = window.scrollY;
     await expect.element(at.section).not.toBeInViewport();

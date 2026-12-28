@@ -148,6 +148,17 @@ describe("page_markdown", () => {
     expect(md).toContain("AB");
   });
 
+  test("keeps a heading set over several lines on one line", () => {
+    const md = page_markdown(
+      doc(
+        "T",
+        `<h1>Ask<span class="block">about</span><span class="block">your giving.</span></h1><p>Next</p>`
+      ),
+      PAGE
+    );
+    expect(md).toMatch(/^# Ask about your giving\.$/m);
+  });
+
   test("keeps every question and answer of a server-rendered accordion", () => {
     const items = faqs.slice(0, 3);
     const md = page_markdown(doc("T", renderToString(h(FAQ, { items }))), PAGE);

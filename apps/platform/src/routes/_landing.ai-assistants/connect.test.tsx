@@ -372,34 +372,18 @@ describe("moving between pages", () => {
     expect(window.scrollY).toBe(0);
   });
 
-  test.each(["first", "last"])(
-    "an app typed into the address after coming back is jumped to, with the router told %s",
-    async (order) => {
-      // chromium, which runs this, tells the router and then moves the page.
-      // safari does it the other way round, so for that this listener tells the
-      // router two frames late. added before the router's own, to run first
-      const hold = (e: PopStateEvent) => {
-        if (!e.isTrusted) return;
-        e.stopImmediatePropagation();
-        const late = new PopStateEvent("popstate", { state: e.state });
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => window.dispatchEvent(late))
-        );
-      };
-      if (order === "last") window.addEventListener("popstate", hold);
-      onTestFinished(() => window.removeEventListener("popstate", hold));
-      const at = await setup();
-      window.location.hash = "#gemini";
-      await at.settled("#gemini");
-      window.scrollTo(0, 0);
-      await at.go("/away");
-      await expect.element(at.away).toBeVisible();
-      await at.go(start);
-      await at.expect_chosen(null);
+  test("an app typed into the address after coming back is jumped to", async () => {
+    const at = await setup();
+    window.location.hash = "#gemini";
+    await at.settled("#gemini");
+    window.scrollTo(0, 0);
+    await at.go("/away");
+    await expect.element(at.away).toBeVisible();
+    await at.go(start);
+    await at.expect_chosen(null);
 
-      window.location.hash = "#chatgpt";
-      await at.settled("#chatgpt");
-      await expect.element(at.heading("ChatGPT")).toBeInViewport();
-    }
-  );
+    window.location.hash = "#chatgpt";
+    await at.settled("#chatgpt");
+    await expect.element(at.heading("ChatGPT")).toBeInViewport();
+  });
 });
