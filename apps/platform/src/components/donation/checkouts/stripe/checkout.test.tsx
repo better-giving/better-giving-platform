@@ -15,6 +15,7 @@ import {
   vi,
 } from "vitest";
 import { render } from "vitest-browser-react";
+import { translate } from "#/__tests__/fixtures/translate";
 import { don_intents_error_handler } from "#/services/api/mock";
 import { mswWorker } from "#/setup-tests-browser";
 import type { Config } from "../../types";
@@ -345,6 +346,30 @@ describe("stripe checkout", () => {
     await expect.element(errorModal).toMatchTextContent(/invalid card/i);
 
     // a wrong cvc is the donor's to fix, not ours. it must not page.
+    expect(reported).toHaveLength(0);
+  });
+
+  test("a card error on a translated page leaves the form in place", async () => {
+    const Stub = stb(<Checkout {...fv} amount="107" />);
+    const screen = await render(<Stub />);
+    const donate_btn = screen.getByRole("button", { name: /donate now/i });
+    await expect.element(donate_btn).toBeEnabled();
+    translate(screen.container);
+
+    confirm_payment_mock.mockResolvedValueOnce({
+      error: {
+        type: "card_error",
+        message: "invalid card",
+      } satisfies StripeError,
+    });
+    await donate_btn.click();
+
+    await expect
+      .element(screen.getByRole("dialog"))
+      .toMatchTextContent(/invalid card/i);
+    await expect
+      .element(screen.getByTestId("stripe-checkout-form"))
+      .toBeInTheDocument();
     expect(reported).toHaveLength(0);
   });
 

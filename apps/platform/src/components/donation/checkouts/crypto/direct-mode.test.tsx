@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createRoutesStub, href } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { translate } from "#/__tests__/fixtures/translate";
 import { mswWorker } from "#/setup-tests-browser";
 import { donor_fv_blank } from "@/donations/schema";
 import { resp } from "@/helpers/https";
@@ -144,6 +145,43 @@ describe("crypto direct mode: the donor says they've paid", () => {
     // less than pay_amount
     await expect.element(screen.getByText(/send 0\.8124\s+BTC/)).toBeVisible();
     expect(screen.getByText(/send 0\.80+\s/).query()).toBeNull();
+  });
+
+  test("on a translated page, the amount to send still becomes the one nowpayments will expect", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mswWorker.use(
+      http.post(href("/api/donation-intents"), async () => {
+        await answered;
+        return HttpResponse.json({
+          id: 123,
+          order_id: "fake_order_id",
+          address: "fake_address",
+          amount: 0.91234567,
+          usdpu: 600,
+          currency: "BTC",
+          description: "donation",
+        });
+      })
+    );
+
+    const Stub = stb(
+      <DirectMode
+        fv={{ ...fv, token: { ...fv.token, amount: "0.9" } }}
+        init={init()}
+        donor={donor}
+        fee_allowance={0}
+        tipv={0}
+      />
+    );
+    const screen = await render(<Stub />);
+    await expect.element(screen.getByText(/send 0\.9/)).toBeVisible();
+    translate(screen.container);
+
+    answer();
+    await expect.element(screen.getByText(/send 0\.9124\s+BTC/)).toBeVisible();
   });
 
   test("a server failure asks the donor to try again later, not a blank frame", async () => {
