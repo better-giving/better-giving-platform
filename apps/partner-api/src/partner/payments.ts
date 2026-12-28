@@ -241,8 +241,8 @@ async function order_voided(
     // paypal no longer has the order, so it can't be paid
     .catch((err) => (is_gone(err) ? "gone" : null));
   if (order === "gone") return true;
-  // an order still `CREATED` may yet be approved, whatever its age: only
-  // paypal's own word that it is void releases the gift id
+  // an order still `CREATED` may yet be approved, whatever its age: only one
+  // paypal says is void or gone releases the gift id
   return order !== null && order.status === "VOIDED";
 }
 
@@ -271,7 +271,8 @@ const send = async (
 /** the same request is being made right now, or lost its claim to a retry: not
  * a conflict, so a 503 the site retries as it would any provider answer */
 const RETRY_AFTER_S = CLAIM_STALE_MS / 1000;
-/** for a failure whose claim is already released: the retry can go at once */
+/** for a failure that holds no claim, released or never taken: the retry can
+ * go at once */
 const SHORT_RETRY_AFTER_S = 5;
 const still_being_made = () =>
   provider_error(
