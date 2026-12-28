@@ -31,6 +31,12 @@ describe("/llms.txt", () => {
     expect(guide).toContain(CONNECTOR_GUIDE);
   });
 
+  test("says who handles donor data and who answers for it, in the words of the legal check", () => {
+    expect(guide).toContain(
+      "Your AI assistant's provider handles donor data under its own terms and privacy policy. You remain [responsible](https://app.connect.better.giving/terms) for that data."
+    );
+  });
+
   test("links the agent skill and the MCP server card", () => {
     expect(guide).toContain("(https://better.giving/agents/skill.md)");
     expect(guide).toContain("(https://better.giving/.well-known/mcp.json)");

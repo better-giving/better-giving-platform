@@ -97,12 +97,9 @@ interface IConnectLink {
   id: ClientId;
 }
 
-/** a full page load: the steps for one app show by `:target`, which the
- *  router's own navigation doesn't set */
 function ConnectLink({ id }: IConnectLink) {
   return (
     <Link
-      reloadDocument
       to={`${href("/ai-assistants")}#${id}`}
       className="btn btn-secondary w-full sm:w-auto"
     >

@@ -3,6 +3,8 @@ import { type ClientId, clients } from "#/components/connector/clients";
 
 interface IClientLogo {
   id: ClientId;
+  /** its box, as tall as the text beside it unless given */
+  size?: string;
 }
 
 const fill: Record<ClientId, string> = {
@@ -11,12 +13,12 @@ const fill: Record<ClientId, string> = {
   gemini: "",
 };
 
-/** an assistant's logo, as tall as the text beside it. the name always stands
- *  next to it, so the logo itself says nothing to a screen reader */
-export function ClientLogo({ id }: IClientLogo) {
+/** an assistant's logo. the name always stands next to it, so the logo itself
+ *  says nothing to a screen reader */
+export function ClientLogo({ id, size = "size-[1em]" }: IClientLogo) {
   return (
     <span
-      className={`${fill[id]} inline-flex size-[1em] shrink-0 items-center justify-center align-[-0.125em]`}
+      className={`${fill[id]} ${size} inline-flex shrink-0 items-center justify-center align-[-0.125em]`}
     >
       <Image src={clients[id].logo} className="size-full" />
     </span>

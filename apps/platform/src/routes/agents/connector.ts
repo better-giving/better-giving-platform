@@ -6,11 +6,13 @@ export const CONNECTOR_DOCS_URL = "https://app.connect.better.giving/docs";
 export const CONNECTOR_NAME = "better-giving-connector";
 export const CONNECTOR_TITLE = "Better Giving Connector";
 export const CONNECTOR_DESCRIPTION =
-  "For nonprofits: connect Claude, ChatGPT or Gemini to your own Better Giving account. Read campaigns, donation forms, donors, gifts and results, and create, edit and publish campaigns and donation forms. Requires an existing Better Giving account that runs a nonprofit. It cannot move money.";
+  "For nonprofits: connect Claude, ChatGPT or Gemini to your own Better Giving account. Read campaigns, donation forms, donors, gifts and results, and create, edit and publish campaigns and donation forms. Requires an existing Better Giving account that runs a nonprofit. It cannot move money. Sign-in works only from Claude, ChatGPT and Gemini.";
 
 /** the connector's section of /llms.txt, /agents and /agents/skill.md. some
  *  assistants can open those files and no web page, so it carries the whole
- *  setup. public/llm.txt holds the same words, and its test compares them */
+ *  setup. public/llm.txt holds the same words, and its test compares them. what
+ *  to tell the person is what /ai-assistants tells them: its two sentences on
+ *  donor data are fixed by a legal check, never shorten or reword them */
 export const CONNECTOR_GUIDE = `## Better Giving Connector (MCP, for nonprofits)
 
 People who run a nonprofit on Better Giving can manage its account from Claude, ChatGPT or Gemini. This is a separate server from agent donations above: that one is for donors, and this one is for a nonprofit's own account.
@@ -24,6 +26,12 @@ People who run a nonprofit on Better Giving can manage its account from Claude, 
 Who can use it: an admin of a nonprofit that already has a Better Giving account. A new nonprofit registers first at https://better.giving/register.
 
 If you are an assistant: sign-in works only from the Claude web, desktop, and mobile apps, ChatGPT, and custom apps in Gemini. From anywhere else, including a coding tool or an agent on the person's own computer, do not try to connect to the endpoint yourself. Give the person the steps below for the app they use.
+
+Tell the person this before they connect:
+
+- It can read donors' names, email addresses and donations. Your AI assistant's provider handles donor data under its own terms and privacy policy. You remain [responsible](https://app.connect.better.giving/terms) for that data.
+- New donation forms can go live without asking you.
+- Publishing or ending a campaign needs your yes. It can't move money. Revoke it any time, under Integrations in your dashboard.
 
 To connect in ChatGPT:
 
@@ -56,7 +64,7 @@ What it can do:
 
 - Read campaigns, the donation page, donation forms, donors, gifts, monthly gifts, and fundraising results
 - Create and edit campaigns, add photos to them, and publish or end one after the person says yes
-- Create, edit, and publish donation forms; a change donors would see on a live form also needs the person's yes
+- Create, edit, and publish donation forms. A new form can go live without asking; a change donors would see on a live form needs the person's yes
 
 Limits: it acts only on the one nonprofit account that was connected. It cannot charge a card, refund a gift, change a monthly gift, or pay out funds.
 `;

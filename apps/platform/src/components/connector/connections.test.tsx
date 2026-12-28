@@ -1,7 +1,12 @@
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, useLocation } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { Connections, type IConnectionRow } from "./connections";
+
+function Landed() {
+  const { pathname, hash } = useLocation();
+  return <p>Landed on {pathname + hash}</p>;
+}
 
 function render_list(connections: IConnectionRow[]) {
   const Stub = createRoutesStub([
@@ -10,6 +15,7 @@ function render_list(connections: IConnectionRow[]) {
       Component: () => <Connections connections={connections} />,
       HydrateFallback: () => null,
     },
+    { path: "/ai-assistants", Component: Landed },
   ]);
   return render(<Stub initialEntries={["/"]} />);
 }
@@ -60,8 +66,9 @@ describe("Connections", () => {
   ])("%s opens that app's steps", async (name, to) => {
     const screen = await render_list([]);
 
+    await screen.getByRole("link", { name }).click();
     await expect
-      .element(screen.getByRole("link", { name }))
-      .toHaveAttribute("href", to);
+      .element(screen.getByText(`Landed on ${to}`, { exact: true }))
+      .toBeVisible();
   });
 });

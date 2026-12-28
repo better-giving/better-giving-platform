@@ -53,6 +53,12 @@ Who can use it: an admin of a nonprofit that already has a Better Giving account
 
 If you are an assistant: sign-in works only from the Claude web, desktop, and mobile apps, ChatGPT, and custom apps in Gemini. From anywhere else, including a coding tool or an agent on the person's own computer, do not try to connect to the endpoint yourself. Give the person the steps below for the app they use.
 
+Tell the person this before they connect:
+
+- It can read donors' names, email addresses and donations. Your AI assistant's provider handles donor data under its own terms and privacy policy. You remain [responsible](https://app.connect.better.giving/terms) for that data.
+- New donation forms can go live without asking you.
+- Publishing or ending a campaign needs your yes. It can't move money. Revoke it any time, under Integrations in your dashboard.
+
 To connect in ChatGPT:
 
 1. Open [Better Giving in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6ae1304e738c8191a9ba2c0d10fe2f14), or open Plugins and search for "Better Giving". Availability depends on the ChatGPT plan and workspace.
@@ -84,7 +90,7 @@ What it can do:
 
 - Read campaigns, the donation page, donation forms, donors, gifts, monthly gifts, and fundraising results
 - Create and edit campaigns, add photos to them, and publish or end one after the person says yes
-- Create, edit, and publish donation forms; a change donors would see on a live form also needs the person's yes
+- Create, edit, and publish donation forms. A new form can go live without asking; a change donors would see on a live form needs the person's yes
 
 Limits: it acts only on the one nonprofit account that was connected. It cannot charge a card, refund a gift, change a monthly gift, or pay out funds.
 

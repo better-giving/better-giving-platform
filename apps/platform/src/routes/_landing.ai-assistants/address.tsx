@@ -1,6 +1,6 @@
 import { Button } from "@better-giving/ui";
 import { Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CONNECTOR_URL } from "#/routes/agents/connector";
 
 const DONE_MS = 2000;
@@ -8,13 +8,9 @@ const DONE_MS = 2000;
 // where a narrow box may break the address
 const cut = CONNECTOR_URL.indexOf("better.giving");
 
-interface IAddress {
-  /** secondary where the step already has a primary action */
-  variant: "primary" | "secondary";
-}
-
-export function Address({ variant }: IAddress) {
+export function Address() {
   const [copied, set_copied] = useState(false);
+  const address = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!copied) return;
@@ -27,23 +23,29 @@ export function Address({ variant }: IAddress) {
       await navigator.clipboard.writeText(CONNECTOR_URL);
       set_copied(true);
     } catch {
-      // no clipboard here: the address beside the button selects in one tap
+      // no clipboard here: selected, the address is one key press from copied
+      if (address.current) {
+        window.getSelection()?.selectAllChildren(address.current);
+      }
     }
   };
 
   return (
-    <div className="mt-3 grid gap-3.5 rounded bg-band p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-2 sm:ps-4">
-      <code className="font-mono text-base wrap-anywhere select-all max-[359px]:text-sm">
+    <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 rounded border border-gray-7 bg-surface p-3.5 md:flex md:w-fit md:items-center md:gap-4 md:p-2 md:ps-4">
+      <code
+        ref={address}
+        className="text-base/6 wrap-anywhere select-all max-[359px]:text-sm/6"
+      >
         {CONNECTOR_URL.slice(0, cut)}
         <wbr />
         {CONNECTOR_URL.slice(cut)}
       </code>
       <Button
         type="button"
-        variant={variant}
+        variant="secondary"
         is_done={copied}
         onClick={copy}
-        classes="min-h-11 [--btn-icon:--spacing(3.5)] sm:min-w-44"
+        classes="min-h-12 whitespace-normal [--btn-icon:--spacing(3.5)] md:min-h-11 md:min-w-41.25"
       >
         {copied ? (
           "Copied"

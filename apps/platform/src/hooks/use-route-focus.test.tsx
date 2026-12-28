@@ -1,5 +1,13 @@
-import { createRoutesStub, Link, Outlet, useSearchParams } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import {
+  createMemoryRouter,
+  createRoutesStub,
+  Link,
+  Outlet,
+  RouterProvider,
+  ScrollRestoration,
+  useSearchParams,
+} from "react-router";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { RouteModal } from "#/components/route-modal";
@@ -75,6 +83,50 @@ const Stub = createRoutesStub([
 const settle = () =>
   new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
 
+/** with the scroll restoration the app has, and a page taller than the window */
+async function setup_scrolling() {
+  // positions from an earlier test would stand in for this one's
+  sessionStorage.setItem("scroll", "{}");
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <>
+            <Shell />
+            <ScrollRestoration storageKey="scroll" />
+          </>
+        ),
+        children: [
+          { path: "/a", Component: () => <h1>page a</h1> },
+          {
+            path: "/tall",
+            Component: () => (
+              <>
+                <h1>page tall</h1>
+                <div className="h-[200vh]" />
+                <h2 id="section">section</h2>
+                <div className="h-[300vh]" />
+              </>
+            ),
+          },
+        ],
+      },
+    ],
+    { initialEntries: ["/a"] }
+  );
+  onTestFinished(() => {
+    router.dispose();
+    window.scrollTo(0, 0);
+  });
+  const screen = await render(<RouterProvider router={router} />);
+  return {
+    go: (to: string) => router.navigate(to),
+    back: () => router.navigate(-1),
+    section: screen.getByRole("heading", { name: "section" }),
+    page_a: screen.getByRole("heading", { name: "page a" }),
+  };
+}
+
 describe("use_route_focus", () => {
   test("a keyboard navigation to a new page focuses its heading, without a ring", async () => {
     const screen = await render(<Stub initialEntries={["/a"]} />);
@@ -104,6 +156,31 @@ describe("use_route_focus", () => {
       .toBeVisible();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe("section"));
     expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("none");
+  });
+
+  test("a navigation to a #hash lands on the element it names", async () => {
+    const at = await setup_scrolling();
+
+    await at.go("/tall#section");
+
+    await expect.element(at.section).toHaveFocus();
+    expect(at.section.element().getBoundingClientRect().top).toBeCloseTo(0, 0);
+  });
+
+  test("Back to a #hash returns to where the page was left, with focus on the element", async () => {
+    const at = await setup_scrolling();
+    await at.go("/tall#section");
+    await expect.element(at.section).toHaveFocus();
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const left = window.scrollY;
+    await expect.element(at.section).not.toBeInViewport();
+    await at.go("/a");
+    await expect.element(at.page_a).toHaveFocus();
+
+    await at.back();
+
+    await expect.element(at.section).toHaveFocus();
+    expect(window.scrollY).toBe(left);
   });
 
   test("a #hash naming no element falls back to the page heading", async () => {
