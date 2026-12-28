@@ -38,11 +38,10 @@ const store = vi.hoisted(() => ({
   npos: [] as {
     id: number;
     name: string;
-    active: boolean;
     receipt_msg?: string;
   }[],
   receipt_sent: false,
-  refund_statuses: [] as ("completed" | "loss" | "failed" | null)[],
+  refund_statuses: [] as ("completed" | "loss" | "failed")[],
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: async () => store.don,
@@ -56,11 +55,11 @@ vi.mock("$/pg/queries/partner-payment", () => ({
 }));
 vi.mock("$/pg/queries/user", () => ({ user_get: async () => undefined }));
 vi.mock("$/pg/queries/dist", () => ({
-  donation_refund_started: async () =>
-    store.refund_statuses.some((s) => s !== null),
+  donation_refund_started: async () => store.refund_statuses.length > 0,
 }));
 
-import { send_receipt } from "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt";
+import { redirectWithSuccess } from "#/.server/toast";
+import { send_receipts } from "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt";
 import { action, loader } from "./api";
 
 const fund_don = (
@@ -83,11 +82,7 @@ const fund_don = (
     ...o,
   }) as unknown as IDonation;
 
-const npo = (id: number, name: string, active = true) => ({
-  id,
-  name,
-  active,
-});
+const npo = (id: number, name: string) => ({ id, name });
 
 const resend = (as = user) =>
   action({
@@ -111,12 +106,14 @@ const resend = (as = user) =>
 const read = (as = user) =>
   loader({ params: { id: "don-1" }, context: { get: () => as } } as any);
 
-/** the one receipt mailed, as each line prints */
-const printed = () => {
-  expect(send_email_or_throw).toHaveBeenCalledOnce();
-  const p = send_email_or_throw.mock.calls[0]![0].node.props;
-  return p.lines.map((l: any) => [l.name, l.amount.value.toFixed(2)]);
-};
+/** every receipt mailed, as each one's lines print */
+const printed = () =>
+  send_email_or_throw.mock.calls.map(([i]) =>
+    (i.node.props as dr.IData).lines.map((l) => [
+      l.name,
+      l.amount.value.toFixed(2),
+    ])
+  );
 
 describe("send_receipts - resending a fund gift's receipt", () => {
   beforeEach(() => {
@@ -133,9 +130,10 @@ describe("send_receipts - resending a fund gift's receipt", () => {
     await resend();
 
     expect(printed()).toEqual([
-      ["Climate Fund", "100.00"],
-      ["Better Giving", "5.00"],
+      [["Climate Fund", "100.00"]],
+      [["Better Giving", "5.00"]],
     ]);
+    expect(redirectWithSuccess).toHaveBeenLastCalledWith("..", "Receipts sent");
     // links in the mail point at this deployment, not production
     expect(send_email_or_throw.mock.calls[0]![0].node.props.base_url).toBe(
       "https://staging.example"
@@ -187,17 +185,6 @@ describe("resending a gift a refund has started on", () => {
       error:
         "This donation is being refunded, so it has no tax receipt to send.",
     });
-  });
-
-  test("no refund on any dist: one receipt with the fund and the tip", async () => {
-    store.refund_statuses = [null, null];
-
-    await resend();
-
-    expect(printed()).toEqual([
-      ["Climate Fund", "100.00"],
-      ["Better Giving", "5.00"],
-    ]);
   });
 });
 
@@ -255,7 +242,7 @@ describe("resending a stripe gift", () => {
 
     await resend();
 
-    expect(printed()).toEqual([["Climate Fund", "100.00"]]);
+    expect(printed()).toEqual([[["Climate Fund", "100.00"]]]);
   });
 });
 
@@ -280,6 +267,19 @@ describe("a resend that fails", () => {
     expect(report_error).toHaveBeenCalledWith(refused, expect.anything());
   });
 
+  test("a refused tip receipt says so, though the gift's went out", async () => {
+    store.don = fund_don(["10"], {
+      amount: { base: 100, tip: 5, fee_allowance: 0 },
+    });
+    send_email_or_throw
+      .mockResolvedValueOnce({ id: "e-1" })
+      .mockRejectedValueOnce(new Error("550"));
+
+    expect(await resend()).toEqual({
+      error: "We couldn't send all your receipts. Please try again.",
+    });
+  });
+
   test("a gift to a nonprofit that no longer exists says so in place, and is reported", async () => {
     store.don = { ...fund_don([]), to_id: "99", to_type: "npo" } as IDonation;
 
@@ -302,8 +302,6 @@ describe("the resend and the queue send", () => {
     store.refund_statuses = [];
     store.npos = [
       npo(1, "Better Giving"),
-      npo(10, "Alpha"),
-      npo(11, "Beta", false),
       { ...npo(12, "Gamma"), receipt_msg: "Thank you from Gamma." },
     ];
   });
@@ -319,50 +317,29 @@ describe("the resend and the queue send", () => {
     }) as IDonation;
 
   test.each([
-    [
-      "a tipped fund gift",
-      fund_don(["10", "11", "12"], { amount: tipped }),
-      [
-        ["beneficiary", "Climate Fund", "100.00"],
-        ["tip", "Better Giving", "5.00"],
-      ],
-    ],
-    [
-      "a tipped nonprofit gift to a program",
-      npo_don("12", "Gamma"),
-      [
-        ["beneficiary", "Gamma", "100.00"],
-        ["tip", "Better Giving", "5.00"],
-      ],
-    ],
+    ["a tipped nonprofit gift to a program", npo_don("12", "Gamma"), "Gamma"],
     [
       "a tipped gift to better giving itself",
-      npo_don("1", "Better Giving"),
-      [
-        ["beneficiary", "Better Giving", "100.00"],
-        ["tip", "Better Giving", "5.00"],
-      ],
+      npo_don("1", "Better Giving Inc"),
+      "Better Giving",
     ],
-  ])("%s gets the same receipt either way", async (_, d, lines) => {
+  ])("%s gets the same two receipts either way", async (_, d, to_name) => {
     store.don = d;
 
     await resend();
-    await send_receipt(d);
+    await send_receipts(d);
 
-    expect(send_email_or_throw).toHaveBeenCalledTimes(2);
-    const [resent, queued] = send_email_or_throw.mock.calls.map(
-      ([i]) => i.node.props as dr.IData
-    );
-    for (const r of [resent!, queued!]) {
-      expect(
-        r.lines.map((l) => [l.kind, l.name, l.amount.value.toFixed(2)])
-      ).toEqual(lines);
-      expect(r.amount.value).toBe(105);
-    }
     // the donor the resend prints comes from its form, not the donation
-    const { from: _r, ...resent_rest } = resent!;
-    const { from: _q, ...queued_rest } = queued!;
-    expect(resent_rest).toEqual(queued_rest);
+    const receipts = send_email_or_throw.mock.calls.map(([i]) => {
+      const { from: _from, ...r } = i.node.props as dr.IData;
+      return r;
+    });
+    const resent = receipts.slice(0, 2);
+    expect(resent.map((r) => [r.to_name, r.amount.value])).toEqual([
+      [to_name, 100],
+      ["Better Giving", 5],
+    ]);
+    expect(receipts.slice(2)).toEqual(resent);
   });
 });
 

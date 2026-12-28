@@ -7,10 +7,11 @@ export interface INote {
 
 /** what qualifies a value, on its own line under it */
 export function Note({ children }: INote) {
-  return <div style={note_text}>{children}</div>;
+  // the room below keeps it nearer to its value than to the next row
+  return <div style={{ ...note_text, marginBottom: 4 }}>{children}</div>;
 }
 
-export const note_text: CSSProperties = {
+const note_text: CSSProperties = {
   marginTop: 2,
   fontSize: 12,
   lineHeight: "16px",

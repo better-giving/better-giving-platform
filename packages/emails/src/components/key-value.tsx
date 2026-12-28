@@ -28,7 +28,7 @@ export function KeyValue({ label, value, note }: IKeyValue) {
             width={128}
             style={{
               ...label_text,
-              padding: "5px 16px 5px 0",
+              padding: "2px 16px 2px 0",
               verticalAlign: "baseline",
             }}
           >
@@ -37,7 +37,7 @@ export function KeyValue({ label, value, note }: IKeyValue) {
           </td>
           <td
             style={{
-              padding: "5px 0",
+              padding: "2px 0",
               verticalAlign: "baseline",
               fontSize: 14,
               lineHeight: "20px",
@@ -67,6 +67,6 @@ export type KeyValuesProps = PropsWithChildren<{
 }>;
 
 /** a run of `KeyValue` rows */
-export function KeyValues({ margin = "11px 0", children }: KeyValuesProps) {
+export function KeyValues({ margin = "14px 0", children }: KeyValuesProps) {
   return <div style={{ margin }}>{children}</div>;
 }

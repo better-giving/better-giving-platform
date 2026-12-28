@@ -84,7 +84,7 @@ function Jsx(d: IData) {
 
       <Hr />
       <SectionHeading under_rule>The donation</SectionHeading>
-      <KeyValues margin="0 0 11px">
+      <KeyValues margin="0 0 14px">
         <KeyValue label="Donor" value={d.donor_name} />
         <KeyValue label="Donor email" value={d.donor_email} />
         <KeyValue

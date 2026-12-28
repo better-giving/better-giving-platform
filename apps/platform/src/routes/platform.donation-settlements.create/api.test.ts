@@ -1694,7 +1694,7 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
     ["stock", "stocks", "1234.50", { gift: 111_105, contribution: 12_345 }],
     ["ira_qcd", "cheque", "800", { gift: 72_000, contribution: 8_000 }],
   ] as const)(
-    "a %s pledge settles for what came in, split as pledged: the site is told and the donor gets one receipt",
+    "a %s pledge settles for what came in, split as pledged: the site is told and the receipts are queued once",
     async (method, from, net, parts) => {
       const pledge_id = await seed_pledge(method);
       const input = {
@@ -1772,12 +1772,15 @@ describe("settlement create — a stock or IRA pledge arrives", () => {
 
     await handle_don_receipt(enqueued("don-sttl-receipt")[0]!.payload);
 
-    expect(send_email_or_throw).toHaveBeenCalledTimes(1);
-    const { node, to } = send_email_or_throw.mock.calls[0]![0];
-    expect(to).toEqual(["donor@test.com"]);
-    const html = await render(node);
+    // the gift's receipt, then the contribution's own
+    expect(send_email_or_throw).toHaveBeenCalledTimes(2);
+    const [gift, tip] = send_email_or_throw.mock.calls.map(([mail]) => mail);
+    expect(gift!.to).toEqual(["donor@test.com"]);
+    expect(tip!.to).toEqual(["donor@test.com"]);
+    const html = await render(gift!.node);
     expect(html).toContain(`href="${gift_url}"`);
     expect(html).not.toContain(`/donations/${pledge_id}`);
+    expect(await render(tip!.node)).not.toContain(gift_url);
   });
 
   test("a stock pledge's receipt names the shares that arrived, not the pledged ones", async () => {

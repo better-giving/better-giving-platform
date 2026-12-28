@@ -74,7 +74,7 @@ function Jsx(d: IData) {
 
       <Hr />
       <SectionHeading under_rule>What arrived</SectionHeading>
-      <KeyValues margin="0 0 11px">
+      <KeyValues margin="0 0 14px">
         <KeyValue label="Amount" value={<Amount {...d.amount} />} />
         <KeyValue label="Goes to" value={d.to_name} />
         {d.employer_name && (

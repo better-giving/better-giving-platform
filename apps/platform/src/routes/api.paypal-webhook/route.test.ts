@@ -3349,6 +3349,9 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
   it("creates the subscription row and writes the subscriber onto the placeholder donation", async () => {
     await seed_donation({
       frequency: "monthly",
+      currency: "EUR",
+      upusd: 0.8,
+      amount: { base: 20, tip: 3, fee_allowance: 1.52 },
       from_email: PLACEHOLDER_EMAIL,
     });
 
@@ -3363,7 +3366,9 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
         status: "active",
         interval: "month",
         interval_count: 1,
-        amount: 100,
+        amount: 24.52,
+        amount_usd: 30.65,
+        currency: "EUR",
         product_id: "PROD-1",
         to_npo_id: npo_id,
         from_id: "subscriber@test.com",
