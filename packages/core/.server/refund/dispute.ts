@@ -25,6 +25,7 @@ import {
   settled_dists_locked,
 } from "./share";
 import {
+  chargeback_due,
   close_claim,
   dispute_take,
   move_owed,
@@ -355,50 +356,80 @@ export interface DisputeClosedForBuyer {
   dispute_id: string;
   /** what the close says the buyer got back; unsized, all that was disputed */
   refunded: Share;
+  /** the buyer's bank took the money back, by a chargeback the provider may
+   * send no event of */
+  chargeback: boolean;
   opened_at: string;
   closed_at: string;
 }
 
+export interface ClosedForBuyer {
+  /** the status that stands: `lost`, or another the dispute was closed with
+   * first, and then nothing moves */
+  status: IDispute["status"];
+  /** the part of the charge the chargeback takes off the gift, for
+   * `reverse_charge` under the dispute's own id, which counts it once however
+   * often it is asked; null when another status stands, it isn't a chargeback
+   * or refunds paid it */
+  due: Share | null;
+}
+
 /**
- * a dispute the provider closed for the buyer without saying how the money
- * went back: by a chargeback, or by a refund, only part of what was disputed
- * when the buyer took an offer; each has its own event. records it lost, cuts
- * its take to what the buyer got back, and undoes it when refunds have paid
- * that much (`close_claim`); each party's row is credited the difference.
- * reverses nothing: the refund or the chargeback does
+ * a dispute the provider closed for the buyer: the money went back by a
+ * chargeback, or by a refund, only part of what was disputed when the buyer
+ * took an offer. records it lost, cuts its take to what the buyer got back,
+ * and undoes it when refunds have paid that much (`close_claim`); each party's
+ * row is credited the difference. reverses nothing: the caller's
+ * `reverse_charge` does with what is `due`, else the refund's or the
+ * chargeback's own event
  *
- * the status that stands: `lost`, or another the dispute was closed with first,
- * and then nothing moves. safe to rerun
+ * safe to rerun
  */
 export async function dispute_closed_for_buyer(
   d: DisputeClosedForBuyer
-): Promise<IDispute["status"]> {
+): Promise<ClosedForBuyer> {
   return db.transaction(async (tx) => {
-    const stands = await dispute_close(tx, {
+    const status = await dispute_close(tx, {
       id: d.dispute_id,
       donation_id: d.donation_id,
       status: "lost",
       opened_at: d.opened_at,
       closed_at: d.closed_at,
     });
-    if (stands !== "lost") return stands;
+    if (status !== "lost") return { status, due: null };
     const ds = await settled_dists_locked(tx, d.donation_id);
     const before = await takes_of(tx, d.donation_id);
+    if (d.chargeback) {
+      // its event may have come first, with no filing to land on
+      await dispute_take(tx, {
+        donation_id: d.donation_id,
+        dispute_id: d.dispute_id,
+        share: fraction_of(d.refunded),
+      });
+    }
     await close_claim(tx, {
       donation_id: d.donation_id,
       dispute_id: d.dispute_id,
       paid: fraction_of(d.refunded),
       opened_at: d.opened_at,
     });
+    const after = await takes_of(tx, d.donation_id);
     await move_owed(tx, {
       donation_id: d.donation_id,
       ds,
       before,
-      after: await takes_of(tx, d.donation_id),
+      after,
       src: { source: "dispute", source_ref: d.dispute_id },
       now: new Date().toISOString(),
     });
-    return stands;
+    const due = d.chargeback
+      ? chargeback_due(after, {
+          dispute_id: d.dispute_id,
+          charged_back: d.refunded,
+          opened_at: d.opened_at,
+        })
+      : null;
+    return { status, due };
   });
 }
 

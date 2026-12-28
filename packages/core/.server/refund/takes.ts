@@ -24,12 +24,14 @@ import { dist_settled_usd, past_cut, scaled } from "./plan";
 import {
   type CreditPart,
   credit_parts,
+  fraction_of,
   gift_dists_locked,
   grant_went_out,
   type LockedDist,
   type OwedShare,
   owable_part,
   owed_shares,
+  type Share,
   settled_dists_locked,
   split_cents,
 } from "./share";
@@ -490,6 +492,45 @@ export const claim_paid = (takes: ITake[], share: number) =>
       same_share(t.share, share)
   );
 
+/** the share taken by the refunds known to be made since `opened_at` */
+const refunded_since = (takes: ITake[], opened_at: string) =>
+  takes
+    .filter(
+      (t) =>
+        active(t) &&
+        t.kind === "refund" &&
+        t.refunded_at !== null &&
+        Date.parse(t.refunded_at) > Date.parse(opened_at)
+    )
+    .reduce((sum, t) => sum + t.share, 0);
+
+const covers = (refunded: number, share: number) =>
+  refunded > share || same_share(refunded, share);
+
+/** a lost dispute whose chargeback is on record under the dispute's own id: its
+ * close put it there, not an event of the chargeback's own */
+const finished_by_close = (t: ITake) =>
+  active(t) && t.dispute_id !== null && t.chargeback_ref === t.dispute_id;
+
+/**
+ * the part of the charge a chargeback closed for the buyer has still to take
+ * off the gift, `takes` read after `close_claim`; null when refunds paid it. one
+ * already on record is still due: `take_chargeback` counts it once, and a
+ * reversal left unfinished gets completed
+ */
+export function chargeback_due(
+  takes: ITake[],
+  c: { dispute_id: string; charged_back: Share; opened_at: string }
+): Share | null {
+  const own = takes.find((t) => t.ref === c.dispute_id);
+  if (own) return active(own) ? { taken: own.share, of: 1 } : null;
+  // no take of its own: never filed, or filed once the gift was all taken back
+  const share = fraction_of(c.charged_back);
+  const paid =
+    share !== null && covers(refunded_since(takes, c.opened_at), share);
+  return paid ? null : c.charged_back;
+}
+
 /**
  * a claim the provider closed for the buyer, with no chargeback on record: its
  * share is cut to what the close says the buyer got back (`paid`; null cuts
@@ -511,16 +552,7 @@ export async function close_claim(
   );
   if (!claim) return;
   const paid = Math.min(c.paid ?? claim.share, claim.share);
-  const refunded = takes
-    .filter(
-      (t) =>
-        active(t) &&
-        t.kind === "refund" &&
-        t.refunded_at !== null &&
-        Date.parse(t.refunded_at) > Date.parse(c.opened_at)
-    )
-    .reduce((sum, t) => sum + t.share, 0);
-  const covered = refunded > paid || same_share(refunded, paid);
+  const covered = covers(refunded_since(takes, c.opened_at), paid);
   await take_update(tx, claim.id, {
     share: paid,
     ...(covered && { status: "undone" as const }),
@@ -563,7 +595,14 @@ export async function take_refund(
  * own ref; else the dispute it names, else the dispute filed on the gift
  * whose own part it matches, one still counted before one undone (its
  * chargeback delivered late); else the latest still counted. with none, a
- * take of its own, which a later filing claims as `orphan_of` says
+ * take of its own, which a later filing claims as `orphan_of` says.
+ *
+ * `known` is true when another event already put the loss on record, which then
+ * stays as it is: the dispute named has a chargeback under another ref, or the
+ * chargeback names no dispute and a close already finished one of the same
+ * part, which goes ahead of an open dispute of that part. when the one finished
+ * is of another part and there is no filed dispute to land on, it is reported
+ * too: the two events disagree on what was taken. a redelivery isn't `known`
  */
 export async function take_chargeback(
   tx: DbOrTx,
@@ -574,19 +613,42 @@ export async function take_chargeback(
     fee_usd: number;
     dispute_id?: string;
   }
-) {
+): Promise<{ known: boolean }> {
   const takes = await takes_of(tx, c.donation_id);
-  if (takes.some((t) => t.chargeback_ref === c.ref)) return;
+  if (takes.some((t) => t.chargeback_ref === c.ref)) return { known: false };
+  const finished = c.dispute_id ? [] : takes.filter(finished_by_close);
+  if (
+    parts_of(takes, c.share).some((part) =>
+      finished.some((t) => same_share(t.share, part))
+    )
+  ) {
+    return { known: true };
+  }
   const filed = takes.filter(
     (t) =>
       t.kind === "dispute" && t.dispute_id !== null && t.chargeback_ref === null
   );
   const own = c.dispute_id
-    ? takes.find((t) => t.ref === c.dispute_id)
+    ? await dispute_take(tx, {
+        donation_id: c.donation_id,
+        dispute_id: c.dispute_id,
+        share: c.share,
+      })
     : (parts_of(takes, c.share)
         .flatMap((part) => filed.filter((t) => same_share(t.share, part)))
         .sort((a, b) => Number(active(b)) - Number(active(a)))[0] ??
       filed.filter(active).at(-1));
+  if (c.dispute_id && own?.chargeback_ref) return { known: true };
+  const last = finished.at(-1);
+  if (!own && last) {
+    report_error(new Error("[takes] chargeback differs from its close"), {
+      donation_id: c.donation_id,
+      ref: c.ref,
+      share: c.share,
+      closed_share: last.share,
+    });
+    return { known: true };
+  }
   if (own) {
     await take_update(tx, own.id, {
       chargeback_ref: c.ref,
@@ -597,7 +659,7 @@ export async function take_chargeback(
           status: "active" as const,
         }),
     });
-    return;
+    return { known: false };
   }
   await take_add(tx, {
     donation_id: c.donation_id,
@@ -608,6 +670,7 @@ export async function take_chargeback(
     dispute_id: c.dispute_id ?? null,
     chargeback_ref: c.ref,
   });
+  return { known: false };
 }
 
 /** whether the dispute closed without the buyer keeping the money: a
