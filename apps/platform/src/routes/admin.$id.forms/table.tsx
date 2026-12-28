@@ -26,7 +26,9 @@ export function FormsTable({
           <thead>
             <tr className="whitespace-nowrap">
               <th>Form</th>
-              <th>
+              {/* named here, or the filter's current choice becomes part of the
+                  column's name */}
+              <th abbr="Status" aria-label="Status">
                 <StatusFilter />
               </th>
               <th>Program</th>
