@@ -217,7 +217,7 @@ const STAGING_VARS = {
   PAYPAL_CLIENT_ID:
     "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
-  PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
+  PAYPAL_WEBHOOK_ID: "0DE242118W588210Y",
   SITE_DOMAIN: "better-giving.dev",
   SLACK_OPTIONAL: "on",
   // staff mail about test money: one inbox, and a subject that says so
@@ -243,6 +243,9 @@ const TEST_VARS = {
   // a test-only copy of the 2026 agreement, marked as a test on the page
   ANVIL_FSA_2026_TEMPLATE_ID: "3mSQtymFZjhPwQDF5dd0",
   BASE_URL: "https://test.better.giving",
+  // staging's sandbox app has a webhook for each stage's address, and an event
+  // verifies only under the id of the webhook that delivered it
+  PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
   SITE_DOMAIN: "test.better.giving",
   // Cloudflare's always-pass test key: it passes only with the matching test
   // secret, TURNSTILE_TEST_SECRET_PASS in ../lib/turnstile.ts

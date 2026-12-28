@@ -24,6 +24,7 @@ import {
   claim_paid,
   type RefundTake,
   record_dispute_fees,
+  settled_takes,
   take_chargeback,
   take_refund,
 } from "./takes";
@@ -364,7 +365,8 @@ export async function reverse_charge(
   const payment_id = r.intent_id ?? don.settlement?.id;
   if (end_subscription && payment_id) {
     const takes = await takes_of(db, don.id);
-    if (refunds_take_all(takes, refunds(takes))) {
+    const settled = await settled_takes(db, don.id, takes);
+    if (refunds_take_all(settled, refunds(takes))) {
       await end_subscription(payment_id);
     }
   }

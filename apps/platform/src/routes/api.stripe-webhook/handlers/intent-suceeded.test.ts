@@ -856,7 +856,7 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     });
   });
 
-  // the rate a month later, against 0.93423 on the order
+  // the rates a month later; by default EUR's is 0.94, against 0.93423 on the order
   const later_rate = (rates: Record<string, number> = { USD: 1, EUR: 0.94 }) =>
     test_db
       .current!.db.insert(currency_rates)

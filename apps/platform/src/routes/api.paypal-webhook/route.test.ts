@@ -3684,7 +3684,6 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
       {
         seller_transaction_id: charge,
         transaction_status: "COMPLETED",
-        gross_amount: { currency_code: "USD", value: "100.00" },
         seller: { merchant_id: "MERCHANT-1" },
         buyer: { name: "Bea Buyer" },
       },
@@ -4012,7 +4011,6 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
           disputed_transactions: [
             {
               seller_transaction_id: CHARGE,
-              gross_amount: { currency_code: "USD", value: "6.00" },
               buyer: { name: "Bea Buyer" },
             },
           ],
@@ -4903,6 +4901,99 @@ describe("a dispute on a paid-grant $100 gift, on the real entry", () => {
         "Lost on appeal after it was recorded won. Nothing is owed again; recover it by hand."
       );
     });
+  });
+
+  describe("a dispute on a partner's gift, paid by a refund", () => {
+    /** what the site has left of the gift: the newest event of each refund and
+     * dispute states what it takes, or that it gives it back */
+    const site_keeps = async (npo_id: number) => {
+      const evs = (await events_of(db(), npo_id)).filter((e) => e.ref);
+      const taken = new Map(
+        evs.map((e) => [
+          e.ref,
+          ["dispute_won", "refund_failed"].includes(e.data.kind as string)
+            ? 0
+            : (e.data.amount as { gift: number }).gift,
+        ])
+      );
+      return 9000 - [...taken.values()].reduce((sum, n) => sum + n, 0);
+    };
+
+    // paypal sends a refund, then closes the dispute for the buyer
+    it.each([
+      ["the refund first", ["refunded", "resolved"]],
+      ["the close first", ["resolved", "refunded"]],
+    ] as const)(
+      "in full, %s: the site is told once that it closed with nothing moved, and the gift ends at zero",
+      async (_, order) => {
+        const { id, sttl_id, npo_id } = await paypal_gift();
+        await seed_partner(db(), { npo_id, donation_id: id });
+        const evs = {
+          refunded: refunded_ev(sttl_id, "REF-1", "100.00", "100.00"),
+          resolved: resolved_ev(sttl_id, "RESOLVED_BUYER_FAVOUR"),
+        };
+        await deliver(created_ev(sttl_id));
+        for (const e of order) await deliver(evs[e]);
+
+        await reconcile_events(db() as unknown as DbOrTx);
+        await reconcile_events(db() as unknown as DbOrTx);
+
+        const closes = (await events_of(db(), npo_id)).filter(
+          (e) => e.type === "payment.dispute_closed"
+        );
+        expect(closes).toMatchObject([
+          {
+            ref: DISPUTE_ID,
+            data: { kind: "nothing_moved", reason: "accepted" },
+          },
+        ]);
+        expect(await site_keeps(npo_id)).toBe(0);
+        expect((await donation_get(id))?.status).toBe("refunded_loss");
+      }
+    );
+
+    // the buyer takes an offer of $40 back
+    it.each([
+      ["the refund first", ["created", "refunded", "resolved"]],
+      ["the close first", ["created", "resolved", "refunded"]],
+      ["the opening last but the close", ["refunded", "created", "resolved"]],
+    ] as const)(
+      "in part, %s: the gift stays settled with the refund's part owed, and the site keeps the rest",
+      async (_, order) => {
+        const { id, sttl_id, npo_id } = await paypal_gift();
+        await seed_partner(db(), { npo_id, donation_id: id });
+        const refunded = refunded_ev(sttl_id, "REF-1", "40.00", "40.00");
+        const forty = { currency_code: "USD", value: "40.00" };
+        const evs = {
+          created: created_ev(sttl_id),
+          refunded: {
+            ...refunded,
+            resource: {
+              ...refunded.resource,
+              create_time: "2026-10-02T12:00:00.000Z",
+            },
+          },
+          resolved: resolved_ev(sttl_id, "RESOLVED_BUYER_FAVOUR", {
+            dispute_amount: forty,
+            dispute_outcome: {
+              outcome_code: "RESOLVED_BUYER_FAVOUR",
+              outcome_reason: "INQUIRY_OFFER_PARTIAL_REFUND",
+              amount_refunded: forty,
+            },
+          }),
+        };
+        for (const e of order) await deliver(evs[e]);
+        await reconcile_events(db() as unknown as DbOrTx);
+
+        expect((await donation_get(id))?.status).toBe("settled");
+        expect(await owed_rows()).toMatchObject([{ outstanding_usd: 37.28 }]);
+        expect((await events_of(db(), npo_id)).at(-1)).toMatchObject({
+          type: "payment.dispute_closed",
+          data: { kind: "nothing_moved", reason: "accepted" },
+        });
+        expect(await site_keeps(npo_id)).toBe(5400);
+      }
+    );
   });
 
   // an accepted claim is paid through a refund, which is its own take

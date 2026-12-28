@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { report_error } from "@/errors/report";
 import { db } from "../pg/db";
-import { dispute_get } from "../pg/queries/dispute";
+import { dispute_get, disputes_of_donation } from "../pg/queries/dispute";
 import type { DbOrTx } from "../pg/queries/helpers";
 import {
   type IOwed,
@@ -46,6 +46,22 @@ export const taken_of = (takes: ITake[], kind?: ITake["kind"]) =>
       .reduce((sum, t) => sum + t.share, 0),
     1
   );
+
+/** `takes` without the disputes still open that nothing was charged back for:
+ * their money can still be paid by a refund, which is a take of its own, or
+ * never leave */
+export async function settled_takes(
+  tx: DbOrTx,
+  donation_id: string,
+  takes: ITake[]
+): Promise<ITake[]> {
+  const open = new Set(
+    (await disputes_of_donation(donation_id, tx))
+      .filter((d) => d.status === "open")
+      .map((d) => d.id)
+  );
+  return takes.filter((t) => t.chargeback_ref !== null || !open.has(t.ref));
+}
 
 const party_key = (p: OwedParty) => JSON.stringify(p);
 
@@ -425,7 +441,8 @@ export async function move_owed(
 
 /** the credits a take's fall is booked under, one per figure, each keyed on
  * the take so a redelivery adds nothing: a dispute shrunk by its chargeback
- * on that chargeback, so its later win books apart */
+ * on that chargeback, and one shrunk by its close (`close_claim`) on the
+ * close, so what undoes it later books apart */
 function undo_parts(
   t: ITake,
   fall: { r: number; p: number; f: number }
@@ -437,7 +454,7 @@ function undo_parts(
     ];
   }
   const id = active(t)
-    ? `${t.id}:${t.chargeback_ref}`
+    ? `${t.id}:${t.chargeback_ref ?? "closed"}`
     : (t.dispute_id ?? t.ref);
   return [
     ["dispute_won", fall.r, id],
@@ -456,6 +473,44 @@ export const claim_paid = (takes: ITake[], share: number) =>
       t.chargeback_ref === null &&
       same_share(t.share, share)
   );
+
+/**
+ * an open claim the provider closed for the buyer, cut to what the close says
+ * the buyer got back (`paid`, the claim's own part when it says nothing). the
+ * refunds made since the claim opened pay it when they cover that much, so it
+ * is undone; else it stands for that much, which the refund or chargeback
+ * still to come then finds by its share
+ */
+export async function close_claim(
+  tx: DbOrTx,
+  c: {
+    donation_id: string;
+    dispute_id: string;
+    paid: number | null;
+    opened_at: string;
+  }
+) {
+  const takes = await takes_of(tx, c.donation_id);
+  const claim = takes.find(
+    (t) => active(t) && t.ref === c.dispute_id && t.chargeback_ref === null
+  );
+  if (!claim) return;
+  const paid = Math.min(c.paid ?? claim.share, claim.share);
+  const refunded = takes
+    .filter(
+      (t) =>
+        active(t) &&
+        t.kind === "refund" &&
+        t.refunded_at !== null &&
+        Date.parse(t.refunded_at) > Date.parse(c.opened_at)
+    )
+    .reduce((sum, t) => sum + t.share, 0);
+  if (refunded > paid || same_share(refunded, paid)) {
+    await take_undo(tx, c.donation_id, claim.ref);
+  } else if (!same_share(paid, claim.share)) {
+    await take_update(tx, claim.id, { share: paid });
+  }
+}
 
 /** a refund: its id, its own part of the charge, and its time at the
  * provider when the event states it */

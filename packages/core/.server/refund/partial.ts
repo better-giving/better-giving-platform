@@ -6,7 +6,7 @@ import { type IOwed, owed_total } from "../pg/queries/owed";
 import { type ITake, takes_of } from "../pg/queries/take";
 import type { OwedSource } from "./apply";
 import { grant_went_out, settled_dists_locked } from "./share";
-import { move_owed, taken_of } from "./takes";
+import { move_owed, settled_takes, taken_of } from "./takes";
 
 export interface TakesPut {
   donation_id: string;
@@ -14,7 +14,9 @@ export interface TakesPut {
   src: OwedSource;
   /** puts this event's takes on record, under the gift's lock */
   put: (tx: DbOrTx, before: ITake[]) => Promise<void>;
-  /** the event is a refund, which owes nothing on a grant not yet out */
+  /** the event is a refund, which owes nothing on a grant not yet out, and
+   * reverses the gift only with the other refunds and lost disputes: an open
+   * dispute beside it can still close paid by it, or won */
   refund: boolean;
   /** writes the partner events of what `put` recorded, last under the lock;
    * their pushes come back on the result, to send after the commit */
@@ -31,7 +33,8 @@ export type TakesRecorded =
   | {
       status: "share";
       events: IMsg[];
-      /** the share all the gift's takes take back now */
+      /** the share the gift's takes take back now, a refund's without what
+       * is only disputed */
       taken: number;
       /** what each party now owes back, one line per row */
       owed_msgs: string[];
@@ -55,7 +58,9 @@ export async function record_takes(s: TakesPut): Promise<TakesRecorded> {
     const before = await takes_of(tx, s.donation_id);
     await s.put(tx, before);
     const after = await takes_of(tx, s.donation_id);
-    const taken = taken_of(after);
+    const taken = taken_of(
+      s.refund ? await settled_takes(tx, s.donation_id, after) : after
+    );
     const events = () => s.events?.(tx, before, after) ?? Promise.resolve([]);
     if (taken >= 1) return { status: "whole", events: await events() };
 

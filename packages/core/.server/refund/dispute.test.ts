@@ -22,6 +22,7 @@ import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
 import { npos } from "../pg/schema/npo";
 import { owed_amounts } from "../pg/schema/owed";
+import { partner_events } from "../pg/schema/partner";
 import { payouts } from "../pg/schema/payout";
 import { referrer_commissions } from "../pg/schema/referrer";
 import { loss_logs } from "../pg/schema/revenue";
@@ -1052,6 +1053,27 @@ describe("a refund after a dispute opened on a pending payout", () => {
   });
 });
 
+describe("partial refunds beside an open dispute of the whole charge", () => {
+  test("one leaves the gift settled, and the dispute's win leaves its share owed", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id));
+
+    expect((await refund(id, "refund", 40)).status).toBe("partial_owed");
+    await dispute_won(won_on(id));
+
+    expect(await owed_of(id)).toMatchObject([{ outstanding_usd: 37.28 }]);
+  });
+
+  test("the ones that together take the whole charge reverse the gift", async () => {
+    const { id } = await seed(PAID_GRANT);
+    await dispute_opened(opened_on(id));
+
+    await refund(id, "refund", 40, "re_1");
+
+    expect((await refund(id, "refund", 60, "re_2")).status).toBe("reversed");
+  });
+});
+
 describe("a refund, then a dispute, on a grant not yet out", () => {
   test("the dispute's open owes only its own share, the refund's left to ops' hand adjustment", async () => {
     const { id, npo_ids } = await seed({ ...PAID_GRANT, payout: "pending" });
@@ -1914,6 +1936,18 @@ describe("partner events of a dispute", () => {
       { gift: 5400 },
       { gift: 7200 },
       { gift: 9000 },
+    ]);
+  });
+
+  test("a refund that fails once the loss's event is past the days events are kept doesn't tell it again", async () => {
+    const { id, npo_id } = await partner_gift();
+    await lost_after(id, ["re_1"], 40);
+    await test_db.current!.db.delete(partner_events);
+
+    await fail(id, "re_1");
+
+    expect((await events(npo_id)).map((e) => e.data.kind)).toEqual([
+      "refund_failed",
     ]);
   });
 

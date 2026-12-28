@@ -1274,6 +1274,30 @@ describe("reverse_charge — a subscription payment", () => {
     }
   );
 
+  test("a partial stripe refund beside an open dispute of the whole charge leaves it billing", async () => {
+    const { id, npo_id } = await seed("stripe:card");
+    await seed_sub(npo_id);
+    await dispute_opened({
+      donation_id: id,
+      rail: "stripe",
+      dispute_id: "du_1",
+      opened_at: "2026-08-01T00:00:00.000Z",
+      disputed: whole,
+      fee_usd: 0,
+    });
+
+    await reverse_charge({
+      donation_id: id,
+      rail: "stripe",
+      source: "refund",
+      share: { taken: 40, of: 100 },
+      alert_from: "charge-refunded",
+      notice,
+    });
+
+    expect((await sub()).status).toBe("active");
+  });
+
   test("a stripe refund of a gift whose subscription already ended still reverses", async () => {
     const { id, npo_id } = await seed("stripe:card");
     await seed_sub(npo_id);

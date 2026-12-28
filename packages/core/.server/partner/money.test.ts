@@ -10,7 +10,7 @@ const parts = (
 
 const ASKED = parts(5000, 150, 750, 22);
 
-describe("a gift in usd", () => {
+describe("a gift stated in usd", () => {
   test.each([
     // €59.22 is $63.39: the parts alone would add up to a cent more
     ["EUR", 0.93423, 1.07040022264325, parts(5351, 161, 803, 24), 6339],
@@ -26,7 +26,7 @@ describe("a gift in usd", () => {
     }
   );
 
-  test("in usd it is the gift itself, whatever the donation row's units are", () => {
+  test("one made in usd is stated as it is, whatever the donation row's units are", () => {
     // a crypto donation's units are the coin's
     expect(usd_rate("USD", 0.0000125)).toBe(1);
     expect(in_usd(ASKED, "USD", 1)).toEqual(ASKED);

@@ -10,6 +10,8 @@
  *
  * currencies **commented out** are **problematic** and should **not be offered**:
  *   - note 3 currencies → blocked for non-local receivers
+ *   - rub → an order is accepted, but paying it is refused
+ *     (`PAYER_CANNOT_PAY`)
  *
  * source: https://developer.paypal.com/api/rest/reference/currency-codes/
  */
@@ -29,7 +31,6 @@ export const paypal_currencies: Record<string, 0 | 2> = {
   NOK: 2,
   PHP: 2,
   PLN: 2,
-  RUB: 2, // fully supported, auto-converts to usd
   SGD: 2,
   SEK: 2,
   THB: 2,
@@ -55,4 +56,5 @@ export const paypal_currencies: Record<string, 0 | 2> = {
   // these are **blocked** for non-local receivers → payment fails
   // ──────────────────────────────────────────────────────────────
   // cny and myr are blocked – only in-country paypal accounts can receive them
+  // rub – paypal takes the order and refuses its payment
 };

@@ -231,11 +231,11 @@ describe("refunds end the gift at zero in both currencies", () => {
 
   test("a refund that failed gives back exactly its parts", async () => {
     const npo_id = await seed_gift(EUR);
-    await refund("re_1", 2000 / WHOLE);
-    await refund("re_2", 3922 / WHOLE);
+    await refund("re_1", 2500 / WHOLE);
+    await refund("re_2", 1000 / WHOLE);
     const [first] = await told(npo_id);
 
-    await refund_fails("re_1", 2000 / WHOLE);
+    await refund_fails("re_1", 2500 / WHOLE);
     expect(await last(npo_id)).toEqual({
       ...first,
       type: "payment.refund_failed",
@@ -306,17 +306,13 @@ describe("refunds end the gift at zero in both currencies", () => {
 describe("a dispute", () => {
   test("won: its close gives back exactly what its opening took", async () => {
     const npo_id = await seed_gift(JPY);
+    await dispute_opens("dp_1", 2500 / WHOLE);
     await refund("re_1", 1000 / WHOLE);
-    await dispute_opens("dp_1", 4922 / WHOLE);
-    const [first, opened] = await told(npo_id);
-    expect(opened).toMatchObject({
-      kind: "dispute_opened",
-      amount: minus(ASKED, first!.amount),
-      amount_usd: minus(JPY_USD, first!.amount_usd),
-    });
+    const [opened] = await told(npo_id);
+    expect(total_of(opened!.amount)).toBe(2500);
 
     await take_undo(pg(), ID, "dp_1");
-    await dispute_closes("dp_1", 4922 / WHOLE, "dispute_won");
+    await dispute_closes("dp_1", 2500 / WHOLE, "dispute_won");
 
     expect(await last(npo_id)).toEqual({
       ...opened,

@@ -2739,7 +2739,7 @@ const PARTNER_REVERSAL = {
       type: "string",
       format: "date-time",
       description:
-        "When the refund was made or failed, or the dispute opened or closed, as `kind` says. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
+        "When the refund was made or failed, or the dispute opened or closed, whichever the event reports. It is when Better Giving recorded it if the processor gave no date, for a failed refund, and for most lost disputes. When another `payment.dispute_closed` says a lost dispute takes more, it keeps the first one's date, so tell which event is newer by `seq`, not by this.",
     },
     reason: { type: "string" },
     respond_by: { type: "string", format: "date-time" },

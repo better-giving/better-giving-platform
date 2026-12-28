@@ -24,7 +24,13 @@ import {
   type Share,
   settled_dists_locked,
 } from "./share";
-import { dispute_take, move_owed, take_dispute, taken_of } from "./takes";
+import {
+  close_claim,
+  dispute_take,
+  move_owed,
+  take_dispute,
+  taken_of,
+} from "./takes";
 
 export interface DisputeOpened {
   donation_id: string;
@@ -341,6 +347,58 @@ async function credit_won_take(
     settled: true,
     events: await close(),
   };
+}
+
+export interface DisputeClosedForBuyer {
+  donation_id: string;
+  /** the provider's dispute id */
+  dispute_id: string;
+  /** what the close says the buyer got back; unsized, all that was disputed */
+  refunded: Share;
+  opened_at: string;
+  closed_at: string;
+}
+
+/**
+ * a dispute the provider closed for the buyer without saying how the money
+ * went back: a chargeback of its own event, or a refund, of part of what was
+ * disputed when the buyer took an offer. records it lost, and leaves on its
+ * take only what no refund has paid (`close_claim`); each party's row is
+ * credited the difference. reverses nothing: the refund or the chargeback does
+ *
+ * the status that stands: `lost`, or another the dispute was closed with first,
+ * and then nothing moves. safe to rerun
+ */
+export async function dispute_closed_for_buyer(
+  d: DisputeClosedForBuyer
+): Promise<IDispute["status"]> {
+  return db.transaction(async (tx) => {
+    const stands = await dispute_close(tx, {
+      id: d.dispute_id,
+      donation_id: d.donation_id,
+      status: "lost",
+      opened_at: d.opened_at,
+      closed_at: d.closed_at,
+    });
+    if (stands !== "lost") return stands;
+    const ds = await settled_dists_locked(tx, d.donation_id);
+    const before = await takes_of(tx, d.donation_id);
+    await close_claim(tx, {
+      donation_id: d.donation_id,
+      dispute_id: d.dispute_id,
+      paid: fraction_of(d.refunded),
+      opened_at: d.opened_at,
+    });
+    await move_owed(tx, {
+      donation_id: d.donation_id,
+      ds,
+      before,
+      after: await takes_of(tx, d.donation_id),
+      src: { source: "dispute", source_ref: d.dispute_id },
+      now: new Date().toISOString(),
+    });
+    return stands;
+  });
 }
 
 /** a loss reversed the dists, so they are no longer settled. two facts the
