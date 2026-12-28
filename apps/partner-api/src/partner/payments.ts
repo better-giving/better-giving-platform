@@ -215,8 +215,9 @@ const is_gone = (err: unknown): boolean =>
 
 /** a PayPal order whose donation is already expired (the webhook found its
  * approved order dead), or one the donor has had for over an hour that PayPal
- * has since voided. any other answer, or a lookup that fails, leaves the order
- * as is: an order still open may yet be approved */
+ * has since voided or no longer has. any other answer, or a lookup that fails
+ * another way, leaves the order as is: an order still open may yet be
+ * approved */
 const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
 async function order_voided(

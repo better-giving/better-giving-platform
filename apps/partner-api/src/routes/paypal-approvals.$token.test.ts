@@ -142,6 +142,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     ["paypal", "PAYER_ACTION_REQUIRED", "unapproved"],
     ["paypal", "VOIDED", "unapproved"],
     ["paypal", "APPROVED", "approved"],
+    ["paypal", "COMPLETED", "approved"],
   ])("a %s order paypal calls %s is %s", async (method, status, state) => {
     const { key } = await seed();
     const token = await give(key, method);
