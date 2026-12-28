@@ -21,7 +21,10 @@ const paypal_env = vi.hoisted(() => ({
     annual: '{"USD":"P-ANNUAL-USD","JPY":"P-ANNUAL-JPY"}',
   },
 }));
-vi.mock("$/env", () => ({ paypal: paypal_env }));
+vi.mock("$/env", () => ({
+  base_url: "https://bg.test",
+  paypal: paypal_env,
+}));
 const upusd = vi.hoisted(() => ({ v: 1 }));
 vi.mock("$/unit-per-usd", () => ({
   unit_per_usd: async () => upusd.v,
@@ -233,11 +236,15 @@ describe("paypal_intent recurring", () => {
 
   it("asks the donor for no shipping address, and to subscribe on paypal's page", async () => {
     await paypal_intent(ctx({ frequency: "monthly" }));
+    const don_id = donation_put_mock.mock.calls[0]![1].id;
+    const gift_url = `https://bg.test/donations/${don_id}`;
 
     expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
       application_context: {
         shipping_preference: "NO_SHIPPING",
         user_action: "SUBSCRIBE_NOW",
+        return_url: gift_url,
+        cancel_url: gift_url,
       },
     });
   });

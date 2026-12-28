@@ -1,6 +1,6 @@
 import { addMinutes } from "date-fns";
 import type { ICharge } from "@/donations/paypal-charge";
-import { paypal as paypal_env } from "$/env";
+import { base_url, paypal as paypal_env } from "$/env";
 import { paypal } from "$/kit/paypal";
 
 type TFreq = "monthly" | "weekly" | "annual";
@@ -29,6 +29,7 @@ const plan_id_of = (freq: TFreq, currency: string): string => {
 
 export const create_subs = async (i: IInput): Promise<string> => {
   const plan_id = plan_id_of(i.freq, i.currency);
+  const gift_url = `${base_url}/donations/${i.order_id}`;
 
   // order_id is stable per intent — use it as the idempotency key so a retry
   // after a timeout returns the original subscription instead of a duplicate
@@ -64,6 +65,10 @@ export const create_subs = async (i: IInput): Promise<string> => {
         // approving on paypal's page starts the subscription, with no step
         // left for us to activate it
         user_action: "SUBSCRIBE_NOW",
+        // paypal's spec requires both. they are where a full-page visit to
+        // paypal ends, and our donors approve in a window
+        return_url: gift_url,
+        cancel_url: gift_url,
       },
       start_time: addMinutes(new Date(), 5).toISOString(),
     },
