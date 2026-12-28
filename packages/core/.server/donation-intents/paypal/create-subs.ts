@@ -57,6 +57,14 @@ export const create_subs = async (i: IInput): Promise<string> => {
         ],
       },
       auto_renewal: true,
+      application_context: {
+        // a gift ships nothing. unset, paypal asks a donor paying by card for a
+        // shipping address, then can't create the subscription
+        shipping_preference: "NO_SHIPPING",
+        // approving on paypal's page starts the subscription, with no step
+        // left for us to activate it
+        user_action: "SUBSCRIBE_NOW",
+      },
       start_time: addMinutes(new Date(), 5).toISOString(),
     },
     `subs-${i.order_id}`

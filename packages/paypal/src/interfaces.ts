@@ -144,12 +144,23 @@ export type GetPlanResponse =
 export type DeactivatePlanResponse =
   subscriptions.paths["/v1/billing/plans/{id}/deactivate"]["post"]["responses"]["204"];
 
-/**
- * type for create subscription request body
- */
-export type CreateSubscriptionRequest = NonNullable<
+type SubscriptionRequestSpec = NonNullable<
   subscriptions.paths["/v1/billing/subscriptions"]["post"]["requestBody"]
 >["content"]["application/json"];
+
+/**
+ * type for create subscription request body. the spec requires a return and a
+ * cancel url in `application_context`: where a full-page visit to paypal ends.
+ * they are optional here because paypal's js sdk opens a window instead.
+ */
+export type CreateSubscriptionRequest = Omit<
+  SubscriptionRequestSpec,
+  "application_context"
+> & {
+  application_context?: Partial<
+    NonNullable<SubscriptionRequestSpec["application_context"]>
+  >;
+};
 
 /**
  * type for create subscription response

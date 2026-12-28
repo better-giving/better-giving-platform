@@ -231,6 +231,17 @@ describe("paypal_intent recurring", () => {
     expect(res).toMatchObject({ body: { tx_id: "I-SUB1", amount: "26.04" } });
   });
 
+  it("asks the donor for no shipping address, and to subscribe on paypal's page", async () => {
+    await paypal_intent(ctx({ frequency: "monthly" }));
+
+    expect(create_subscription_mock.mock.calls[0]![0]).toMatchObject({
+      application_context: {
+        shipping_preference: "NO_SHIPPING",
+        user_action: "SUBSCRIBE_NOW",
+      },
+    });
+  });
+
   it("refuses a per-cycle total of 100,000 units before any row or subscription exists", async () => {
     const res = (await paypal_intent(
       ctx({
