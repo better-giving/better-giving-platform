@@ -20,7 +20,7 @@ Registry item `date-range-field` (file: `components/date-range-field.tsx`). With
 - `label`: names the field's group, drawn above the box.
 - `hint`: help under the label; it describes the group.
 - `start`, `end`: ISO `YYYY-MM-DD`, or `""` for no date.
-- `on_change(start, end)`: both dates in the same shape, each ISO once every one of its segments holds a whole value, `""` while any is empty or partly typed. A pick in the calendar arrives the same way.
+- `on_change(start, end)`: both dates in the same shape, each ISO once every one of its segments holds a whole value, `""` while any is empty or partly typed. An edit that leaves a day the month does not have, as in April 31, shows and is reported as the month's last day; a `start` or `end` passed in with such a day shows as empty. A pick in the calendar arrives the same way.
 - `start_name`, `end_name`: the two hidden inputs' names, `start_date` and `end_date` by default. Both dates submit with the form under them, `""` while partly typed. A disabled field submits nothing.
 - `start_label`, `end_label`: name the two segment groups for assistive tech, "Start date" and "End date" by default. Nothing draws them.
 - `max_today`: on by default. Both dates today or earlier, today included, from the viewer's own clock; pass `max_today={false}` for dates in the future. In the calendar, the days after today are not pickable.
@@ -65,7 +65,7 @@ The segments are the editors; the calendar shares their dates. Ark's date picker
 
 Digits type into a segment and move to the next once it is full. Up and Down step it, Page Up and Page Down step it further, Home and End take its lowest and highest value, Left and Right move between segments, and Backspace or Delete clears it. Tab moves through the start's segments, then the end's, then the calendar button. Clearing every segment of the start keeps the end.
 
-Enter or Space on the calendar button opens the popup on the start's day (the end's with only an end, today with neither). The arrows move the day, Page Up and Page Down the month, Home and End the week's ends, and Enter picks. With one date alone, the first Enter finishes the range and closes the popup with focus back on the calendar button. Escape closes the popup and puts focus back on the button. Ark UI provides all of these.
+Enter or Space on the calendar button opens the popup on the start's day (the end's with only an end, today with neither). The arrows move the day, Page Up and Page Down the month, Home and End the week's ends, and Enter picks. With one date alone, the first Enter finishes the range and closes the popup with focus back on the calendar button. Escape closes the popup and puts focus back on the button.
 
 ## Accessibility
 

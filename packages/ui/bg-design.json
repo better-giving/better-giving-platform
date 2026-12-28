@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "11.5.0",
+  "registryVersion": "11.5.1",
   "items": {
     "app-shell": {
       "version": "3.2.1",
@@ -68,17 +68,17 @@
       }
     },
     "column-filter": {
-      "version": "2.0.2",
+      "version": "2.0.3",
       "files": {
         "components/column-filter.tsx": "c8719fb464e6527cfe9b1a62e1e642952b38bb6b85ccd520895e12a4d1829758",
-        "components/column-filter.usage.md": "b63641dd4224d432ca16afa666a0cf89893224d0322f4c9109df2387e56a7b46"
+        "components/column-filter.usage.md": "73dee057b62d681cb2ffa4616d89f1698d84bfbe241c473be68f54279e4bae2d"
       }
     },
     "date-range-field": {
-      "version": "1.3.2",
+      "version": "1.3.3",
       "files": {
-        "components/date-range-field.tsx": "681f5a4fc9ca0324de7bd93b4fb9816000d9bfa05195bba9efde8d49daf13d2a",
-        "components/date-range-field.usage.md": "059e15124e8192d28df3e233144b173073610c4b64e3ffa476c9a9f7cfd1fb26",
+        "components/date-range-field.tsx": "16e3a26bd87cb87ade3cab17c9dc5553a0ba2c9647f624d26367a6ac3ac89566",
+        "components/date-range-field.usage.md": "8d2d511e925e2c3fec2fa8808780eab2f74a994b99709d12274ccb773acc07c2",
         "helpers/guard-segment-focus.ts": "b2728d8122588b3d5e487910a26c5076c88f71ad5302e6304c930e1d20cdc837",
         "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b",
         "helpers/use-viewer-today.ts": "7a4b6bd7a619c3d1fe1295700293d0dbdfe790270b40531a279cf40f31de49da"

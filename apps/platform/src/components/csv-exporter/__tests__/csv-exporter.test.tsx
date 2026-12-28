@@ -119,7 +119,7 @@ describe("Export CSV", () => {
     expect(asked.pop()).toBe("?date_start=2026-01-01&date_end=2999-12-31");
 
     await opener.click();
-    // the dates of the last export are gone
+    // the dialog opens afresh: the request below carries no start date
     await expect.element(start_month).toHaveFocus();
     await end_month.click();
     await type_digits("12312026");
@@ -145,10 +145,13 @@ describe("Export CSV", () => {
     const asked = serve(rows(ITEMS));
     const { dialog, end_month, submit } = await open_export();
     await end_month.click();
+    // a whole date first: a 31 typed over it stays held under the 30 shown
     await type_digits("04302026");
     const day = dialog.getByRole("spinbutton", { name: /day/i }).last();
     await day.click();
-    await type_digits("31");
+    await type_digits("3");
+    await expect.element(day).not.toHaveTextContent("30");
+    await type_digits("1");
     await expect.element(day).toHaveTextContent("30");
 
     await submit.click();
@@ -212,7 +215,7 @@ describe("dates an export is refused for", () => {
     expect(files).toEqual([]);
   });
 
-  test("both dates part-typed, and each one's error goes as it is finished", async () => {
+  test("both dates part-typed, and each one's error goes as it is cleared or finished", async () => {
     const asked = serve(rows(ITEMS));
     const { dialog, start_month, end_month, submit } = await open_export();
     await type_digits("01");

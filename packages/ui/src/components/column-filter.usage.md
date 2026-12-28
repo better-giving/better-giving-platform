@@ -11,7 +11,7 @@ The app owns the selection; the component draws it.
 `import { ColumnFilter } from "./components/column-filter"`.
 
 ```tsx
-<th scope="col">
+<th scope="col" abbr="Status" aria-label="Status">
   <span className="inline-flex items-center-safe gap-1">
     Status
     <ColumnFilter
@@ -67,6 +67,7 @@ These are the app's, through `filter-params`; the component calls back and draws
 ## Accessibility
 
 - The trigger is a menu button: `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, named by `aria_label`, `{Name} filter: {values}`, which lists up to two values by label, then `"{n} selected"`, and the all-label for none or every value.
+- The header cell takes the column's label alone in `aria-label`, and the same text in `abbr`, the short name a screen reader can read with each cell under it. Without `aria-label` the cell is named from all it holds, the funnel included: "Status Status filter: Awaiting payment, Failed". A cell with a `SortHeader` is named by that component, so it takes `abbr` alone.
 - Each row is a `menuitemcheckbox` with `aria-checked` `true`, `false` or `mixed`; the box is `aria-hidden` and the row is the control.
 - Enter, Space or ArrowDown on the trigger opens the list on the All row. Space and Enter toggle the highlighted row and the list stays open.
 - ArrowDown and ArrowUp move the highlight, Home and End jump to the first and last row, and typing a label's first letters highlights it.

@@ -174,7 +174,7 @@ function Table({
       <thead>
         <tr className="whitespace-nowrap">
           <th>Date</th>
-          <th>
+          <th abbr="Status" aria-label="Status">
             <span className="inline-flex items-center gap-1">
               Status
               {filters?.status}
@@ -183,7 +183,7 @@ function Table({
           <th>Email</th>
           <th>NPO</th>
           <th>Amount</th>
-          <th>
+          <th abbr="Method" aria-label="Method">
             <span className="inline-flex items-center gap-1">
               Method
               {filters?.method}
