@@ -1,7 +1,7 @@
 import { ExtLink, Image, Input, RmxForm, Separator } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import {
   href,
   Link,
@@ -13,9 +13,8 @@ import { useRemixForm } from "remix-hook-form";
 import googleIcon from "#/assets/icons/google.svg";
 import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
-import { is_rate_limited, RATE_LIMIT_MSG } from "#/helpers/rate-limit";
-import { FormNotice } from "#/pages/@sections/form-notice";
-import type { IFormInvalid } from "#/types/action";
+import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
+import { FormNotice, TurnstileRetry } from "#/pages/@sections/form-notice";
 import { type ISignUp, sign_up } from "#/types/auth";
 import { app_name } from "@/constants/env";
 import { TURNSTILE_ERROR_MSG, TURNSTILE_FIELD } from "@/turnstile";
@@ -107,14 +106,7 @@ export const clientAction = async ({
   try {
     return await serverAction();
   } catch (err) {
-    if (is_rate_limited(err)) {
-      return {
-        errors: {
-          root: { server: { type: "value", message: RATE_LIMIT_MSG } },
-        },
-        receivedValues: {},
-      } satisfies IFormInvalid<ISignUp>;
-    }
+    if (is_rate_limited(err)) return rate_limit_form_error();
     throw err;
   }
 };
@@ -127,6 +119,8 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
   const nav = useNavigation();
   const action_data = useActionData();
   const notice_ref = useRef<HTMLDivElement>(null);
+  const submit_ref = useRef<HTMLButtonElement>(null);
+  const check_status_id = useId();
 
   const form_id = "sign-up-form";
   const is_submitting = nav.state !== "idle";
@@ -149,11 +143,17 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
 
   const root_error = errors.root?.server?.message;
   const show_root_error = Boolean(
-    root_error && !(turnstile.failed && root_error === TURNSTILE_ERROR_MSG)
+    root_error &&
+    !(turnstile.supersedes_error && root_error === TURNSTILE_ERROR_MSG)
   );
   useEffect(() => {
     if (show_root_error) notice_ref.current?.focus();
   }, [show_root_error, action_data]);
+
+  const retry_turnstile = () => {
+    turnstile.retry();
+    submit_ref.current?.focus();
+  };
 
   return (
     <div className="grid justify-items-center gap-3.5">
@@ -232,23 +232,6 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
             on_status={turnstile.set_status}
             reset_key={turnstile.reset_key}
           />
-          {show_root_error && (
-            <FormNotice ref={notice_ref}>{root_error}</FormNotice>
-          )}
-          {turnstile.failed && (
-            <FormNotice>
-              <p>
-                Security check failed.{" "}
-                <button
-                  type="button"
-                  onClick={turnstile.retry}
-                  className="link font-medium"
-                >
-                  Try again
-                </button>
-              </p>
-            </FormNotice>
-          )}
         </RmxForm>
 
         <p className="text-center max-sm:text-sm text-gray-11 mt-4">
@@ -256,15 +239,40 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
           password to choose.
         </p>
 
-        <button
-          disabled={is_submitting || turnstile.blocked}
-          aria-busy={is_submitting || turnstile.pending || undefined}
-          form={form_id}
-          type="submit"
-          className="btn btn-lg btn-primary w-full my-8"
-        >
-          {is_submitting ? "Submitting..." : "Sign Up"}
-        </button>
+        <div className="grid gap-2 mt-6 mb-4">
+          {(show_root_error || turnstile.failed) && (
+            <FormNotice ref={notice_ref}>
+              {show_root_error && <p>{root_error}</p>}
+              {turnstile.failed && (
+                <TurnstileRetry on_retry={retry_turnstile} />
+              )}
+            </FormNotice>
+          )}
+          <button
+            ref={submit_ref}
+            disabled={is_submitting}
+            aria-disabled={turnstile.blocked || undefined}
+            aria-busy={is_submitting || undefined}
+            aria-describedby={turnstile.pending ? check_status_id : undefined}
+            onClick={(e) => {
+              if (is_submitting || turnstile.blocked) e.preventDefault();
+            }}
+            form={form_id}
+            type="submit"
+            className="btn btn-lg btn-primary w-full"
+          >
+            {is_submitting ? "Submitting..." : "Sign Up"}
+          </button>
+          <p
+            id={check_status_id}
+            role="status"
+            className="min-h-4 text-center text-xs text-gray-11"
+          >
+            {!is_submitting && turnstile.pending
+              ? "Checking your browser…"
+              : ""}
+          </p>
+        </div>
 
         <span className="flex-center gap-1 max-sm:text-sm">
           Already have an account?

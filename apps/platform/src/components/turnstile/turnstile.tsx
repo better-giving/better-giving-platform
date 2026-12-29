@@ -147,6 +147,7 @@ export function use_turnstile(submitting: boolean, response_data: unknown) {
     site_key ? "pending" : "idle"
   );
   const [reset_key, set_reset_key] = useState(0);
+  const [dismissed, set_dismissed] = useState(false);
   const was_submitting = useRef(false);
   const prev_response = useRef(response_data);
 
@@ -159,6 +160,7 @@ export function use_turnstile(submitting: boolean, response_data: unknown) {
     if (response_changed || was_submitting.current) {
       prev_response.current = response_data;
       was_submitting.current = false;
+      set_dismissed(false);
       if (site_key) {
         set_token("");
         set_status("pending");
@@ -170,10 +172,12 @@ export function use_turnstile(submitting: boolean, response_data: unknown) {
   const retry = useCallback(() => {
     set_token("");
     set_status(site_key ? "pending" : "idle");
+    set_dismissed(true);
     set_reset_key((n) => n + 1);
   }, [site_key]);
 
   const active = Boolean(site_key);
+  const failed = active && status === "error";
   return {
     token,
     set_token,
@@ -183,7 +187,11 @@ export function use_turnstile(submitting: boolean, response_data: unknown) {
     retry,
     blocked: active && status !== "ready",
     pending: active && status === "pending",
-    failed: active && status === "error",
+    failed,
+    /** true when the client widget owns Turnstile error state (failed or
+     * actively retrying after a user retry), so a stale server Turnstile error
+     * is neither duplicated nor re-flashed. */
+    supersedes_error: active && (failed || dismissed),
   };
 }
 
@@ -265,12 +273,11 @@ export function Turnstile({
 
     void load_turnstile().then((api) => {
       if (cancelled) return;
-      if (!api) {
+      if (!api || !container_ref.current) {
         publish("");
         publish_status("error");
         return;
       }
-      if (!container_ref.current) return;
       try {
         const id = api.render(container_ref.current, {
           sitekey: site_key,
@@ -322,8 +329,6 @@ export function Turnstile({
       const id = widget_id_ref.current;
       widget_id_ref.current = null;
       set_interactive(false);
-      publish("");
-      publish_status(active && site_key ? "pending" : "idle");
       if (id && window.turnstile) {
         try {
           window.turnstile.remove(id);

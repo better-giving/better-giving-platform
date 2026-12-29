@@ -5,8 +5,7 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
-import { RATE_LIMIT_MSG } from "#/helpers/rate-limit";
+import { type TurnstileApi, TurnstileProvider } from "#/components/turnstile";
 import { TURNSTILE_FIELD } from "@/turnstile";
 
 // the route module re-exports its server loader/action, which pull the whole
@@ -18,6 +17,8 @@ vi.mock("../_app.signup/loader", () => ({ loader: vi.fn() }));
 import SignupPage, { clientAction, meta } from "./route";
 
 type RenderOpts = Parameters<TurnstileApi["render"]>[1];
+
+const WAIT_A_MINUTE = "Too many attempts. Wait a minute and try again.";
 
 afterEach(async () => {
   await cleanup();
@@ -102,7 +103,7 @@ describe("signup rate limit (429)", () => {
     await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
 
     const notice = screen.getByRole("alert");
-    await expect.element(notice).toHaveTextContent(RATE_LIMIT_MSG);
+    await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(notice).toHaveFocus();
     await expect
       .element(screen.getByPlaceholder("First Name"))
@@ -187,13 +188,20 @@ describe("signup Turnstile submit guard", () => {
 
     const submit = screen.getByRole("button", { name: "Sign Up", exact: true });
     await vi.waitFor(() => expect(opts).toBeDefined());
-    await expect.element(submit).toBeDisabled();
-    await expect.element(submit).toHaveAttribute("aria-busy", "true");
+    await expect.element(submit).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(screen.getByText("Checking your browser…", { exact: true }))
+      .toBeVisible();
 
     await fill_signup(screen);
+    (submit.element() as HTMLElement).click();
+    expect(tokens).toEqual([]);
+
     opts!.callback("tok_1");
-    await expect.element(submit).toBeEnabled();
-    await expect.element(submit).not.toHaveAttribute("aria-busy");
+    await expect.element(submit).not.toHaveAttribute("aria-disabled");
+    await expect
+      .element(screen.getByText("Checking your browser…", { exact: true }))
+      .not.toBeInTheDocument();
 
     await submit.click();
     await expect
@@ -202,18 +210,22 @@ describe("signup Turnstile submit guard", () => {
     await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-signup"));
     expect(tokens).toEqual(['"tok_1"']);
 
-    // stays disabled while the reset token is still pending
-    await expect.element(submit).toBeDisabled();
-    await expect.element(submit).toHaveAttribute("aria-busy", "true");
+    // stays blocked while the reset token is still pending
+    await expect.element(submit).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(screen.getByText("Checking your browser…", { exact: true }))
+      .toBeVisible();
+    (submit.element() as HTMLElement).click();
+    expect(tokens).toHaveLength(1);
 
     opts!.callback("tok_2");
-    await expect.element(submit).toBeEnabled();
+    await expect.element(submit).not.toHaveAttribute("aria-disabled");
     await submit.click();
     await vi.waitFor(() => expect(tokens).toHaveLength(2));
     expect(tokens[1]).toBe('"tok_2"');
   });
 
-  test("shows a plain retryable notice on Turnstile error without stealing input focus", async () => {
+  test("shows a plain retryable notice on Turnstile error without stealing input focus and moves focus to submit on retry", async () => {
     let opts: RenderOpts | undefined;
     const reset = vi.fn();
     window.turnstile = {
@@ -251,16 +263,92 @@ describe("signup Turnstile submit guard", () => {
     await expect.element(alert).toMatchTextContent("Security check failed.");
     await expect.element(email).toHaveFocus();
     const submit = screen.getByRole("button", { name: "Sign Up", exact: true });
-    await expect.element(submit).toBeDisabled();
+    await expect.element(submit).toHaveAttribute("aria-disabled", "true");
 
     await screen
       .getByRole("button", { name: "Try again", exact: true })
       .click();
     await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-signup-err"));
     expect(screen.getByRole("alert").query()).toBeNull();
-    await expect.element(submit).toBeDisabled();
+    await expect.element(submit).toHaveFocus();
+    await expect.element(submit).toHaveAttribute("aria-disabled", "true");
 
     opts!.callback("tok_recovered");
-    await expect.element(submit).toBeEnabled();
+    await expect.element(submit).not.toHaveAttribute("aria-disabled");
+  });
+
+  test("deduplicates server Turnstile failure when widget reset fails and does not re-flash stale error on retry", async () => {
+    let opts: RenderOpts | undefined;
+    const reset = vi.fn();
+    window.turnstile = {
+      render: vi.fn((_el, o) => {
+        opts = o;
+        return "w-signup-dedupe";
+      }),
+      reset,
+      remove: vi.fn(),
+    };
+
+    const Stub = createRoutesStub([
+      {
+        path: "/signup",
+        Component: SignupPage as any,
+        loader: () => "/register",
+        HydrateFallback: () => null,
+        action: async () => ({
+          receivedValues: {},
+          errors: {
+            root: {
+              server: {
+                type: "value",
+                message: "Security check failed. Try again.",
+              },
+            },
+          },
+        }),
+      },
+    ]);
+
+    const screen = await render(
+      <TurnstileProvider site_key="0xTEST">
+        <Stub initialEntries={["/signup"]} />
+      </TurnstileProvider>
+    );
+
+    await vi.waitFor(() => expect(opts).toBeDefined());
+    opts!.callback("tok_1");
+    await fill_signup(screen);
+    await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
+
+    const alert = screen.getByRole("alert");
+    await expect
+      .element(alert)
+      .toHaveTextContent("Security check failed. Try again.");
+    await expect.element(alert).toHaveFocus();
+
+    // widget reset fails: single notice stays focused without duplicate wording
+    opts!["error-callback"]();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again", exact: true }))
+      .toBeVisible();
+    expect(
+      screen.getByText("Security check failed.", { exact: true }).elements()
+    ).toHaveLength(1);
+    expect(
+      screen.getByText("Security check failed. Try again.").query()
+    ).toBeNull();
+    await expect.element(alert).toHaveFocus();
+
+    // clicking Try again clears the alert and never re-flashes the stale server error
+    await screen
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    expect(screen.getByRole("alert").query()).toBeNull();
+    await expect
+      .element(screen.getByRole("button", { name: "Sign Up", exact: true }))
+      .toHaveFocus();
+
+    opts!.callback("tok_2");
+    expect(screen.getByRole("alert").query()).toBeNull();
   });
 });

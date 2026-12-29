@@ -1,13 +1,13 @@
 import { Input } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { Link, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
-import { FormNotice } from "#/pages/@sections/form-notice";
-import { TURNSTILE_FIELD } from "@/turnstile";
+import { FormNotice, TurnstileRetry } from "#/pages/@sections/form-notice";
+import { TURNSTILE_ERROR_MSG, TURNSTILE_FIELD } from "@/turnstile";
 import { email_schema, type IEmailSchema } from "./schema";
 
 type Props = { to: string };
@@ -15,6 +15,8 @@ type Props = { to: string };
 export function InitForm(props: Props) {
   const fetcher = useFetcher();
   const notice_ref = useRef<HTMLDivElement>(null);
+  const submit_ref = useRef<HTMLButtonElement>(null);
+  const check_status_id = useId();
   const is_submitting = fetcher.state !== "idle";
   const turnstile = use_turnstile(is_submitting, fetcher.data);
   const submit_data = useMemo(
@@ -33,14 +35,32 @@ export function InitForm(props: Props) {
     submitData: submit_data,
   });
 
-  const root_error = errors.root?.server?.message;
+  const raw_email_error = errors.email?.message;
+  const is_turnstile_email_error = raw_email_error === TURNSTILE_ERROR_MSG;
+  const email_error = is_turnstile_email_error ? undefined : raw_email_error;
+  const server_error =
+    errors.root?.server?.message ||
+    (is_turnstile_email_error ? raw_email_error : undefined);
+  const show_server_error = Boolean(
+    server_error &&
+    !(turnstile.supersedes_error && server_error === TURNSTILE_ERROR_MSG)
+  );
+
   useEffect(() => {
-    if (root_error) {
+    if (show_server_error) {
       notice_ref.current?.focus();
       return;
     }
-    if (fetcher.data?.errors?.email) setFocus("email");
-  }, [root_error, fetcher.data, setFocus]);
+    const fetched_email_error = fetcher.data?.errors?.email?.message;
+    if (fetched_email_error && fetched_email_error !== TURNSTILE_ERROR_MSG) {
+      setFocus("email");
+    }
+  }, [show_server_error, fetcher.data, setFocus]);
+
+  const retry_turnstile = () => {
+    turnstile.retry();
+    submit_ref.current?.focus();
+  };
 
   return (
     <fetcher.Form
@@ -66,7 +86,7 @@ export function InitForm(props: Props) {
         placeholder="Email address"
         classes={{ container: "mt-6" }}
         icon={Mail}
-        error={errors.email?.message}
+        error={email_error}
       />
 
       <Turnstile
@@ -77,38 +97,39 @@ export function InitForm(props: Props) {
         classes="mt-4"
       />
 
-      {root_error && (
-        <FormNotice ref={notice_ref} classes="mt-4">
-          {root_error}
-        </FormNotice>
-      )}
-      {turnstile.failed && (
-        <FormNotice classes="mt-4">
-          <p>
-            Security check failed.{" "}
-            <button
-              type="button"
-              onClick={turnstile.retry}
-              className="link font-medium"
-            >
-              Try again
-            </button>
-          </p>
-        </FormNotice>
-      )}
-
-      <button
-        disabled={is_submitting || turnstile.blocked}
-        aria-busy={is_submitting || turnstile.pending || undefined}
-        type="submit"
-        className="mt-6 w-full btn btn-lg btn-primary"
-      >
-        {is_submitting ? "Sending..." : "Send Code"}
-      </button>
+      <div className="grid gap-2 mt-6">
+        {(show_server_error || turnstile.failed) && (
+          <FormNotice ref={notice_ref}>
+            {show_server_error && <p>{server_error}</p>}
+            {turnstile.failed && <TurnstileRetry on_retry={retry_turnstile} />}
+          </FormNotice>
+        )}
+        <button
+          ref={submit_ref}
+          disabled={is_submitting}
+          aria-disabled={turnstile.blocked || undefined}
+          aria-busy={is_submitting || undefined}
+          aria-describedby={turnstile.pending ? check_status_id : undefined}
+          onClick={(e) => {
+            if (is_submitting || turnstile.blocked) e.preventDefault();
+          }}
+          type="submit"
+          className="w-full btn btn-lg btn-primary"
+        >
+          {is_submitting ? "Sending..." : "Send Code"}
+        </button>
+        <p
+          id={check_status_id}
+          role="status"
+          className="min-h-4 text-center text-xs text-gray-11"
+        >
+          {!is_submitting && turnstile.pending ? "Checking your browser…" : ""}
+        </p>
+      </div>
 
       <Link
         to={login_url(props.to)}
-        className="mt-5 link aria-disabled:text-gray-11 max-sm:text-sm font-medium text-center"
+        className="mt-3 link aria-disabled:text-gray-11 max-sm:text-sm font-medium text-center"
         aria-disabled={is_submitting}
       >
         Back to sign in

@@ -1,9 +1,9 @@
 import { CircleAlert } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Link, useFetcher } from "react-router";
 import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
-import { FormNotice } from "#/pages/@sections/form-notice";
+import { FormNotice, TurnstileRetry } from "#/pages/@sections/form-notice";
 import { TURNSTILE_ERROR_MSG } from "@/turnstile";
 
 type Props = { email: string; to: string };
@@ -11,6 +11,8 @@ type Props = { email: string; to: string };
 export function Expired(props: Props) {
   const fetcher = useFetcher();
   const notice_ref = useRef<HTMLDivElement>(null);
+  const submit_ref = useRef<HTMLButtonElement>(null);
+  const check_status_id = useId();
   const is_submitting = fetcher.state !== "idle";
   const turnstile = use_turnstile(is_submitting, fetcher.data);
 
@@ -18,11 +20,17 @@ export function Expired(props: Props) {
     fetcher.data?.errors?.root?.server?.message ||
     fetcher.data?.errors?.email?.message;
   const show_server_error = Boolean(
-    server_error && !(turnstile.failed && server_error === TURNSTILE_ERROR_MSG)
+    server_error &&
+    !(turnstile.supersedes_error && server_error === TURNSTILE_ERROR_MSG)
   );
   useEffect(() => {
     if (show_server_error) notice_ref.current?.focus();
   }, [show_server_error, fetcher.data]);
+
+  const retry_turnstile = () => {
+    turnstile.retry();
+    submit_ref.current?.focus();
+  };
 
   return (
     <div className="solo-card justify-items-center">
@@ -54,38 +62,44 @@ export function Expired(props: Props) {
           reset_key={turnstile.reset_key}
           classes="mb-4"
         />
-        <button
-          disabled={is_submitting || turnstile.blocked}
-          aria-busy={is_submitting || turnstile.pending || undefined}
-          type="submit"
-          className="w-full btn btn-lg btn-primary"
-        >
-          {is_submitting ? "Sending..." : "Resend reset email"}
-        </button>
-        {show_server_error && (
-          <FormNotice ref={notice_ref} classes="mt-3 text-left">
-            {server_error}
-          </FormNotice>
-        )}
-        {turnstile.failed && (
-          <FormNotice classes="mt-3 text-left">
-            <p>
-              Security check failed.{" "}
-              <button
-                type="button"
-                onClick={turnstile.retry}
-                className="link font-medium"
-              >
-                Try again
-              </button>
-            </p>
-          </FormNotice>
-        )}
+        <div className="grid gap-2">
+          {(show_server_error || turnstile.failed) && (
+            <FormNotice ref={notice_ref} classes="text-start">
+              {show_server_error && <p>{server_error}</p>}
+              {turnstile.failed && (
+                <TurnstileRetry on_retry={retry_turnstile} />
+              )}
+            </FormNotice>
+          )}
+          <button
+            ref={submit_ref}
+            disabled={is_submitting}
+            aria-disabled={turnstile.blocked || undefined}
+            aria-busy={is_submitting || undefined}
+            aria-describedby={turnstile.pending ? check_status_id : undefined}
+            onClick={(e) => {
+              if (is_submitting || turnstile.blocked) e.preventDefault();
+            }}
+            type="submit"
+            className="w-full btn btn-lg btn-primary"
+          >
+            {is_submitting ? "Sending..." : "Resend reset email"}
+          </button>
+          <p
+            id={check_status_id}
+            role="status"
+            className="min-h-4 text-center text-xs text-gray-11"
+          >
+            {!is_submitting && turnstile.pending
+              ? "Checking your browser…"
+              : ""}
+          </p>
+        </div>
       </fetcher.Form>
 
       <Link
         to={login_url(props.to)}
-        className="mt-5 link max-sm:text-sm font-medium text-center"
+        className="mt-3 link max-sm:text-sm font-medium text-center"
       >
         Back to sign in
       </Link>

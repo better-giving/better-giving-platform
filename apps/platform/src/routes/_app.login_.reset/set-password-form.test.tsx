@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
-import { RATE_LIMIT_MSG } from "#/helpers/rate-limit";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
 import { clientAction } from "./route";
@@ -15,6 +14,8 @@ import { SetPasswordForm } from "./set-password-form";
 
 // ./route re-exports the server loader and action from ./api
 vi.mock("./api", () => ({ PRIVATE: {}, action: vi.fn(), loader: vi.fn() }));
+
+const WAIT_A_MINUTE = "Too many attempts. Wait a minute and try again.";
 
 afterEach(async () => {
   await cleanup();
@@ -153,7 +154,7 @@ describe("SetPasswordForm", () => {
     await screen.getByRole("button", { name: "Confirm", exact: true }).click();
 
     const notice = screen.getByRole("alert");
-    await expect.element(notice).toHaveTextContent(RATE_LIMIT_MSG);
+    await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(notice).toHaveFocus();
     await expect
       .element(screen.getByLabelText("New Password", { exact: true }))
@@ -189,62 +190,117 @@ describe("/login/reset init and expired forms", () => {
       .click();
 
     const notice = screen.getByRole("alert");
-    await expect.element(notice).toHaveTextContent(RATE_LIMIT_MSG);
+    await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(notice).toHaveFocus();
     await expect
       .element(screen.getByPlaceholder("Email address"))
       .toHaveValue("d@example.com");
   });
 
-  test("InitForm and Expired block submit until Turnstile mints a token and recover from error", async () => {
+  test("InitForm blocks submit until token, surfaces server Turnstile failure in FormNotice without blaming Email, and recovers on retry", async () => {
     type RenderOpts = Parameters<TurnstileApi["render"]>[1];
     let opts: RenderOpts | undefined;
     const reset = vi.fn();
     window.turnstile = {
       render: vi.fn((_el, o) => {
         opts = o;
-        return "w-reset";
+        return "w-reset-init";
       }),
       reset,
       remove: vi.fn(),
     };
 
-    const InitStub = createRoutesStub([
+    const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <InitForm to="/marketplace" />,
         HydrateFallback: () => null,
+        action: async () => ({
+          receivedValues: { email: "d@example.com" },
+          errors: {
+            email: {
+              type: "value",
+              message: "Security check failed. Try again.",
+            },
+          },
+        }),
       },
     ]);
-    const init_screen = await render(
+    const screen = await render(
       <TurnstileProvider site_key="0xTEST">
-        <InitStub initialEntries={["/login/reset"]} />
+        <Stub initialEntries={["/login/reset"]} />
       </TurnstileProvider>
     );
 
-    const send_btn = init_screen.getByRole("button", {
+    const send_btn = screen.getByRole("button", {
       name: "Send Code",
       exact: true,
     });
+    const email = screen.getByPlaceholder("Email address");
     await vi.waitFor(() => expect(opts).toBeDefined());
-    await expect.element(send_btn).toBeDisabled();
+    await expect.element(send_btn).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Checking your browser…");
+
+    await email.fill("d@example.com");
+    await email.click();
 
     opts!["error-callback"]();
     await expect
-      .element(init_screen.getByRole("alert"))
+      .element(screen.getByRole("alert"))
       .toMatchTextContent("Security check failed.");
-    await init_screen
+    await expect.element(email).toHaveFocus();
+    await screen
       .getByRole("button", { name: "Try again", exact: true })
       .click();
-    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-reset"));
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-reset-init"));
+    await expect.element(send_btn).toHaveFocus();
 
-    opts!.callback("tok_init");
-    await expect.element(send_btn).toBeEnabled();
+    opts!.callback("tok_init_1");
+    await expect.element(send_btn).not.toHaveAttribute("aria-disabled");
 
-    await cleanup();
-    opts = undefined;
+    await send_btn.click();
+    const alert = screen.getByRole("alert");
+    await expect
+      .element(alert)
+      .toHaveTextContent("Security check failed. Try again.");
+    await expect.element(alert).toHaveFocus();
+    await expect.element(send_btn).toHaveAttribute("aria-disabled", "true");
 
-    const ExpiredStub = createRoutesStub([
+    // widget reset fails: single notice stays focused with no duplicate under Email
+    opts!["error-callback"]();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again", exact: true }))
+      .toBeVisible();
+    expect(
+      screen.getByText("Security check failed. Try again.").query()
+    ).toBeNull();
+    await expect.element(alert).toHaveFocus();
+
+    await screen
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    expect(screen.getByRole("alert").query()).toBeNull();
+    opts!.callback("tok_init_2");
+    await expect.element(send_btn).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("alert").query()).toBeNull();
+  });
+
+  test("Expired blocks submit until token, recovers from Turnstile error, and focuses 429 alert while re-blocking on reset", async () => {
+    type RenderOpts = Parameters<TurnstileApi["render"]>[1];
+    let opts: RenderOpts | undefined;
+    const reset = vi.fn();
+    window.turnstile = {
+      render: vi.fn((_el, o) => {
+        opts = o;
+        return "w-reset-exp";
+      }),
+      reset,
+      remove: vi.fn(),
+    };
+
+    const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <Expired email="d@example.com" to="/marketplace" />,
@@ -258,27 +314,37 @@ describe("/login/reset init and expired forms", () => {
           } as any),
       },
     ]);
-    const exp_screen = await render(
+    const screen = await render(
       <TurnstileProvider site_key="0xTEST">
-        <ExpiredStub initialEntries={["/login/reset"]} />
+        <Stub initialEntries={["/login/reset"]} />
       </TurnstileProvider>
     );
 
-    const resend_btn = exp_screen.getByRole("button", {
+    const resend_btn = screen.getByRole("button", {
       name: "Resend reset email",
       exact: true,
     });
     await vi.waitFor(() => expect(opts).toBeDefined());
-    await expect.element(resend_btn).toBeDisabled();
+    await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
+
+    opts!["error-callback"]();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent("Security check failed.");
+    await screen
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-reset-exp"));
+    await expect.element(resend_btn).toHaveFocus();
 
     opts!.callback("tok_exp");
-    await expect.element(resend_btn).toBeEnabled();
+    await expect.element(resend_btn).not.toHaveAttribute("aria-disabled");
     await resend_btn.click();
 
-    await expect
-      .element(exp_screen.getByRole("alert"))
-      .toHaveTextContent(RATE_LIMIT_MSG);
-    await expect.element(resend_btn).toBeDisabled();
+    const alert = screen.getByRole("alert");
+    await expect.element(alert).toHaveTextContent(WAIT_A_MINUTE);
+    await expect.element(alert).toHaveFocus();
+    await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
   });
 });
 

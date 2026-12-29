@@ -32,3 +32,24 @@ export function FormNotice({
     </div>
   );
 }
+
+interface ITurnstileRetry {
+  on_retry: () => void;
+}
+
+/** rendered inside `FormNotice` when Turnstile fails to load or errors so the
+ * user can retry without losing form inputs. */
+export function TurnstileRetry({ on_retry }: ITurnstileRetry) {
+  return (
+    <>
+      <p>Security check failed.</p>
+      <button
+        type="button"
+        onClick={on_retry}
+        className="btn btn-secondary btn-sm justify-self-start"
+      >
+        Try again
+      </button>
+    </>
+  );
+}

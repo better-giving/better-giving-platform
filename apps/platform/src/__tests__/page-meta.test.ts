@@ -108,6 +108,16 @@ describe("page canonicals", () => {
     }
   );
 
+  test("signup index stays noindex with default title when loaderData is absent", () => {
+    const ds = signup_index({
+      loaderData: undefined,
+    } as never) as (MetaDescriptor & Record<string, unknown>)[];
+    expect(ds).toEqual([
+      { title: "Sign Up - Better Giving" },
+      { name: "robots", content: "noindex" },
+    ]);
+  });
+
   test("a nonprofit landing canonicalizes to its own slug", () => {
     const url = `${base_url}/nonprofits/education`;
     const ds = nonprofit({
@@ -120,6 +130,13 @@ describe("page canonicals", () => {
     });
   });
 
+  test.each(["unknown-category", "constructor", "toString"])(
+    "nonprofit landing returns empty meta for unknown or prototype slug %s",
+    (slug) => {
+      expect(nonprofit({ params: { slug } } as never)).toEqual([]);
+    }
+  );
+
   test("campaign donate canonicalizes to the request path", () => {
     const url = `${base_url}/campaigns/library-drive/donate`;
     const ds = donate({
@@ -131,6 +148,15 @@ describe("page canonicals", () => {
       og: url,
       twitter: url,
     });
+  });
+
+  test("campaign donate returns empty meta when loaderData is absent", () => {
+    expect(
+      donate({
+        loaderData: undefined,
+        location: { pathname: "/campaigns/missing/donate" },
+      } as never)
+    ).toEqual([]);
   });
 
   test("form edit is noindex and has no canonical", () => {

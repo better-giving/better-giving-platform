@@ -1,5 +1,5 @@
 import { is_cf_challenge } from "#/helpers/cf-challenge";
-import { is_rate_limited, RATE_LIMIT_MSG } from "#/helpers/rate-limit";
+import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
 import type { IFormInvalid } from "#/types/action";
 import { app_name } from "@/constants/env";
 import type { Route } from "./+types/route";
@@ -8,7 +8,7 @@ import { CheckEmail } from "./check-email";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
 import { MigratedInfo } from "./migrated-info";
-import type { IEmailSchema, IPasswordSchema } from "./schema";
+import type { IPasswordSchema } from "./schema";
 import { SetPasswordForm } from "./set-password-form";
 import { Success } from "./success";
 
@@ -24,14 +24,7 @@ export const clientAction = async ({
   try {
     return await serverAction();
   } catch (err) {
-    if (is_rate_limited(err)) {
-      return {
-        errors: {
-          root: { server: { type: "value", message: RATE_LIMIT_MSG } },
-        },
-        receivedValues: {},
-      } satisfies IFormInvalid<IEmailSchema & IPasswordSchema>;
-    }
+    if (is_rate_limited(err)) return rate_limit_form_error();
     if (!is_cf_challenge(err)) throw err;
     return {
       errors: {

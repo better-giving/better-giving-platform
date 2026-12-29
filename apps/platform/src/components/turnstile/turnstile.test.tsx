@@ -274,4 +274,58 @@ describe("Turnstile component", () => {
     expect(attempts).toBe(2);
     expect(document.querySelector(script_selector)).not.toBeNull();
   });
+
+  test("reports error when render or reset throws or when script loads without window.turnstile", async () => {
+    const on_status = vi.fn();
+    api_mock.render.mockImplementationOnce(() => {
+      throw new Error("render boom");
+    });
+
+    await render(
+      <TurnstileProvider site_key="0xSITEKEY">
+        <Turnstile action="signup" on_status={on_status} />
+      </TurnstileProvider>
+    );
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
+    await cleanup();
+
+    on_status.mockClear();
+    api_mock.reset.mockImplementationOnce(() => {
+      throw new Error("reset boom");
+    });
+    function ResetHarness() {
+      const [key, set_key] = useState(0);
+      return (
+        <TurnstileProvider site_key="0xSITEKEY">
+          <Turnstile action="signup" reset_key={key} on_status={on_status} />
+          <button type="button" onClick={() => set_key((k) => k + 1)}>
+            Reset
+          </button>
+        </TurnstileProvider>
+      );
+    }
+    const reset_screen = await render(<ResetHarness />);
+    await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(2));
+    await reset_screen
+      .getByRole("button", { name: "Reset", exact: true })
+      .click();
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
+    await cleanup();
+
+    on_status.mockClear();
+    window.turnstile = undefined;
+    mswWorker.use(
+      http.get(TURNSTILE_SCRIPT_SRC.split("?")[0]!, () =>
+        HttpResponse.text("// no window.turnstile assigned", {
+          headers: { "content-type": "application/javascript" },
+        })
+      )
+    );
+    await render(
+      <TurnstileProvider site_key="0xSITEKEY">
+        <Turnstile action="signup" on_status={on_status} />
+      </TurnstileProvider>
+    );
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
+  });
 });

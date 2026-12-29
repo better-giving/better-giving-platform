@@ -75,21 +75,18 @@ export function SetPasswordForm(props: Props) {
         </ul>
       </div>
 
-      {root_error && (
-        <FormNotice ref={notice_ref} classes="mt-4">
-          {root_error}
-        </FormNotice>
-      )}
-
-      <button
-        name="intent"
-        value="confirm"
-        disabled={fetcher.state !== "idle"}
-        type="submit"
-        className="mt-6 w-full btn btn-lg btn-primary"
-      >
-        Confirm
-      </button>
+      <div className="grid gap-2 mt-6">
+        {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
+        <button
+          name="intent"
+          value="confirm"
+          disabled={fetcher.state !== "idle"}
+          type="submit"
+          className="w-full btn btn-lg btn-primary"
+        >
+          Confirm
+        </button>
+      </div>
     </fetcher.Form>
   );
 }
