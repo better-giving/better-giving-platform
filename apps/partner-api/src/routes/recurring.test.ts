@@ -87,6 +87,7 @@ const { config, currency_rates } = await import("$/pg/schema/country");
 const { save_stripe_currencies } = await import("$/partner/currencies");
 const { mint_key } = await import("$/partner/keys");
 const { retry_stops } = await import("$/partner/recurring-stop");
+const { donation_get } = await import("$/pg/queries/donation");
 const { action } = await import("./recurring");
 const { loader: read } = await import("./recurring.$id");
 const { action: cancel } = await import("./recurring.$id.cancel");
@@ -422,6 +423,44 @@ describe("POST /api/partner/v1/recurring", () => {
     expect((await other_gift.json()).code).toBe("idempotency_conflict");
     expect(other_body.status).toBe(409);
     expect(si_create).toHaveBeenCalledOnce();
+  });
+
+  test("saves donor.address on a recurring gift", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        donor: {
+          email: "Donor@Example.org",
+          first_name: "Ada",
+          last_name: "Lovelace",
+          address: {
+            street: "123 Main St, Apt 4",
+            city: "Austin",
+            state: "TX",
+            postal_code: "78701",
+            country: "United States",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const [rec] = await db()
+      .select({ order_id: partner_recurring.order_id })
+      .from(partner_recurring)
+      .where(eq(partner_recurring.id, id));
+    expect(rec).toBeDefined();
+    const don = await donation_get(rec!.order_id);
+    expect(don).toMatchObject({
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
   });
 });
 

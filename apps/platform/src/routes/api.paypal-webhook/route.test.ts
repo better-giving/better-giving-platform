@@ -6278,3 +6278,265 @@ describe("logging", () => {
     expect_no_donor_pii();
   });
 });
+
+describe("donor address preservation on PayPal webhooks", () => {
+  const typed_addr = {
+    from_addr_street: "123 Main St, Apt 4",
+    from_addr_city: "Austin",
+    from_addr_state: "TX",
+    from_addr_zip_code: "78701",
+    from_addr_country: "United States",
+  };
+  const paypal_addr = {
+    address_line_1: "99 Old Rd",
+    admin_area_2: "Boston",
+    admin_area_1: "MA",
+    postal_code: "02101",
+    country_code: "US",
+  };
+
+  it("keeps a donor-typed address across order approval and capture settlement", async () => {
+    await seed_donation({
+      from_email: "donor@example.org",
+      ...typed_addr,
+    });
+    get_capture_mock.mockResolvedValue({
+      ...capture_copy(),
+      supplementary_data: { related_ids: { order_id: "ORDER-1" } },
+    });
+    get_order_mock.mockResolvedValue({
+      id: "ORDER-1",
+      payment_source: {
+        paypal: {
+          email_address: "payer@paypal.example",
+          name: { given_name: "Ada", surname: "Lovelace" },
+          address: paypal_addr,
+        },
+      },
+    });
+
+    const approved = await deliver({
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: {
+        id: "ORDER-1",
+        payment_source: {
+          paypal: {
+            email_address: "payer@paypal.example",
+            name: { given_name: "Ada", surname: "Lovelace" },
+            address: paypal_addr,
+          },
+        },
+        purchase_units: [{ custom_id: ORDER_ID }],
+      },
+    });
+    expect(approved.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      from_email: "payer@paypal.example",
+      from_name: "Ada Lovelace",
+      ...typed_addr,
+    });
+
+    const captured = await deliver(capture_ev());
+    expect(captured.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      status: "settled",
+      ...typed_addr,
+    });
+  });
+
+  it("keeps a donor-typed address on subscription activation and carries it onto a renewal sale", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: "donor@example.org",
+      ...typed_addr,
+    });
+    get_plan_mock.mockResolvedValue({
+      id: "P-1",
+      name: "Monthly",
+      product_id: "PROD-1",
+      billing_cycles: [
+        {
+          tenure_type: "REGULAR",
+          frequency: { interval_unit: "MONTH", interval_count: 1 },
+        },
+      ],
+    });
+    get_subscription_mock.mockResolvedValue({
+      id: SUBS_ID,
+      plan_id: "P-1",
+      custom_id: ORDER_ID,
+      status: "ACTIVE",
+      subscriber: {
+        email_address: "payer@paypal.example",
+        name: { given_name: "Ada", surname: "Lovelace" },
+        shipping_address: { address: paypal_addr },
+      },
+      billing_info: { next_billing_time: "2026-03-01T00:00:00.000Z" },
+    });
+
+    const activated = await deliver({
+      id: "WH-ACT-ADDR",
+      event_type: "BILLING.SUBSCRIPTION.ACTIVATED",
+      resource: {
+        id: SUBS_ID,
+        plan_id: "P-1",
+        custom_id: ORDER_ID,
+        status: "ACTIVE",
+        create_time: "2026-01-01T00:00:00.000Z",
+        update_time: "2026-01-01T00:00:00.000Z",
+        subscriber: {
+          email_address: "payer@paypal.example",
+          name: { given_name: "Ada", surname: "Lovelace" },
+          shipping_address: { address: paypal_addr },
+        },
+        billing_info: { next_billing_time: "2026-02-01T00:00:00.000Z" },
+      },
+    });
+    expect(activated.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      from_email: "payer@paypal.example",
+      from_name: "Ada Lovelace",
+      ...typed_addr,
+    });
+
+    const first_sale = await deliver(sale_ev());
+    expect(first_sale.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      status: "settled",
+      ...typed_addr,
+    });
+
+    const rebill_sale = await deliver({
+      ...sale_ev(),
+      id: "WH-SALE-2",
+      resource: {
+        ...sale_ev().resource,
+        id: "SALE-2",
+        create_time: "2026-02-02T00:00:00.000Z",
+      },
+    });
+    expect(rebill_sale.status).toBe(200);
+    const all_dons = await db().select().from(donations);
+    const renewal = all_dons.find((d) => d.id !== ORDER_ID);
+    expect(renewal).toBeDefined();
+    expect(await donation_get(renewal!.id)).toMatchObject({
+      status: "settled",
+      ...typed_addr,
+    });
+  });
+
+  it("fills in paypal's address on order approval when none was stored, and preserves a street-only address on an address-only capture order", async () => {
+    await seed_donation({ from_email: "donor@example.org" });
+    const approved = await deliver({
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: {
+        id: "ORDER-1",
+        payment_source: {
+          paypal: {
+            email_address: "payer@paypal.example",
+            address: paypal_addr,
+          },
+        },
+        purchase_units: [{ custom_id: ORDER_ID }],
+      },
+    });
+    expect(approved.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      from_addr_street: "99 Old Rd",
+      from_addr_city: "Boston",
+      from_addr_state: "MA",
+      from_addr_zip_code: "02101",
+      from_addr_country: "US",
+    });
+
+    await db().delete(donations);
+    await seed_donation({
+      from_email: "donor@example.org",
+      from_addr_street: "123 Main St",
+    });
+    get_capture_mock.mockResolvedValue({
+      ...capture_copy(),
+      supplementary_data: { related_ids: { order_id: "ORDER-2" } },
+    });
+    get_order_mock.mockResolvedValue({
+      id: "ORDER-2",
+      payment_source: {
+        paypal: { address: paypal_addr },
+      },
+    });
+
+    const captured = await deliver(capture_ev());
+    expect(captured.status).toBe(200);
+    const don = await donation_get(ORDER_ID);
+    expect(don).toMatchObject({
+      status: "settled",
+      from_addr_street: "123 Main St",
+    });
+    expect(don?.from_addr_city).toBeUndefined();
+  });
+
+  it("fills in paypal's shipping address on subscription activation and sale when none was stored", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: "donor@example.org",
+    });
+    get_plan_mock.mockResolvedValue({
+      id: "P-1",
+      name: "Monthly",
+      product_id: "PROD-1",
+      billing_cycles: [
+        {
+          tenure_type: "REGULAR",
+          frequency: { interval_unit: "MONTH", interval_count: 1 },
+        },
+      ],
+    });
+    get_subscription_mock.mockResolvedValue({
+      id: SUBS_ID,
+      plan_id: "P-1",
+      custom_id: ORDER_ID,
+      status: "ACTIVE",
+      subscriber: {
+        email_address: "payer@paypal.example",
+        name: { given_name: "Ada", surname: "Lovelace" },
+        shipping_address: { address: paypal_addr },
+      },
+      billing_info: { next_billing_time: "2026-03-01T00:00:00.000Z" },
+    });
+
+    const activated = await deliver({
+      id: "WH-ACT-FILL",
+      event_type: "BILLING.SUBSCRIPTION.ACTIVATED",
+      resource: {
+        id: SUBS_ID,
+        plan_id: "P-1",
+        custom_id: ORDER_ID,
+        status: "ACTIVE",
+        create_time: "2026-01-01T00:00:00.000Z",
+        update_time: "2026-01-01T00:00:00.000Z",
+        subscriber: {
+          email_address: "payer@paypal.example",
+          name: { given_name: "Ada", surname: "Lovelace" },
+          shipping_address: { address: paypal_addr },
+        },
+        billing_info: { next_billing_time: "2026-02-01T00:00:00.000Z" },
+      },
+    });
+    expect(activated.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      from_addr_street: "99 Old Rd",
+      from_addr_city: "Boston",
+      from_addr_state: "MA",
+      from_addr_zip_code: "02101",
+      from_addr_country: "US",
+    });
+
+    const sale = await deliver(sale_ev());
+    expect(sale.status).toBe(200);
+    expect(await donation_get(ORDER_ID)).toMatchObject({
+      status: "settled",
+      from_addr_street: "99 Old Rd",
+      from_addr_city: "Boston",
+    });
+  });
+});

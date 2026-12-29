@@ -57,6 +57,15 @@ const gift_url = v.pipe(
   )
 );
 
+/** an address without `street` or `city` is dropped on save, not rejected */
+const donor_address = v.object({
+  street: v.optional(v.pipe($, v.maxLength(200))),
+  city: v.optional(v.pipe($, v.maxLength(100))),
+  state: v.optional(v.pipe($, v.maxLength(100))),
+  postal_code: v.optional(v.pipe($, v.maxLength(32))),
+  country: v.optional(v.pipe($, v.maxLength(100))),
+});
+
 /** `POST /payments`, as the contract names it. a field the contract doesn't
  * name is ignored: additions stay inside v1 */
 export const payment_request = v.object({
@@ -79,6 +88,7 @@ export const payment_request = v.object({
     email: v.pipe($req, v.email("Check the email for correctness")),
     first_name: v.optional($),
     last_name: v.optional($),
+    address: v.optional(donor_address),
   }),
   tribute: v.optional(
     v.object({

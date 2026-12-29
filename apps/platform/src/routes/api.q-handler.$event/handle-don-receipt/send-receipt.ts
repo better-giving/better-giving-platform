@@ -20,6 +20,7 @@ export const send_receipts = async (d: IDonation) => {
       d.from_addr_zip_code,
       d.from_addr_country,
     ]
+      .map((s) => s?.trim())
       .filter(Boolean)
       .join(", "),
   };

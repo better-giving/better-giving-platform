@@ -15,12 +15,14 @@ import {
   type IDonation,
   type IDonationSettled,
   type IDonationUpdate,
+  type IFrom,
   is_reversed,
   settle_msgs,
 } from "@/donations";
 import {
   amnt_sum,
   charged_amount,
+  has_paypal_addr,
   paypal_donor_update,
 } from "@/donations/helpers";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
@@ -208,9 +210,10 @@ const dec_sub = (from: string, parts: string[]): number => {
 const donor_update = (
   email: string,
   name: IName | undefined,
-  address?: IAddress | undefined
+  address: IAddress | undefined,
+  existing: Pick<IFrom, "from_addr_street" | "from_addr_city"> | undefined
 ): IDonationUpdate =>
-  paypal_donor_update({ email_address: email, name, address });
+  paypal_donor_update({ email_address: email, name, address }, existing);
 
 /**
  * the enqueue sits after the commit, so a delivery can leave a settled row
@@ -1455,7 +1458,8 @@ export async function action({ request }: Route.ActionArgs) {
         const donor = donor_update(
           subscriber.email_address,
           subscriber.name,
-          subscriber.shipping_address?.address
+          subscriber.shipping_address?.address,
+          don
         );
 
         // update the donation with donor info
@@ -1568,12 +1572,21 @@ export async function action({ request }: Route.ActionArgs) {
 
         const ps = payment_source?.venmo || payment_source?.paypal;
         // written before the capture, so its completed event finds the payer
-        if (ps?.email_address)
+        if (ps?.email_address) {
+          let existing: IDonation | undefined;
+          if (has_paypal_addr(ps.address)) {
+            existing = await donation_get(don_id);
+            if (!existing)
+              return new Response(`donation not found: ${don_id}`, {
+                status: 500,
+              });
+          }
           await donation_update(
             db,
             don_id,
-            donor_update(ps.email_address, ps.name, ps.address)
+            donor_update(ps.email_address, ps.name, ps.address, existing)
           );
+        }
 
         // a partner site's form never calls our capture, so nothing races
         // this one. a throw is a non-2xx: paypal's redelivery retries it under
@@ -1712,19 +1725,21 @@ export async function action({ request }: Route.ActionArgs) {
 
         const order_id = supplementary_data?.related_ids?.order_id;
         const read = await read_order(order_id);
+        const existing = await donation_get(don_id);
+        if (!existing)
+          return new Response(`donation not found: ${don_id}`, { status: 500 });
+
         const ps =
           "order" in read
             ? read.order.payment_source?.venmo ||
               read.order.payment_source?.paypal
             : undefined;
         // a payer who withholds their email may still give a name or address
-        const donor = ps ? paypal_donor_update(ps) : {};
-        if (Object.keys(donor).length > 0)
-          await donation_update(db, don_id, donor);
-
-        const prior = await donation_get(don_id);
-        if (!prior)
-          return new Response(`donation not found: ${don_id}`, { status: 500 });
+        const donor = ps ? paypal_donor_update(ps, existing) : {};
+        const prior =
+          Object.keys(donor).length > 0
+            ? await donation_update(db, don_id, donor)
+            : existing;
 
         // the order read is the one chance at a name or address the browser's
         // capture failed to save, and a settled capture never reads it again:
@@ -2098,10 +2113,10 @@ export async function action({ request }: Route.ActionArgs) {
         const { email_address: email, shipping_address, name } = sub.subscriber;
         if (!email) return unroutable(ev, "missing subscriber email");
 
-        const donor = donor_update(email, name, shipping_address?.address);
-
         const don = await donation_get(don_id);
         if (!don) return new Response("don record not found", { status: 500 });
+
+        const donor = donor_update(email, name, shipping_address?.address, don);
 
         // a charge settles whatever state its subscription is in by now: a donor
         // who cancels after paying was still charged. only a row this sale has

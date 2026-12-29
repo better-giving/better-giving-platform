@@ -4,6 +4,7 @@ import { chains } from "@better-giving/crypto";
 import { PayPalApiError } from "@better-giving/paypal";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import Stripe from "stripe";
+import type { IDonor } from "@/donations";
 import { to_from } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
@@ -76,7 +77,7 @@ const CLAIM_STALE_MS = 2 * 60 * 1000;
 /** a `gift_id` sent again with another request's body: `fingerprint_of` and
  * `same_choice` say what a body must repeat */
 const GIFT_ID_REUSED =
-  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, interval, donor page, donor, authorization or contribution choice.";
+  "This gift_id was already used with a different amount, currency, method, coin, ticker, shares, custodian, interval, donor page, donor email, authorization or contribution choice.";
 
 /** the methods whose session a checkout rail makes: crypto makes its deposit in
  * `./crypto`, and a pledge has no session */
@@ -95,6 +96,26 @@ const VIA: Record<SessionMethod, Ctx["via"]> = {
 };
 
 const sha256 = (x: string) => createHash("sha256").update(x).digest("hex");
+
+const to_donor = (d: PaymentRequest["donor"]): IDonor => {
+  const a = d.address;
+  const address =
+    a && (a.street || a.city)
+      ? {
+          street: a.street || undefined,
+          city: a.city || undefined,
+          state: a.state || undefined,
+          zip_code: a.postal_code || undefined,
+          country: a.country || undefined,
+        }
+      : undefined;
+  return {
+    email: d.email.toLowerCase(),
+    first_name: d.first_name,
+    last_name: d.last_name,
+    ...(address && { address }),
+  };
+};
 
 /** what makes a gift recurring: the rest of its body is a payment's */
 type Plan = Pick<RecurringRequest, "interval" | "donor_page_url">;
@@ -859,11 +880,7 @@ async function create_gift(
   if (claimed.kind === "refused") return claimed.response;
   const hold = claimed;
 
-  const donor = {
-    email: req.donor.email.toLowerCase(),
-    first_name: req.donor.first_name,
-    last_name: req.donor.last_name,
-  };
+  const donor = to_donor(req.donor);
   let customer_id = hold.provider_state?.customer_id;
   const keep_state = async (state: IPartnerProviderState) => {
     customer_id = state.customer_id ?? customer_id;
@@ -1116,7 +1133,7 @@ async function create_pledge(
       source: "partner-api",
       frequency: "one-time",
       ...to,
-      ...to_from({ ...req.donor, email: req.donor.email.toLowerCase() }),
+      ...to_from(to_donor(req.donor)),
       ...credit,
     });
     if (req.tribute) await write_tribute(tx, id, req.tribute);
