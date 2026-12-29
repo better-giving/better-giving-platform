@@ -19,7 +19,8 @@ const env = vi.hoisted(() => ({
 }));
 vi.mock("./env", () => env);
 
-vi.mock("react-email", () => ({ render: async () => "<p>hi</p>" }));
+const render = vi.hoisted(() => vi.fn(async () => "<p>hi</p>"));
+vi.mock("react-email", () => ({ render }));
 
 const report_error = vi.hoisted(() => vi.fn());
 vi.mock("@/errors/report", () => ({ report_error }));
@@ -181,26 +182,35 @@ describe("when EMAIL_SKIP_RESERVED is on", () => {
     "admin@foo.test",
     "nobody@sub.invalid",
     "Jane Doe <jane@example.com>",
+    "Jane Doe < jane@example.com >",
     "donor@example.com.",
-  ])("skips %s without sending or logging the address", async (recipient) => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  ])(
+    "skips %s without rendering, sending, or logging address or subject",
+    async (recipient) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const mail = {
+        ...input(),
+        to: [recipient],
+        subject: "Private message from Ada Lovelace",
+      };
 
-    const res = await send_email({ ...input(), to: [recipient] });
+      const res = await send_email(mail);
 
-    expect(res).toEqual({
-      data: { id: "skipped", response: "reserved test recipients" },
-      error: null,
-    });
-    await expect(
-      send_email_or_throw({ ...input(), to: [recipient] })
-    ).resolves.toEqual({
-      id: "skipped",
-      response: "reserved test recipients",
-    });
-    expect(send).not.toHaveBeenCalled();
-    expect(JSON.stringify(warn.mock.calls)).not.toContain(recipient);
-    expect(JSON.stringify(warn.mock.calls).toLowerCase()).not.toContain("@");
-  });
+      expect(res).toEqual({
+        data: { id: "skipped", response: "reserved test recipients" },
+        error: null,
+      });
+      await expect(send_email_or_throw(mail)).resolves.toEqual({
+        id: "skipped",
+        response: "reserved test recipients",
+      });
+      expect(render).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        "mail not sent (reserved test recipients)"
+      );
+    }
+  );
 
   test("skips without sending to staff bcc when every primary recipient is reserved", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -209,16 +219,17 @@ describe("when EMAIL_SKIP_RESERVED is on", () => {
       ...input(),
       to: ["admin@example.com"],
       bcc: ["bot-inbox@better-giving.dev"],
+      subject: "Donation in honor of Rose Alvarez",
     });
 
     expect(res).toEqual({
       id: "skipped",
       response: "reserved test recipients",
     });
+    expect(render).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
-    expect(JSON.stringify(warn.mock.calls)).not.toContain("example.com");
-    expect(JSON.stringify(warn.mock.calls)).not.toContain(
-      "bot-inbox@better-giving.dev"
+    expect(warn).toHaveBeenCalledWith(
+      "mail not sent (reserved test recipients)"
     );
   });
 
@@ -229,6 +240,7 @@ describe("when EMAIL_SKIP_RESERVED is on", () => {
       bcc: ["staff@better-giving.dev", "bad@foo.invalid"],
     });
 
+    expect(render).toHaveBeenCalled();
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -254,12 +266,13 @@ describe("when EMAIL_SKIP_RESERVED is on", () => {
     );
   });
 
-  test("keeps real domains that only resemble reserved ones", async () => {
+  test("keeps real domains that only resemble reserved ones and malformed strings without @", async () => {
     const recipients = [
       "a@myexample.com",
       "b@test.com",
       "c@invalid.org",
       '"x@example.com" <real@charity.org>',
+      "not-an-email",
     ];
 
     await send_email_or_throw({ ...input(), to: recipients });

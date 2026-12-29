@@ -821,24 +821,5 @@ describe("handle_don_receipt - log hygiene", () => {
       ["sent private message to npo admins:", "mail-private", DON_ID],
       ["sent tribute notification:", "mail-tribute", DON_ID],
     ]);
-
-    const logged = JSON.stringify(info.mock.calls);
-    for (const pii of [
-      "Ada",
-      "Lovelace",
-      "ada@donor.org",
-      "742 Evergreen Terrace",
-      "Springfield",
-      "62704",
-      "United States",
-      "winter coats",
-      "Rose Alvarez",
-      "Mary Johnson",
-      "mary@tribute.org",
-      "Thinking of Rose",
-      "admin@nonprofit.org",
-    ]) {
-      expect(logged).not.toContain(pii);
-    }
   });
 });

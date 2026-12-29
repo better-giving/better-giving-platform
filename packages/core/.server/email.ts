@@ -34,7 +34,7 @@ interface IInput {
   subject: string;
 }
 
-// RFC 2606 / RFC 6761 reserved domains that cannot receive mail
+// reserved test domains that cannot receive mail
 const RESERVED_DOMAINS = [
   "example.com",
   "example.org",
@@ -58,11 +58,12 @@ const is_reserved_recipient = (recipient: string): boolean => {
 };
 
 /**
- * logs a skipped send without recipient addresses and resolves with the same
- * shape as a sent mail so queued jobs continue to downstream steps.
+ * logs a skipped send without recipient addresses or subject text (which can
+ * carry donor or honoree names) and resolves with the same shape as a sent
+ * mail so queued jobs continue to downstream steps.
  */
-const skipped = (reason: string, subject: string) => {
-  console.warn(`mail not sent (${reason}): ${subject}`);
+const skipped = (reason: string) => {
+  console.warn(`mail not sent (${reason})`);
   return {
     data: { id: "skipped", response: reason },
     error: null,
@@ -80,12 +81,12 @@ export async function send_email(i: IInput) {
     // primary address is a reserved test domain so staff BCC copies do not
     // fail validation or send copies of unsent mail
     if (i.to.length > 0 && to.length === 0) {
-      return skipped("reserved test recipients", i.subject);
+      return skipped("reserved test recipients");
     }
   }
 
   if (email_env.optional && !can_send()) {
-    return skipped(cannot_send_reason, i.subject);
+    return skipped(cannot_send_reason);
   }
   const [html, text] = await Promise.all([
     render(i.node),
@@ -109,7 +110,7 @@ export async function send_email(i: IInput) {
     return { data: { id: sent.id, response: sent.response }, error: null };
   } catch (err) {
     if (email_env.optional && is_credential_refusal(err)) {
-      return skipped(refusal_reason, i.subject);
+      return skipped(refusal_reason);
     }
     // reported here rather than at each call site: a swallowed refusal is
     // invisible everywhere else, and vercel's logs are not read until a donor
@@ -132,8 +133,9 @@ export async function send_email(i: IInput) {
  * the throw and tells the user it failed. it reports what it catches too: a
  * render error throws before `send_email`'s report.
  *
- * when `EMAIL_OPTIONAL=on`, a missing or refused credential resolves, as
- * `send_email` does (`skipped`).
+ * when `EMAIL_OPTIONAL=on`, a missing or refused credential resolves as
+ * `skipped`. when `EMAIL_SKIP_RESERVED=on`, an email whose primary recipients
+ * are all on reserved test domains resolves as `skipped` too.
  *
  * fire-and-forget callers keep `send_email` — a magic link, a webhook handler,
  * an action mailing on the side must not fail the flow that triggered them over
