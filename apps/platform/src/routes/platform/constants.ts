@@ -16,7 +16,7 @@ import type { LinkGroup } from "#/components/dashboard-frame";
 import { routes } from "./routes";
 
 const fund_management: LinkGroup = {
-  title: "Fund Management",
+  title: "Fund management",
   links: [
     {
       title: "Investments",

@@ -86,13 +86,13 @@
      resting value and spelling it is always a no-op.
      label and badge are ours: tailwind's own ladder tops out at 0.1em and does
      not reach either value.
-     label: standalone uppercase label — eyebrow, section kicker, column meta.
+     both are for capitals an app sets itself; the registry's own labels are in
+     sentence case and read neither.
+     label: a standalone uppercase label.
      badge: uppercase text inside a padded chip; tighter so the last glyph
      doesn't crowd the chip's right padding.
-     tight, wide and wider stay because call sites exist. most of those sites
-     are uppercase labels that belong on `label`/`badge` — a per-site judgment
-     call, so that sweep is its own change; closing the namespace stops the
-     drift growing in the meantime.
+     tight stays for the headings that use it. wide and wider have no call
+     site left in this repo: they stay because an app may use them.
      widest goes with tighter and normal: no call sites, so retaining it as a
      reference point for the two authored values would be the same drift this
      reset exists to close, just with a nicer reason attached. */
@@ -706,7 +706,9 @@
    a frame, so every paint samples an arbitrary angle and the spinner jitters
    instead of stopping. `none` is what the marquee spells at its call site;
    these three are theme keys, so one line each reaches every `animate-spin`,
-   `animate-pulse` and `animate-spinner` in the tree. tailwind emits them into
+   `animate-pulse` and `animate-spinner` in the tree. the busy icon of the bare
+   icon button is the exception: it names its own spin, because the turn is all
+   that says it is busy. tailwind emits them into
    `@layer theme`, which is what this unlayered :root already outranks. */
 @media (prefers-reduced-motion: reduce) {
   :root {

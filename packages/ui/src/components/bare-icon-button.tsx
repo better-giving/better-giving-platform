@@ -141,7 +141,12 @@ export function BareIconButton({
         onClick={blocked ? stop : onClick}
       >
         {is_loading ? (
-          <LoaderCircle aria-hidden="true" className="animate-spin" />
+          // it turns under reduced motion too, where the theme stills
+          // --animate-spin: no words beside it say that work is going on
+          <LoaderCircle
+            aria-hidden="true"
+            className="animate-spin [--animate-spin:spin_1s_linear_infinite]"
+          />
         ) : is_done ? (
           <Check aria-hidden="true" />
         ) : (

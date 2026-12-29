@@ -238,7 +238,7 @@ function Group({ group, tips }: { group: NavGroup; tips: boolean }) {
     <div role="group" aria-labelledby={title_id} className="grid gap-0.5">
       <h2
         id={title_id}
-        className="px-3 pbe-1 text-xs font-bold uppercase tracking-label text-gray-11"
+        className="px-3 pbe-1 text-xs font-semibold text-gray-11"
       >
         {group.title}
       </h2>

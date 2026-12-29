@@ -540,6 +540,7 @@ export function CampaignForm({
             <BaseField.Root className="grid grid-rows-subgrid row-span-2">
               <textarea
                 {...register(`increments.${idx}.label`)}
+                maxLength={increment_label_max_chars}
                 rows={2}
                 className="w-full outline-ring rounded text-sm font-medium bg-surface px-4 py-3.5 border border-input hover:border-input-hover"
               />

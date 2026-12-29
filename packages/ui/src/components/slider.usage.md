@@ -49,9 +49,9 @@ Keep 24px (44px on a coarse pointer) between two thumbs' centres when they can s
 
 ## Anatomy
 
-It follows the field: the label sits flush on its hint, or 4px above the track's row when there is no hint. The hint sits 8px above the row, and the ends 8px below it. The readout sits on the label's first line with a line-height of 1, so the label row stays 21px tall.
+It follows the field: the label sits flush on its hint, or 4px above the track's row when there is no hint. The hint sits 8px above the row, and the ends 8px below it. The readout is 18px, clearly larger than the label, and sits on the label's first line with a line-height of 1, so the label row stays 21px tall.
 
-The row is at least `--ds-hit-target` tall (24px, 44px on a coarse pointer) with the 8px track centred in it, inset by half a thumb on each side so a thumb at either end lands flush with the field's edge.
+The row is at least `--ds-hit-target` tall (24px, 44px on a coarse pointer) with the 8px track centred in it, as wide as the field. A thumb's centre stops half a thumb short of each end, so a thumb at either end lands flush with the field's edge.
 
 ## States
 

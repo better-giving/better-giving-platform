@@ -378,8 +378,10 @@ export function MenuCheckboxItem({
 }
 
 /** the rows of a long list, which scroll inside the panel's 24rem while the
- *  rows before it (an "All" row and a separator) stay put. the arrow keys,
- *  Home, End and typeahead bring the row they highlight into view. */
+ *  rows before it (an "All" row and a separator) stay put. a hairline shows at
+ *  its top while rows are scrolled under it, its 1px taken back by the margin;
+ *  under forced colors a separator before it draws that line instead. the arrow
+ *  keys, Home, End and typeahead bring the row they highlight into view. */
 export function MenuScroller({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   // zag scrolls only the panel itself, and only for the keyboard: the panel
@@ -408,33 +410,37 @@ export function MenuScroller({ children }: { children: ReactNode }) {
       ref={ref}
       role="presentation"
       data-menu-scroller=""
-      className="grid min-block-0 gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+      className="-mbs-px grid min-block-0 gap-0.5 overflow-y-auto overscroll-contain border-bs border-hairline [scrollbar-width:thin] scroll-edge-self forced-colors:[[role=separator]+&]:mbs-0 forced-colors:[[role=separator]+&]:border-bs-0"
     >
       {children}
     </div>
   );
 }
 
-/** scrolls `scroller` just enough to show `row`, and nothing around it */
+/** scrolls `scroller` just enough to show `row` under its top edge, and nothing
+ *  around it */
 const into_view = (scroller: HTMLElement, row: HTMLElement) => {
   const s = scroller.getBoundingClientRect();
   const r = row.getBoundingClientRect();
-  if (r.top < s.top) scroller.scrollTop -= s.top - r.top;
+  const top = s.top + scroller.clientTop;
+  if (r.top < top) scroller.scrollTop -= top - r.top;
   else if (r.bottom > s.bottom) scroller.scrollTop += r.bottom - s.bottom;
 };
 
-/** rows under a label: a `role="group"` named by it. */
+/** rows under a label: a `role="group"` named by it. straight after another
+ *  group its label sits 20px under that one's last row, so it reads as a
+ *  heading and not as one more row. */
 export function MenuGroup({
   label,
   children,
 }: {
-  /** the group's label, xs and bold on the label tracking, gray-11 */
+  /** the group's label, xs and semibold in sentence case, gray-11 */
   label: string;
   children: ReactNode;
 }) {
   return (
-    <ArkMenu.ItemGroup className="grid gap-0.5">
-      <ArkMenu.ItemGroupLabel className="px-2 pbs-2 pbe-1 text-xs font-bold tracking-label text-gray-11 uppercase">
+    <ArkMenu.ItemGroup className="grid gap-0.5 [:where([role=group])+&]:mbs-2.5">
+      <ArkMenu.ItemGroupLabel className="px-2 pbs-2 pbe-1 text-xs font-semibold text-gray-11">
         {label}
       </ArkMenu.ItemGroupLabel>
       {children}
@@ -442,11 +448,13 @@ export function MenuGroup({
   );
 }
 
-/** a 1px hairline between rows, 4px clear above and below. it keeps its 1px
- *  in a panel whose `MenuScroller` gives way. */
+/** room between two groups, nothing drawn: 16px, 24px on a touch screen, whose
+ *  rows are taller, and kept in a panel whose `MenuScroller` gives way. forced
+ *  colors leave the groups no other mark, so there it draws a line through its
+ *  middle. */
 export function MenuSeparator() {
   return (
-    <ArkMenu.Separator className="my-1 block-px shrink-0 border-0 bg-hairline" />
+    <ArkMenu.Separator className="m-0 block-(--menu-gap) shrink-0 border-0 [--menu-gap:--spacing(4)] pointer-coarse:[--menu-gap:--spacing(6)] forced-colors:mbs-[calc(var(--menu-gap)/2)] forced-colors:block-[calc(var(--menu-gap)/2)] forced-colors:border-bs forced-colors:border-[CanvasText]" />
   );
 }
 

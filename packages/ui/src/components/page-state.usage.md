@@ -13,7 +13,7 @@ A state that fills the content area in place of the page: an error (404, 403, 50
   kind="404"
   title="Page not found"
   body="It may have been moved, or the address may be wrong."
-  actions={<><Button variant="primary" to="/">Go to dashboard</Button><Button variant="secondary" onClick={back}>Go back</Button></>}
+  actions={<><Button variant="secondary" onClick={back}>Go back</Button><Button variant="primary" to="/">Go to dashboard</Button></>}
   focusOnMount
 />
 
@@ -25,8 +25,8 @@ A state that fills the content area in place of the page: an error (404, 403, 50
   busy={retrying}
   actions={
     <>
-      <Button variant="primary" onClick={retry} is_loading={retrying} loading_text="Trying again…">Try again</Button>
       <Button variant="secondary" href="/support">Contact support</Button>
+      <Button variant="primary" onClick={retry} is_loading={retrying} loading_text="Trying again…">Try again</Button>
     </>
   }
   focusOnMount
@@ -48,13 +48,13 @@ A state that fills the content area in place of the page: an error (404, 403, 50
 
 - `kind` (required):
   - `"404"`, `"403"`: an error page, its code in mono over the title. A 403 has one way out.
-  - `"500"`: the code, the title in `--destructive-subtle-fg` and the body in `--gray-12`, `role="alert"` on the title and the body alone; usually Try again (primary) and Contact support (secondary).
+  - `"500"`: the code, the title in `--destructive-subtle-fg` and the body in `--gray-12`, `role="alert"` on the title and the body alone; usually Contact support (secondary), then Try again (primary).
   - `"empty"`: nothing yet ("… yet"): one primary action and, under it, one text button. No code.
   - `"filtered"`: nothing matches ("No … match these filters"): Clear filters. No code.
   - `"loading"`: the content on its way. Takes only `line` (required, the line beside the spinner) and `classes`.
 - `title` (required): what happened, or what is missing.
 - `body`: a sentence under it. A command in it is a `<code>`: it wraps, with the corner repeated on each wrapped line, and one press selects all of it.
-- `actions`: the buttons (the `button` item), wrapping on a narrow screen.
+- `actions`: the buttons (the `button` item), the primary last, wrapping on a narrow screen.
 - `aside`: one `TextButton` (the `text-button` item) on its own row under the actions.
 - `reference` (500): the incident's reference, in mono after "Reference", selected whole by one press, with a 16px copy bare icon button (`copy`). A copy that lands shows the check for 2000ms and a `role="status"` region says "Copied"; a copy the browser refuses, or a browser with no `navigator.clipboard` (an insecure origin), shows nothing.
 - `labels` (500): `{ reference, copy, copied }`, the reference's words, defaults "Reference", "Copy reference" and "Copied".

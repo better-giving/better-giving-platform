@@ -19,12 +19,19 @@ A card separates a group from its siblings. A group alone on its page or section
 | Part | Renders | Notes |
 | --- | --- | --- |
 | `Card` | `section` | 12px corner (`--radius-card`), `--card` fill, hairline edge, no shadow |
-| `CardHeader` | `header` | title and aside, hairline below; a row when it holds a `CardStatus` |
+| `CardHeader` | `header` | title and aside; a row when it holds a `CardStatus` |
 | `CardStatus` | `span` | the box for a status beside a title that can wrap (below) |
 | `CardBody` | `div` | the content |
-| `CardFooter` | `footer` | actions row on the `--panel` well fill, hairline above |
+| `CardFooter` | `footer` | actions row, 12px between its buttons |
 
-The header, body and footer are 24px in from the sides, and 16px under `sm` (640px); their top and bottom padding stays (16px for the header and footer, 20px for the body). All parts are optional and take `classes`, appended last; width belongs to the caller. Other native attributes pass through.
+The header, body and footer are 24px in from the sides, and 16px under `sm` (640px). Space sets them apart, with no line or fill between them, at every width:
+
+- The header is 20px under the card's edge and 16px over whatever follows it. Something flush under it, such as a full-width pane or a picture, needs no spacing of its own.
+- The body has 20px over and under it. Straight after a header, or as the first child of an element that is (a `<form>` around the body and the footer), it drops its top padding, so the header's 16px is the whole gap. In a deeper wrapper give it `pbs-0` in `classes`, and in a wrapper with a fill of its own `pbs-5!`.
+- The footer sits 40px under a body's last field, twice the 20px between two fields, 16px under a header or anything flush over it, and 20px over the card's edge. A `<form>` around the footer alone changes none of this. With nothing over it in the card, the footer has 20px over it too.
+- Hidden inputs change none of this while nothing comes before the header or after the footer, except one between the header and a `<form>` around the body: the body then keeps its 20px, so it starts 36px under the header's text. Put that input inside the `<form>`. A `<form>` holding nothing but hidden inputs counts as something flush.
+
+All parts are optional and take `classes`, appended last; width belongs to the caller. Other native attributes pass through.
 
 ### A status beside text that can wrap
 
@@ -39,6 +46,7 @@ A status, badge, count or icon beside text that can wrap sits on the text's firs
 
 - `CardStatus` renders `<span class="card-status">`, the card's name for `lead-1lh`: a flex box exactly one line tall (`block-size: 1lh`), the mark centred in it, kept at its own width, several marks 8px apart. `1lh` is the box's own line-height, which it inherits from its row.
 - A `CardHeader` that holds a `CardStatus` as a direct child is the row: a flex row aligned to the start, the title first and the status at the end, 8px apart. A one-line title looks as a centred row would; a wrapped one keeps the mark on its first line. Don't add `items-center` to that header: it centres the box against the whole title again.
+- Over plain text or a list of names in gray-12, make the title 18px (`text-lg`): at 16px over 14px only its weight sets it apart. A 16px title is enough over gray text, labelled rows, form fields or a large figure.
 - Set the title's size on the header, not on the heading (`CardHeader classes="text-lg"`, `<h2>` with no size). The heading and the box then inherit the same size and line-height, so the box is one of the title's lines tall. A size on the heading alone gives it a taller line than the box, and the mark sits high.
 - The pattern is not only for a header: any row of yours does the same with the `tokens` item's `lead-row` on the row and `lead-1lh` around the mark (`CardStatus` draws the same box), the text's size set on the row. The `tokens` note has both classes. The box stays one line tall, so it is for marks no taller than a line: a taller one, such as a button, spills out of it above and below.
 - `classes` is appended last; other `span` attributes pass through.
@@ -73,4 +81,4 @@ The card that starts making a new one, usually last in a grid of cards.
 
 ## Theming
 
-Fill, edge and well are roles (`--card`, `--hairline`, `--panel`) over gray scale steps, and `CardCreate`'s edge is the field's (`--input`, `--input-hover`), so a theme or `.dark` recolors the card. Nested inside a `data-theme` container it takes that theme.
+Fill and edge are roles (`--card`, `--hairline`) over gray scale steps, and `CardCreate`'s edge is the field's (`--input`, `--input-hover`), so a theme or `.dark` recolors the card. Nested inside a `data-theme` container it takes that theme.
