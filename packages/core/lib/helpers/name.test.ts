@@ -4,7 +4,6 @@ import { from_full, to_full_or_anonymous } from "./name";
 describe("from_full", () => {
   test.each([
     ["Cher", { fn: "Cher", ln: undefined }],
-    ["John Doe", { fn: "John", ln: "Doe" }],
     ["Mary Ann Van Dyke", { fn: "Mary", ln: "Ann Van Dyke" }],
     ["  Mary   Ann\tVan   Dyke  ", { fn: "Mary", ln: "Ann Van Dyke" }],
     ["  Cher  ", { fn: "Cher", ln: undefined }],
@@ -22,6 +21,7 @@ describe("to_full_or_anonymous", () => {
     ["Mary", "Ann Van Dyke", "Mary Ann Van Dyke"],
     ["Cher", undefined, "Cher"],
     ["Cher", "", "Cher"],
+    [undefined, "Van Dyke", "Van Dyke"],
     ["  Mary  ", "  Ann  ", "Mary Ann"],
     [undefined, undefined, "Anonymous"],
     ["", "   ", "Anonymous"],

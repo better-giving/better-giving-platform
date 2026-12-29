@@ -1106,10 +1106,37 @@ describe("nowpayments ipn settlement", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     const [mail] = send_email_mock.mock.calls[0]!;
     const text = await render(mail.node, { plainText: true });
+    expect(text).toMatch(/^Hi Jane,$/m);
     expect(text).toContain("less than the minimum we can process.");
     expect(text).toContain("Paid: 0.0001 ETH");
     expect(text).toContain("Minimum: 0.001 ETH");
   });
+
+  it.each([
+    ["", "Donor"],
+    ["   ", "Donor"],
+    [null, "Donor"],
+    ["  Mary Ann Van Dyke", "Mary"],
+  ])(
+    "greets %j as %j on a final failure email",
+    async (from_name, expected) => {
+      await seed_donation({ from_name });
+
+      await deliver(
+        payment({
+          payment_status: "failed",
+          actually_paid: 0.0001,
+          actually_paid_at_fiat: 0,
+          fee: null,
+        })
+      );
+
+      expect(send_email_mock).toHaveBeenCalledOnce();
+      const [mail] = send_email_mock.mock.calls[0]!;
+      const text = await render(mail.node, { plainText: true });
+      expect(text).toMatch(new RegExp(`^Hi ${expected},$`, "m"));
+    }
+  );
 
   it.each([
     ["finished", "failed"],

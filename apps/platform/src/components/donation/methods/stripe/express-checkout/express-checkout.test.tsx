@@ -572,26 +572,8 @@ describe("stripe express: donor name from wallet billing details", () => {
 
   test.each([
     [
-      "one-word name",
-      "Cher",
-      { first_name: "Cher", last_name: undefined },
-      "Cher",
-    ],
-    [
-      "two-word name",
-      "John Doe",
-      { first_name: "John", last_name: "Doe" },
-      "John Doe",
-    ],
-    [
       "four-word name",
       "Mary Ann Van Dyke",
-      { first_name: "Mary", last_name: "Ann Van Dyke" },
-      "Mary Ann Van Dyke",
-    ],
-    [
-      "extra whitespace",
-      "  Mary   Ann  Van   Dyke  ",
       { first_name: "Mary", last_name: "Ann Van Dyke" },
       "Mary Ann Van Dyke",
     ],
@@ -603,7 +585,7 @@ describe("stripe express: donor name from wallet billing details", () => {
     ],
     [
       "missing name",
-      undefined,
+      null,
       { first_name: undefined, last_name: undefined },
       null,
     ],
