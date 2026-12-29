@@ -77,11 +77,7 @@ export function SettingsBasic({
         values={donate_methods.value}
         on_change={donate_methods.onChange}
         ref={donate_methods.ref}
-        error={
-          <p className="text-destructive-subtle-fg text-xs mb-1 empty:hidden">
-            {errors.methods?.message}
-          </p>
-        }
+        error={errors.methods?.message}
       />
 
       <DonateFrequencies

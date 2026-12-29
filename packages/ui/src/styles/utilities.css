@@ -66,8 +66,10 @@
   }
 }
 
+/* `.field-err` laid over the space under the field: 4px below it, and hung from
+   its top, so a second line grows down and never over the control */
 @utility field-error {
-  @apply absolute -bottom-5 start-0 text-xs font-normal text-start text-destructive-subtle-fg;
+  @apply absolute inset-bs-[calc(100%+var(--spacing))] start-0 max-inline-full text-sm font-normal text-start text-gray-12 wrap-break-word;
 }
 
 /* focus-visible, never focus — the house trigger, the same one `.btn` and every
@@ -83,7 +85,20 @@
 @utility radio {
   @apply flex items-center-safe gap-4 data-[required=true]:after:ms-1 data-[required=true]:after:content-['*'] data-[required=true]:after:text-destructive-subtle-fg;
   & > input {
-    @apply appearance-none block-4 relative aspect-square border border-input not-disabled:not-aria-invalid:hover:border-input-hover bg-surface rounded-full before:content-[''] before:block-2.5 before:aspect-square before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full checked:before:bg-primary disabled:bg-gray-3 disabled:border-hairline disabled:checked:before:bg-gray-11 aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-ring;
+    @apply appearance-none block-4 relative aspect-square border border-input bg-surface rounded-full before:content-[''] before:block-2.5 before:aspect-square before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full checked:before:bg-primary disabled:bg-gray-3 disabled:border-hairline disabled:checked:before:bg-gray-11 focus-visible:outline-2 focus-visible:outline-ring;
+    /* not inside a `check-group` (see `checkbox`) */
+    &[aria-invalid="true"]:where(:not(.check-group *)) {
+      border-color: var(--destructive);
+    }
+    /* an edge that is red stays red under the pointer */
+    @media (hover: hover) and (pointer: fine) {
+      &:not(
+          :disabled,
+          [aria-invalid="true"]:where(:not(.check-group *))
+        ):hover {
+        border-color: var(--input-hover);
+      }
+    }
   }
   /* forced colors repaint every background, which would erase a dot drawn as
      one: the dot opts out and takes the system ink */
@@ -101,14 +116,28 @@
    so it sat beside every field on the page in a different grey. the check is
    two borders of a rotated box, so it takes --primary-fg like any other ink on
    the fill and needs no image; indeterminate (set from script) unrotates that
-   box into a flat bar, its bottom border alone. */
+   box into a flat bar, its bottom border alone.
+   `check-group` on a fieldset is a question its boxes or radios answer
+   together: refused, each control says `aria-invalid` and keeps its own edge,
+   because no single one is wrong. the group's `.field-err` is red instead. */
 @utility checkbox {
-  @apply appearance-none relative size-4 shrink-0 rounded border border-input bg-surface not-disabled:not-aria-invalid:hover:border-input-hover checked:bg-primary checked:border-primary before:hidden checked:before:block before:absolute before:top-1/2 before:left-1/2 before:-mbs-0.5 before:inline-1.5 before:block-2.5 before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-45 before:border-r-2 before:border-b-2 before:border-primary-fg indeterminate:bg-primary indeterminate:border-primary indeterminate:before:block indeterminate:before:mbs-0 indeterminate:before:inline-2 indeterminate:before:block-0 indeterminate:before:border-r-0 indeterminate:before:rotate-0 disabled:bg-gray-3 disabled:border-hairline disabled:before:border-gray-11 aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-ring;
-  /* the hover edge above out-specifies the checked and indeterminate edges, so
-     each filled state restates its own, gated as `hover:` is */
+  @apply appearance-none relative size-4 shrink-0 rounded border border-input bg-surface checked:bg-primary checked:border-primary before:hidden checked:before:block before:absolute before:top-1/2 before:left-1/2 before:-mbs-0.5 before:inline-1.5 before:block-2.5 before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-45 before:border-r-2 before:border-b-2 before:border-primary-fg indeterminate:bg-primary indeterminate:border-primary indeterminate:before:block indeterminate:before:mbs-0 indeterminate:before:inline-2 indeterminate:before:block-0 indeterminate:before:border-r-0 indeterminate:before:rotate-0 disabled:bg-gray-3 disabled:border-hairline disabled:before:border-gray-11 aria-disabled:bg-gray-3 aria-disabled:border-hairline aria-disabled:before:border-gray-11 focus-visible:outline-2 focus-visible:outline-ring;
+  /* biome-ignore lint/style/noDescendingSpecificity: unrelated to the radio's input above */
+  &[aria-invalid="true"]:where(:not(.check-group *)) {
+    border-color: var(--destructive);
+  }
+  /* gated as `hover:` is. an edge that is red stays red under the pointer; the
+     hover edge out-specifies the filled ones, so they restate their own */
   @media (hover: hover) and (pointer: fine) {
-    &:checked:not(:disabled):hover,
-    &:indeterminate:not(:disabled):hover {
+    &:not(
+        :disabled,
+        [aria-disabled="true"],
+        [aria-invalid="true"]:where(:not(.check-group *))
+      ):hover {
+      border-color: var(--input-hover);
+    }
+    &:checked:not(:disabled, [aria-disabled="true"]):hover,
+    &:indeterminate:not(:disabled, [aria-disabled="true"]):hover {
       background-color: var(--primary-hover);
       border-color: var(--primary-hover);
     }
@@ -123,8 +152,9 @@
   & > input {
     @apply checkbox;
   }
+  /* `.field-err`'s look */
   & > [data-error] {
-    @apply col-span-full text-xs text-destructive-subtle-fg;
+    @apply col-span-full text-sm text-gray-12 wrap-break-word;
   }
 }
 
@@ -734,6 +764,122 @@
   }
 }
 
+/* the line at the edge of something content scrolls under: there only while
+   content is under it. the element draws its own 1px border in `hairline`; the
+   border stays and turns transparent, so nothing moves.
+
+   `edge-off` holds the line off, and over it a scroll timeline draws the line
+   (`edge-on`) from the first pixel of scroll on. its range ends 1px past the
+   scroll's end, so it never finishes: chromium keeps a finished line on once
+   the content stops overflowing. `forwards` keeps it under an app's reset to a
+   0s duration. the foot's is on from the start, and a second `edge-off` takes
+   it away over the last pixel. forced colors, a browser without scroll
+   timelines and a page that sets `animation: none` all keep the border as
+   written, so the line stays on rather than going missing.
+
+   - `scroll-edge-bar`: a bar pinned in the box that scrolls, the page or a
+     wrapper. it follows its nearest scroller, the one `sticky` sticks in.
+   - `scroll-edge-head` and `scroll-edge-foot`: over and under a body that
+     scrolls beside them. `scroll-edge-body` goes on the body and
+     `scroll-edge-box` on the element around all of them, so they follow that
+     body and never the page. the foot's line goes at the body's end.
+   - `scroll-edge-self`: on the scrolling box itself, under something that
+     stays put. it draws the box's own top border (`border-bs`), and its other
+     borders keep their color. an animation the box also plays goes in
+     `--scroll-edge-enter`: a second `animate-*` class would replace the
+     line's. */
+@keyframes edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
+}
+@keyframes edge-top-on {
+  from,
+  to {
+    border-block-start-color: var(--hairline);
+  }
+}
+@keyframes edge-top-off {
+  from,
+  to {
+    border-block-start-color: transparent;
+  }
+}
+@property --scroll-edge-enter {
+  syntax: "*";
+  inherits: false;
+}
+@utility scroll-edge-bar {
+  @supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear forwards;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-box {
+  timeline-scope: --edge;
+}
+@utility scroll-edge-body {
+  scroll-timeline: --edge block;
+}
+@utility scroll-edge-head {
+  @supports (timeline-scope: --edge) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear forwards;
+      animation-timeline: auto, --edge;
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-foot {
+  @supports (timeline-scope: --edge) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear backwards,
+        edge-off linear forwards;
+      animation-timeline: auto, --edge, --edge;
+      animation-range:
+        normal,
+        calc(100% - 1px) calc(100% + 1px),
+        calc(100% - 1px) calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-self {
+  animation: var(--scroll-edge-enter, none);
+  @supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+      animation:
+        var(--scroll-edge-enter, none),
+        edge-top-off 1ms both,
+        edge-top-on linear forwards;
+      animation-timeline: auto, auto, scroll(self block);
+      animation-range:
+        normal,
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+
 /* the wrapper a wide table sits in. a table is the one thing on a dashboard
    that cannot reflow — the columns are the data — so past a narrow viewport it
    either scrolls sideways or pushes the whole page wider and takes the sidebar
@@ -856,19 +1002,18 @@
 }
 
 /* the lead-in line above a heading. distinct from `eyebrow` below: this one is
-   larger and is not uppercased, so it carries a readable phrase rather than a
-   kicker. */
+   larger, so it carries a readable phrase rather than a kicker. */
 @utility pre-heading {
   @apply text-sm md:text-lg font-bold;
 }
 
-/* the small uppercase label above a section heading — the canonical eyebrow.
-   type only: color is the caller's (text-primary / text-gray-11 /
-   text-secondary), as is any size override (text-2xs on dense surfaces).
-   distinct from pre-heading, which is the larger lead-in that is not always
-   uppercased. */
+/* the small label above a section heading — the canonical eyebrow.
+   type only: color is the caller's, a quiet text ink such as text-gray-11 (an
+   accent one reads as a link), as is any size override (text-2xs on dense
+   surfaces).
+   distinct from pre-heading, which is the larger lead-in. */
 @utility eyebrow {
-  @apply text-xs font-bold uppercase tracking-label;
+  @apply text-xs font-semibold;
 }
 
 /* aligned numbers — any figure that sits in a column, a total, or beside

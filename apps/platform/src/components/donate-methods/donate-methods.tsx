@@ -1,7 +1,7 @@
 import { unpack } from "@better-giving/ui/helpers";
 import { GripVertical } from "lucide-react";
 import { Reorder, useDragControls, useMotionValue } from "motion/react";
-import { type ReactNode, type Ref, useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 import type { TDonateMethod } from "#/types/components";
 
 type Updator = (methods: TDonateMethod[]) => void;
@@ -14,7 +14,7 @@ type Classes = {
 type Props = {
   values: TDonateMethod[];
   on_change: Updator;
-  error?: ReactNode;
+  error?: string;
   classes?: Classes | string;
 };
 
@@ -27,6 +27,7 @@ export function DonateMethods({
 }: Props & { ref?: Ref<HTMLInputElement> }) {
   const style = unpack(classes);
   const hint_id = useId();
+  const err_id = useId();
   const [moved, set_moved] = useState("");
 
   /** the array is owned here — a row asks for a move, it never reorders itself */
@@ -46,11 +47,14 @@ export function DonateMethods({
         Here you can turn on/off payment options and change the order of their
         appearance
       </p>
-      <p className="text-destructive-subtle-fg text-xs mb-2 empty:hidden">
-        {error}
-      </p>
       {/** focus this element on error */}
-      <input className="sr-only" ref={ref} />
+      <input
+        className="sr-only"
+        ref={ref}
+        aria-label="Donation methods"
+        aria-invalid={!!error}
+        aria-describedby={error ? err_id : undefined}
+      />
       <Reorder.Group
         axis="y"
         onReorder={(values) => on_change(values.map((v) => JSON.parse(v)))}
@@ -75,6 +79,12 @@ export function DonateMethods({
           />
         ))}
       </Reorder.Group>
+      <p
+        id={err_id}
+        className="field-err text-destructive-subtle-fg mt-1 empty:hidden"
+      >
+        {error}
+      </p>
       <p id={hint_id} className="sr-only">
         Press the up and down arrow keys to move this method in the list.
       </p>

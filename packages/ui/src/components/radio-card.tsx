@@ -50,7 +50,7 @@ export function RadioCardGroup({
         </GroupContext>
       </div>
       {error && (
-        <p id={error_id} className="mbs-1 text-xs text-destructive-subtle-fg">
+        <p id={error_id} className="field-err mbs-1">
           {error}
         </p>
       )}
@@ -112,7 +112,7 @@ export function RadioCard({
         <Check aria-hidden strokeWidth={3} className="icon-sm" />
       </span>
       <div className="flex flex-col gap-0.5 px-4 py-3 wrap-break-word">
-        <span id={title_id} className="text-sm font-semibold">
+        <span id={title_id} className="text-base font-semibold">
           {title}
         </span>
         {description && (

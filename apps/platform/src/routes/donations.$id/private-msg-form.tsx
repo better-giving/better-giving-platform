@@ -48,7 +48,7 @@ export function PrivateMsgForm({ classes = "", init }: Props) {
         />
         <p
           id="private-msg-error"
-          className="text-destructive-subtle-fg text-xs empty:hidden text-right"
+          className="field-err mt-1 empty:hidden"
           role="alert"
         >
           {errors.msg?.message}

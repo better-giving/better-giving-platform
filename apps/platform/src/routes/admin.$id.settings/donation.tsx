@@ -79,17 +79,13 @@ export function DonationTab({
           }}
           label="Tax receipt message for donors"
           placeholder="Your nonprofit's message to all donors"
+          error={errors.receipt_msg?.message}
         />
         <p
           data-exceed={receipMsg.length > MAX_RECEIPT_MSG_CHAR}
-          className="text-xs text-gray-11 data-[exceed='true']:text-destructive-subtle-fg flex justify-between"
+          className="text-xs text-gray-11 data-[exceed='true']:text-destructive-subtle-fg"
         >
-          <span>
-            {receipMsg.length}/{MAX_RECEIPT_MSG_CHAR}
-          </span>
-          <span className="text-destructive-subtle-fg text-xs">
-            {errors.receipt_msg?.message ?? ""}
-          </span>
+          {receipMsg.length}/{MAX_RECEIPT_MSG_CHAR}
         </p>
         <p className="text-sm text-gray-11 mt-1">
           This is an optional message that can be included on all tax receipts
