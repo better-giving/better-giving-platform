@@ -205,6 +205,7 @@ const STAGING_VARS = {
   CONNECTOR_RETURN_URL: "https://app.connect.better.giving/connect/return",
   EMAIL_OPTIONAL: "on",
   EMAIL_SENDER_NAME: "Better Giving 🧪",
+  EMAIL_SKIP_RESERVED: "on",
   GOOGLE_CLIENT_ID:
     "963505153395-9rh7vlbol867fu1picvn6cn7ol5akspv.apps.googleusercontent.com",
   HOSTED_SITE_ORIGIN_OVERRIDES: "demo=https://bg-standalone-demo.fly.dev",

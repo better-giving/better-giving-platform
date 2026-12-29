@@ -235,12 +235,14 @@ describe("env: stage-agnostic behavior flags", () => {
   it("reads optional flags only for exact value on", async () => {
     const on = await load({
       EMAIL_OPTIONAL: "on",
+      EMAIL_SKIP_RESERVED: "on",
       HUBSPOT_OPTIONAL: "on",
       SLACK_OPTIONAL: "on",
       ANVIL_TEST_MODE: "on",
       COOKIE_CONSENT: "on",
     });
     expect(on.email.optional).toBe(true);
+    expect(on.email.skip_reserved).toBe(true);
     expect(on.hubspot.optional).toBe(true);
     expect(on.slack.optional).toBe(true);
     expect(on.anvil.test_mode).toBe(true);
@@ -248,12 +250,14 @@ describe("env: stage-agnostic behavior flags", () => {
 
     const off = await load({
       EMAIL_OPTIONAL: "",
+      EMAIL_SKIP_RESERVED: "true",
       HUBSPOT_OPTIONAL: "true",
       SLACK_OPTIONAL: "ON",
       ANVIL_TEST_MODE: "1",
       COOKIE_CONSENT: "off",
     });
     expect(off.email.optional).toBe(false);
+    expect(off.email.skip_reserved).toBe(false);
     expect(off.hubspot.optional).toBe(false);
     expect(off.slack.optional).toBe(false);
     expect(off.anvil.test_mode).toBe(false);
