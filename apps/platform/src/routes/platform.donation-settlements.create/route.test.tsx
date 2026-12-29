@@ -722,6 +722,7 @@ describe("settlement create — offline ACH and wire 3-step flow", () => {
     press(screen, "Continue");
 
     // Empty required messages only
+    await expect.element(screen.getByText("Select a nonprofit.")).toBeVisible();
     await expect
       .element(screen.getByText("Enter the date the bank received the gift."))
       .toBeVisible();

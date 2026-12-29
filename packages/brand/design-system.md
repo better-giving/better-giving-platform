@@ -254,7 +254,7 @@ roles, verbatim from
 | 3 | UI component background, normal | `--panel`, `--secondary` (blue), `gray-3` | a well inside a card; a neutral control at rest (`.btn-secondary`), a subtle badge or chip, a disabled fill |
 | 4 | hovered | `--secondary-hover` (blue), `gray-4` | a ghost control, sidebar row, tab, menu item or option under the pointer or highlighted; a goal-bar or progress track |
 | 5 | active / selected | `--secondary-active` (blue), `gray-5` | a pressed control; the current sidebar row; a checked option |
-| 6 | subtle borders on non-interactive components: sidebars, headers, cards, alerts, separators | `--hairline`, `--border` | a card's edge; the app header's and footer's rule; table row lines; dividers |
+| 6 | subtle borders on non-interactive components: sidebars, headers, cards, alerts, separators | `--hairline`, `--border` | a card's edge; the app header's rule once the page is scrolled, and the footer's; table row lines; dividers |
 | 7 | subtle borders on interactive components | `--input`, `gray-7` | a field's, checkbox's, radio's and select trigger's edge; `.btn-secondary`'s edge, a radio tile, a dropzone's dashed edge |
 | 8 | stronger interactive borders and focus rings | `--input-hover`, `gray-8`, `--ring` (blue) | a field's hovered edge; a button's hovered edge; a link card's hovered edge; the focus ring |
 | 9 / 10 | solid / hovered solid | `--primary` … `--warning` | filled controls |
@@ -372,7 +372,7 @@ See "the tint ladder" below.
 | `--card` | gray-2 | the in-flow container. `text-gray-12` Lc 99.5, `text-gray-11` Lc 75.8, `--primary` Lc 73.2 |
 | `--panel` | gray-3 | a **well** inside a card. `text-gray-12` Lc 94.6, `text-gray-11` Lc 70.9. A `bg-panel` at `rounded-card`, at the card's inset or with a lift is a container on the wrong step, and `surface-conformance.node.test.ts` fails it |
 | `--popover` | gray-1 | the floating fill: menu, popover, select list, hovercard (and its arrow), toast, dialog |
-| `--hairline` | gray-6 | the edge of something you can't operate: a card's outline, the header and app-footer rule, table rows, dividers. Lc 15.5 on the card, 17.4 on the page. `border-hairline` / `divide-hairline` |
+| `--hairline` | gray-6 | the edge of something you can't operate: a card's outline, the app header's rule once the page is scrolled, the app footer's rule, table rows, dividers. Lc 15.5 on the card, 17.4 on the page. `border-hairline` / `divide-hairline` |
 | `--border` | gray-6 | what a bare `border` draws (the base `*` rule), rebound by `surface-primary` inside a brand fill. The same job as `--hairline`; a control drawn with a bare `border` is on the wrong step (a screen-walk item) |
 | `--input` / `--input-hover` | gray-7 / gray-8 | a field's, checkbox's, radio's and select trigger's edge, at rest / hovered. `border-input`, `hover:border-input-hover`. Radix's interactive-border role; Radix sets no contrast target for edges, so on spec (PM rule 2026-11-02), figures under "The accepted misses" for reference |
 | `--surface` | gray-1 | the fill a form control carries: Radix's `--color-surface`. One rung lighter than the card, so a field reads as set into it, and off a well by fill too. Not `.btn-secondary`, which rests on `gray-3` |
@@ -1305,11 +1305,12 @@ and the components beside them. `n/a` means the state does not apply to that con
    read-only field that is meant to look reachable) and worth knowing before
    the first one appears.
 4. The registry `Switch` takes no `error`: a switch is a setting, not an answer
-   a form refuses, so it has no invalid paint. The checkbox and a lone radio
-   paint `aria-invalid` with the `--destructive` edge, and the checkbox says the
-   predicate under the row in `--gray-12`. A refused group (`RadioGroup`, or
-   `check-group` on a fieldset of checkboxes) keeps every control's own edge and
-   says it once, under the legend, in `--destructive-subtle-fg`.
+   a form refuses, so it has no invalid paint. A lone checkbox or radio paints
+   `aria-invalid` with the `--destructive` edge, over dark words. In a refused
+   `.check-group` the choices keep their edges and the one error under the last
+   choice is red. Any other error follows the same rule: `field-err` is dark, for
+   a line beside a control with a red edge, and takes `text-destructive-subtle-fg`
+   where nothing beside it turns red.
 5. Rest here is a pair, not one state: off and `:checked`.
 6. Plus `data-[state=open]`, which the other controls have no equivalent of.
 7. `data-highlighted` is the keyboard equivalent of `:hover` and both are
@@ -1366,11 +1367,11 @@ Two things the table shows and no single component would:
   or ink; every field, and every unchecked checkbox and every radio, firms
   its edge (`--input` to `--input-hover`); a checked or indeterminate
   checkbox instead steps fill and edge to `--primary-hover`, on a fine
-  pointer only. An invalid field, checkbox or lone radio withholds the edge
-  firm and keeps its `--destructive` edge, and a disabled one withholds it too;
-  the checked checkbox's fill step stops only on `disabled` or
-  `aria-disabled`, so it still runs on an invalid checked box. The registry
-  `Switch` steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
+  pointer only. An invalid field, or a lone invalid checkbox or radio, withholds the
+  edge firm and keeps its `--destructive` edge, and a disabled one withholds it too;
+  the checked checkbox's fill step stops only when the box is disabled, so it still
+  runs on an invalid checked box. The registry `Switch`
+  steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
   thumb (`--primary-hover`). The hand-rolled switches give no acknowledgement until
   they are pressed.
 - **`pending` reaches the button alone.** A form whose submit is in flight has
@@ -2092,43 +2093,56 @@ Closing the hole for good means a lint rule rejecting arbitrary color values in
 class strings, with an allowlist for vendor marks. Without it this recurs: the
 rule has been in `CLAUDE.md` the whole time these were written.
 
-### The allocation slider: three fills the system already names
+### The allocation slider: a refusal, and why it was the easy one
 
-`routes/admin.$id.donations.edit-alloc/slider.tsx` splits one track into three
-segments. Its legend, the rows above the track, names each one with an icon in
-the segment's own color. The donut on the donations page, the registry's
-`SplitDonut` in `routes/admin.$id.donations/allocation.tsx`, draws the same split
-in the same three.
+`routes/admin.$id.donations.edit-alloc/slider.tsx` reads as a three-value unnamed
+scale. **It is five**: two in class strings plus `#F9FBFA` and `#96C82D`, both
+inside an inline `backgroundImage` template string, which a class-scoped sweep
+cannot see.
+
+**No mint.** The control's own legend already names all three segments in system
+tokens: the rows above it render `HandCoins` in `gray-11`, `PiggyBank` in
+`--warning` and `Sprout` in `--success`. The track was improvising a parallel
+`muted` / `amber` / `green` beside the legend keying it. Minting three more would
+be the parallel-semantic-palette this file refuses elsewhere, spent on one
+control.
 
 | segment | takes |
 | --- | --- |
-| grant (cash) | `--primary` |
+| grant (cash) | `gray-4`, the track rung (*Resting surfaces*: a goal-bar or progress track is step 4) |
 | savings (liq) | `--warning` |
 | investment (lock) | `--success` |
-| disabled | `gray-4`, the track's own fill, for grant and investment, whose inline gradient is left out; savings keeps `--warning` |
+| disabled | `gray-3`, per the app-wide disabled convention, so a disabled track reads a rung flatter than a live one |
 
-**No mint.** The three are documented **fills**, which is the only role used
-here: no ink lands on the track. A set of allocation colors would be the
-parallel-semantic-palette this file refuses elsewhere, spent on one control. The
-gradient is an inline `backgroundImage`, which a class-scoped sweep cannot see,
-so a literal color written there fails nothing.
+The grant segment is the track itself, the part no thumb has claimed, so it
+takes the track's step rather than the component-at-rest step 3 it sat on
+before the role walk.
+
+All three are documented **fills**, which is the only role used here: no ink
+lands on the track.
 
 Adjacent-segment contrast on the token values, the lower of the two polarities:
-grant↔savings **Lc 33.1**, savings↔investment **Lc 24.9**. The second is under
+grant↔savings **Lc 28.4**, savings↔investment **Lc 24.9**. Both are under
 the Lc 30 of semantic non-text, and that is fine rather than overlooked: that
-floor binds a graphic *required to understand the content*, and each segment's
-value is printed as text in the legend directly above, so the bands are
-redundant and owe only the Lc 15 both clear. Grant↔investment misses it, and
-that is accepted: the two touch only at 0% savings, where both thumbs sit on the
-boundary.
+floor binds a graphic *required to understand the content*, and each segment's value is already printed
+as text in the legend directly above, so the bands are redundant and owe only the Lc 15 both
+clear. A thumb sits on each boundary besides.
 
-**The thumbs.** Thumb 0 is a `gray-11` solid. Thumb 1 is `--surface` with a 2px
-`gray-11` edge. Each is a control identified by its edge, which owes Lc 30. The
-thumb is 20px on an 8px track, so the edge is read above and below the track, on
-`--popover`, at **Lc 77.7**. On the track itself it is **Lc 35.7** on savings
-and misses the floor on investment and grant, which is accepted.
-An ink step as an edge is off role on purpose: steps 7/8 are a resting control's
-edge on the neutral ramp and do not clear Lc 30 on `--warning`.
+**One real bug falls out.** The disabled track color has never rendered:
+`group-aria-disabled/slider:bg-[#f5e09d]` sets `background-color` on the same
+element whose inline `backgroundImage` paints an opaque gradient from 0% to 100%,
+and `background-image` composites over `background-color`. The disabled range
+dims, the track does not. The fix is to omit the inline gradient when disabled so
+the flat `gray-3` fill shows, which is also what makes the disabled state match
+the thumbs, both of which already go `gray-11`.
+
+**The thumbs are decided.** Thumb 0 is a `gray-11` solid. Thumb 1 is
+`--surface` with a 2px `gray-11` edge: a control identified by its edge, so the
+edge is held to a control boundary's Lc 30 where it reads least, on the savings
+segment (**Lc 35.7**); on the grant track it is Lc 66.1. The `bg-panel` +
+`--border` hairline it had (Lc 17.4) is gone. An ink step as an edge is off
+role on purpose: steps 7/8 are a resting control's edge on the neutral ramp and
+do not clear Lc 30 on `--warning`.
 
 ## Two roles, three faces, and four closed ladders
 
@@ -2269,13 +2283,13 @@ should not:
   on 4rem (≈1.07), because no multiplier on the ladder sits between `/none`
   (1, which crowds a two-line hero) and `/tight` (1.25, which splits it).
 
-Tracking keeps five: the three v4 steps that carry call sites (`tight`
-at -0.025em, `wide` at 0.025em and `wider` at 0.05em) plus the two authored
-uppercase-label values Tailwind's own ladder does not reach:
+Tracking keeps five: three v4 steps (`tight` at -0.025em, `wide` at 0.025em
+and `wider` at 0.05em, which has no call site) plus the two authored
+values Tailwind's own ladder does not reach, for capitals an app sets itself:
 
 | token | value | for |
 | --- | --- | --- |
-| `--tracking-label` | 0.12em | a standalone uppercase label: eyebrow, section kicker, column meta |
+| `--tracking-label` | 0.12em | a standalone uppercase label |
 | `--tracking-badge` | 0.08em | uppercase text inside a padded chip; tighter so the last glyph doesn't crowd the chip's right padding |
 
 `tighter` (-0.05em), `normal` (0em) and `widest` (0.1em) are dropped as unused,
@@ -2283,14 +2297,6 @@ uppercase-label values Tailwind's own ladder does not reach:
 no-op, and `widest` because retaining it as a reference point for the two
 authored values would be the same drift this reset exists to close, with a
 nicer reason attached.
-
-**Tracking has an open sweep.** The raw
-`tracking-wide`/`tracking-wider` sites are mostly
-`text-xs font-bold uppercase tracking-wider text-primary`,
-i.e. eyebrows, which is exactly what `tracking-label` and the `eyebrow` utility
-exist for. The authored names lost to the names that were merely available. That
-sweep is a judgment call per site and is deliberately **not** done here; closing
-the namespace stops the drift growing while it waits.
 
 ### The named type roles
 
@@ -2305,8 +2311,8 @@ stays the caller's to say.
 | `section-heading` | the `h2` opening a band further down a marketing page; one rung under the hero at every breakpoint so a section never competes with the page title |
 | `section-body` | the standfirst paragraph directly under a `section-heading`: larger than body copy because it is read as part of the heading |
 | `article-heading` | a heading inside long-form prose (blog, legal, help); divides a body of text rather than a page |
-| `pre-heading` | the lead-in line above a heading: larger than `eyebrow` and **not** uppercased, so it carries a readable phrase |
-| `eyebrow` | the small uppercase kicker above a section heading. Type only: color and any size override stay the caller's |
+| `pre-heading` | the lead-in line above a heading: larger than `eyebrow`, so it carries a readable phrase |
+| `eyebrow` | the small label above a section heading, in sentence case. Type only: color (a quiet text ink such as `text-gray-11`) and any size override stay the caller's |
 | `figures` | aligned numbers, see below |
 
 These are the sanctioned way to pick a heading size. Reaching past them means

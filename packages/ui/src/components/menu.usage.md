@@ -78,13 +78,13 @@ A dropdown of actions: a row's "more", an account button's menu, and a list of c
 
 The box is the `tokens` item's `checkbox` look, 16px, 12px before the label, `aria-hidden`, read-only and out of the tab order: the row takes the click and is the control. The row has the `MenuItem`'s metrics and highlight; a ticked row is not tinted, since the box carries the state and a tint would read as the highlight.
 
-`MenuScroller`: wraps the rows of a long list, which scroll inside the panel (a grid, rows 2px apart, a thin scrollbar, its scroll kept from the page) while the rows before it, such as an All row and a separator, stay put. The arrow keys, Home, End and typeahead bring the row they highlight into view; the pointer's highlight scrolls nothing. Put it last in the panel. A list longer than about 30 values is no menu: use `multi-select`.
+`MenuScroller`: wraps the rows of a long list, which scroll inside the panel (a grid, rows 2px apart, a thin scrollbar, its scroll kept from the page) while the rows before it, such as an All row and a separator, stay put. A 1px `--hairline` shows at its top while rows are scrolled under it and is transparent otherwise, the 1px kept, so nothing moves. A browser without scroll timelines draws it all the time. Under forced colors it is always on too, except after a `MenuSeparator`, whose own line marks the edge there. The arrow keys, Home, End and typeahead bring the row they highlight into view; the pointer's highlight scrolls nothing. Put it last in the panel. A list longer than about 30 values is no menu: use `multi-select`.
 
-`MenuGroup`: rows under a label (`label`, xs, bold, uppercase on the label tracking, `--gray-11`), a `role="group"` named by it.
+`MenuGroup`: rows under a label (`label`, xs, semibold, `--gray-11`), a `role="group"` named by it. A group straight after another needs no separator: its label sits 20px under the last row.
 
 `MenuHeader`: text at the top that is not a row, such as who is signed in: `title` (sm, semibold) and `meta` (xs, `--gray-11`), each truncated to one line. The arrow keys pass over it, and its text is the panel's accessible description.
 
-`MenuSeparator`: a 1px `--hairline` line, 4px clear above and below.
+`MenuSeparator`: a separator that is room and draws nothing: with the rows' own 2px on each side the groups sit 20px apart, 28px on a coarse pointer, where the rows are taller. A screen reader still meets a separator. Forced colors draw a 1px line through its middle.
 
 ## Look
 

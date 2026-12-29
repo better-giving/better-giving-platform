@@ -17,7 +17,7 @@ type GroupProps = Omit<ComponentProps<"fieldset">, "className"> & {
   /** the name every radio in the group submits under. */
   name: string;
   /** the predicate, lowercase: "required". the group is refused as a whole, so
-   *  it is said once, under the legend, in red words, and no radio turns red. */
+   *  it is said once, under the radios, in red words, and no radio turns red. */
   error?: string;
   /** appended last, on the fieldset. */
   classes?: string;
@@ -37,8 +37,8 @@ export function RadioGroup({
 }: GroupProps) {
   const error_id = useId();
   // an error that clears as a radio is picked leaves its height until the form
-  // is sent. sooner, the radios would jump up under the pointer, and a press on
-  // the send button would miss it
+  // is sent. sooner, what follows would jump up under the pointer, and a press
+  // on the send button would miss it
   const [held, set_held] = useState<{
     line: string;
     form: HTMLFormElement | null;
@@ -65,18 +65,16 @@ export function RadioGroup({
       }
       className={`check-group m-0 min-inline-0 border-0 p-0 ${classes}`}
     >
-      <legend className={`label p-0 ${line ? "mbe-1" : "mbe-2"}`}>
-        {legend}
-      </legend>
+      <legend className="label mbe-2 p-0">{legend}</legend>
+      <GroupContext value={{ name, invalid: !!error }}>{children}</GroupContext>
       {line && (
         <p
           id={error_id}
-          className={`field-err mbe-2 ${error ? "" : "invisible"}`}
+          className={`field-err mbs-1 ${error ? "" : "invisible"}`}
         >
           {line}
         </p>
       )}
-      <GroupContext value={{ name, invalid: !!error }}>{children}</GroupContext>
     </fieldset>
   );
 }

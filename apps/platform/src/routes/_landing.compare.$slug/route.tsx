@@ -47,7 +47,7 @@ export default function Page({
     <main>
       <div className="bg-linear-to-b from-background to-band pt-12 pb-16 md:pt-16 md:pb-20">
         <div className="page grid gap-5 justify-items-start">
-          <p className="eyebrow text-primary">{page.eyebrow}</p>
+          <p className="eyebrow text-gray-11">{page.eyebrow}</p>
           <h1 className="hero-heading max-w-4xl">{page.h1}</h1>
           <p className="text-lg/relaxed text-gray-11 max-w-3xl text-pretty">
             {page.intro_p1}

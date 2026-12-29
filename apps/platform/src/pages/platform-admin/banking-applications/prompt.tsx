@@ -100,11 +100,13 @@ function Content({ verdict }: Props) {
           <textarea
             {...register("reason")}
             id={reason_id}
+            aria-invalid={!!errors.reason}
+            aria-describedby={errors.reason ? `${reason_id}-err` : undefined}
             className="field-input"
           />
-          <span className="empty:hidden text-xs text-destructive-subtle-fg mt-1">
+          <p id={`${reason_id}-err`} className="field-err mt-1 empty:hidden">
             {errors.reason?.message}
-          </span>
+          </p>
         </div>
       )}
 

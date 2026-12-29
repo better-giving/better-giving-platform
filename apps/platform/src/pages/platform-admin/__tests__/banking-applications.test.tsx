@@ -569,7 +569,9 @@ describe("reject flow", () => {
     (
       screen.getByRole("button", { name: /submit/i }).element() as HTMLElement
     ).click();
-    await expect.element(screen.getByText(/required/i)).toBeVisible();
+    await expect
+      .element(screen.getByLabelText(/reason for rejection/i))
+      .toHaveAccessibleDescription(/required/i);
   });
 
   it("reject button disabled after verdict", async () => {
