@@ -1367,11 +1367,11 @@ Two things the table shows and no single component would:
   or ink; every field, and every unchecked checkbox and every radio, firms
   its edge (`--input` to `--input-hover`); a checked or indeterminate
   checkbox instead steps fill and edge to `--primary-hover`, on a fine
-  pointer only. An invalid field, or a lone invalid checkbox or radio, withholds the
-  edge firm and keeps its `--destructive` edge, and a disabled one withholds it too;
-  the checked checkbox's fill step stops only when the box is disabled, so it still
-  runs on an invalid checked box. The registry `Switch`
-  steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
+  pointer only. An invalid field, checkbox or lone radio withholds the edge
+  firm and keeps its `--destructive` edge, and a disabled one withholds it too;
+  the checked checkbox's fill step stops only on `disabled` or
+  `aria-disabled`, so it still runs on an invalid checked box. The registry
+  `Switch` steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
   thumb (`--primary-hover`). The hand-rolled switches give no acknowledgement until
   they are pressed.
 - **`pending` reaches the button alone.** A form whose submit is in flight has
@@ -2093,56 +2093,43 @@ Closing the hole for good means a lint rule rejecting arbitrary color values in
 class strings, with an allowlist for vendor marks. Without it this recurs: the
 rule has been in `CLAUDE.md` the whole time these were written.
 
-### The allocation slider: a refusal, and why it was the easy one
+### The allocation slider: three fills the system already names
 
-`routes/admin.$id.donations.edit-alloc/slider.tsx` reads as a three-value unnamed
-scale. **It is five**: two in class strings plus `#F9FBFA` and `#96C82D`, both
-inside an inline `backgroundImage` template string, which a class-scoped sweep
-cannot see.
-
-**No mint.** The control's own legend already names all three segments in system
-tokens: the rows above it render `HandCoins` in `gray-11`, `PiggyBank` in
-`--warning` and `Sprout` in `--success`. The track was improvising a parallel
-`muted` / `amber` / `green` beside the legend keying it. Minting three more would
-be the parallel-semantic-palette this file refuses elsewhere, spent on one
-control.
+`routes/admin.$id.donations.edit-alloc/slider.tsx` splits one track into three
+segments. Its legend, the rows above the track, names each one with an icon in
+the segment's own color. The donut on the donations page, the registry's
+`SplitDonut` in `routes/admin.$id.donations/allocation.tsx`, draws the same split
+in the same three.
 
 | segment | takes |
 | --- | --- |
-| grant (cash) | `gray-4`, the track rung (*Resting surfaces*: a goal-bar or progress track is step 4) |
+| grant (cash) | `--primary` |
 | savings (liq) | `--warning` |
 | investment (lock) | `--success` |
-| disabled | `gray-3`, per the app-wide disabled convention, so a disabled track reads a rung flatter than a live one |
+| disabled | `gray-3`, on both track and range, with the inline gradient omitted |
 
-The grant segment is the track itself, the part no thumb has claimed, so it
-takes the track's step rather than the component-at-rest step 3 it sat on
-before the role walk.
-
-All three are documented **fills**, which is the only role used here: no ink
-lands on the track.
+**No mint.** The three are documented **fills**, which is the only role used
+here: no ink lands on the track. A set of allocation colors would be the
+parallel-semantic-palette this file refuses elsewhere, spent on one control. The
+gradient is an inline `backgroundImage`, which a class-scoped sweep cannot see,
+so a literal color written there fails nothing.
 
 Adjacent-segment contrast on the token values, the lower of the two polarities:
-grant↔savings **Lc 28.4**, savings↔investment **Lc 24.9**. Both are under
+grant↔savings **Lc 33.1**, savings↔investment **Lc 24.9**. The second is under
 the Lc 30 of semantic non-text, and that is fine rather than overlooked: that
-floor binds a graphic *required to understand the content*, and each segment's value is already printed
-as text in the legend directly above, so the bands are redundant and owe only the Lc 15 both
-clear. A thumb sits on each boundary besides.
+floor binds a graphic *required to understand the content*, and each segment's
+value is printed as text in the legend directly above, so the bands are
+redundant and owe only the Lc 15 both clear. Grant↔investment misses it, and
+that is accepted: the two touch only at 0% savings, where both thumbs sit on the
+boundary.
 
-**One real bug falls out.** The disabled track color has never rendered:
-`group-aria-disabled/slider:bg-[#f5e09d]` sets `background-color` on the same
-element whose inline `backgroundImage` paints an opaque gradient from 0% to 100%,
-and `background-image` composites over `background-color`. The disabled range
-dims, the track does not. The fix is to omit the inline gradient when disabled so
-the flat `gray-3` fill shows, which is also what makes the disabled state match
-the thumbs, both of which already go `gray-11`.
-
-**The thumbs are decided.** Thumb 0 is a `gray-11` solid. Thumb 1 is
-`--surface` with a 2px `gray-11` edge: a control identified by its edge, so the
-edge is held to a control boundary's Lc 30 where it reads least, on the savings
-segment (**Lc 35.7**); on the grant track it is Lc 66.1. The `bg-panel` +
-`--border` hairline it had (Lc 17.4) is gone. An ink step as an edge is off
-role on purpose: steps 7/8 are a resting control's edge on the neutral ramp and
-do not clear Lc 30 on `--warning`.
+**The thumbs.** Thumb 0 is a `gray-11` solid. Thumb 1 is `--surface` with a 2px
+`gray-11` edge. Each is a control identified by its edge, which owes Lc 30. The
+thumb is 20px on an 8px track, so the edge is read above and below the track, on
+`--popover`, at **Lc 77.7**. On the track itself it is **Lc 35.7** on savings
+and misses the floor on investment and grant, which is accepted.
+An ink step as an edge is off role on purpose: steps 7/8 are a resting control's
+edge on the neutral ramp and do not clear Lc 30 on `--warning`.
 
 ## Two roles, three faces, and four closed ladders
 
