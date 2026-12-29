@@ -25,7 +25,6 @@ interface Props {
   value: INpoOpt | undefined;
   error?: string;
   on_change: (opt: INpoOpt) => void;
-  error?: string;
 }
 
 export function NpoSelector(p: Props) {
@@ -42,7 +41,6 @@ export function NpoSelector(p: Props) {
       error={p.error}
       // the control offers no clear trigger, so undefined never arrives
       on_change={(o) => o && p.on_change(o)}
-      error={p.error}
     />
   );
 }
