@@ -15,6 +15,7 @@ import type { Pay } from "./settle";
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
+const schedule = vi.hoisted(() => vi.fn(async () => {}));
 
 /** makes the next `payouts_move` out of this status throw, as a dropped socket would */
 const fail_move = vi.hoisted(() => ({ from: null as string | null }));
@@ -73,6 +74,7 @@ vi.mock("../kit/slack", () => ({
   aws_monitor: { send_alert },
   fiat_monitor: { send_alert: vi.fn() },
 }));
+vi.mock("../kit/queue", () => ({ schedule }));
 vi.mock("../pg/db", () => ({
   db: new Proxy(
     {},
@@ -93,7 +95,8 @@ const { dists_for_refund } = await import("../pg/queries/dist");
 const { process_refund } = await import("../refund/process");
 const { dists } = await import("../pg/schema/dist");
 const { bal_txs } = await import("../pg/schema/bal-tx");
-const { donations } = await import("../pg/schema/donation");
+const { donation_settlements, donations } =
+  await import("../pg/schema/donation");
 const { loss_logs, rev_logs } = await import("../pg/schema/revenue");
 const { owed_amounts, owed_entries, owed_notices } =
   await import("../pg/schema/owed");
@@ -101,6 +104,9 @@ const { create_test_db } = await import("../pg/test-utils/pglite");
 const { owed_for_donation } = await import("../pg/queries/owed");
 const { npos } = await import("../pg/schema/npo");
 const { banking_apps } = await import("../pg/schema/banking");
+const { partner_events, partner_payments, partner_tenants } =
+  await import("../pg/schema/partner");
+const { emit_payment_updated } = await import("../partner/payment-events");
 const { payouts, settlements } = await import("../pg/schema/payout");
 
 const db = () => test_db.current!.db;
@@ -119,15 +125,20 @@ afterAll(async () => {
 beforeEach(async () => {
   report_error.mockReset();
   send_alert.mockReset();
+  schedule.mockClear();
   fail_move.from = null;
   deductions.on = false;
   locks.length = 0;
+  await db().delete(partner_events);
+  await db().delete(partner_payments);
+  await db().delete(partner_tenants);
   await db().delete(bal_txs);
   await db().delete(loss_logs);
   await db().delete(owed_amounts);
   await db().delete(rev_logs);
   await db().delete(payouts);
   await db().delete(dists);
+  await db().delete(donation_settlements);
   await db().delete(donations);
   await db().delete(settlements);
   await db().delete(banking_apps);
@@ -1460,5 +1471,297 @@ describe("settle_npo_payouts: owed deductions", () => {
     expect(await owed()).toEqual([
       { donation_id: "don-owed", credited_back_usd: 0, outstanding_usd: 0 },
     ]);
+  });
+
+  /** a refunded partner gift with an owed row; routed to Stripe when `routed` is true */
+  async function seed_partner_owed(
+    npo_id: number,
+    donation_id: string,
+    usd: number,
+    routed = true,
+    created_at = "2026-08-01T00:00:00.000Z"
+  ) {
+    await seed_owed(npo_id, donation_id, usd, created_at);
+    await db()
+      .insert(donation_settlements)
+      .values({
+        donation_id,
+        sttl_id: `pi_${donation_id}`,
+        date: created_at,
+        currency: "USD",
+        net: usd,
+        fee: 0,
+      });
+    await db()
+      .insert(partner_tenants)
+      .values({ npo_id, event_secret: "sealed" })
+      .onConflictDoNothing();
+    await db()
+      .insert(partner_payments)
+      .values({
+        npo_id,
+        gift_id: `gift-${donation_id}`,
+        fingerprint: "fp",
+        method: "card",
+        currency: "USD",
+        amount: {
+          gift: Math.round(usd * 100),
+          gift_fee_cover: 0,
+          contribution: 0,
+          contribution_fee_cover: 0,
+        },
+        attribution: {
+          form: { id: "form-1", name: "Appeal" },
+          contribution_offered: true,
+          deployment_origin: "https://partner.example",
+        },
+        donation_id,
+      });
+    await db()
+      .insert(dists)
+      .values({
+        id: `dist-${donation_id}`,
+        donation_id,
+        status: "refunded",
+        date_created: "2026-08-01T00:00:00.000Z",
+        to_id: npo_id,
+        to_name: "npo",
+        amount: usd,
+        amount_denom: "USD",
+        net: usd,
+        fee_base: 0,
+        fee_fsa: 0,
+        fee_processing: 0,
+        alloc: { cash: 100, liq: 0, lock: 0 },
+        ...(routed && {
+          stripe_routed_to: "acct_1",
+          stripe_transfer_id: `tr_${donation_id}`,
+        }),
+      });
+  }
+
+  const partner_event_rows = (npo_id: number) =>
+    db()
+      .select({
+        type: partner_events.type,
+        dedupe_key: partner_events.dedupe_key,
+        data: partner_events.data,
+      })
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo_id))
+      .orderBy(partner_events.seq);
+
+  test("paying back a routed Stripe debt in a Wise run emits payment.updated once, pushes it, and skips partial or pooled recoveries", async () => {
+    deductions.on = true;
+    const npo = await seed_npo({ cash: 500 });
+    await seed_payout(npo.id, "p-1", 100);
+    // distinct gift dates order recovery oldest first: full, pooled, then partial
+    await seed_partner_owed(
+      npo.id,
+      "don-routed-full",
+      60,
+      true,
+      "2026-08-01T00:00:00.000Z"
+    );
+    await seed_partner_owed(
+      npo.id,
+      "don-pooled-full",
+      20,
+      false,
+      "2026-08-02T00:00:00.000Z"
+    );
+    await seed_partner_owed(
+      npo.id,
+      "don-routed-part",
+      50,
+      true,
+      "2026-08-03T00:00:00.000Z"
+    );
+    // earlier transitions on the routed gift must not suppress `repaid`
+    await emit_payment_updated(db() as never, {
+      donation_id: "don-routed-full",
+      npo_id: npo.id,
+      change: "distributed",
+    });
+    await emit_payment_updated(db() as never, {
+      donation_id: "don-routed-full",
+      npo_id: npo.id,
+      change: "transferred",
+    });
+    schedule.mockClear();
+
+    // recover_only run: $100 covers don-routed-full ($60) + don-pooled-full ($20) + $20 of don-routed-part ($30 left)
+    const first = await settle_npo_payouts(npo, ["p-1"], {
+      ref_key: RECIPIENT,
+      pay: vi.fn<Pay>(),
+    });
+    expect(first).toMatchObject({ status: "recovered", total: 100 });
+    expect(
+      (await partner_event_rows(npo.id)).filter((e) =>
+        e.dedupe_key.startsWith("payment.updated:repaid:")
+      )
+    ).toEqual([
+      expect.objectContaining({
+        type: "payment.updated",
+        dedupe_key: "payment.updated:repaid:don-routed-full",
+        data: expect.objectContaining({
+          id: "don-routed-full",
+          status: "refunded",
+          stripe_payout: "repaid",
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
+    schedule.mockClear();
+
+    // Wise run recovers the remaining $30 of don-routed-part
+    await seed_payout(npo.id, "p-2", 200);
+    const second = await settle_npo_payouts(npo, ["p-2"], {
+      ref_key: RECIPIENT,
+      pay: async () => TRANSFER_ID,
+    });
+    expect(second).toMatchObject({ status: "settled", total: 170 });
+    expect(
+      (await partner_event_rows(npo.id)).filter((e) =>
+        e.dedupe_key.startsWith("payment.updated:repaid:")
+      )
+    ).toEqual([
+      expect.objectContaining({
+        dedupe_key: "payment.updated:repaid:don-routed-full",
+        data: expect.objectContaining({ stripe_payout: "repaid" }),
+      }),
+      expect.objectContaining({
+        dedupe_key: "payment.updated:repaid:don-routed-part",
+        data: expect.objectContaining({ stripe_payout: "repaid" }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
+  });
+
+  test("recovering down to a sub-cent remainder emits payment.updated repaid", async () => {
+    deductions.on = true;
+    const npo = await seed_npo({ cash: 500 });
+    await seed_payout(npo.id, "p-1", 500);
+    await seed_partner_owed(npo.id, "don-subcent", 93.2051, true);
+
+    const res = await settle_npo_payouts(npo, ["p-1"], {
+      ref_key: RECIPIENT,
+      pay: async () => TRANSFER_ID,
+    });
+
+    expect(res).toMatchObject({ status: "settled", total: 406.8 });
+    expect(await partner_event_rows(npo.id)).toEqual([
+      expect.objectContaining({
+        type: "payment.updated",
+        dedupe_key: "payment.updated:repaid:don-subcent",
+        data: expect.objectContaining({
+          id: "don-subcent",
+          status: "refunded",
+          stripe_payout: "repaid",
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
+  });
+
+  test("an unfunded Wise transfer writes no repaid event, so a later succeeding run emits it once", async () => {
+    deductions.on = true;
+    const npo = await seed_npo({ cash: 500 });
+    await seed_payout(npo.id, "p-1", 500);
+    await seed_partner_owed(npo.id, "don-unfunded", 93.2, true);
+
+    const failed = await settle_npo_payouts(npo, ["p-1"], {
+      ref_key: RECIPIENT,
+      pay: async () => {
+        throw new NotFundedError(new Error("wise 503"));
+      },
+    });
+    expect(failed.status).toBe("released");
+    expect(await partner_event_rows(npo.id)).toEqual([]);
+    expect(schedule).not.toHaveBeenCalled();
+
+    const paid = await settle_npo_payouts(npo, ["p-1"], {
+      ref_key: RECIPIENT,
+      pay: async () => TRANSFER_ID,
+    });
+    expect(paid).toMatchObject({ status: "settled", total: 406.8 });
+    expect(await partner_event_rows(npo.id)).toEqual([
+      expect.objectContaining({
+        type: "payment.updated",
+        dedupe_key: "payment.updated:repaid:don-unfunded",
+        data: expect.objectContaining({
+          id: "don-unfunded",
+          status: "refunded",
+          stripe_payout: "repaid",
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
+  });
+
+  test("a manual wire that pays back a routed Stripe debt emits both payout.settled and payment.updated repaid", async () => {
+    deductions.on = true;
+    const npo = await seed_npo({ cash: 500 });
+    await seed_payout(npo.id, "p-1", 500);
+    await seed_partner_owed(npo.id, "don-wired", 93.2, true);
+
+    const res = await settle_npo_payouts(npo, ["p-1"], {
+      settlement_id: "wire-1",
+      reference: "WIRE-REF-1",
+      date: RUN_AT,
+      matches: (net) => net === 406.8,
+      record: async () => {},
+    });
+
+    expect(res).toMatchObject({ status: "wired", total: 406.8 });
+    expect(await partner_event_rows(npo.id)).toEqual([
+      expect.objectContaining({
+        type: "payout.settled",
+        dedupe_key: "payout.settled:wire-1",
+      }),
+      expect.objectContaining({
+        type: "payment.updated",
+        dedupe_key: "payment.updated:repaid:don-wired",
+        data: expect.objectContaining({
+          id: "don-wired",
+          status: "refunded",
+          stripe_payout: "repaid",
+        }),
+      }),
+    ]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      }),
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
   });
 });

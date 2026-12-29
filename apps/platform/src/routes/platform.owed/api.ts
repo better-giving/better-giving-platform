@@ -2,6 +2,8 @@ import * as v from "valibot";
 import { user_ctx } from "#/.server/auth";
 import type { IOwedRow } from "#/pages/platform-admin/owed/types";
 import { resp } from "@/helpers/https";
+import { push_events } from "$/partner/events";
+import { emit_payment_updated } from "$/partner/payment-events";
 import { db } from "$/pg/db";
 import {
   admin_credit_owed,
@@ -104,10 +106,25 @@ async function write_off(
   actor: string,
   now: string
 ) {
-  const row = await db.transaction((tx) =>
-    write_off_owed(tx, { owed_id: x.owed_id, reason: x.reason, actor, now })
-  );
+  const { row, msgs } = await db.transaction(async (tx) => {
+    const row = await write_off_owed(tx, {
+      owed_id: x.owed_id,
+      reason: x.reason,
+      actor,
+      now,
+    });
+    const msgs =
+      row && row.npo_id !== null && row.received_usd > 0
+        ? await emit_payment_updated(tx, {
+            donation_id: row.donation_id,
+            npo_id: row.npo_id,
+            change: "repaid",
+          })
+        : [];
+    return { row, msgs };
+  });
   if (!row) return resp.fail(409, "Nothing left to write off");
+  await push_events(msgs);
   return done;
 }
 
@@ -121,7 +138,7 @@ async function credit(
 ) {
   const { owed_id, usd, reason, ref } = x;
   try {
-    const row = await db.transaction(async (tx) => {
+    const { row, msgs } = await db.transaction(async (tx) => {
       const r = await admin_credit_owed(tx, {
         owed_id,
         usd,
@@ -133,7 +150,18 @@ async function credit(
       // past what is outstanding the party would be due money back; throwing
       // rolls the credit back
       if (r && (r.outstanding_usd ?? 0) < 0) throw new OverCredit();
-      return r;
+      const msgs =
+        r?.added &&
+        r.npo_id !== null &&
+        r.received_usd > 0 &&
+        (r.outstanding_usd ?? 0) < 0.01
+          ? await emit_payment_updated(tx, {
+              donation_id: r.donation_id,
+              npo_id: r.npo_id,
+              change: "repaid",
+            })
+          : [];
+      return { row: r, msgs };
     });
     if (!row) return resp.fail(404, "This row no longer exists");
     if (!row.added) {
@@ -142,6 +170,7 @@ async function credit(
         `The reference ${ref} was already used for a credit on this row`
       );
     }
+    await push_events(msgs);
     return done;
   } catch (err) {
     // the ledger's own bound on the same thing: credited plus written off

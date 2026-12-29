@@ -22,7 +22,13 @@ import {
   settlement_put,
 } from "../pg/queries/payout";
 import { reverse_unfunded_payout_loss } from "../refund/unfunded";
-import { deduct, lock_run, owed_netting_on, undo_deductions } from "./owed-run";
+import {
+  deduct,
+  emit_repaid,
+  lock_run,
+  owed_netting_on,
+  undo_deductions,
+} from "./owed-run";
 import { payout_plan } from "./payout-plan";
 import { type IReturnHold, npo_return_hold } from "./resend-returned";
 import {
@@ -184,10 +190,16 @@ export async function settle_npo_payouts(
       if (!to.matches(plan.net)) {
         return { status: "amount_mismatch", net: plan.net } as const;
       }
-      await deduct(tx, { npo_id: npo.id }, "grant_run", plan, to.settlement_id);
+      const repaid = await deduct(
+        tx,
+        { npo_id: npo.id },
+        "grant_run",
+        plan,
+        to.settlement_id
+      );
       // the cash debit is the gross, as on the wise path; the recovered share is part of it
       const balance_debit = gross;
-      const msgs = await settle_recorded(
+      const settled_msgs = await settle_recorded(
         tx,
         npo.id,
         locked,
@@ -195,6 +207,10 @@ export async function settle_npo_payouts(
         balance_debit,
         to
       );
+      const msgs = [
+        ...settled_msgs,
+        ...(await emit_repaid(tx, npo.id, repaid)),
+      ];
       return {
         status: "wired",
         settlement_id: to.settlement_id,
@@ -204,15 +220,22 @@ export async function settle_npo_payouts(
     }
     if (plan.status === "recover_only") {
       const ref = recovered_run_ref(npo.id, ids);
-      await deduct(tx, { npo_id: npo.id }, "grant_run", plan, ref);
+      const repaid = await deduct(
+        tx,
+        { npo_id: npo.id },
+        "grant_run",
+        plan,
+        ref
+      );
       await settle_recovered(tx, npo.id, locked, gross, ref);
-      return { status: "recovered", ref, total: gross } as const;
+      const msgs = await emit_repaid(tx, npo.id, repaid);
+      return { status: "recovered", ref, total: gross, msgs } as const;
     }
     const total = plan.net;
     if (to === null) return { status: "no_recipient", total } as const;
     // stored with the claim: a run that dies past here leaves only the rows to reconcile by
     const ref = transfer_ref(to.ref_key, total, ids);
-    await deduct(tx, { npo_id: npo.id }, "grant_run", plan, ref);
+    const repaid = await deduct(tx, { npo_id: npo.id }, "grant_run", plan, ref);
     await payouts_move(tx, ids, "pending", { type: "processing", ref });
     return {
       status: "claimed",
@@ -222,6 +245,7 @@ export async function settle_npo_payouts(
       total,
       ref,
       to,
+      repaid,
     } as const;
   });
   if (claim.status === "wired") {
@@ -229,8 +253,21 @@ export async function settle_npo_payouts(
     await push_events(msgs);
     return wired;
   }
+  if (claim.status === "recovered") {
+    const { msgs, ...recovered } = claim;
+    await push_events(msgs);
+    return recovered;
+  }
   if (claim.status !== "claimed") return claim;
-  const { payouts: claimed, ids, gross, total, ref, to: recipient } = claim;
+  const {
+    payouts: claimed,
+    ids,
+    gross,
+    total,
+    ref,
+    to: recipient,
+    repaid,
+  } = claim;
 
   const fields = [
     { name: "npo", value: `${npo.id}: ${npo.name}` },
@@ -302,8 +339,9 @@ export async function settle_npo_payouts(
 
   const date = new Date().toISOString();
   let unsettled: string[];
+  let msgs: Awaited<ReturnType<typeof emit_repaid>>;
   try {
-    unsettled = await db.transaction(async (tx) => {
+    ({ unsettled, msgs } = await db.transaction(async (tx) => {
       // before the payouts: their settled_id references it
       await settlement_put(tx, {
         id: transfer_id,
@@ -331,8 +369,14 @@ export async function settle_npo_payouts(
       // `settled_id`, and a copy of the run sharing its sources must never
       // take them
       await payouts_own_loss(tx, loss_refunded, transfer_id);
-      return moved_on.filter((id) => !loss_refunded.includes(id));
-    });
+      // emitted once funding is recorded, never at the claim, so an unfunded
+      // transfer that releases its deductions never tells a site it was repaid
+      const msgs = await emit_repaid(tx, npo.id, repaid);
+      return {
+        unsettled: moved_on.filter((id) => !loss_refunded.includes(id)),
+        msgs,
+      };
+    }));
   } catch (err) {
     report_error(err, {
       npo_id: npo.id,
@@ -348,6 +392,7 @@ export async function settle_npo_payouts(
     });
     return { status: "unrecorded", ref, transfer_id };
   }
+  await push_events(msgs);
   if (unsettled.length > 0) {
     await alert({
       title: `paid but not stamped with its transfer, npo:${npo.id}`,

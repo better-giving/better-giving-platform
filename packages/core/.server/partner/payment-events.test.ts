@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -469,10 +469,21 @@ describe("the nonprofit's share on the payment", () => {
 });
 
 describe("payment.updated", () => {
+  const stored_events_of = (npo_id: number) =>
+    t.db
+      .select({
+        type: partner_events.type,
+        dedupe_key: partner_events.dedupe_key,
+        data: partner_events.data,
+      })
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo_id))
+      .orderBy(asc(partner_events.seq));
+
   const updated = (
     id: string,
     npo_id: number,
-    change: "distributed" | "transferred"
+    change: "distributed" | "transferred" | "repaid" | "not_sent"
   ) =>
     t.db.transaction((tx) =>
       emit_payment_updated(as_db(tx), { donation_id: id, npo_id, change })
@@ -506,6 +517,167 @@ describe("payment.updated", () => {
       status: "succeeded",
       allocation: null,
     });
+  });
+
+  test("emits repaid under its own key after distributed and transferred, once", async () => {
+    const { npo_id, id } = await seed();
+    await settle_with(id, async () => []);
+    await distribute(id, npo_id, { stripe_routed_to: "acct_1" });
+    expect(await updated(id, npo_id, "distributed")).toHaveLength(1);
+    await t.db
+      .update(dists)
+      .set({ stripe_transfer_id: "tr_1" })
+      .where(eq(dists.donation_id, id));
+    expect(await updated(id, npo_id, "transferred")).toHaveLength(1);
+
+    await t.db
+      .update(donations)
+      .set({ status: "refunded" })
+      .where(eq(donations.id, id));
+    await t.db
+      .update(dists)
+      .set({ status: "refunded" })
+      .where(eq(dists.donation_id, id));
+    await t.db.insert(owed_amounts).values({
+      donation_id: id,
+      npo_id,
+      source: "refund",
+      source_ref: `re_${id}`,
+      recorded_at: new Date().toISOString(),
+      received_usd: 95,
+      recovered_usd: 95,
+      recovered_at: new Date().toISOString(),
+    });
+
+    expect(await updated(id, npo_id, "repaid")).toHaveLength(1);
+    expect(await updated(id, npo_id, "repaid")).toEqual([]);
+
+    const events = await stored_events_of(npo_id);
+    expect(
+      events.map((e) => [
+        e.type,
+        e.dedupe_key,
+        (e.data as { stripe_payout: string | null }).stripe_payout,
+      ])
+    ).toEqual([
+      ["payment.updated", `payment.updated:distributed:${id}`, "sending"],
+      ["payment.updated", `payment.updated:transferred:${id}`, "paid"],
+      ["payment.updated", `payment.updated:repaid:${id}`, "repaid"],
+    ]);
+  });
+
+  test("writes nothing for repaid while the share is still kept or pooled, without burning the key", async () => {
+    const kept = await seed();
+    await t.db
+      .update(donations)
+      .set({ status: "refunded" })
+      .where(eq(donations.id, kept.id));
+    await distribute(kept.id, kept.npo_id, {
+      stripe_routed_to: "acct_1",
+      stripe_transfer_id: "tr_kept",
+      status: "refunded",
+    });
+    await t.db.insert(owed_amounts).values({
+      donation_id: kept.id,
+      npo_id: kept.npo_id,
+      source: "refund",
+      source_ref: `re_${kept.id}`,
+      recorded_at: new Date().toISOString(),
+      received_usd: 95,
+    });
+
+    const pooled = await seed();
+    await settle_with(pooled.id, async () => []);
+    await distribute(pooled.id, pooled.npo_id);
+
+    expect(await updated(kept.id, kept.npo_id, "repaid")).toEqual([]);
+    expect(await stored_events_of(kept.npo_id)).toEqual([]);
+    expect(await updated(pooled.id, pooled.npo_id, "repaid")).toEqual([]);
+    expect(await stored_events_of(pooled.npo_id)).toEqual([]);
+
+    // once recovered, the earlier refused call did not burn the dedupe key
+    await t.db
+      .update(owed_amounts)
+      .set({ recovered_usd: 95, recovered_at: new Date().toISOString() })
+      .where(eq(owed_amounts.donation_id, kept.id));
+    expect(await updated(kept.id, kept.npo_id, "repaid")).toHaveLength(1);
+    expect(await stored_events_of(kept.npo_id)).toMatchObject([
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:repaid:${kept.id}`,
+        data: { stripe_payout: "repaid" },
+      },
+    ]);
+  });
+
+  test("emits not_sent under its own key after distributed, once", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const { npo_id, id } = await seed();
+    await settle_with(id, async () => []);
+    await distribute(id, npo_id, {
+      stripe_routed_to: "acct_1",
+      date_created: new Date().toISOString(),
+    });
+    expect(await updated(id, npo_id, "distributed")).toHaveLength(1);
+
+    await t.db
+      .update(dists)
+      .set({ date_created: new Date(Date.now() - 2 * DAY).toISOString() })
+      .where(eq(dists.donation_id, id));
+
+    expect(await updated(id, npo_id, "not_sent")).toHaveLength(1);
+    expect(await updated(id, npo_id, "not_sent")).toEqual([]);
+
+    const events = await stored_events_of(npo_id);
+    expect(
+      events.map((e) => [
+        e.type,
+        e.dedupe_key,
+        (e.data as { stripe_payout: string | null }).stripe_payout,
+      ])
+    ).toEqual([
+      ["payment.updated", `payment.updated:distributed:${id}`, "sending"],
+      ["payment.updated", `payment.updated:not_sent:${id}`, "not_sent"],
+    ]);
+  });
+
+  test("writes nothing for not_sent while the share is still sending or paid, without burning the key", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const sending = await seed();
+    await settle_with(sending.id, async () => []);
+    await distribute(sending.id, sending.npo_id, {
+      stripe_routed_to: "acct_1",
+      date_created: new Date().toISOString(),
+    });
+
+    const paid = await seed();
+    await settle_with(paid.id, async () => []);
+    await distribute(paid.id, paid.npo_id, {
+      stripe_routed_to: "acct_1",
+      stripe_transfer_id: "tr_paid",
+      date_created: new Date(Date.now() - 2 * DAY).toISOString(),
+    });
+
+    expect(await updated(sending.id, sending.npo_id, "not_sent")).toEqual([]);
+    expect(await stored_events_of(sending.npo_id)).toEqual([]);
+    expect(await updated(paid.id, paid.npo_id, "not_sent")).toEqual([]);
+    expect(await stored_events_of(paid.npo_id)).toEqual([]);
+
+    // once past the sending window, the earlier refused call did not burn the key
+    await t.db
+      .update(dists)
+      .set({ date_created: new Date(Date.now() - 2 * DAY).toISOString() })
+      .where(eq(dists.donation_id, sending.id));
+    expect(await updated(sending.id, sending.npo_id, "not_sent")).toHaveLength(
+      1
+    );
+    expect(await stored_events_of(sending.npo_id)).toMatchObject([
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:not_sent:${sending.id}`,
+        data: { stripe_payout: "not_sent" },
+      },
+    ]);
   });
 
   test("another nonprofit's share of a partner's gift writes nothing", async () => {

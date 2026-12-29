@@ -16,10 +16,11 @@ import { db } from "$/pg/db";
  * on Stripe (the registry's writer every tick, its full-list sweep once a
  * day), availability is read for every tenant, so a rail or coin that changed
  * with no page view still writes its event, events a failed write lost are
- * rebuilt from the money state (and crypto deposits past `valid_until`
- * expire), hosted sites' endpoints take any event type added since they were
- * made, savings and investments changes and the Fund's daily price are told,
- * then every event whose push is due goes out again. the retries for
+ * rebuilt from the money state (crypto deposits past `valid_until` expire, and
+ * settled routed Stripe shares past 24 hours without a transfer are told
+ * `not_sent`), hosted sites' endpoints take any event type added since they
+ * were made, savings and investments changes and the Fund's daily price are
+ * told, then every event whose push is due goes out again. the retries for
  * a down site are this tick; the pull covers whatever it hasn't reached.
  *
  * run by the worker's cron trigger (`workers/scheduled.ts`). false when a pass

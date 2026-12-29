@@ -60,7 +60,7 @@ import { bal_txs } from "$/pg/schema/bal-tx";
 import { bank_change_requests, banking_apps } from "$/pg/schema/banking";
 import { connector_keys } from "$/pg/schema/connector";
 import { dists } from "$/pg/schema/dist";
-import { donations } from "$/pg/schema/donation";
+import { donation_settlements, donations } from "$/pg/schema/donation";
 import { nav_holders, nav_log_positions, nav_logs } from "$/pg/schema/nav";
 import { npos } from "$/pg/schema/npo";
 import { owed_amounts, owed_entries, owed_notices } from "$/pg/schema/owed";
@@ -1520,10 +1520,95 @@ describe("the partner event push", () => {
       });
     }
 
+    const now = new Date().toISOString();
+    const past_window = new Date(
+      Date.now() - 25 * 60 * 60 * 1000
+    ).toISOString();
+    const not_sent_id = "don-updated-not-sent";
+    await db.insert(donations).values({
+      id: not_sent_id,
+      upusd: 1,
+      status: "settled",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+    await seed_partner(db, { npo_id: npo.id, donation_id: not_sent_id });
+    await db.insert(dists).values({
+      id: `dist-${not_sent_id}`,
+      donation_id: not_sent_id,
+      status: "settled",
+      date_created: past_window,
+      to_id: npo.id,
+      amount_denom: "USD",
+      net: 94.9875,
+      stripe_routed_to: "acct_1",
+      stripe_transfer_id: null,
+    });
+    await emit_payment_updated(as_db(db), {
+      donation_id: not_sent_id,
+      npo_id: npo.id,
+      change: "not_sent",
+    });
+
+    const repaid_id = "don-updated-repaid";
+    await db.insert(donations).values({
+      id: repaid_id,
+      upusd: 1,
+      status: "refunded",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    });
+    await db.insert(donation_settlements).values({
+      donation_id: repaid_id,
+      sttl_id: `sttl-${repaid_id}`,
+      date: now,
+      currency: "USD",
+      net: 96.8,
+      fee: 3.2,
+    });
+    await seed_partner(db, { npo_id: npo.id, donation_id: repaid_id });
+    await db.insert(dists).values({
+      id: `dist-${repaid_id}`,
+      donation_id: repaid_id,
+      status: "refunded",
+      date_created: now,
+      to_id: npo.id,
+      amount_denom: "USD",
+      net: 94.9875,
+      stripe_routed_to: "acct_1",
+      stripe_transfer_id: "tr_2",
+    });
+    await db.insert(owed_amounts).values({
+      donation_id: repaid_id,
+      npo_id: npo.id,
+      source: "refund",
+      source_ref: `re_${repaid_id}`,
+      recorded_at: now,
+      received_usd: 94.9875,
+      recovered_usd: 94.9875,
+      recovered_at: now,
+    });
+    await emit_payment_updated(as_db(db), {
+      donation_id: repaid_id,
+      npo_id: npo.id,
+      change: "repaid",
+    });
+
     const rows = await db
       .select()
       .from(partner_events)
       .where(eq(partner_events.npo_id, npo.id));
+    expect(rows).toHaveLength(4);
     expect(rows.map((r) => r.data)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -1541,6 +1626,17 @@ describe("the partner event push", () => {
           },
           allocation: null,
           stripe_payout: "paid",
+        }),
+        expect.objectContaining({
+          id: not_sent_id,
+          allocation: null,
+          stripe_payout: "not_sent",
+        }),
+        expect.objectContaining({
+          id: repaid_id,
+          status: "refunded",
+          allocation: null,
+          stripe_payout: "repaid",
         }),
       ])
     );

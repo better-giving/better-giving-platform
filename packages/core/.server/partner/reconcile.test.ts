@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -31,8 +31,12 @@ const { npos } = await import("../pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
   await import("../pg/schema/partner");
 const { create_test_db } = await import("../pg/test-utils/pglite");
-const { emit_payment_event, emit_payout_settled, emit_reversal_event } =
-  await import("./payment-events");
+const {
+  emit_payment_event,
+  emit_payment_updated,
+  emit_payout_settled,
+  emit_reversal_event,
+} = await import("./payment-events");
 const { availability_recover, reconcile_events } = await import("./reconcile");
 const { refresh_availability } = await import("./deliver");
 
@@ -1219,6 +1223,227 @@ describe("payment_ids of a payout.settled", () => {
       currency: "USD",
       payment_ids: [id],
     });
+  });
+});
+
+describe("unsent Stripe shares (not_sent)", () => {
+  const routed_share = (
+    id: string,
+    to_id: number,
+    over: Partial<typeof dists.$inferInsert> = {}
+  ) =>
+    t.db.insert(dists).values({
+      id: `dist-unsent-${id}`,
+      donation_id: id,
+      status: "settled",
+      date_created: days_ago(2),
+      to_id,
+      amount_denom: "USD",
+      net: 95,
+      stripe_routed_to: "acct_1",
+      ...over,
+    });
+
+  const stored_events = (npo_id: number) =>
+    t.db
+      .select({
+        type: partner_events.type,
+        dedupe_key: partner_events.dedupe_key,
+        data: partner_events.data,
+      })
+      .from(partner_events)
+      .where(eq(partner_events.npo_id, npo_id))
+      .orderBy(asc(partner_events.seq));
+
+  test("emits payment.updated with not_sent past 24h even after distributed, pushes once, and skips on rerun", async () => {
+    const { npo_id, id } = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: id,
+      type: "payment.settled",
+    });
+    await routed_share(id, npo_id, { date_created: days_ago(0.5) });
+    await emit_payment_updated(db(), {
+      donation_id: id,
+      npo_id,
+      change: "distributed",
+    });
+    await t.db
+      .update(dists)
+      .set({ date_created: days_ago(2) })
+      .where(eq(dists.donation_id, id));
+    schedule.mockClear();
+
+    const first = await reconcile_events(db());
+    const again = await reconcile_events(db());
+
+    expect(first).toBe(1);
+    expect(again).toBe(0);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "partner-event",
+        payload: { id: expect.stringMatching(/^evt_/) },
+      })
+    );
+    expect(await stored_events(npo_id)).toMatchObject([
+      {
+        type: "payment.settled",
+        dedupe_key: `payment.settled:${id}`,
+      },
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:distributed:${id}`,
+        data: { stripe_payout: "sending" },
+      },
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:not_sent:${id}`,
+        data: { id, status: "succeeded", stripe_payout: "not_sent" },
+      },
+    ]);
+  });
+
+  test("skips sending, transferred, reversed, pooled, non-partner, and over-60-day shares", async () => {
+    const sending = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: sending.id,
+      type: "payment.settled",
+    });
+    await routed_share(sending.id, sending.npo_id, {
+      date_created: days_ago(0.5),
+    });
+
+    const transferred = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: transferred.id,
+      type: "payment.settled",
+    });
+    await routed_share(transferred.id, transferred.npo_id, {
+      stripe_transfer_id: "tr_done",
+    });
+
+    const refunded = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: refunded.id,
+      type: "payment.settled",
+    });
+    await routed_share(refunded.id, refunded.npo_id, { status: "refunded" });
+
+    const refunded_loss = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: refunded_loss.id,
+      type: "payment.settled",
+    });
+    await routed_share(refunded_loss.id, refunded_loss.npo_id, {
+      status: "refunded_loss",
+    });
+
+    const pooled = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: pooled.id,
+      type: "payment.settled",
+    });
+    await routed_share(pooled.id, pooled.npo_id, { stripe_routed_to: null });
+
+    const non_partner = await seed("settled");
+    await t.db
+      .delete(partner_payments)
+      .where(eq(partner_payments.donation_id, non_partner.id));
+    await routed_share(non_partner.id, non_partner.npo_id);
+
+    const aged = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: aged.id,
+      type: "payment.settled",
+    });
+    await routed_share(aged.id, aged.npo_id, {
+      date_created: days_ago(61),
+    });
+
+    // delayed settlement past 24h whose `distributed` event already reported not_sent
+    const already_told = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: already_told.id,
+      type: "payment.settled",
+    });
+    await routed_share(already_told.id, already_told.npo_id, {
+      date_created: days_ago(3),
+    });
+    await emit_payment_updated(db(), {
+      donation_id: already_told.id,
+      npo_id: already_told.npo_id,
+      change: "distributed",
+    });
+
+    // routed share belonging to a different nonprofit than the partner payment
+    const other_npo = await seed("settled");
+    const bystander = (await seed_npo(t.db, {
+      registration_number: "EIN-RC-OTHER",
+    }))!;
+    await emit_payment_event(db(), {
+      donation_id: other_npo.id,
+      type: "payment.settled",
+    });
+    await routed_share(other_npo.id, bystander.id);
+
+    // pair with one eligible share to confirm the read is live
+    const due = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: due.id,
+      type: "payment.settled",
+    });
+    await routed_share(due.id, due.npo_id, { date_created: days_ago(59) });
+
+    expect(await reconcile_events(db())).toBe(1);
+    expect(await stored_events(due.npo_id)).toMatchObject([
+      { type: "payment.settled" },
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:not_sent:${due.id}`,
+        data: { stripe_payout: "not_sent" },
+      },
+    ]);
+    for (const s of [
+      sending,
+      transferred,
+      refunded,
+      refunded_loss,
+      pooled,
+      aged,
+      other_npo,
+    ]) {
+      expect(await types(s.npo_id)).toEqual(["payment.settled"]);
+    }
+    expect(await stored_events(already_told.npo_id)).toMatchObject([
+      { type: "payment.settled" },
+      {
+        type: "payment.updated",
+        dedupe_key: `payment.updated:distributed:${already_told.id}`,
+        data: { stripe_payout: "not_sent" },
+      },
+    ]);
+    expect(await types(non_partner.npo_id)).toEqual([]);
+  });
+
+  test("skips a share that received a transfer between the candidate read and the locked reread", async () => {
+    const { npo_id, id } = await seed("settled");
+    await emit_payment_event(db(), {
+      donation_id: id,
+      type: "payment.settled",
+    });
+    await routed_share(id, npo_id);
+
+    const count = await reconcile_events(
+      racing(() =>
+        t.db
+          .update(dists)
+          .set({ stripe_transfer_id: "tr_raced" })
+          .where(eq(dists.donation_id, id))
+      )
+    );
+
+    expect(count).toBe(0);
+    expect(await types(npo_id)).toEqual(["payment.settled"]);
   });
 });
 
