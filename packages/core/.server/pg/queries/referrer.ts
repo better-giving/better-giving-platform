@@ -11,7 +11,6 @@ import {
   ne,
   notInArray,
   or,
-  sql,
   sum,
 } from "drizzle-orm";
 import type { ICommission, IPayout, TStatus } from "@/referrals";
@@ -23,7 +22,7 @@ import {
   v_referrer_payout_ltd,
 } from "../schema/views";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 
 // --- commission queries ---
 
@@ -68,7 +67,6 @@ export async function referrer_payout_list(
   opts?: { next?: string; limit?: number }
 ): Promise<IPage<IPayout>> {
   const { limit = 10, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select()
@@ -79,20 +77,19 @@ export async function referrer_payout_list(
           eq(referrer_payouts.referrer_user, referrer),
           eq(referrer_payouts.referrer_npo, referrer)
         ),
-        cursor ? sql`${referrer_payouts.date} < ${cursor}` : undefined
+        date_id_keyset(referrer_payouts.date, referrer_payouts.id, next)
       )
     )
-    .orderBy(desc(referrer_payouts.date))
+    .orderBy(desc(referrer_payouts.date), desc(referrer_payouts.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   // drizzle: error/transfer_id nullable, domain requires string / optional
   const items = rows.slice(0, limit) as unknown as IPayout[];
+  const last = items[items.length - 1];
   return {
     items,
-    next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date)
-      : undefined,
+    next: has_more ? encode_date_id_cursor(last?.date, last?.id) : undefined,
   };
 }
 
