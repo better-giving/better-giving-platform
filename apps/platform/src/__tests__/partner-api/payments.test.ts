@@ -1,4 +1,6 @@
 import { eq } from "drizzle-orm";
+import type { ReactElement } from "react";
+import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -41,7 +43,11 @@ vi.mock("$/kit/stripe", () => ({
   stripe: { paymentIntents: { create: pi_create } },
 }));
 const send_email = vi.hoisted(() =>
-  vi.fn(async (_mail: { to: string[] }) => ({ id: "mail-1" }))
+  vi.fn(
+    async (_mail: { to: string[]; subject: string; node: ReactElement }) => ({
+      id: "mail-1",
+    })
+  )
 );
 vi.mock("$/email", () => ({ send_email_or_throw: send_email }));
 vi.mock(
@@ -185,6 +191,95 @@ describe("a partner gift's receipt", () => {
     expect(send_email.mock.calls.map((c) => c[0].to)).toContainEqual([
       "mary@example.org",
     ]);
+    const mail = send_email.mock.calls[0]![0];
+    const html = (await render(mail.node)).replaceAll("<!-- -->", "");
+    const text = await render(mail.node, { plainText: true });
+    expect(html).not.toContain("A message from");
+    expect(text).not.toMatch(/A MESSAGE FROM/i);
+  });
+
+  test("a partner gift with tribute.notify.message includes the donor's message with line breaks and plain-text links", async () => {
+    const { key } = await seed();
+    const { id } = await (
+      await post(
+        key.key,
+        body({
+          tribute: {
+            kind: "memory",
+            honoree: "Rose Alvarez",
+            notify: {
+              name: "Mary Johnson",
+              email: "mary@example.org",
+              message: "  She loved this creek.\nhttps://example.org/creek  ",
+            },
+          },
+        })
+      )
+    ).json();
+    await db()
+      .update(donations)
+      .set({ status: "settled" })
+      .where(eq(donations.id, id));
+
+    const don = (await donation_get(id))!;
+    expect(don.tribute).toEqual({
+      full_name: "Rose Alvarez",
+      notif: {
+        to_email: "mary@example.org",
+        to_fullname: "Mary Johnson",
+        from_msg: "She loved this creek.\nhttps://example.org/creek",
+      },
+    });
+    await handle_don_receipt(don);
+
+    expect(send_email).toHaveBeenCalledTimes(1);
+    const mail = send_email.mock.calls[0]![0];
+    expect(mail.to).toEqual(["mary@example.org"]);
+    const html = (await render(mail.node)).replaceAll("<!-- -->", "");
+    const text = await render(mail.node, { plainText: true });
+    expect(html).toContain("A message from Dee");
+    expect(html).toMatch(
+      /She loved this creek\.<br\s*\/>https:\/\/example\.org\/creek/
+    );
+    expect(html).not.toContain('href="https://example.org/creek"');
+    expect(text).toMatch(
+      /A MESSAGE FROM DEE\s+She loved this creek\.\s+https:\/\/example\.org\/creek/
+    );
+  });
+
+  test("a partner gift with a blank tribute.notify.message omits the message section", async () => {
+    const { key } = await seed();
+    const { id } = await (
+      await post(
+        key.key,
+        body({
+          tribute: {
+            kind: "honor",
+            honoree: "Rose Alvarez",
+            notify: {
+              name: "Mary Johnson",
+              email: "mary@example.org",
+              message: "   \n  ",
+            },
+          },
+        })
+      )
+    ).json();
+    await db()
+      .update(donations)
+      .set({ status: "settled" })
+      .where(eq(donations.id, id));
+
+    const don = (await donation_get(id))!;
+    expect(don.tribute?.notif?.from_msg).toBe("");
+    await handle_don_receipt(don);
+
+    expect(send_email).toHaveBeenCalledTimes(1);
+    const mail = send_email.mock.calls[0]![0];
+    const html = (await render(mail.node)).replaceAll("<!-- -->", "");
+    const text = await render(mail.node, { plainText: true });
+    expect(html).not.toContain("A message from");
+    expect(text).not.toMatch(/A MESSAGE FROM/i);
   });
 
   test("a partner gift with no tribute sends no tribute notice", async () => {

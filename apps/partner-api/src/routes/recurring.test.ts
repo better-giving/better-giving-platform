@@ -71,7 +71,7 @@ vi.mock("$/donation-intents/stripe/customer-with-currency", () => ({
 }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { donations } = await import("$/pg/schema/donation");
+const { donation_tributes, donations } = await import("$/pg/schema/donation");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { subscriptions } = await import("$/pg/schema/subscription");
@@ -460,6 +460,51 @@ describe("POST /api/partner/v1/recurring", () => {
       from_addr_state: "TX",
       from_addr_zip_code: "78701",
       from_addr_country: "United States",
+    });
+  });
+
+  test("saves tribute.notify.message on a recurring gift", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        tribute: {
+          kind: "memory",
+          honoree: "Rose Alvarez",
+          notify: {
+            name: "Mary Johnson",
+            email: "mary@example.org",
+            message: "  Every month in her memory.  ",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const [rec] = await db()
+      .select({ order_id: partner_recurring.order_id })
+      .from(partner_recurring)
+      .where(eq(partner_recurring.id, id));
+    expect(rec).toBeDefined();
+    const [row] = await db()
+      .select()
+      .from(donation_tributes)
+      .where(eq(donation_tributes.donation_id, rec!.order_id));
+    expect(row).toMatchObject({
+      name: "Rose Alvarez",
+      notif_email: "mary@example.org",
+      notif_fullname: "Mary Johnson",
+      notif_msg: "Every month in her memory.",
+    });
+    expect((await donation_get(rec!.order_id))?.tribute).toEqual({
+      full_name: "Rose Alvarez",
+      notif: {
+        to_email: "mary@example.org",
+        to_fullname: "Mary Johnson",
+        from_msg: "Every month in her memory.",
+      },
     });
   });
 });
