@@ -541,6 +541,12 @@ describe("GET /dashboard/grants", () => {
       "overlong composite cursor",
       encode_date_cursor(`2026-09-01T00:00:00.000Z|${"x".repeat(140)}`),
     ],
+    ["NUL byte in id", encode_date_cursor("2026-09-01T00:00:00.000Z|a\x00b")],
+    [
+      "timezone offset out of Postgres range",
+      encode_date_cursor("2026-09-01T00:00:00+16:00|g-1"),
+    ],
+    ["whitespace-only id", encode_date_cursor("2026-09-01T00:00:00.000Z|   ")],
   ])("rejects malformed composite cursor (%s) with 400", async (_, cursor) => {
     const id = await hosted_on_stripe();
 

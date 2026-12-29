@@ -486,4 +486,37 @@ describe("GET /dashboard/investments", () => {
     expect(r.body.next_cursor).toBeNull();
     expect(r.body.deposit.memo).toBe(`BRIGHT_PATH_TRUST+${id}+I`);
   });
+
+  test("pages same-timestamp lock transactions deterministically by date and id", async () => {
+    const id = await hosted();
+    const tied_ts = "2026-08-12T00:00:00.000Z";
+    // insert tied rows out of descending id order so heap order cannot pass by chance
+    await tx(id, 1, "lock", { date_created: tied_ts });
+    await tx(id, 3, "lock", { date_created: tied_ts });
+    await tx(id, 2, "lock", { date_created: "2026-08-11T00:00:00.000Z" });
+
+    const first = await json(
+      await investments.loader(site_get(id, "/dashboard/investments?limit=2"))
+    );
+    expect(first.status).toBe(200);
+    expect(first.body.transactions.map((x: { id: string }) => x.id)).toEqual([
+      "tx-lock-3",
+      "tx-lock-1",
+    ]);
+    expect(first.body.next_cursor).toEqual(expect.any(String));
+
+    const second = await json(
+      await investments.loader(
+        site_get(
+          id,
+          `/dashboard/investments?limit=2&cursor=${first.body.next_cursor}`
+        )
+      )
+    );
+    expect(second.status).toBe(200);
+    expect(second.body.transactions.map((x: { id: string }) => x.id)).toEqual([
+      "tx-lock-2",
+    ]);
+    expect(second.body.next_cursor).toBeNull();
+  });
 });

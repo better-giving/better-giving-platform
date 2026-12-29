@@ -52,8 +52,11 @@ export function encode_date_id_cursor(
   return encode_date_cursor(`${iso}|${id}`);
 }
 
-/** keyset filter for lists ordered by `(date DESC, id DESC)`. a date-only
- * cursor (or one ending in `|` with no id) filters strictly older rows */
+/** keyset filter for lists ordered by `(date DESC, id DESC)`: `id` breaks
+ * same-timestamp ties so tied rows are not dropped at the page edge, carried
+ * as `<iso>|<id>` in base64url (an iso date has no pipe, so the first `|`
+ * splits date and id). a date-only cursor (or one ending in `|` with no id)
+ * filters strictly older rows */
 export function date_id_keyset(
   date_col: AnyPgColumn,
   id_col: AnyPgColumn,
