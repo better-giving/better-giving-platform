@@ -450,9 +450,99 @@ describe("GET /dashboard/grants", () => {
     ]);
   });
 
-  test("a payouts-style cursor with an id is not a grants cursor", async () => {
+  test("pages same-timestamp grants deterministically without skips or duplicates", async () => {
     const id = await hosted_on_stripe();
-    const cursor = encode_date_cursor("2026-09-01T00:00:00.000Z|g-1");
+    const tied_ts = "2026-09-02T00:00:00.000Z";
+    const old_ts = "2026-09-01T00:00:00.000Z";
+    // non-sorted insertion order so heap order cannot pass by chance
+    await db()
+      .insert(settlements)
+      .values(
+        [
+          { id: "g-2", date: tied_ts },
+          { id: "g-5", date: tied_ts },
+          { id: "g-1", date: tied_ts },
+          { id: "g-4", date: tied_ts },
+          { id: "g-3", date: tied_ts },
+          { id: "g-old", date: old_ts },
+        ].map(({ id: gid, date }) => ({
+          id: gid,
+          other_id: `wise-${gid}`,
+          npo_id: id,
+          date,
+          amount: 100,
+          status: "outgoing_payment_sent",
+        }))
+      );
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 10; pages++) {
+      const qs = cursor ? `?limit=2&cursor=${cursor}` : "?limit=2";
+      const r = await json(
+        await grants_route.loader(site_get(id, `/dashboard/grants${qs}`))
+      );
+      expect(r.status).toBe(200);
+      seen.push(...r.body.grants.map((g: { id: string }) => g.id));
+      cursor = r.body.next_cursor;
+      if (cursor === null) break;
+    }
+
+    expect(cursor).toBeNull();
+    expect(seen).toEqual(["g-5", "g-4", "g-3", "g-2", "g-1", "g-old"]);
+  });
+
+  test("accepts a legacy date-only cursor and returns strictly older grants", async () => {
+    const id = await hosted_on_stripe();
+    const tied_ts = "2026-09-02T00:00:00.000Z";
+    await db()
+      .insert(settlements)
+      .values([
+        {
+          id: "g-tied",
+          other_id: "wise-tied",
+          npo_id: id,
+          date: tied_ts,
+          amount: 100,
+          status: "outgoing_payment_sent",
+        },
+        {
+          id: "g-older",
+          other_id: "wise-older",
+          npo_id: id,
+          date: "2026-09-01T00:00:00.000Z",
+          amount: 100,
+          status: "outgoing_payment_sent",
+        },
+      ]);
+
+    const cursor = encode_date_cursor(tied_ts);
+    const r = await json(
+      await grants_route.loader(
+        site_get(id, `/dashboard/grants?cursor=${cursor}`)
+      )
+    );
+
+    expect(r.status).toBe(200);
+    expect(r.body.grants.map((g: { id: string }) => g.id)).toEqual(["g-older"]);
+    expect(r.body.next_cursor).toBeNull();
+    expect(r.body).not.toHaveProperty("owed_history");
+  });
+
+  test.each([
+    ["trailing pipe", encode_date_cursor("2026-09-01T00:00:00.000Z|")],
+    ["invalid date before pipe", encode_date_cursor("not-a-date|g-1")],
+    [
+      "impossible calendar date before pipe",
+      encode_date_cursor("2026-02-30T00:00:00.000Z|g-1"),
+    ],
+    ["missing date before pipe", encode_date_cursor("|g-1")],
+    [
+      "overlong composite cursor",
+      encode_date_cursor(`2026-09-01T00:00:00.000Z|${"x".repeat(140)}`),
+    ],
+  ])("rejects malformed composite cursor (%s) with 400", async (_, cursor) => {
+    const id = await hosted_on_stripe();
 
     const r = await json(
       await grants_route.loader(
@@ -461,8 +551,9 @@ describe("GET /dashboard/grants", () => {
     );
 
     expect(r.status).toBe(400);
+    expect(r.body.code).toBe("invalid_request");
     expect(r.body.errors).toEqual([
-      { path: "cursor", message: expect.any(String) },
+      { path: "cursor", message: "is not valid" },
     ]);
   });
 });

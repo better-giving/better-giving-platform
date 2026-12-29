@@ -1,3 +1,5 @@
+import { type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../db";
 
 // tx-or-db: functions accept either a transaction handle or a db instance
@@ -39,4 +41,29 @@ export function encode_date_cursor(
 export function decode_date_cursor(c?: string): string | undefined {
   if (!c) return undefined;
   return atob(c.replace(/-/g, "+").replace(/_/g, "/"));
+}
+
+export function encode_date_id_cursor(
+  date: Date | string | null | undefined,
+  id: string | null | undefined
+): string | undefined {
+  if (!date || !id) return undefined;
+  const iso = date instanceof Date ? date.toISOString() : date;
+  return encode_date_cursor(`${iso}|${id}`);
+}
+
+/** keyset filter for lists ordered by `(date DESC, id DESC)`. a date-only
+ * cursor (or one ending in `|` with no id) filters strictly older rows */
+export function date_id_keyset(
+  date_col: AnyPgColumn,
+  id_col: AnyPgColumn,
+  next?: string
+): SQL | undefined {
+  const raw = decode_date_cursor(next);
+  if (!raw) return undefined;
+  const pipe = raw.indexOf("|");
+  const date = pipe < 0 ? raw : raw.slice(0, pipe);
+  const id = pipe < 0 ? "" : raw.slice(pipe + 1);
+  if (!id) return sql`${date_col} < ${date}`;
+  return sql`(${date_col}, ${id_col}) < (${date}::timestamptz, ${id}::text)`;
 }

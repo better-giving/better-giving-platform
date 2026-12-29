@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type {
   ILossLog,
   ILossLtd,
@@ -11,7 +11,7 @@ import { db } from "../db";
 import { loss_logs, rev_logs } from "../schema/revenue";
 import { v_loss_ltd, v_rev_ltd } from "../schema/views";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 
 // --- rev_log ---
 
@@ -19,22 +19,20 @@ export async function rev_log_list(
   opts?: IRevenuePageOptions
 ): Promise<IPage<IRevenueLog>> {
   const { limit = 20, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select()
     .from(rev_logs)
-    .where(cursor ? sql`${rev_logs.date} < ${cursor}` : undefined)
-    .orderBy(desc(rev_logs.date))
+    .where(date_id_keyset(rev_logs.date, rev_logs.id, next))
+    .orderBy(desc(rev_logs.date), desc(rev_logs.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
-    next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date)
-      : undefined,
+    next: has_more ? encode_date_id_cursor(last?.date, last?.id) : undefined,
   };
 }
 
@@ -90,22 +88,20 @@ export async function loss_log_list(
   opts?: ILossPageOptions
 ): Promise<IPage<ILossLog>> {
   const { limit = 20, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select()
     .from(loss_logs)
-    .where(cursor ? sql`${loss_logs.date} < ${cursor}` : undefined)
-    .orderBy(desc(loss_logs.date))
+    .where(date_id_keyset(loss_logs.date, loss_logs.id, next))
+    .orderBy(desc(loss_logs.date), desc(loss_logs.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
-    next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date)
-      : undefined,
+    next: has_more ? encode_date_id_cursor(last?.date, last?.id) : undefined,
   };
 }
 

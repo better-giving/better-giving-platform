@@ -33,7 +33,7 @@ import {
 import { db } from "../db";
 import { payouts, settlements } from "../schema/payout";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 import {
   from_payout_insert,
   from_payout_update,
@@ -45,21 +45,6 @@ import {
 export async function payout_get(id: string): Promise<IPayout | undefined> {
   const [row] = await db.select().from(payouts).where(eq(payouts.id, id));
   return row ? to_payout(row) : undefined;
-}
-
-/** one settlement stamps every payout in it with the same `date`, and a
- * date-only `< cursor` drops every tied row past the page edge. `id` breaks the
- * tie, carried as `<iso>|<id>` through the date cursor's base64url (an iso date
- * has no pipe). a cursor without one is a date-only cursor an older page still
- * holds, and pages as it always did: strictly older rows. */
-function payout_keyset(next?: string) {
-  const raw = decode_date_cursor(next);
-  if (!raw) return undefined;
-  const pipe = raw.indexOf("|");
-  if (pipe < 0) return sql`${payouts.date} < ${raw}`;
-  const date = raw.slice(0, pipe);
-  const id = raw.slice(pipe + 1);
-  return sql`(${payouts.date}, ${payouts.id}) < (${date}::timestamptz, ${id}::text)`;
 }
 
 export async function npo_payouts(
@@ -77,7 +62,7 @@ export async function npo_payouts(
         eq(payouts.npo_id, npo_id),
         status ? eq(payouts.type, status) : undefined,
         not_status ? ne(payouts.type, not_status) : undefined,
-        payout_keyset(next)
+        date_id_keyset(payouts.date, payouts.id, next)
       )
     )
     .orderBy(desc(payouts.date), desc(payouts.id))
@@ -90,10 +75,7 @@ export async function npo_payouts(
   const last = items[items.length - 1];
   return {
     items,
-    next:
-      has_more && last
-        ? encode_date_cursor(`${last.date}|${last.id}`)
-        : undefined,
+    next: has_more ? encode_date_id_cursor(last?.date, last?.id) : undefined,
   };
 }
 
@@ -367,7 +349,6 @@ export async function npo_settlements(
   opts: INpoSettlementsOptions
 ): Promise<IPage<GrantRow>> {
   const { limit = 10, next } = opts;
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select({
@@ -378,19 +359,18 @@ export async function npo_settlements(
     .where(
       and(
         eq(settlements.npo_id, npo_id),
-        cursor ? sql`${settlements.date} < ${cursor}` : undefined
+        date_id_keyset(settlements.date, settlements.id, next)
       )
     )
-    .orderBy(desc(settlements.date))
+    .orderBy(desc(settlements.date), desc(settlements.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
-    next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date ?? undefined)
-      : undefined,
+    next: has_more ? encode_date_id_cursor(last?.date, last?.id) : undefined,
   };
 }
 

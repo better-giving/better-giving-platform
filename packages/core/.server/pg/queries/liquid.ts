@@ -8,7 +8,12 @@ import type {
 import { db } from "../db";
 import { bal_log_entries, bal_logs, intr_logs } from "../schema/liquid";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import {
+  date_id_keyset,
+  decode_date_cursor,
+  encode_date_cursor,
+  encode_date_id_cursor,
+} from "./helpers";
 
 // -- bal_log --
 
@@ -118,7 +123,6 @@ export async function intr_log_list(
   opts?: IPageOptions
 ): Promise<IPage<IInterestLogDb>> {
   const { limit = 10, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select({
@@ -130,17 +134,18 @@ export async function intr_log_list(
       alloc: intr_logs.alloc,
     })
     .from(intr_logs)
-    .where(cursor ? sql`${intr_logs.date_created} < ${cursor}` : undefined)
-    .orderBy(desc(intr_logs.date_created))
+    .where(date_id_keyset(intr_logs.date_created, intr_logs.id, next))
+    .orderBy(desc(intr_logs.date_created), desc(intr_logs.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   // drizzle: date_created not in domain
   const items = rows.slice(0, limit) as unknown as IInterestLogDb[];
+  const last = rows[limit - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(rows[limit - 1]?.date_created ?? undefined)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }

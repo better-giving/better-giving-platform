@@ -5,10 +5,6 @@ import { decode_date_cursor } from "$/pg/queries/helpers";
 export const PAGE_DEFAULT = 20;
 export const PAGE_MAX = 50;
 
-/** the cursor the list's query hands out: a date, or a date then `|<id>`
- * where rows share a date (payouts) */
-export type CursorKind = "date" | "date_id";
-
 export interface IPageQuery {
   limit: number;
   /** the query's own cursor, checked well-formed */
@@ -32,7 +28,7 @@ function is_iso(s: string) {
   );
 }
 
-function cursor_ok(cursor: string, kind: CursorKind) {
+function cursor_ok(cursor: string) {
   if (cursor.length > 200 || !/^[A-Za-z0-9_-]+$/.test(cursor)) return false;
   let raw: string | undefined;
   try {
@@ -42,19 +38,17 @@ function cursor_ok(cursor: string, kind: CursorKind) {
   }
   if (!raw) return false;
   const pipe = raw.indexOf("|");
+  // date-only cursor filters strictly older rows; composite cursor is <iso>|<id>
   if (pipe < 0) return is_iso(raw);
-  // a date-only cursor still pages a `date_id` list, as the page's does
-  return (
-    kind === "date_id" && is_iso(raw.slice(0, pipe)) && pipe < raw.length - 1
-  );
+  return is_iso(raw.slice(0, pipe)) && pipe < raw.length - 1;
 }
 
 const invalid = (path: "limit" | "cursor", message: string) =>
   problem("invalid_request", { errors: [{ path, message }] });
 
-/** `limit` (1-50, default 20) and the opaque `cursor` a list answer's
- * `next_cursor` handed out */
-export function page_query(url: URL, kind: CursorKind): IPageQuery | Response {
+/** `limit` (1-50, default 20) and the opaque `cursor` (`<iso>|<id>` or
+ * date-only `<iso>`) from a list answer's `next_cursor` */
+export function page_query(url: URL): IPageQuery | Response {
   const l = url.searchParams.get("limit");
   let limit = PAGE_DEFAULT;
   if (l !== null) {
@@ -65,7 +59,7 @@ export function page_query(url: URL, kind: CursorKind): IPageQuery | Response {
   }
   const cursor = url.searchParams.get("cursor");
   if (cursor === null) return { limit };
-  if (!cursor_ok(cursor, kind)) return invalid("cursor", "is not valid");
+  if (!cursor_ok(cursor)) return invalid("cursor", "is not valid");
   return { limit, next: cursor };
 }
 
