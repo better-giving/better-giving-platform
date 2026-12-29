@@ -736,7 +736,7 @@ export function FileDropzone({
                       }
                     >
                       {limit ? (
-                        <span className="font-medium text-gray-11">
+                        <span className="text-gray-11">
                           {limit}
                           {dimensions ? (
                             <span className="sr-only">. </span>

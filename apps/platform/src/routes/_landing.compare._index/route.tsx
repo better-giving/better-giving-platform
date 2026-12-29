@@ -46,7 +46,7 @@ export default function Page({
     <main>
       <div className="bg-linear-to-b from-background to-band pt-12 pb-16 md:pt-16 md:pb-20">
         <div className="page grid gap-5 justify-items-start">
-          <p className="eyebrow text-primary">Comparisons</p>
+          <p className="eyebrow text-gray-11">Comparisons</p>
           <h1 className="hero-heading max-w-4xl">
             Better Giving compared with {index.cards.length} fundraising
             platforms

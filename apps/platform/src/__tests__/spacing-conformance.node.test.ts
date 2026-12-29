@@ -75,9 +75,8 @@ interface Step {
   value: string;
 }
 
-// the registry's frame files spell half-steps and calc() brackets of their
-// own (registry gap: the ladder has no 1.375/2.75/2.875 rung); the app's code
-// stays on the ladder
+// the registry's files spell steps the ladder has no rung for, and calc()
+// brackets of their own (registry gap); the app's code stays on the ladder
 const registry_used = new Set<string>();
 const steps: Step[] = sources
   .flatMap(({ file, text }) =>

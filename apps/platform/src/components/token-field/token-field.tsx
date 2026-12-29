@@ -56,11 +56,7 @@ export function TokenField({ ref, ...props }: ITokenField & { ref?: Ref<El> }) {
       </div>
 
       {props.error && (
-        <p
-          id={ERROR_ID}
-          data-error
-          className="peer text-destructive-subtle-fg text-xs text-left mt-0.5"
-        >
+        <p id={ERROR_ID} data-error className="field-err mt-1">
           {props.error}
         </p>
       )}

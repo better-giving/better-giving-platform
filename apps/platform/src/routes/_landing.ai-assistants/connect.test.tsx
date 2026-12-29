@@ -12,6 +12,7 @@ import {
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { cdp, page, userEvent } from "vitest/browser";
+import { translate } from "#/__tests__/fixtures/translate";
 import { use_route_focus } from "#/hooks/use-route-focus";
 import { CONNECTOR_GUIDE } from "#/routes/agents/connector";
 import Page from "./route";
@@ -149,6 +150,20 @@ describe("the steps", () => {
     await expect.element(at.status).toBeEmptyDOMElement();
   });
 
+  test("Copy address says Copied and comes back on a translated page", async () => {
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const at = await setup(start + "#claude");
+    await expect.element(at.copy).toBeVisible();
+    translate(at.copy.element());
+
+    await at.copy.click();
+    await expect.element(at.status).toHaveTextContent("Copied to clipboard");
+    await expect
+      .element(page.getByRole("button", { name: "Copied", exact: true }))
+      .toBeVisible();
+    await expect.element(at.copy, { timeout: 5_000 }).toBeVisible();
+  });
+
   test("Copy address selects the address where it can't copy", async () => {
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error());
     const at = await setup(start + "#claude");
@@ -284,12 +299,16 @@ describe("choosing an app", () => {
     await reduce_motion();
     const at = await setup();
     await at.open("Claude").click();
-    const place = () => at.tab("Gemini").element().getBoundingClientRect();
+    // opening an app has scrolled to the choice: move off it, so a pick that
+    // scrolls there again is caught
+    window.scrollBy(0, 40);
+    // one number: `toEqual` finds any two DOMRects equal
+    const place = () => at.tab("Gemini").element().getBoundingClientRect().top;
     const before = place();
 
     await at.tab("Gemini").click();
     await at.expect_chosen("Gemini");
-    expect(place()).toEqual(before);
+    expect(place()).toBe(before);
   });
 
   test("arrow keys move between the apps, and Enter or Space chooses", async () => {

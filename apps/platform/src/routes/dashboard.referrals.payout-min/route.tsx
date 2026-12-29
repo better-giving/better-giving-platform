@@ -1,9 +1,8 @@
-import { Field } from "@ark-ui/react/field";
 import { valibotResolver } from "@hookform/resolvers/valibot";
-import { useController, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useFetcher, useSearchParams } from "react-router";
 import * as v from "valibot";
-import { useMoneyInput } from "#/components/money-field";
+import { MoneyField } from "#/components/money-field";
 import { RouteModal } from "#/components/route-modal";
 import { config } from "#/pages/user-dashboard/referrals/config";
 import { search } from "@/helpers/https";
@@ -55,14 +54,6 @@ function Content(props: IContent) {
     defaultValues: { amount: props.prev.toString() || "" },
     resolver: valibotResolver(schema),
   });
-  const { field } = useController({ control, name: "amount" });
-  const money = useMoneyInput({
-    value: field.value,
-    onChange: field.onChange,
-    places: 0,
-    ref: field.ref,
-  });
-
   return (
     <form
       onSubmit={handleSubmit(async ({ amount }) => {
@@ -72,22 +63,16 @@ function Content(props: IContent) {
     >
       <h4 className="mb-2">Payout threshold</h4>
 
-      <Field.Root className="grid my-4">
-        <Field.Label className="mb-1">
-          Amount
-          <span className="text-destructive-subtle-fg"> *</span>
-        </Field.Label>
-        <input
-          placeholder="e.g. $ 100"
-          name={field.name}
-          onBlur={field.onBlur}
-          {...money}
-          className="field-input"
-        />
-        <span className="text-destructive-subtle-fg text-xs text-right empty:hidden mt-1">
-          {errors.amount?.message}
-        </span>
-      </Field.Root>
+      <MoneyField
+        required
+        label="Amount"
+        placeholder="e.g. $ 100"
+        control={control}
+        name="amount"
+        places={0}
+        error={errors.amount?.message}
+        classes="my-4"
+      />
       <button
         type="submit"
         disabled={fetcher.state !== "idle" || !isDirty}

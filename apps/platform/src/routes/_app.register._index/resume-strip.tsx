@@ -46,6 +46,9 @@ export function ResumeStrip({ prev, action }: Props) {
           {...register("reference")}
           id="registration-reference"
           aria-invalid={!!errors.reference}
+          aria-describedby={
+            errors.reference ? "registration-reference-err" : undefined
+          }
           className="field-input min-w-0 flex-1"
         />
         <button
@@ -58,7 +61,10 @@ export function ResumeStrip({ prev, action }: Props) {
           </LoadText>
         </button>
       </div>
-      <p className="field-err text-left mt-1 empty:hidden">
+      <p
+        id="registration-reference-err"
+        className="field-err text-left mt-1 empty:hidden"
+      >
         {errors.reference?.message}
       </p>
     </fetcher.Form>

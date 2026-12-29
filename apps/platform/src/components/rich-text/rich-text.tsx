@@ -86,7 +86,7 @@ export function RichText({
       ) : (
         <p
           id={error_id}
-          className={`field-err empty:hidden mt-1 ${style.error}`}
+          className={`field-err mt-1 empty:hidden ${style.error}`}
         >
           {props.error}
         </p>

@@ -136,7 +136,10 @@ export function RebalanceForm({
           </tbody>
         </table>
       </div>
-      <p className="text-destructive-subtle-fg text-xs mt-1 empty:hidden">
+      <p
+        role="alert"
+        className="field-err text-destructive-subtle-fg mt-1 empty:hidden"
+      >
         {errors.txs?.root?.message}
       </p>
     </form>
