@@ -19,20 +19,18 @@ Registry item `checkbox` (file: `components/checkbox.tsx`). Needs the `tokens` i
 
 ## A group refused as a whole
 
-"Choose at least one" is failed by every box together, so no single box is wrong. Pass every box `aria-invalid`, and put `check-group` on the fieldset so each keeps its own edge. Say the error once, straight inside the fieldset under the legend, and name it from every box. There `check-group` turns its words red, since no box is:
+"Choose at least one" is failed by every box together, so no single box is wrong. Pass every box `aria-invalid`, and put `check-group` on the fieldset so each keeps its own edge. Say the error once, straight inside the fieldset under the last box, and name it from every box. There `check-group` turns its words red, since no box is:
 
 ```tsx
 <fieldset className="check-group">
-  <legend className="label">Events</legend>
-  {error && (
-    <p id="events-error" className="field-err mbs-1 mbe-2">{error}</p>
-  )}
+  <legend className="label mbe-2">Events</legend>
   <Checkbox name="events" value="made" aria-invalid={!!error} aria-describedby={error ? "events-error" : undefined}>Gift made</Checkbox>
   <Checkbox name="events" value="refunded" aria-invalid={!!error} aria-describedby={error ? "events-error" : undefined}>Gift refunded</Checkbox>
+  {error && <p id="events-error" className="field-err mbs-1">{error}</p>}
 </fieldset>
 ```
 
-A line under it for what to do is a `<p className="field-help">`, named from the boxes after the error; move the `mbe-2` to it. If ticking a box clears the error, take `aria-invalid` and the message's id off, but keep the message, and any line under it, in place with `invisible` until the form is sent. Otherwise the boxes jump up under the pointer, and a press on the send button can miss it.
+A line under it for what to do is a `<p className="field-help">`, named from the boxes after the error. If ticking a box clears the error, take `aria-invalid` and the message's id off, but keep the message, and any line under it, in place with `invisible` until the form is sent. Otherwise what follows jumps up under the pointer, and a press on the send button can miss it.
 
 ## States
 

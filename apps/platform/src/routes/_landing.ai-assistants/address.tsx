@@ -47,14 +47,8 @@ export function Address() {
         onClick={copy}
         classes="min-h-12 whitespace-normal [--btn-icon:--spacing(3.5)] md:min-h-11 md:min-w-41.25"
       >
-        {copied ? (
-          "Copied"
-        ) : (
-          <>
-            <Copy />
-            Copy address
-          </>
-        )}
+        {!copied && <Copy />}
+        {copied ? "Copied" : "Copy address"}
       </Button>
       <span role="status" className="sr-only">
         {copied ? "Copied to clipboard" : ""}

@@ -55,6 +55,8 @@ type Props<T extends InputType> = Omit<
   "className" | "id" | "spellCheck" | "type" | "prefix"
 > & {
   classes?: Classes | string;
+  /** the hint, under the label (and under `sub` when both are given): the
+   * space under the control is the message's. */
   tooltip?: ReactNode;
   label: string | ReactElement;
   /** help text under the label. a string empty after trim counts as absent;
@@ -68,8 +70,8 @@ type Props<T extends InputType> = Omit<
    * site, say. a `sub` needs none of this: it is described either way. */
   describedby?: string;
   /** a button or buttons beside the control. the row is [control][action]:
-   * the message and the `tooltip` hint render under the control, in its
-   * column, never under the row. give each `<Button>` `size="field"` (the
+   * the message renders under the control, in its column, never under the
+   * row. give each `<Button>` `size="field"` (the
    * control's height; `btn-field` on a plain button). when the row is under
    * 384px (the field's own width, not the viewport's) one button wraps under
    * the control; two or more wrap under 576px. */
@@ -273,16 +275,16 @@ export function Field<T extends InputType = InputType>({
   const shows_error_help = !!error && !!error_help;
 
   // every piece of help text on screen for this render, in reading order: the
-  // sub under the label, the message under the control and what to do about it,
-  // the hint under that.
+  // sub and the hint under the label, the message under the control and what to
+  // do about it.
   // the message joins the list rather than standing in for it — a reader that
   // hears only the error loses the guidance that would fix it.
   const described =
     [
       has_sub ? subId : undefined,
+      tooltip ? hintId : undefined,
       message ? errorId : shows_warning ? warningId : undefined,
       shows_error_help ? errorHelpId : undefined,
-      tooltip ? hintId : undefined,
       describedby,
     ]
       .filter(Boolean)
@@ -340,8 +342,7 @@ export function Field<T extends InputType = InputType>({
   });
 
   // the control and its messages as one column: with an `action` this is the
-  // control column of the row, so the message and the hint stay under the
-  // control
+  // control column of the row, so the message stays under the control
   const control = (
     <>
       {affixed ? (
@@ -422,11 +423,6 @@ export function Field<T extends InputType = InputType>({
           </>
         ) : null}
       </p>
-      {tooltip ? (
-        <p id={hintId} className="field-help">
-          {tooltip}
-        </p>
-      ) : null}
     </>
   );
 
@@ -434,7 +430,7 @@ export function Field<T extends InputType = InputType>({
     <div className={`field min-inline-0 ${style.container}`}>
       <div className="field-head">
         <Label
-          className={`${style.label} label ${has_sub ? "" : "mbe-1"}`}
+          className={`${style.label} label ${has_sub || tooltip ? "" : "mbe-1"}`}
           required={required}
           htmlFor={id}
         >
@@ -442,7 +438,10 @@ export function Field<T extends InputType = InputType>({
         </Label>
         {has_sub ? (
           typeof sub === "string" ? (
-            <p id={subId} className="text-gray-11 text-sm mbe-2 break-words">
+            <p
+              id={subId}
+              className={`text-gray-11 text-sm break-words ${tooltip ? "" : "mbe-2"}`}
+            >
               {sub}
             </p>
           ) : (
@@ -452,6 +451,11 @@ export function Field<T extends InputType = InputType>({
             // from under the id
             <div id={subId}>{sub}</div>
           )
+        ) : null}
+        {tooltip ? (
+          <p id={hintId} className="text-gray-11 text-sm mbe-2 break-words">
+            {tooltip}
+          </p>
         ) : null}
       </div>
 

@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
 
 /** full literal class strings, never composed: tailwind reads source text.
- *  `field-help` is the field hint's size, ink and wrapping, reused above the
- *  field; its 4px top margin is the field's spacing, so it comes off here.
- *  empty, it stays in the page with no height, where the hint's own empty rule
- *  would hide it. `field-err` is the field error's look, in red words, and needs
- *  none of that: the live region around it is what stays in the page, with no
- *  height while empty. */
+ *  `field-help` is the size, ink and wrapping of the line under a field's
+ *  error, reused above the field; its 4px top margin is the field's spacing, so
+ *  it comes off here. empty, it stays in the page with no height, where that
+ *  line's own empty rule would hide it. `field-err` is the field error's look,
+ *  in red words, and needs none of that: the live region around it is what
+ *  stays in the page, with no height while empty. */
 const tone_class = {
   help: "field-help mbs-0 empty:block empty:block-0 empty:overflow-clip",
   error: "field-err text-destructive-subtle-fg",

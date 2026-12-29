@@ -158,7 +158,9 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
 
   test.each([
     ["APPROVAL_PENDING", "unapproved"],
+    ["APPROVED", "unapproved"],
     ["ACTIVE", "approved"],
+    ["SUSPENDED", "approved"],
   ])("a subscription paypal calls %s is %s", async (status, state) => {
     const { key } = await seed();
     const token = await give(key, "paypal", PLAN);

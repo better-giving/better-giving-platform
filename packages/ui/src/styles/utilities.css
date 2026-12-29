@@ -764,6 +764,122 @@
   }
 }
 
+/* the line at the edge of something content scrolls under: there only while
+   content is under it. the element draws its own 1px border in `hairline`; the
+   border stays and turns transparent, so nothing moves.
+
+   `edge-off` holds the line off, and over it a scroll timeline draws the line
+   (`edge-on`) from the first pixel of scroll on. its range ends 1px past the
+   scroll's end, so it never finishes: chromium keeps a finished line on once
+   the content stops overflowing. `forwards` keeps it under an app's reset to a
+   0s duration. the foot's is on from the start, and a second `edge-off` takes
+   it away over the last pixel. forced colors, a browser without scroll
+   timelines and a page that sets `animation: none` all keep the border as
+   written, so the line stays on rather than going missing.
+
+   - `scroll-edge-bar`: a bar pinned in the box that scrolls, the page or a
+     wrapper. it follows its nearest scroller, the one `sticky` sticks in.
+   - `scroll-edge-head` and `scroll-edge-foot`: over and under a body that
+     scrolls beside them. `scroll-edge-body` goes on the body and
+     `scroll-edge-box` on the element around all of them, so they follow that
+     body and never the page. the foot's line goes at the body's end.
+   - `scroll-edge-self`: on the scrolling box itself, under something that
+     stays put. it draws the box's own top border (`border-bs`), and its other
+     borders keep their color. an animation the box also plays goes in
+     `--scroll-edge-enter`: a second `animate-*` class would replace the
+     line's. */
+@keyframes edge-on {
+  from,
+  to {
+    border-block-color: var(--hairline);
+  }
+}
+@keyframes edge-off {
+  from,
+  to {
+    border-block-color: transparent;
+  }
+}
+@keyframes edge-top-on {
+  from,
+  to {
+    border-block-start-color: var(--hairline);
+  }
+}
+@keyframes edge-top-off {
+  from,
+  to {
+    border-block-start-color: transparent;
+  }
+}
+@property --scroll-edge-enter {
+  syntax: "*";
+  inherits: false;
+}
+@utility scroll-edge-bar {
+  @supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear forwards;
+      animation-timeline: auto, scroll();
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-box {
+  timeline-scope: --edge;
+}
+@utility scroll-edge-body {
+  scroll-timeline: --edge block;
+}
+@utility scroll-edge-head {
+  @supports (timeline-scope: --edge) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear forwards;
+      animation-timeline: auto, --edge;
+      animation-range:
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-foot {
+  @supports (timeline-scope: --edge) {
+    @media (forced-colors: none) {
+      animation:
+        edge-off 1ms both,
+        edge-on linear backwards,
+        edge-off linear forwards;
+      animation-timeline: auto, --edge, --edge;
+      animation-range:
+        normal,
+        calc(100% - 1px) calc(100% + 1px),
+        calc(100% - 1px) calc(100% + 1px);
+    }
+  }
+}
+@utility scroll-edge-self {
+  animation: var(--scroll-edge-enter, none);
+  @supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+      animation:
+        var(--scroll-edge-enter, none),
+        edge-top-off 1ms both,
+        edge-top-on linear forwards;
+      animation-timeline: auto, auto, scroll(self block);
+      animation-range:
+        normal,
+        normal,
+        1px calc(100% + 1px);
+    }
+  }
+}
+
 /* the wrapper a wide table sits in. a table is the one thing on a dashboard
    that cannot reflow — the columns are the data — so past a narrow viewport it
    either scrolls sideways or pushes the whole page wider and takes the sidebar
@@ -886,19 +1002,18 @@
 }
 
 /* the lead-in line above a heading. distinct from `eyebrow` below: this one is
-   larger and is not uppercased, so it carries a readable phrase rather than a
-   kicker. */
+   larger, so it carries a readable phrase rather than a kicker. */
 @utility pre-heading {
   @apply text-sm md:text-lg font-bold;
 }
 
-/* the small uppercase label above a section heading — the canonical eyebrow.
-   type only: color is the caller's (text-primary / text-gray-11 /
-   text-secondary), as is any size override (text-2xs on dense surfaces).
-   distinct from pre-heading, which is the larger lead-in that is not always
-   uppercased. */
+/* the small label above a section heading — the canonical eyebrow.
+   type only: color is the caller's, a quiet text ink such as text-gray-11 (an
+   accent one reads as a link), as is any size override (text-2xs on dense
+   surfaces).
+   distinct from pre-heading, which is the larger lead-in. */
 @utility eyebrow {
-  @apply text-xs font-bold uppercase tracking-label;
+  @apply text-xs font-semibold;
 }
 
 /* aligned numbers — any figure that sits in a column, a total, or beside

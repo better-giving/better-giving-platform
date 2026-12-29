@@ -105,11 +105,11 @@ export function ErrorElement() {
         focusOnMount={arrived_by_navigation}
         actions={
           <>
-            <Button variant="primary" onClick={() => window.location.reload()}>
-              Reload
-            </Button>
             <Button variant="secondary" to={back_path}>
               Go back
+            </Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Reload
             </Button>
           </>
         }
