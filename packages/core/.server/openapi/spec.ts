@@ -5,7 +5,12 @@ import type { IBapp } from "@/banking";
 import { CONNECTOR_APP_IDS } from "@/connector-apps";
 import { API_ERROR_STATUS } from "@/helpers/api-error";
 import type { TickerCategory } from "@/nav/interfaces";
-import { ein_ref, npo_ref, npos_search } from "@/npo/schema";
+import {
+  ein_ref,
+  MAX_RECEIPT_MSG_CHAR,
+  npo_ref,
+  npos_search,
+} from "@/npo/schema";
 import type { HeldRail, PayoutStatus } from "@/payouts";
 import type { TPayoutTo } from "@/payouts/payout-to";
 import type { grant_state } from "@/payouts/wise-path";
@@ -2487,14 +2492,26 @@ const partner_problems_as = (
 const partner_problems = (...statuses: number[]) =>
   partner_problems_as(PARTNER_STATUS_TEXT, ...statuses);
 
-const assistant_problems = (...statuses: number[]) =>
-  partner_problems_as(
-    {
-      ...PARTNER_STATUS_TEXT,
-      401: "The API key is missing, malformed or revoked, it isn't the key of the nonprofit's own hosted site, or Better Giving has that site marked as failed (`key_invalid`).",
+/** for a call only the nonprofit's own hosted site may make */
+const SITE_STATUS_TEXT: Record<number, string> = {
+  ...PARTNER_STATUS_TEXT,
+  401: "The API key is missing, malformed or revoked, it isn't the key of the nonprofit's own hosted site, or Better Giving has that site marked as failed (`key_invalid`).",
+};
+
+const site_problems = (...statuses: number[]) =>
+  partner_problems_as(SITE_STATUS_TEXT, ...statuses);
+
+const RECEIPT_MESSAGE = {
+  type: "object",
+  required: ["message"],
+  properties: {
+    message: {
+      type: ["string", "null"],
+      description:
+        "Plain text with `\\n` line breaks. Null when there is none.",
     },
-    ...statuses
-  );
+  },
+};
 
 /** a partner payment's four parts, integer minor units of `currency` */
 const PARTNER_AMOUNT = {
@@ -2542,7 +2559,7 @@ const PARTNER_TRANSFER = {
       type: "string",
       format: "email",
       description:
-        "Better Giving's address, for the donor to CC when they write to their broker or custodian.",
+        "Better Giving's address, for the donor to CC when they write to their broker or custodian. On a `check` it is where the donor can write with a question.",
     },
     ein: { type: "string" },
     ticker: { type: "string" },
@@ -3748,6 +3765,64 @@ const partner_ops = (): IOperation[] => [
     },
   },
   {
+    route: "partner-api/routes/receipt-message",
+    path: "/api/partner/v1/receipt-message",
+    method: "get",
+    op: {
+      operationId: "get_receipt_message",
+      summary: "Get the message donors get on the nonprofit's receipts",
+      description:
+        "The message Better Giving prints on the receipt of each gift to the nonprofit, whether it was saved here or on better.giving. No event tells the site when it changes on better.giving: read it each time someone opens it to edit. Only the nonprofit's own hosted site may call this.",
+      security: [{ partnerKey: [] }],
+      responses: {
+        200: {
+          ...ok("The message now on receipts.", RECEIPT_MESSAGE),
+          headers: NO_STORE,
+        },
+        ...site_problems(401, 429, 500),
+      },
+    },
+  },
+  {
+    route: "partner-api/routes/receipt-message",
+    path: "/api/partner/v1/receipt-message",
+    method: "put",
+    op: {
+      operationId: "put_receipt_message",
+      summary: "Set the message donors get on the nonprofit's receipts",
+      description: `Replaces the message; receipts sent from then on carry it. Each \`\\r\\n\` or \`\\r\` becomes \`\\n\`, then both ends are trimmed. What is left may be at most ${MAX_RECEIPT_MSG_CHAR} characters, counted in UTF-16 code units as JavaScript's \`length\` does. An empty message or \`null\` clears it. Sending the same message again is safe, and the last save wins. Only the nonprofit's own hosted site may call this.`,
+      security: [{ partnerKey: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["message"],
+              properties: { message: { type: ["string", "null"] } },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          ...ok("The message as saved.", RECEIPT_MESSAGE),
+          headers: NO_STORE,
+        },
+        ...partner_problems_as(
+          {
+            ...SITE_STATUS_TEXT,
+            422: "`message` is missing, neither text nor `null`, or too long (`unprocessable`, with `message` in `errors`).",
+          },
+          401,
+          422,
+          429,
+          500
+        ),
+      },
+    },
+  },
+  {
     route: "partner-api/routes/payments",
     path: "/api/partner/v1/payments",
     method: "post",
@@ -3755,7 +3830,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock`, `ira_qcd` and `check`, below). The four `amount` parts are integer minor units of `currency` (`decimals` in readiness `currency_options` says how many decimals that is) and are charged as sent, never repriced. A `method` that doesn't take the `currency` is 422 `unsupported`. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock`, `ira_qcd` and `check` are pledges: the donor sends the gift through their own broker or IRA custodian, or mails a check, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; a check is in `amount`; none has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes to their broker or custodian or, on a check, writes in its memo with the nonprofit's name (`transfer.memo`). Without one, `reference` is the campaign's or nonprofit's name. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the gift's receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it replaces a voided PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the gift's receipt links to the gift's page on better.giving.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`, or records a pledge (`stock`, `ira_qcd` and `check`, below). The four `amount` parts are integer minor units of `currency` (`decimals` in readiness `currency_options` says how many decimals that is) and are charged as sent, never repriced. A `method` that doesn't take the `currency` is 422 `unsupported`. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `stock`, `ira_qcd` and `check` are pledges: the donor sends the gift through their own broker or IRA custodian, or mails a check, and the answer's `transfer` tells them where. A stock pledge is in shares, named in `stock` (`shares` includes any `contribution_shares`), with all four `amount` parts 0; an IRA pledge is in `amount`, with an optional `custodian`; a check is in `amount`; none has a fee to cover. The ticker, the shares and the custodian are part of what the `gift_id` must repeat. `reference` is what the donor quotes to their broker or custodian or, on a check, writes in its memo with the nonprofit's name (`transfer.memo`). Without one, `reference` is the campaign's or nonprofit's name. A pledge stays `pending` until Better Giving records that it arrived, then settles with `payment.settled`, whose `amount` is what was received, split as the donor pledged it. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for every other method the payment id. `gift_url` is the donor's private page for the gift, `https://<the site's address>/gift/<token>`: the gift's receipt links to it, and a signed-in donor who opens the gift on better.giving is sent there. It must be on the nonprofit's own hosted site, else 400 `invalid_request`. It is not part of what the `gift_id` must repeat, and a repeat keeps the link already stored, unless it answers a new PayPal order: send the same one on every retry. No answer or event repeats it. Without it, the gift's receipt links to the gift's page on better.giving.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {
@@ -4120,7 +4195,7 @@ const partner_ops = (): IOperation[] => [
           ),
           headers: NO_STORE,
         },
-        ...assistant_problems(401, 429, 500),
+        ...site_problems(401, 429, 500),
       },
     },
   },
@@ -4143,7 +4218,7 @@ const partner_ops = (): IOperation[] => [
       ],
       responses: {
         204: { description: "Ended.", headers: NO_STORE },
-        ...assistant_problems(401, 404, 429, 500),
+        ...site_problems(401, 404, 429, 500),
       },
     },
   },
