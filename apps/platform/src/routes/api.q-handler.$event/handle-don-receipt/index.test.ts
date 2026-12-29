@@ -598,6 +598,104 @@ describe("send_receipts - a gift to a nonprofit", () => {
     expect(JSON.stringify(info.mock.calls)).not.toContain("tok_1");
   });
 
+  describe("where the donor of a repeating gift cancels it", () => {
+    const GIFT_URL = "https://hope.better.giving/gift/tok_1";
+
+    /** the partner payment behind `donation_id`, with `gift_url` as its link */
+    const seed_site_gift = async (
+      donation_id: string,
+      gift_url: string | null
+    ) => {
+      const db = test_db.current!.db;
+      await seed_partner(db, { npo_id, donation_id });
+      await db
+        .update(partner_payments)
+        .set({ gift_url })
+        .where(eq(partner_payments.donation_id, donation_id));
+    };
+
+    /** the html and the text of the last receipt mailed */
+    const last_mail = async () => {
+      const { node } = send_email_or_throw.mock.lastCall![0];
+      return {
+        html: await render(node),
+        text: await render(node, { plainText: true }),
+      };
+    };
+
+    test.each([
+      ["weekly", "weekly"],
+      ["monthly", "monthly"],
+      ["annual", "yearly"],
+    ] as const)(
+      "a %s gift from the nonprofit's own site says '%s' and links its page there",
+      async (frequency, word) => {
+        await seed_site_gift(DON_ID, GIFT_URL);
+
+        await handle_don_receipt({ ...don(), frequency });
+
+        const { html, text } = await last_mail();
+        const sentence = `To see or cancel your ${word} gift, open your gift page`;
+        expect(text).toContain(`\n\n${sentence} ${GIFT_URL}.\n\n`);
+        // react puts a comment between a sentence's text and its values
+        expect(html.replaceAll("<!-- -->", "")).toMatch(
+          new RegExp(
+            `To see or cancel your ${word} gift, open your <a href="${GIFT_URL}"[^>]*>gift page</a>\\.</p>`
+          )
+        );
+      }
+    );
+
+    test("the receipt for a later charge says it too, with that charge's own link", async () => {
+      const later_url = `${GIFT_URL}?payment=don-2`;
+      await test_db.current!.db.insert(donations).values({
+        id: "don-2",
+        upusd: 1,
+        status: "settled",
+        amount_base: 100,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "monthly",
+        source: "partner-api",
+        via: "stripe:card",
+      });
+      await seed_site_gift(DON_ID, GIFT_URL);
+      await seed_site_gift("don-2", later_url);
+
+      await handle_don_receipt({ ...don(), frequency: "monthly" });
+      await handle_don_receipt({ ...don(), id: "don-2", frequency: "monthly" });
+
+      expect(send_email_or_throw).toHaveBeenCalledTimes(2);
+      expect((await last_mail()).text).toContain(
+        `To see or cancel your monthly gift, open your gift page ${later_url}.`
+      );
+    });
+
+    test.each([
+      [
+        "a one-time gift from the nonprofit's own site",
+        "one-time",
+        () => seed_site_gift(DON_ID, GIFT_URL),
+      ],
+      [
+        "a monthly gift whose site sent no link",
+        "monthly",
+        () => seed_site_gift(DON_ID, null),
+      ],
+      ["a monthly gift made on better.giving", "monthly", async () => {}],
+    ] as const)("%s says nothing of it", async (_, frequency, seed) => {
+      await seed();
+
+      await handle_don_receipt({ ...don(), frequency });
+
+      const { html, text } = await last_mail();
+      expect(text).toContain("Thank you once again");
+      expect(html).not.toContain("cancel");
+      expect(text).not.toContain("cancel");
+    });
+  });
+
   test("a tipped gift is two receipts: the nonprofit's, then the tip's", async () => {
     const db = test_db.current!.db;
     await db

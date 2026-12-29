@@ -51,6 +51,7 @@ describe("donation receipt mail", () => {
     via,
     source,
     stock,
+    frequency: "one-time" as const,
   });
 
   const ctx = {

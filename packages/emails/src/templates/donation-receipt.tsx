@@ -32,6 +32,10 @@ export interface IData extends Omit<IDonation, "program_name"> {
    * only. without one, the gift's receipt links to its page on `base_url`; a
    * tip's receipt links to neither */
   gift_url?: string;
+  /** how often the gift repeats; missing on a one-time gift and on a tip's
+   * receipt. with `gift_url`, the receipt sends the donor to that page to see
+   * or cancel the gift */
+  repeats?: "weekly" | "monthly" | "yearly";
   is_recurring?: boolean;
   /** is donation to Better Giving directly (vs through NPO) */
   is_bg?: boolean;
@@ -239,6 +243,12 @@ function Jsx(d: IData) {
             donation page
           </Link>
           .
+        </Text>
+      )}
+      {d.gift_url && d.repeats && (
+        <Text>
+          To see or cancel your {d.repeats} gift, open your{" "}
+          <Link href={d.gift_url}>gift page</Link>.
         </Text>
       )}
       <Text>
