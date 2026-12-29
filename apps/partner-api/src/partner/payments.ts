@@ -1205,7 +1205,7 @@ const to_ctx_tribute = (
     notif: {
       to_email: t.notify.email,
       to_fullname: t.notify.name,
-      from_msg: "",
+      from_msg: t.notify.message ?? "",
     },
   }),
 });
@@ -1220,7 +1220,7 @@ async function write_tribute(
     name: tribute.honoree,
     notif_email: tribute.notify?.email ?? null,
     notif_fullname: tribute.notify?.name ?? null,
-    notif_msg: null,
+    notif_msg: tribute.notify?.message || null,
   });
 }
 

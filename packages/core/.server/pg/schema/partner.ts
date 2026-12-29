@@ -127,7 +127,7 @@ export interface IPartnerAttribution {
   tribute?: {
     kind: "honor" | "memory";
     honoree: string;
-    notify?: { name: string; email: string };
+    notify?: { name: string; email: string; message?: string };
   };
   contribution_offered: boolean;
   deployment_origin: string;

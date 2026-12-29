@@ -72,7 +72,7 @@ vi.mock("$/pg/db", () => ({
 }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
-const { donations } = await import("$/pg/schema/donation");
+const { donation_tributes, donations } = await import("$/pg/schema/donation");
 const { user } = await import("$/pg/schema/auth");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_events, partner_keys, partner_payments, partner_tenants } =
@@ -555,6 +555,38 @@ describe("POST /payments, crypto", () => {
       from_addr_state: "TX",
       from_addr_zip_code: "78701",
       from_addr_country: "United States",
+    });
+  });
+
+  test("saves tribute.notify.message on a crypto donation", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        tribute: {
+          kind: "honor",
+          honoree: "Rose Alvarez",
+          notify: {
+            name: "Mary Johnson",
+            email: "mary@example.org",
+            message: "  Happy birthday!  ",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const [row] = await db()
+      .select()
+      .from(donation_tributes)
+      .where(eq(donation_tributes.donation_id, id));
+    expect(row).toMatchObject({
+      name: "Rose Alvarez",
+      notif_email: "mary@example.org",
+      notif_fullname: "Mary Johnson",
+      notif_msg: "Happy birthday!",
     });
   });
 });

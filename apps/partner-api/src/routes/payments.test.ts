@@ -1271,6 +1271,49 @@ describe("POST /api/partner/v1/payments", () => {
     });
   });
 
+  test("a daf tribute.notify.message is saved before the grant exists and on a recovered retry", async () => {
+    const { key } = await seed();
+    const tribute = {
+      kind: "honor",
+      honoree: "Rose Alvarez",
+      notify: {
+        name: "Mary Johnson",
+        email: "mary@example.org",
+        message: "  Thinking of you.  ",
+      },
+    };
+    let at_grant: { notif_msg: string | null }[] = [];
+    create_grant.mockImplementationOnce(async () => {
+      at_grant = await db().select().from(donation_tributes);
+      throw new TypeError("fetch failed");
+    });
+
+    expect(
+      (await post(key.key, { ...daf("g-daf-msg", "wf_msg"), tribute })).status
+    ).toBe(503);
+    expect(at_grant.map((t) => t.notif_msg)).toEqual(["Thinking of you."]);
+
+    await db().delete(donation_tributes);
+    await stale("g-daf-msg");
+    let at_retry: { notif_msg: string | null }[] = [];
+    create_grant.mockImplementationOnce(async () => {
+      at_retry = await db().select().from(donation_tributes);
+      return { id: "grant_msg", amount: 5000 };
+    });
+
+    expect(
+      (await post(key.key, { ...daf("g-daf-msg", "wf_msg"), tribute })).status
+    ).toBe(200);
+    expect(at_retry.map((t) => t.notif_msg)).toEqual(["Thinking of you."]);
+    const [row] = await db().select().from(donation_tributes);
+    expect(row).toMatchObject({
+      name: "Rose Alvarez",
+      notif_email: "mary@example.org",
+      notif_fullname: "Mary Johnson",
+      notif_msg: "Thinking of you.",
+    });
+  });
+
   test("a mismatched retry of a gift id is a 409 before any current setting is read", async () => {
     const { key } = await seed();
     await post(key.key, body());
@@ -2612,5 +2655,163 @@ describe("donor.address", () => {
       from_addr_street: "123 Main St",
       from_addr_city: "Austin",
     });
+  });
+});
+
+describe("tribute.notify.message", () => {
+  test("saves a trimmed message with line breaks and accepts a 250-character message after trimming", async () => {
+    const { key } = await seed();
+    const boundary = "a".repeat(250);
+
+    const first = await post(
+      key.key,
+      body({
+        gift_id: "g-multiline",
+        tribute: {
+          kind: "memory",
+          honoree: "Rose Alvarez",
+          notify: {
+            name: "Mary Johnson",
+            email: "mary@example.org",
+            message: "  She loved this creek.\nhttps://example.org/creek  ",
+          },
+        },
+      })
+    );
+    const second = await post(
+      key.key,
+      body({
+        gift_id: "g-max",
+        tribute: {
+          kind: "honor",
+          honoree: "Rose Alvarez",
+          notify: {
+            name: "Mary Johnson",
+            email: "mary@example.org",
+            message: `  ${boundary}  `,
+          },
+        },
+      })
+    );
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const first_id = (await first.json()).id;
+    const second_id = (await second.json()).id;
+    const [first_row] = await db()
+      .select()
+      .from(donation_tributes)
+      .where(eq(donation_tributes.donation_id, first_id));
+    const [second_row] = await db()
+      .select()
+      .from(donation_tributes)
+      .where(eq(donation_tributes.donation_id, second_id));
+    expect(first_row).toMatchObject({
+      name: "Rose Alvarez",
+      notif_email: "mary@example.org",
+      notif_fullname: "Mary Johnson",
+      notif_msg: "She loved this creek.\nhttps://example.org/creek",
+    });
+    expect(second_row?.notif_msg).toBe(boundary);
+    expect((await donation_get(first_id))?.tribute?.notif?.from_msg).toBe(
+      "She loved this creek.\nhttps://example.org/creek"
+    );
+  });
+
+  test.each([
+    ["omitted", undefined],
+    ["empty string", ""],
+    ["whitespace-only", "   \n\t  "],
+  ])(
+    "stores null notif_msg when tribute.notify.message is %s",
+    async (_label, message) => {
+      const { key } = await seed();
+      const notify =
+        message === undefined
+          ? { name: "Mary Johnson", email: "mary@example.org" }
+          : { name: "Mary Johnson", email: "mary@example.org", message };
+
+      const res = await post(
+        key.key,
+        body({
+          tribute: { kind: "honor", honoree: "Rose Alvarez", notify },
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const { id } = await res.json();
+      const [row] = await db()
+        .select()
+        .from(donation_tributes)
+        .where(eq(donation_tributes.donation_id, id));
+      expect(row?.notif_msg).toBeNull();
+      expect((await donation_get(id))?.tribute?.notif?.from_msg).toBe("");
+    }
+  );
+
+  test("rejects tribute.notify.message over 250 characters as invalid_request", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        tribute: {
+          kind: "honor",
+          honoree: "Rose Alvarez",
+          notify: {
+            name: "Mary Johnson",
+            email: "mary@example.org",
+            message: "a".repeat(251),
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "invalid_request",
+      errors: [expect.objectContaining({ path: "tribute.notify.message" })],
+    });
+    expect(await donation_rows()).toHaveLength(0);
+    expect(await db().select().from(donation_tributes)).toHaveLength(0);
+  });
+
+  test("replays the same gift_id when tribute.notify.message differs and keeps the stored message", async () => {
+    const { key } = await seed();
+    const first_body = body({
+      tribute: {
+        kind: "honor",
+        honoree: "Rose Alvarez",
+        notify: {
+          name: "Mary Johnson",
+          email: "mary@example.org",
+          message: "First note",
+        },
+      },
+    });
+    const second_body = body({
+      tribute: {
+        kind: "honor",
+        honoree: "Rose Alvarez",
+        notify: {
+          name: "Mary Johnson",
+          email: "mary@example.org",
+          message: "Second note",
+        },
+      },
+    });
+
+    const first = await post(key.key, first_body);
+    const second = await post(key.key, second_body);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const first_json = await first.json();
+    expect(await second.json()).toEqual(first_json);
+    const [row] = await db()
+      .select()
+      .from(donation_tributes)
+      .where(eq(donation_tributes.donation_id, first_json.id));
+    expect(row?.notif_msg).toBe("First note");
   });
 });

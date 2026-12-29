@@ -456,6 +456,35 @@ describe("POST /payments, a pledge", () => {
       from_addr_country: "United States",
     });
   });
+
+  test("saves tribute.notify.message on a pledge donation", async () => {
+    const { key } = await seed();
+    const res = await post(
+      key,
+      stock_body({
+        tribute: {
+          kind: "honor",
+          honoree: "Ann Ray",
+          notify: {
+            name: "Sam Ray",
+            email: "sam@example.org",
+            message: "  With gratitude.  ",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const [tribute] = await db().select().from(donation_tributes);
+    expect(tribute).toMatchObject({
+      donation_id: id,
+      name: "Ann Ray",
+      notif_email: "sam@example.org",
+      notif_fullname: "Sam Ray",
+      notif_msg: "With gratitude.",
+    });
+  });
 });
 
 describe("POST /payments, a pledge's gift_url", () => {

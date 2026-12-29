@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { from_msg_max_length } from "@/donations/schema";
 import { share_count, ticker } from "@/donations/stock";
 import { $, $req } from "@/schemas";
 
@@ -95,7 +96,11 @@ export const payment_request = v.object({
       kind: v.picklist(["honor", "memory"]),
       honoree: $req,
       notify: v.optional(
-        v.object({ name: $req, email: v.pipe($req, v.email()) })
+        v.object({
+          name: $req,
+          email: v.pipe($req, v.email()),
+          message: v.optional(v.pipe($, v.maxLength(from_msg_max_length))),
+        })
       ),
     })
   ),
