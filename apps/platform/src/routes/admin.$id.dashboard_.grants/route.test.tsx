@@ -437,4 +437,49 @@ describe("the npo's grant history", () => {
     await expect.element(screen.getByText("No amounts owed yet")).toBeVisible();
     expect(screen.getByText("don-before").query()).toBeNull();
   });
+
+  it("loads every grant sharing the same timestamp once across pages", async () => {
+    const same_date = "2026-11-25T00:00:00.000Z";
+    const insert_order = [4, 7, 1, 5, 2, 6, 3];
+    await db()
+      .insert(settlements)
+      .values(
+        insert_order.map((i) => ({
+          id: `wise-tx-${i}`,
+          npo_id,
+          date: same_date,
+          amount: 10 + i,
+          sources: [],
+          status: "",
+        }))
+      );
+
+    const screen = await render_page();
+    const amounts = () =>
+      screen
+        .getByText(/^\$1[1-7]\.00$/)
+        .elements()
+        .map((el) => el.textContent);
+
+    await vi.waitFor(() => expect(amounts()).toHaveLength(5));
+    expect(screen.getByText("$12.00", { exact: true }).query()).toBeNull();
+    expect(screen.getByText("$11.00", { exact: true }).query()).toBeNull();
+    const view_more = screen.getByRole("button", { name: "View More" });
+    await expect.element(view_more).toBeInTheDocument();
+
+    await view_more.click();
+
+    await expect.element(view_more).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(amounts()).toEqual([
+        "$17.00",
+        "$16.00",
+        "$15.00",
+        "$14.00",
+        "$13.00",
+        "$12.00",
+        "$11.00",
+      ])
+    );
+  });
 });

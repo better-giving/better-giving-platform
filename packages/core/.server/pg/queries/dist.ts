@@ -28,7 +28,7 @@ import { payouts } from "../schema/payout";
 import { referrer_commissions } from "../schema/referrer";
 import { rev_logs } from "../schema/revenue";
 import type { DbOrTx, IPage, Tx } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 import { owed_on_gift, owed_open_on_gift } from "./owed";
 
 export type DistRow = typeof dists.$inferSelect;
@@ -447,7 +447,7 @@ type TDateRange = Pick<IDonationsSearch, "date_start" | "date_end">;
 const npo_dists = (
   npo_id: number,
   { date_start, date_end }: TDateRange,
-  cursor?: string
+  next?: string
 ) =>
   dist_base()
     .where(
@@ -459,14 +459,13 @@ const npo_dists = (
         date_end
           ? lte(dists.date_created, new Date(date_end).toISOString())
           : undefined,
-        cursor ? sql`${dists.date_created} < ${cursor}` : undefined
+        date_id_keyset(dists.date_created, dists.id, next)
       )
     )
-    .orderBy(desc(dists.date_created));
+    .orderBy(desc(dists.date_created), desc(dists.id));
 
 /** every donation received by npo, optional date range, for its csv export.
- * one read, not pages joined up: `npo_donations`' cursor skips a row that
- * shares its `date_created` with the last row of a page */
+ * one read in the same order as `npo_donations` */
 export async function npo_donations_all(
   npo_id: number,
   range: TDateRange = {}
@@ -482,18 +481,17 @@ export async function npo_donations(
 ): Promise<IPage<INpoDonation>> {
   const { limit = 10, next, ...range } = opts || {};
 
-  const rows = await npo_dists(npo_id, range, decode_date_cursor(next)).limit(
-    limit + 1
-  );
+  const rows = await npo_dists(npo_id, range, next).limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows
     .slice(0, limit)
     .map((r) => to_npo_donation(r as JoinedRow));
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }
@@ -504,7 +502,6 @@ export async function user_donations(
   opts?: IDonationsSearch
 ): Promise<IPage<INpoDonation>> {
   const { limit = 10, next, date_start, date_end } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await dist_base()
     .where(
@@ -516,20 +513,21 @@ export async function user_donations(
         date_end
           ? lte(dists.date_created, new Date(date_end).toISOString())
           : undefined,
-        cursor ? sql`${dists.date_created} < ${cursor}` : undefined
+        date_id_keyset(dists.date_created, dists.id, next)
       )
     )
-    .orderBy(desc(dists.date_created))
+    .orderBy(desc(dists.date_created), desc(dists.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows
     .slice(0, limit)
     .map((r) => to_npo_donation(r as JoinedRow));
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }
@@ -685,27 +683,27 @@ export async function referrer_donations(
   opts?: IPageOpts
 ): Promise<IPage<INpoDonation>> {
   const { limit = 10, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await dist_base()
     .innerJoin(npos, eq(dists.to_id, npos.id))
     .where(
       and(
         or(eq(npos.referrer_user, referrer), eq(npos.referrer_npo, referrer)),
-        cursor ? sql`${dists.date_created} < ${cursor}` : undefined
+        date_id_keyset(dists.date_created, dists.id, next)
       )
     )
-    .orderBy(desc(dists.date_created))
+    .orderBy(desc(dists.date_created), desc(dists.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows
     .slice(0, limit)
     .map((r) => to_npo_donation(r as JoinedRow));
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }

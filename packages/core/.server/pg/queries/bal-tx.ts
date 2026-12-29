@@ -8,7 +8,7 @@ import type {
 import { db } from "../db";
 import { bal_txs } from "../schema/bal-tx";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 
 export async function bal_tx_get(id: string): Promise<IBalanceTx | undefined> {
   const [row] = await db.select().from(bal_txs).where(eq(bal_txs.id, id));
@@ -37,14 +37,13 @@ export async function bal_tx_update_status(
   return row ?? null;
 }
 
-/** paginated by npo + account, ordered by date_created DESC */
+/** paginated by npo + account, ordered by date_created DESC, id DESC */
 export async function bal_tx_npo_txs(
   npo_id: number,
   account: TAccount,
   opts?: { limit?: number; next?: string }
 ): Promise<IPage<IBalanceTx>> {
   const { limit = 10, next } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select()
@@ -53,23 +52,24 @@ export async function bal_tx_npo_txs(
       and(
         eq(bal_txs.npo_id, npo_id),
         eq(bal_txs.account, account),
-        cursor ? sql`${bal_txs.date_created} < ${cursor}` : undefined
+        date_id_keyset(bal_txs.date_created, bal_txs.id, next)
       )
     )
-    .orderBy(desc(bal_txs.date_created))
+    .orderBy(desc(bal_txs.date_created), desc(bal_txs.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }
 
-/** paginated by account + status, ordered by date_created DESC */
+/** paginated by account + status, ordered by date_created DESC, id DESC */
 export async function bal_txs_list({
   limit = 10,
   next,
@@ -77,8 +77,6 @@ export async function bal_txs_list({
   acc = "lock",
   outflow_only,
 }: IBalanceTxsPageOptions = {}): Promise<IPage<IBalanceTx>> {
-  const cursor = decode_date_cursor(next);
-
   const rows = await db
     .select()
     .from(bal_txs)
@@ -89,18 +87,19 @@ export async function bal_txs_list({
         outflow_only
           ? sql`${bal_txs.bal_end} < ${bal_txs.bal_begin}`
           : undefined,
-        cursor ? sql`${bal_txs.date_created} < ${cursor}` : undefined
+        date_id_keyset(bal_txs.date_created, bal_txs.id, next)
       )
     )
-    .orderBy(desc(bal_txs.date_created))
+    .orderBy(desc(bal_txs.date_created), desc(bal_txs.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }
