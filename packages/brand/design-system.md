@@ -1367,8 +1367,8 @@ Two things the table shows and no single component would:
   or ink; every field, and every unchecked checkbox and every radio, firms
   its edge (`--input` to `--input-hover`); a checked or indeterminate
   checkbox instead steps fill and edge to `--primary-hover`, on a fine
-  pointer only. An invalid field, checkbox or lone radio withholds the edge
-  firm and keeps its `--destructive` edge, and a disabled one withholds it too;
+  pointer only. An invalid field, or a lone invalid checkbox or radio, withholds
+  the edge firm and keeps its `--destructive` edge, and a disabled one withholds it too;
   the checked checkbox's fill step stops only on `disabled` or
   `aria-disabled`, so it still runs on an invalid checked box. The registry
   `Switch` steps its track (`gray-10` off, `--primary-hover` on), the `Slider` its
@@ -2106,7 +2106,7 @@ in the same three.
 | grant (cash) | `--primary` |
 | savings (liq) | `--warning` |
 | investment (lock) | `--success` |
-| disabled | `gray-3`, on both track and range, with the inline gradient omitted |
+| disabled | `gray-4`, the track's own fill, for grant and investment, whose inline gradient is left out; savings keeps `--warning` |
 
 **No mint.** The three are documented **fills**, which is the only role used
 here: no ink lands on the track. A set of allocation colors would be the
