@@ -34,11 +34,32 @@ interface IInput {
   subject: string;
 }
 
+// RFC 2606 / RFC 6761 reserved domains that cannot receive mail
+const RESERVED_DOMAINS = [
+  "example.com",
+  "example.org",
+  "example.net",
+  "test",
+  "invalid",
+] as const;
+
+const is_reserved_recipient = (recipient: string): boolean => {
+  const trimmed = recipient.trim();
+  const angle = trimmed.match(/<([^<>]+)>\s*$/);
+  const addr = (angle ? angle[1]! : trimmed).trim();
+  const at = addr.lastIndexOf("@");
+  if (at === -1) return false;
+  const domain = addr
+    .slice(at + 1)
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, "");
+  return RESERVED_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+};
+
 /**
- * when `EMAIL_OPTIONAL=on`, a mail the credential can't send is not a failure:
- * a deployment with a missing or unverified sender skips instead of failing
- * every queued send and retrying on backoff. when off (default), every refusal
- * fails loudly.
+ * logs a skipped send without recipient addresses and resolves with the same
+ * shape as a sent mail so queued jobs continue to downstream steps.
  */
 const skipped = (reason: string, subject: string) => {
   console.warn(`mail not sent (${reason}): ${subject}`);
@@ -49,6 +70,20 @@ const skipped = (reason: string, subject: string) => {
 };
 
 export async function send_email(i: IInput) {
+  let to = i.to;
+  let bcc = i.bcc;
+
+  if (email_env.skip_reserved) {
+    to = i.to.filter((r) => !is_reserved_recipient(r));
+    bcc = i.bcc?.filter((r) => !is_reserved_recipient(r));
+    // send_mail requires at least one primary recipient; skip when every
+    // primary address is a reserved test domain so staff BCC copies do not
+    // fail validation or send copies of unsent mail
+    if (i.to.length > 0 && to.length === 0) {
+      return skipped("reserved test recipients", i.subject);
+    }
+  }
+
   if (email_env.optional && !can_send()) {
     return skipped(cannot_send_reason, i.subject);
   }
@@ -63,8 +98,8 @@ export async function send_email(i: IInput) {
   try {
     const sent = await send_mail({
       from: { name: email_env.sender_name, email: EMAILS.hi },
-      to: i.to,
-      bcc: i.bcc,
+      to,
+      bcc: bcc?.length ? bcc : undefined,
       subject: i.subject,
       html,
       text,

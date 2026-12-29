@@ -29,6 +29,16 @@ export const send_receipts = async (d: IDonation) => {
       node,
       ...to_donor(d.from_email, subject),
     });
-    console.info("sent receipt:", res.id, x);
+    console.info("sent receipt:", res.id, {
+      donation_id: d.id,
+      currency: x.amount.currency,
+      amount: x.amount,
+      lines: x.lines.map(({ kind, amount }) => ({
+        kind,
+        currency: amount.currency,
+        value: amount.value,
+        value_usd: amount.value_usd,
+      })),
+    });
   }
 };

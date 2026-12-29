@@ -11,7 +11,11 @@ const workers = vi.hoisted(() => ({
 vi.mock("cloudflare:workers", () => workers);
 
 const env = vi.hoisted(() => ({
-  email: { sender_name: "Better Giving 🧪", optional: true },
+  email: {
+    sender_name: "Better Giving 🧪",
+    optional: true,
+    skip_reserved: false,
+  },
 }));
 vi.mock("./env", () => env);
 
@@ -42,6 +46,7 @@ beforeEach(() => {
   workers.env.EMAIL = { send };
   env.email.sender_name = "Better Giving 🧪";
   env.email.optional = true;
+  env.email.skip_reserved = false;
   send.mockResolvedValue({ messageId: "<m-1@bg>" });
 });
 
@@ -161,6 +166,128 @@ describe("when EMAIL_OPTIONAL is off, a sender that can't send", () => {
       /EMAIL binding not set/
     );
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("when EMAIL_SKIP_RESERVED is on", () => {
+  beforeEach(() => {
+    env.email.skip_reserved = true;
+  });
+
+  test.each([
+    "donor@example.com",
+    "DONOR@EXAMPLE.ORG",
+    "sub@a.b.example.net",
+    "admin@foo.test",
+    "nobody@sub.invalid",
+    "Jane Doe <jane@example.com>",
+    "donor@example.com.",
+  ])("skips %s without sending or logging the address", async (recipient) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await send_email({ ...input(), to: [recipient] });
+
+    expect(res).toEqual({
+      data: { id: "skipped", response: "reserved test recipients" },
+      error: null,
+    });
+    await expect(
+      send_email_or_throw({ ...input(), to: [recipient] })
+    ).resolves.toEqual({
+      id: "skipped",
+      response: "reserved test recipients",
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(recipient);
+    expect(JSON.stringify(warn.mock.calls).toLowerCase()).not.toContain("@");
+  });
+
+  test("skips without sending to staff bcc when every primary recipient is reserved", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await send_email_or_throw({
+      ...input(),
+      to: ["admin@example.com"],
+      bcc: ["bot-inbox@better-giving.dev"],
+    });
+
+    expect(res).toEqual({
+      id: "skipped",
+      response: "reserved test recipients",
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("example.com");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(
+      "bot-inbox@better-giving.dev"
+    );
+  });
+
+  test("sends only to real recipients when mixed with reserved addresses in to and bcc", async () => {
+    await send_email_or_throw({
+      ...input(),
+      to: ["fake@example.com", "real@charity.org", "Ghost <g@sub.test>"],
+      bcc: ["staff@better-giving.dev", "bad@foo.invalid"],
+    });
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ["real@charity.org"],
+        bcc: ["staff@better-giving.dev"],
+      })
+    );
+  });
+
+  test("drops bcc when every bcc recipient is reserved and a real primary recipient remains", async () => {
+    await send_email_or_throw({
+      ...input(),
+      to: ["real@charity.org"],
+      bcc: ["staff@example.com"],
+    });
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ["real@charity.org"],
+        bcc: undefined,
+      })
+    );
+  });
+
+  test("keeps real domains that only resemble reserved ones", async () => {
+    const recipients = [
+      "a@myexample.com",
+      "b@test.com",
+      "c@invalid.org",
+      '"x@example.com" <real@charity.org>',
+    ];
+
+    await send_email_or_throw({ ...input(), to: recipients });
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: recipients })
+    );
+  });
+});
+
+describe("when EMAIL_SKIP_RESERVED is off", () => {
+  test("sends to reserved domains unchanged", async () => {
+    env.email.skip_reserved = false;
+
+    await send_email_or_throw({
+      ...input(),
+      to: ["donor@example.com", "admin@foo.test"],
+      bcc: ["copy@example.org"],
+    });
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ["donor@example.com", "admin@foo.test"],
+        bcc: ["copy@example.org"],
+      })
+    );
   });
 });
 
