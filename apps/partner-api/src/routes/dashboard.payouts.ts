@@ -12,7 +12,7 @@ export const loader = partner_route(
   async ({ request, context }: IPartnerArgs) => {
     const m = await open_member(db, request, "read", context);
     if (m instanceof Response) return m;
-    const q = page_query(new URL(request.url), "date_id");
+    const q = page_query(new URL(request.url));
     if (q instanceof Response) return q;
 
     const p = await payouts_page(m.npo_id, q);

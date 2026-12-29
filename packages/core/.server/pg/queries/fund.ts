@@ -32,7 +32,7 @@ import { fund_members, funds } from "../schema/fund";
 import { npos } from "../schema/npo";
 import { v_donation_total_usd } from "../schema/views";
 import { from_target, to_target } from "./fmt";
-import { type DbOrTx, decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, type DbOrTx, encode_date_id_cursor } from "./helpers";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,17 +137,15 @@ export async function funds_list(
   opts: IFundsPageOpts = {}
 ): Promise<IPageKeyed<IFundListItem>> {
   const limit = opts.limit ?? 10;
-  const cursor = decode_date_cursor(opts.next);
+  const keyset = date_id_keyset(funds.created_at, funds.id, opts.next);
 
   const q = db
     .select(fund_list_cols)
     .from(funds)
-    .orderBy(desc(funds.created_at))
+    .orderBy(desc(funds.created_at), desc(funds.id))
     .limit(limit + 1);
 
-  const rows = cursor
-    ? await q.where(sql`${funds.created_at} < ${cursor}`)
-    : await q;
+  const rows = keyset ? await q.where(keyset) : await q;
 
   const has_more = rows.length > limit;
   const items = has_more ? rows.slice(0, limit) : rows;
@@ -155,10 +153,9 @@ export async function funds_list(
 
   return {
     items,
-    next:
-      has_more && last?.created_at
-        ? encode_date_cursor(last.created_at)
-        : undefined,
+    next: has_more
+      ? encode_date_id_cursor(last?.created_at, last?.id)
+      : undefined,
   };
 }
 

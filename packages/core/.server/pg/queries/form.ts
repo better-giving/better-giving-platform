@@ -3,7 +3,7 @@ import type { IForm, IOwnerFormsPageOpts } from "@/forms/interfaces";
 import { db } from "../db";
 import { forms } from "../schema/form";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 
 export type FormRow = typeof forms.$inferSelect;
 type FormInsert = typeof forms.$inferInsert;
@@ -98,7 +98,6 @@ export async function forms_owned_by(
   opts?: IOwnerFormsPageOpts
 ): Promise<IPage<IFormListed>> {
   const { limit = 10, next, status } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   // owner is either a numeric npo_id or an email
   const is_npo = /^\d+$/.test(owner);
@@ -113,18 +112,19 @@ export async function forms_owned_by(
       and(
         owner_filter,
         status ? eq(forms.status, status) : undefined,
-        cursor ? sql`${forms.date_created} < ${cursor}` : undefined
+        date_id_keyset(forms.date_created, forms.id, next)
       )
     )
-    .orderBy(desc(forms.date_created))
+    .orderBy(desc(forms.date_created), desc(forms.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.date_created ?? undefined)
+      ? encode_date_id_cursor(last?.date_created, last?.id)
       : undefined,
   };
 }

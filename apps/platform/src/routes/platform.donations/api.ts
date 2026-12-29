@@ -1,6 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "$/pg/db";
-import { decode_date_cursor, encode_date_cursor } from "$/pg/queries/helpers";
+import { date_id_keyset, encode_date_id_cursor } from "$/pg/queries/helpers";
 import {
   donation_donors,
   donation_recipients,
@@ -45,8 +45,6 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
   const { searchParams: s } = url;
   const cursor = s.get("cursor") || undefined;
   const limit = 20;
-
-  const decoded = decode_date_cursor(cursor);
 
   const rows = await db
     .select({
@@ -94,19 +92,20 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
       and(
         status_where(parse_status(s.get("status"))),
         method_where(parse_method(s.get("method"))),
-        decoded ? sql`${donations.created_at} < ${decoded}` : undefined
+        date_id_keyset(donations.created_at, donations.id, cursor)
       )
     )
-    .orderBy(desc(donations.created_at))
+    .orderBy(desc(donations.created_at), desc(donations.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
 
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.created_at)
+      ? encode_date_id_cursor(last?.created_at, last?.id)
       : undefined,
   };
 };
