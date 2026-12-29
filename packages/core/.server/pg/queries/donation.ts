@@ -30,7 +30,7 @@ import {
 } from "../schema/donation";
 import type { DistRow } from "./dist";
 import type { DbOrTx, IPage } from "./helpers";
-import { decode_date_cursor, encode_date_cursor } from "./helpers";
+import { date_id_keyset, encode_date_id_cursor } from "./helpers";
 
 // -- row → IDonation assembly --
 
@@ -412,7 +412,6 @@ export async function donation_dons_from(
   opts?: IDonsFromOpts
 ): Promise<IPage<IDonation>> {
   const { limit = 10, next, status } = opts || {};
-  const cursor = decode_date_cursor(next);
 
   const rows = await db
     .select({ d: donations })
@@ -422,10 +421,10 @@ export async function donation_dons_from(
       and(
         eq(donation_donors.email, from_email),
         status ? eq(donations.status, status) : undefined,
-        cursor ? sql`${donations.created_at} < ${cursor}` : undefined
+        date_id_keyset(donations.created_at, donations.id, next)
       )
     )
-    .orderBy(desc(donations.created_at))
+    .orderBy(desc(donations.created_at), desc(donations.id))
     .limit(limit + 1);
 
   const has_more = rows.length > limit;
@@ -435,10 +434,11 @@ export async function donation_dons_from(
   const assembled = assemble_batch(don_rows, subs);
 
   const items = don_ids.map((id) => assembled.get(id)!);
+  const last = don_rows[don_rows.length - 1];
   return {
     items,
     next: has_more
-      ? encode_date_cursor(don_rows[don_rows.length - 1]?.created_at)
+      ? encode_date_id_cursor(last?.created_at, last?.id)
       : undefined,
   };
 }
@@ -466,7 +466,7 @@ export interface IUserDonation {
 }
 
 /** the donations a donor's list shows, newest first */
-const user_dons = (email: string, status?: string, cursor?: string) =>
+const user_dons = (email: string, status?: string, next?: string) =>
   db
     .select({
       don: {
@@ -503,10 +503,10 @@ const user_dons = (email: string, status?: string, cursor?: string) =>
       and(
         eq(donation_donors.email, email),
         status ? eq(donations.status, status) : undefined,
-        cursor ? sql`${donations.created_at} < ${cursor}` : undefined
+        date_id_keyset(donations.created_at, donations.id, next)
       )
     )
-    .orderBy(desc(donations.created_at));
+    .orderBy(desc(donations.created_at), desc(donations.id));
 
 const to_user_donation = ({
   don,
@@ -519,8 +519,7 @@ const to_user_donation = ({
 });
 
 /** every donation by donor email, optional status filter, for the donor's csv
- * export. one read, not pages joined up: `user_donations_page`'s cursor skips
- * a row that shares its `created_at` with the last row of a page */
+ * export. one read in the same order as `user_donations_page` */
 export async function user_donations_all(
   email: string,
   status?: string
@@ -536,17 +535,16 @@ export async function user_donations_page(
 ): Promise<IPage<IUserDonation>> {
   const { limit = 10, next, status } = opts || {};
 
-  const rows = await user_dons(email, status, decode_date_cursor(next)).limit(
-    limit + 1
-  );
+  const rows = await user_dons(email, status, next).limit(limit + 1);
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit).map(to_user_donation);
+  const last = items[items.length - 1];
 
   return {
     items,
     next: has_more
-      ? encode_date_cursor(items[items.length - 1]?.created_at)
+      ? encode_date_id_cursor(last?.created_at, last?.id)
       : undefined,
   };
 }

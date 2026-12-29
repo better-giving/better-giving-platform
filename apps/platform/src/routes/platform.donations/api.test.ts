@@ -1,3 +1,4 @@
+import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -16,6 +17,7 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
+import { encode_date_cursor } from "$/pg/queries/helpers";
 import { donations } from "$/pg/schema/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "./api";
@@ -207,5 +209,103 @@ describe("method filter", () => {
       ["confirmed|crypto:eth", "intent|crypto:eth"].sort()
     );
     expect(await ids("?status=failed&method=match")).toEqual([]);
+  });
+});
+
+describe("pagination", () => {
+  const TIE_TS = "2026-07-02T00:00:00.000Z";
+  const OLD_TS = "2026-07-01T00:00:00.000Z";
+  // non-monotonic insert order so heap order cannot satisfy (created_at DESC, id DESC)
+  const TIE_IDS = [
+    "tie-12",
+    "tie-03",
+    "tie-25",
+    "tie-08",
+    "tie-19",
+    "tie-01",
+    "tie-14",
+    "tie-22",
+    "tie-06",
+    "tie-17",
+    "tie-10",
+    "tie-24",
+    "tie-05",
+    "tie-15",
+    "tie-02",
+    "tie-21",
+    "tie-09",
+    "tie-18",
+    "tie-04",
+    "tie-23",
+    "tie-11",
+    "tie-07",
+    "tie-20",
+    "tie-13",
+    "tie-16",
+  ];
+  const OLDER_SETTLED_IDS = [
+    "old-1",
+    ...ROWS.map(([status, via], i) => ({ id: `${status}|${via}`, status, i }))
+      .filter((row) => row.status === "settled")
+      .sort((a, b) => b.i - a.i)
+      .map((row) => row.id),
+  ];
+  const EXPECTED_TIE_DESC = [...TIE_IDS].sort().reverse();
+  const PAGE_IDS = [...TIE_IDS, "old-1"];
+
+  const fetch_page = (cursor?: string) =>
+    loader({
+      url: new URL(
+        `http://x/platform/donations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`
+      ),
+    } as any);
+
+  beforeAll(async () => {
+    await test_db.current!.db.insert(donations).values(
+      [
+        ...TIE_IDS.map((id) => ({ id, created_at: TIE_TS })),
+        { id: "old-1", created_at: OLD_TS },
+      ].map(({ id, created_at }) => ({
+        id,
+        upusd: 1,
+        status: "settled",
+        amount_base: 1,
+        amount_tip: 0,
+        amount_fee_allowance: 0,
+        currency: "USD",
+        frequency: "one-time",
+        source: "bg-marketplace",
+        via: "stripe:card",
+        created_at,
+      }))
+    );
+  });
+
+  afterAll(async () => {
+    await test_db
+      .current!.db.delete(donations)
+      .where(inArray(donations.id, PAGE_IDS));
+  });
+
+  test("pages >20 same-timestamp rows in (created_at DESC, id DESC) order with no skips or duplicates", async () => {
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      if (++pages > 5) throw new Error("pagination did not terminate");
+      const page = await fetch_page(cursor);
+      seen.push(...page.items.map((item) => item.id));
+      cursor = page.next;
+    } while (cursor);
+
+    expect(pages).toBe(2);
+    expect(seen).toEqual([...EXPECTED_TIE_DESC, ...OLDER_SETTLED_IDS]);
+  });
+
+  test("accepts a legacy date-only cursor and returns strictly older rows", async () => {
+    const page = await fetch_page(encode_date_cursor(TIE_TS));
+
+    expect(page.items.map((item) => item.id)).toEqual(OLDER_SETTLED_IDS);
+    expect(page.next).toBeUndefined();
   });
 });
