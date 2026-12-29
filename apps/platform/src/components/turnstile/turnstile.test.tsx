@@ -51,15 +51,22 @@ describe("Turnstile component", () => {
     expect(api_mock.render).not.toHaveBeenCalled();
   });
 
-  test("renders interaction-only offscreen until interactive, disables duplicate response-field, and updates token on callbacks", async () => {
+  test("renders interaction-only offscreen until interactive, disables duplicate response-field, and updates token and status on callbacks", async () => {
     const on_token = vi.fn();
+    const on_status = vi.fn();
     const screen = await render(
       <TurnstileProvider site_key="0xSITEKEY">
-        <Turnstile action="signup" on_token={on_token} classes="mt-4" />
+        <Turnstile
+          action="signup"
+          on_token={on_token}
+          on_status={on_status}
+          classes="mt-4"
+        />
       </TurnstileProvider>
     );
 
     await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    expect(on_status).toHaveBeenLastCalledWith("pending");
     expect(last_options).toMatchObject({
       sitekey: "0xSITEKEY",
       action: "signup",
@@ -91,6 +98,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("tok_abc");
+    expect(on_status).toHaveBeenLastCalledWith("ready");
 
     last_options!["expired-callback"]();
     await vi.waitFor(() => {
@@ -100,6 +108,7 @@ describe("Turnstile component", () => {
       expect(input?.value).toBe("");
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("pending");
 
     last_options!.callback("tok_2");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_2"));
@@ -115,6 +124,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("error");
 
     last_options!.callback("tok_3");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_3"));
@@ -130,6 +140,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("error");
 
     last_options!["before-interactive-callback"]();
     await vi.waitFor(() => expect(box?.getAttribute("aria-hidden")).toBeNull());
@@ -232,11 +243,16 @@ describe("Turnstile component", () => {
       })
     );
 
+    const on_status = vi.fn();
     function Harness() {
       const [reset_key, set_reset] = useState(0);
       return (
         <TurnstileProvider site_key="0xSITEKEY">
-          <Turnstile action="signup" reset_key={reset_key} />
+          <Turnstile
+            action="signup"
+            reset_key={reset_key}
+            on_status={on_status}
+          />
           <button type="button" onClick={() => set_reset((n) => n + 1)}>
             Retry
           </button>
@@ -248,11 +264,13 @@ describe("Turnstile component", () => {
     await vi.waitFor(() => {
       expect(attempts).toBe(1);
       expect(document.querySelector(script_selector)).toBeNull();
+      expect(on_status).toHaveBeenLastCalledWith("error");
     });
     expect(api_mock.render).not.toHaveBeenCalled();
 
     await screen.getByRole("button", { name: "Retry", exact: true }).click();
     await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    expect(on_status).toHaveBeenLastCalledWith("pending");
     expect(attempts).toBe(2);
     expect(document.querySelector(script_selector)).not.toBeNull();
   });

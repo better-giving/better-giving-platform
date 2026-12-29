@@ -1,7 +1,13 @@
-import { createRoutesStub, type ActionFunctionArgs } from "react-router";
+import {
+  type ActionFunctionArgs,
+  createRoutesStub,
+  UNSAFE_ErrorResponseImpl as ErrorResponseImpl,
+} from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
+import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
+import { RATE_LIMIT_MSG } from "#/helpers/rate-limit";
 
 // ./route defines its server loader and action alongside Page; stub server deps
 // so only the client side evaluates in browser mode
@@ -33,6 +39,7 @@ import Page, { clientAction } from "./route";
 
 afterEach(async () => {
   await cleanup();
+  window.turnstile = undefined;
 });
 
 /** the login page whose `.data` submit Cloudflare answers with `thrown` */
@@ -110,5 +117,76 @@ describe("/login challenged for a leaked password", () => {
 
     await expect.element(screen.getByText("error boundary")).toBeVisible();
     expect(screen.getByText("known data breach").query()).toBeNull();
+  });
+
+  test("keeps typed inputs and shows a wait-a-minute notice on 429", async () => {
+    const screen = await submit_answered_with(
+      () =>
+        new ErrorResponseImpl(
+          429,
+          "Too Many Requests",
+          "Too many requests. Try again in 60 seconds."
+        )
+    );
+
+    const notice = screen.getByRole("alert");
+    await expect.element(notice).toHaveTextContent(RATE_LIMIT_MSG);
+    await expect.element(notice).toHaveFocus();
+    await expect
+      .element(screen.getByLabelText("Email", { exact: true }))
+      .toHaveValue("donor@example.com");
+    await expect
+      .element(screen.getByLabelText("Password", { exact: true }))
+      .toHaveValue("12345678");
+  });
+});
+
+describe("/login Turnstile submit guard", () => {
+  test("blocks submit until Turnstile mints a token and shows retry on error", async () => {
+    type RenderOpts = Parameters<TurnstileApi["render"]>[1];
+    let opts: RenderOpts | undefined;
+    const reset = vi.fn();
+    window.turnstile = {
+      render: vi.fn((_el, o) => {
+        opts = o;
+        return "w-login";
+      }),
+      reset,
+      remove: vi.fn(),
+    };
+
+    const Stub = createRoutesStub([
+      {
+        path: "/login",
+        Component: Page as any,
+        loader: () => ({ to: "/marketplace" }),
+        HydrateFallback: () => null,
+      },
+    ]);
+
+    const screen = await render(
+      <TurnstileProvider site_key="0xTEST">
+        <Stub initialEntries={["/login"]} />
+      </TurnstileProvider>
+    );
+
+    const submit = screen.getByRole("button", { name: "Log in", exact: true });
+    await vi.waitFor(() => expect(opts).toBeDefined());
+    await expect.element(submit).toBeDisabled();
+    await expect.element(submit).toHaveAttribute("aria-busy", "true");
+
+    opts!["error-callback"]();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent("Security check failed.");
+    await expect.element(submit).toBeDisabled();
+
+    await screen
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-login"));
+
+    opts!.callback("tok_login");
+    await expect.element(submit).toBeEnabled();
   });
 });

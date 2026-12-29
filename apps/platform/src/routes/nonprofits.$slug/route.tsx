@@ -50,6 +50,7 @@ const page_context: Record<string, PageContext> = {
 
 export const meta: Route.MetaFunction = ({ params: { slug = "" } }) => {
   const ctx = page_context[slug];
+  if (!ctx) return [];
   return metas({
     title: `Fundraising Platform for ${ctx.meta_subject.title} | ${app_name}`,
     description: `${app_name} helps ${ctx.meta_subject.description} increase giving and build long-term growth. No platform fee while the optional donor contribution stays on. Turning that ask off is a 1.5% fee.`,

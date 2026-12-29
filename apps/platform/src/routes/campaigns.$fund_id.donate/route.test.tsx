@@ -41,7 +41,7 @@ import { seed_fund, seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { campaigns } from "$/pg/schema/campaign";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "./api";
-import DonatePage from "./route";
+import DonatePage, { meta } from "./route";
 
 // the closing instant of a Sep 22 end date: Sep 22 has just ended in UTC-12
 const NOW = new Date("2027-09-23T12:00:00.000Z");
@@ -245,5 +245,16 @@ describe("folded fund donate redirect", () => {
     const data = await load(fund.id);
     expect(data).not.toBeInstanceOf(Response);
     expect((data as { fund: { id: string } }).fund.id).toBe(fund.id);
+  });
+});
+
+describe("campaign donate meta", () => {
+  test("returns empty array when loaderData is absent on error responses", () => {
+    expect(
+      meta({
+        loaderData: undefined,
+        location: { pathname: "/campaigns/missing/donate" },
+      } as any)
+    ).toEqual([]);
   });
 });

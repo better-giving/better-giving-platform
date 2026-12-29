@@ -1,7 +1,7 @@
 import { ExtLink, Image, Input, RmxForm, Separator } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   href,
   Link,
@@ -11,12 +11,14 @@ import {
 } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import googleIcon from "#/assets/icons/google.svg";
-import { Turnstile } from "#/components/turnstile";
+import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
+import { is_rate_limited, RATE_LIMIT_MSG } from "#/helpers/rate-limit";
 import { FormNotice } from "#/pages/@sections/form-notice";
+import type { IFormInvalid } from "#/types/action";
 import { type ISignUp, sign_up } from "#/types/auth";
 import { app_name } from "@/constants/env";
-import { TURNSTILE_FIELD } from "@/turnstile";
+import { TURNSTILE_ERROR_MSG, TURNSTILE_FIELD } from "@/turnstile";
 import type { Route } from "./+types/route";
 
 export { ErrorBoundary } from "#/components/error";
@@ -82,21 +84,39 @@ const context: { [id: string]: Context } = {
   },
 };
 
-const get_context = (to: string): Context => {
-  if (to.startsWith(href("/register"))) return context.registration;
-  if (to.startsWith(href("/dashboard/referrals"))) return context.referrals;
+const get_context = (to?: string): Context => {
+  if (to?.startsWith(href("/register"))) return context.registration;
+  if (to?.startsWith(href("/dashboard/referrals"))) return context.referrals;
   return context.fallback;
 };
 
 // leaf meta replaces the layout's whole array
 export const meta: Route.MetaFunction = ({ loaderData: to }) => {
-  const ctx = get_context(to as string);
+  const ctx = to ? get_context(to) : undefined;
   return (
     ctx?.meta || [
       { title: "Sign Up - Better Giving" },
       { name: "robots", content: "noindex" },
     ]
   );
+};
+
+export const clientAction = async ({
+  serverAction,
+}: Route.ClientActionArgs) => {
+  try {
+    return await serverAction();
+  } catch (err) {
+    if (is_rate_limited(err)) {
+      return {
+        errors: {
+          root: { server: { type: "value", message: RATE_LIMIT_MSG } },
+        },
+        receivedValues: {},
+      } satisfies IFormInvalid<ISignUp>;
+    }
+    throw err;
+  }
 };
 
 export default function Page({ loaderData: to }: Route.ComponentProps) {
@@ -106,24 +126,17 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
 
   const nav = useNavigation();
   const action_data = useActionData();
-  const [turnstile_token, set_turnstile_token] = useState("");
-  const [submit_gen, set_submit_gen] = useState(0);
-  const was_submitting = useRef(false);
   const notice_ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (nav.state === "submitting") {
-      was_submitting.current = true;
-    } else if (nav.state === "idle" && was_submitting.current) {
-      was_submitting.current = false;
-      set_submit_gen((n) => n + 1);
-    }
-  }, [nav.state]);
+  const form_id = "sign-up-form";
+  const is_submitting = nav.state !== "idle";
+  const is_posting = is_submitting && nav.formMethod != null;
+  const turnstile = use_turnstile(is_posting, action_data);
 
   const submit_data = useMemo(
     () =>
-      turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
-    [turnstile_token]
+      turnstile.token ? { [TURNSTILE_FIELD]: turnstile.token } : undefined,
+    [turnstile.token]
   );
   const {
     register,
@@ -135,12 +148,12 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
   });
 
   const root_error = errors.root?.server?.message;
+  const show_root_error = Boolean(
+    root_error && !(turnstile.failed && root_error === TURNSTILE_ERROR_MSG)
+  );
   useEffect(() => {
-    if (root_error) notice_ref.current?.focus();
-  }, [root_error, action_data]);
-
-  const form_id = "sign-up-form";
-  const is_submitting = nav.state !== "idle";
+    if (show_root_error) notice_ref.current?.focus();
+  }, [show_root_error, action_data]);
 
   return (
     <div className="grid justify-items-center gap-3.5">
@@ -176,7 +189,13 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
         <RmxForm
           id={form_id}
           method="POST"
-          onSubmit={handleSubmit}
+          onSubmit={(e) => {
+            if (is_submitting || turnstile.blocked) {
+              e.preventDefault();
+              return;
+            }
+            return handleSubmit(e);
+          }}
           disabled={is_submitting}
           className="grid gap-3"
         >
@@ -209,10 +228,27 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
           />
           <Turnstile
             action="signup"
-            on_token={set_turnstile_token}
-            reset_key={action_data ?? submit_gen}
+            on_token={turnstile.set_token}
+            on_status={turnstile.set_status}
+            reset_key={turnstile.reset_key}
           />
-          {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
+          {show_root_error && (
+            <FormNotice ref={notice_ref}>{root_error}</FormNotice>
+          )}
+          {turnstile.failed && (
+            <FormNotice>
+              <p>
+                Security check failed.{" "}
+                <button
+                  type="button"
+                  onClick={turnstile.retry}
+                  className="link font-medium"
+                >
+                  Try again
+                </button>
+              </p>
+            </FormNotice>
+          )}
         </RmxForm>
 
         <p className="text-center max-sm:text-sm text-gray-11 mt-4">
@@ -221,7 +257,8 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
         </p>
 
         <button
-          disabled={is_submitting}
+          disabled={is_submitting || turnstile.blocked}
+          aria-busy={is_submitting || turnstile.pending || undefined}
           form={form_id}
           type="submit"
           className="btn btn-lg btn-primary w-full my-8"

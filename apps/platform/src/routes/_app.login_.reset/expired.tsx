@@ -1,12 +1,28 @@
 import { CircleAlert } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Link, useFetcher } from "react-router";
-import { Turnstile } from "#/components/turnstile";
+import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
+import { FormNotice } from "#/pages/@sections/form-notice";
+import { TURNSTILE_ERROR_MSG } from "@/turnstile";
 
 type Props = { email: string; to: string };
 
 export function Expired(props: Props) {
   const fetcher = useFetcher();
+  const notice_ref = useRef<HTMLDivElement>(null);
+  const is_submitting = fetcher.state !== "idle";
+  const turnstile = use_turnstile(is_submitting, fetcher.data);
+
+  const server_error =
+    fetcher.data?.errors?.root?.server?.message ||
+    fetcher.data?.errors?.email?.message;
+  const show_server_error = Boolean(
+    server_error && !(turnstile.failed && server_error === TURNSTILE_ERROR_MSG)
+  );
+  useEffect(() => {
+    if (show_server_error) notice_ref.current?.focus();
+  }, [show_server_error, fetcher.data]);
 
   return (
     <div className="solo-card justify-items-center">
@@ -23,27 +39,47 @@ export function Expired(props: Props) {
         <span className="font-medium">{props.email}</span>.
       </p>
 
-      <fetcher.Form method="POST" className="w-full mt-6">
+      <fetcher.Form
+        method="POST"
+        onSubmit={(e) => {
+          if (is_submitting || turnstile.blocked) e.preventDefault();
+        }}
+        className="w-full mt-6"
+      >
         <input type="hidden" name="email" value={props.email} />
         <Turnstile
           action="password-reset"
-          reset_key={fetcher.data}
+          on_token={turnstile.set_token}
+          on_status={turnstile.set_status}
+          reset_key={turnstile.reset_key}
           classes="mb-4"
         />
         <button
-          disabled={fetcher.state !== "idle"}
+          disabled={is_submitting || turnstile.blocked}
+          aria-busy={is_submitting || turnstile.pending || undefined}
           type="submit"
           className="w-full btn btn-lg btn-primary"
         >
-          {fetcher.state !== "idle" ? "Sending..." : "Resend reset email"}
+          {is_submitting ? "Sending..." : "Resend reset email"}
         </button>
-        {fetcher.data?.errors?.email?.message && (
-          <p
-            role="alert"
-            className="text-center text-xs sm:text-sm text-destructive-subtle-fg mt-3"
-          >
-            {fetcher.data.errors.email.message}
-          </p>
+        {show_server_error && (
+          <FormNotice ref={notice_ref} classes="mt-3 text-left">
+            {server_error}
+          </FormNotice>
+        )}
+        {turnstile.failed && (
+          <FormNotice classes="mt-3 text-left">
+            <p>
+              Security check failed.{" "}
+              <button
+                type="button"
+                onClick={turnstile.retry}
+                className="link font-medium"
+              >
+                Try again
+              </button>
+            </p>
+          </FormNotice>
         )}
       </fetcher.Form>
 

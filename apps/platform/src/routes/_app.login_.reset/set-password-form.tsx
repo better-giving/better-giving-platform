@@ -1,6 +1,8 @@
 import { PasswordInput } from "@better-giving/ui";
+import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
+import { FormNotice } from "#/pages/@sections/form-notice";
 import type { IPasswordSchema } from "./schema";
 
 type Props = {
@@ -10,10 +12,16 @@ type Props = {
 
 export function SetPasswordForm(props: Props) {
   const fetcher = useFetcher();
+  const notice_ref = useRef<HTMLDivElement>(null);
   const {
     register,
     formState: { errors },
   } = useRemixForm<IPasswordSchema>({ fetcher });
+
+  const root_error = errors.root?.server?.message;
+  useEffect(() => {
+    if (root_error) notice_ref.current?.focus();
+  }, [root_error, fetcher.data]);
 
   return (
     <fetcher.Form method="POST" className="solo-card">
@@ -66,6 +74,12 @@ export function SetPasswordForm(props: Props) {
           <li className="ml-2">Contains at least 1 lowercase letter</li>
         </ul>
       </div>
+
+      {root_error && (
+        <FormNotice ref={notice_ref} classes="mt-4">
+          {root_error}
+        </FormNotice>
+      )}
 
       <button
         name="intent"
