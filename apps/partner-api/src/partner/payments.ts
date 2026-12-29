@@ -1339,19 +1339,25 @@ export async function read_payment(
   return resp.json(body, 200, { "cache-control": "no-store" });
 }
 
-/** paypal's statuses for an order or subscription the donor hasn't approved,
- * and for a void order */
-const UNAPPROVED = new Set<string | undefined>([
+/** paypal's statuses for an order the donor hasn't approved or a void order */
+const UNAPPROVED_ORDER = new Set<string | undefined>([
   "CREATED",
   "PAYER_ACTION_REQUIRED",
   "VOIDED",
-  "APPROVAL_PENDING",
 ]);
 
-/** `GET /paypal-approvals/{token}`: whether the donor approved the order or
- * subscription `token` names. it captures nothing. the site offers its form
- * again on `unapproved`, so that is only ever paypal's own word: a lookup that
- * fails is a 503 */
+/** paypal's statuses for a subscription paypal hasn't started yet: under
+ * `SUBSCRIBE_NOW`, one left in `APPROVED` refuses `/activate` (422) and
+ * bills nothing until paypal moves it to `ACTIVE` */
+const UNAPPROVED_SUBSCRIPTION = new Set<string | undefined>([
+  "APPROVAL_PENDING",
+  "APPROVED",
+]);
+
+/** `GET /paypal-approvals/{token}`: whether the donor approved the order, or
+ * paypal started the subscription, that `token` names. it captures nothing. the
+ * site offers its form again on `unapproved`, so that is only ever paypal's
+ * own word: a lookup that fails is a 503 */
 export async function read_paypal_approval(
   db: Db,
   npo_id: number,
@@ -1381,10 +1387,12 @@ export async function read_paypal_approval(
   if (rows.some((r) => is_paid(r.status, r.settled))) return answer("approved");
 
   try {
-    const { status } = gift.recurring_id
+    const is_sub = !!gift.recurring_id;
+    const { status } = is_sub
       ? await paypal.get_subscription(token)
       : await paypal.get_order(token);
-    return answer(UNAPPROVED.has(status) ? "unapproved" : "approved");
+    const unapproved = is_sub ? UNAPPROVED_SUBSCRIPTION : UNAPPROVED_ORDER;
+    return answer(unapproved.has(status) ? "unapproved" : "approved");
   } catch (err) {
     // `provider_failure` is called for its reporting: the response it builds is
     // not used. null is an error it doesn't know and hasn't reported, such as
