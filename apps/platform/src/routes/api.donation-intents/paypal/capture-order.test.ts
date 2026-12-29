@@ -4,6 +4,7 @@ import { paypal_capture_outcome } from "@/donations/paypal-capture";
 
 const capture_order_mock = vi.hoisted(() => vi.fn());
 const get_order_mock = vi.hoisted(() => vi.fn());
+const donation_get_mock = vi.hoisted(() => vi.fn());
 const donation_update_mock = vi.hoisted(() => vi.fn());
 const report_error_mock = vi.hoisted(() => vi.fn());
 const report_degraded_mock = vi.hoisted(() => vi.fn());
@@ -13,6 +14,7 @@ vi.mock("$/kit/paypal", () => ({
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/donation", () => ({
+  donation_get: donation_get_mock,
   donation_update: donation_update_mock,
 }));
 vi.mock("@/errors/report", () => ({
@@ -42,6 +44,7 @@ const order_for = (don_id: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  donation_get_mock.mockResolvedValue(undefined);
   donation_update_mock.mockResolvedValue({});
   get_order_mock.mockResolvedValue(order_for("d1"));
 });
@@ -156,6 +159,33 @@ describe("capture_order donor patch", () => {
     await capture_order({ order_id: "o7", don_id: "d1" });
 
     expect(donation_update_mock).not.toHaveBeenCalled();
+  });
+
+  it("preserves an existing stored address when paypal also returns one", async () => {
+    donation_get_mock.mockResolvedValue({
+      from_addr_street: "123 Main St",
+      from_addr_city: "Austin",
+    });
+    capture_order_mock.mockResolvedValue(
+      taken({
+        paypal: {
+          email_address: "jane@b.co",
+          name: { given_name: "Jane", surname: "Roe" },
+          address: {
+            address_line_1: "99 Old Rd",
+            admin_area_2: "Boston",
+            country_code: "US",
+          },
+        },
+      })
+    );
+
+    await capture_order({ order_id: "o8", don_id: "d1" });
+
+    expect(update_arg()).toEqual({
+      from_email: "jane@b.co",
+      from_name: "Jane Roe",
+    });
   });
 });
 
@@ -363,6 +393,31 @@ describe("capture_order after paypal has captured", () => {
     expect(res).toEqual(capture);
     expect(report_error_mock).toHaveBeenCalledOnce();
     expect(report_error_mock.mock.calls[0]![0]).toBe(db_down);
+  });
+
+  it("returns the capture and reports a donor-address read that fails", async () => {
+    const capture = taken(
+      {
+        paypal: {
+          email_address: "jane@b.co",
+          address: { address_line_1: "99 Old Rd", admin_area_2: "Boston" },
+        },
+      },
+      "COMPLETED",
+      "d8"
+    );
+    get_order_mock.mockResolvedValue(order_for("d8"));
+    capture_order_mock.mockResolvedValue(capture);
+    const db_down = new Error("neon: read failed");
+    donation_get_mock.mockRejectedValueOnce(db_down);
+
+    const res = await capture_order({ order_id: "o8", don_id: "d8" });
+
+    expect(res).toEqual(capture);
+    expect(report_error_mock).toHaveBeenCalledWith(db_down, {
+      don_id: "d8",
+      order_id: "o8",
+    });
   });
 });
 

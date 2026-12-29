@@ -2,7 +2,7 @@ import {
   type CaptureOrderResponse,
   PayPalApiError,
 } from "@better-giving/paypal";
-import { paypal_donor_update } from "@/donations/helpers";
+import { has_paypal_addr, paypal_donor_update } from "@/donations/helpers";
 import {
   type IPaypalCaptured,
   paypal_capture_outcome,
@@ -11,7 +11,7 @@ import { report_degraded, report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { paypal } from "$/kit/paypal";
 import { db } from "$/pg/db";
-import { donation_update } from "$/pg/queries/donation";
+import { donation_get, donation_update } from "$/pg/queries/donation";
 
 interface ICaptureInput {
   order_id: string;
@@ -113,9 +113,15 @@ export const capture_order = async ({
   if (outcome === "declined") return capture;
 
   const ps = capture.payment_source?.paypal || capture.payment_source?.venmo;
+  const existing = has_paypal_addr(ps?.address)
+    ? await donation_get(don_id).catch((err) => {
+        report_error(err, { don_id, order_id });
+        return undefined;
+      })
+    : undefined;
   // not gated on the email: a payment source can report a payer name or
   // address without one — venmo, and a paypal account whose email is withheld
-  const update = ps ? paypal_donor_update(ps) : {};
+  const update = ps ? paypal_donor_update(ps, existing) : {};
   if (Object.keys(update).length > 0) {
     // paypal has already taken the money: failing the response here tells the
     // donor it didn't, and they pay again. the capture webhook re-writes these

@@ -80,6 +80,7 @@ const { partner_events, partner_keys, partner_payments, partner_tenants } =
 const { rate_limit_windows } = await import("$/pg/schema/rate-limit");
 const { mint_key } = await import("$/partner/keys");
 const { reconcile_events } = await import("$/partner/reconcile");
+const { donation_get } = await import("$/pg/queries/donation");
 const { action } = await import("./payments");
 
 type Db = Parameters<typeof mint_key>[0];
@@ -523,6 +524,38 @@ describe("POST /payments, crypto", () => {
     expect(await disabled.json()).toMatchObject({ code: "coin_not_accepted" });
     expect(np_mock.invoice).not.toHaveBeenCalled();
     expect(await db().select().from(partner_payments)).toEqual([]);
+  });
+
+  test("saves donor.address on a crypto donation", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        donor: {
+          email: "donor@example.org",
+          first_name: "Ada",
+          address: {
+            street: "123 Main St",
+            city: "Austin",
+            state: "TX",
+            postal_code: "78701",
+            country: "United States",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const don = await donation_get(id);
+    expect(don).toMatchObject({
+      from_addr_street: "123 Main St",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
   });
 });
 

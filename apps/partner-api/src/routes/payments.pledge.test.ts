@@ -427,6 +427,35 @@ describe("POST /payments, a pledge", () => {
       expect(await db().select().from(donations)).toHaveLength(0);
     }
   );
+
+  test("saves donor.address on a pledge donation, mapping postal_code to zip_code", async () => {
+    const { key } = await seed();
+    const payload = BODY.check();
+    const res = await post(key, {
+      ...payload,
+      donor: {
+        ...payload.donor,
+        address: {
+          street: "123 Main St, Apt 4",
+          city: "Austin",
+          state: "TX",
+          postal_code: "78701",
+          country: "United States",
+        },
+      },
+    });
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const don = await donation_get(id);
+    expect(don).toMatchObject({
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
+  });
 });
 
 describe("POST /payments, a pledge's gift_url", () => {

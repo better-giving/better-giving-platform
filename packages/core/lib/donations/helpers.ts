@@ -43,13 +43,22 @@ export interface IPaypalPayer {
   };
 }
 
+/** whether a paypal payer address carries a street or city (the same test
+ * `$/pg/queries/donation` runs on the way in) */
+export const has_paypal_addr = (addr?: IPaypalPayer["address"]): boolean =>
+  Boolean(addr?.address_line_1 || addr?.address_line_2 || addr?.admin_area_2);
+
 /**
  * what paypal knows about the payer, as a donation patch.
  *
  * every part is optional and independently present, so each is written only
- * when it arrives — the address excepted, which is written as a unit.
+ * when it arrives — the address excepted, which is written as a unit and left
+ * alone when `existing` already holds a street or city.
  */
-export const paypal_donor_update = (payer: IPaypalPayer): IDonationUpdate => {
+export const paypal_donor_update = (
+  payer: IPaypalPayer,
+  existing: Pick<IFrom, "from_addr_street" | "from_addr_city"> | undefined
+): IDonationUpdate => {
   const { email_address: email, name, address: addr } = payer;
   const update: IDonationUpdate = {};
 
@@ -62,19 +71,19 @@ export const paypal_donor_update = (payer: IPaypalPayer): IDonationUpdate => {
   }
 
   // the address is ONE value, not five. `donation_update` patches the addr
-  // jsonb key by key, so writing the parts independently merges paypal's
-  // record into whatever the donor typed at intent time — a payer carrying
-  // only a country stamps it onto the form's street, city and zip, and the tax
-  // receipt then names an address that belongs to nobody. so paypal's address
-  // replaces the stored one whole, or none of it is touched; the empty strings
-  // are what clear a part paypal does not have, and every consumer filters
-  // them out. `street || city` is the same has-an-address test
-  // `$/pg/queries/donation` runs on the way in.
-  const street = [addr?.address_line_1, addr?.address_line_2]
-    .filter(Boolean)
-    .join(" ");
-  if (street || addr?.admin_area_2) {
-    update.from_addr_street = street;
+  // jsonb key by key, so writing the parts independently would mix paypal's
+  // record with another source. a donation that already holds an address keeps
+  // it; otherwise paypal's address is written whole (with empty strings
+  // clearing parts paypal lacks, which every consumer filters out). `street ||
+  // city` is the same has-an-address test `$/pg/queries/donation` runs on the
+  // way in.
+  const has_stored_addr = Boolean(
+    existing?.from_addr_street || existing?.from_addr_city
+  );
+  if (!has_stored_addr && has_paypal_addr(addr)) {
+    update.from_addr_street = [addr?.address_line_1, addr?.address_line_2]
+      .filter(Boolean)
+      .join(" ");
     update.from_addr_city = addr?.admin_area_2 ?? "";
     update.from_addr_state = addr?.admin_area_1 ?? "";
     update.from_addr_zip_code = addr?.postal_code ?? "";

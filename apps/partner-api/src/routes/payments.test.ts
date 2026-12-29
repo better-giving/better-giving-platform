@@ -2445,3 +2445,172 @@ describe("a gift in another currency", () => {
     expect(create_grant).not.toHaveBeenCalled();
   });
 });
+
+describe("donor.address", () => {
+  test("saves a trimmed donor address on the donation row and maps postal_code to zip_code", async () => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        donor: {
+          email: "Donor@Example.org",
+          first_name: "Ada",
+          last_name: "Lovelace",
+          address: {
+            street: "  123 Main St, Apt 4  ",
+            city: " Austin ",
+            state: " TX ",
+            postal_code: " 78701 ",
+            country: " United States ",
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const don = await donation_get(id);
+    expect(don).toMatchObject({
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
+  });
+
+  test("saves a street-only or city-only address and omits blank optional subfields", async () => {
+    const { key } = await seed();
+
+    const street_only = await post(
+      key.key,
+      body({
+        gift_id: "gift-street-only",
+        donor: {
+          email: "Donor@Example.org",
+          address: {
+            street: "  123 Main St  ",
+            city: "   ",
+            state: "  ",
+            postal_code: "",
+            country: " ",
+          },
+        },
+      })
+    );
+    expect(street_only.status).toBe(200);
+    const street_don = await donation_get((await street_only.json()).id);
+    expect(street_don).toMatchObject({ from_addr_street: "123 Main St" });
+    expect(street_don?.from_addr_city).toBeUndefined();
+    expect(street_don?.from_addr_state).toBeUndefined();
+    expect(street_don?.from_addr_zip_code).toBeUndefined();
+    expect(street_don?.from_addr_country).toBeUndefined();
+
+    const city_only = await post(
+      key.key,
+      body({
+        gift_id: "gift-city-only",
+        donor: {
+          email: "Donor@Example.org",
+          address: { city: " Austin " },
+        },
+      })
+    );
+    expect(city_only.status).toBe(200);
+    const city_don = await donation_get((await city_only.json()).id);
+    expect(city_don).toMatchObject({ from_addr_city: "Austin" });
+    expect(city_don?.from_addr_street).toBeUndefined();
+    expect(city_don?.from_addr_state).toBeUndefined();
+    expect(city_don?.from_addr_zip_code).toBeUndefined();
+    expect(city_don?.from_addr_country).toBeUndefined();
+  });
+
+  test.each([
+    [
+      "all blank strings",
+      { street: "   ", city: "  ", state: " ", postal_code: "", country: " " },
+    ],
+    [
+      "country without street or city",
+      { street: "", city: "", country: "United States" },
+    ],
+    ["empty object", {}],
+  ])("omits %s so no empty address is stored", async (_label, address) => {
+    const { key } = await seed();
+
+    const res = await post(
+      key.key,
+      body({
+        donor: { email: "Donor@Example.org", first_name: "Ada", address },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const { id } = await res.json();
+    const don = await donation_get(id);
+    expect(don?.from_addr_street).toBeUndefined();
+    expect(don?.from_addr_city).toBeUndefined();
+    expect(don?.from_addr_state).toBeUndefined();
+    expect(don?.from_addr_zip_code).toBeUndefined();
+    expect(don?.from_addr_country).toBeUndefined();
+  });
+
+  test.each([
+    ["street", "a".repeat(201)],
+    ["city", "a".repeat(101)],
+    ["state", "a".repeat(101)],
+    ["postal_code", "1".repeat(33)],
+    ["country", "a".repeat(101)],
+  ])(
+    "rejects an over-length donor.address.%s as invalid_request",
+    async (field, value) => {
+      const { key } = await seed();
+
+      const res = await post(
+        key.key,
+        body({
+          donor: {
+            email: "Donor@Example.org",
+            address: { [field]: value },
+          },
+        })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        code: "invalid_request",
+        errors: [expect.objectContaining({ path: `donor.address.${field}` })],
+      });
+      expect(await donation_rows()).toHaveLength(0);
+    }
+  );
+
+  test("replays the same gift_id when donor.address differs and keeps the stored address", async () => {
+    const { key } = await seed();
+    const first_body = body({
+      donor: {
+        email: "Donor@Example.org",
+        address: { street: "123 Main St", city: "Austin" },
+      },
+    });
+    const second_body = body({
+      donor: {
+        email: "Donor@Example.org",
+        address: { street: "456 Oak Ave", city: "Denver" },
+      },
+    });
+
+    const first = await post(key.key, first_body);
+    const second = await post(key.key, second_body);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const first_json = await first.json();
+    expect(await second.json()).toEqual(first_json);
+    expect(await donation_get(first_json.id)).toMatchObject({
+      from_addr_street: "123 Main St",
+      from_addr_city: "Austin",
+    });
+  });
+});

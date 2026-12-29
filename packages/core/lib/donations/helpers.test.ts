@@ -59,40 +59,48 @@ describe("charged_amount", () => {
 });
 
 describe("paypal_donor_update", () => {
-  // paypal is the SECOND writer of these fields: the donor already typed a
-  // name and address into the form at intent time, so what this returns is a
-  // patch over their entry rather than a record of its own
+  // paypal is the second writer of these fields: the donation may already hold
+  // a name or address from intent time, so this returns a patch over that row
   test("takes the name without an email to carry it", () => {
     expect(
-      paypal_donor_update({ name: { given_name: "Ada", surname: "Lovelace" } })
+      paypal_donor_update(
+        { name: { given_name: "Ada", surname: "Lovelace" } },
+        undefined
+      )
     ).toEqual({ from_name: "Ada Lovelace" });
   });
 
   test("leaves the form's name alone when paypal has no name", () => {
-    const u = paypal_donor_update({ email_address: "a@b.c" });
+    const u = paypal_donor_update({ email_address: "a@b.c" }, undefined);
     expect(u).toEqual({ from_email: "a@b.c" });
     expect(u).not.toHaveProperty("from_name");
   });
 
-  // the mixed-provenance case: a payer record with only a country would
-  // otherwise stamp that country onto the street, city and zip the donor typed
+  // a payer record with only a country is not a postal address and would
+  // otherwise save a bare country on the donation
   test("does not touch the address when paypal has no street or city", () => {
-    const u = paypal_donor_update({
-      email_address: "a@b.c",
-      address: { country_code: "GB" },
-    });
+    const u = paypal_donor_update(
+      {
+        email_address: "a@b.c",
+        address: { country_code: "GB" },
+      },
+      undefined
+    );
     expect(u).toEqual({ from_email: "a@b.c" });
   });
 
-  test("replaces the address whole, clearing the parts paypal lacks", () => {
+  test("writes paypal's address whole when none is stored, clearing parts paypal lacks", () => {
     expect(
-      paypal_donor_update({
-        address: {
-          address_line_1: "12 Fleet St",
-          admin_area_2: "London",
-          country_code: "GB",
+      paypal_donor_update(
+        {
+          address: {
+            address_line_1: "12 Fleet St",
+            admin_area_2: "London",
+            country_code: "GB",
+          },
         },
-      })
+        undefined
+      )
     ).toEqual({
       from_addr_street: "12 Fleet St",
       from_addr_city: "London",
@@ -103,13 +111,67 @@ describe("paypal_donor_update", () => {
   });
 
   test("joins the two street lines", () => {
-    const u = paypal_donor_update({
-      address: { address_line_1: "12 Fleet St", address_line_2: "Flat 3" },
-    });
+    const u = paypal_donor_update(
+      {
+        address: { address_line_1: "12 Fleet St", address_line_2: "Flat 3" },
+      },
+      undefined
+    );
     expect(u.from_addr_street).toBe("12 Fleet St Flat 3");
   });
 
   test("an empty payer is an empty patch", () => {
-    expect(paypal_donor_update({})).toEqual({});
+    expect(paypal_donor_update({}, undefined)).toEqual({});
+  });
+
+  test.each([
+    [
+      "street and city",
+      { from_addr_street: "123 Main St", from_addr_city: "Austin" },
+    ],
+    ["street only", { from_addr_street: "123 Main St" }],
+    ["city only", { from_addr_city: "Austin" }],
+  ])(
+    "keeps an existing stored address (%s) instead of replacing it with paypal's",
+    (_label, existing) => {
+      const u = paypal_donor_update(
+        {
+          email_address: "payer@paypal.example",
+          name: { given_name: "Ada", surname: "Lovelace" },
+          address: {
+            address_line_1: "99 Old Rd",
+            admin_area_2: "Boston",
+            admin_area_1: "MA",
+            postal_code: "02101",
+            country_code: "US",
+          },
+        },
+        existing
+      );
+      expect(u).toEqual({
+        from_email: "payer@paypal.example",
+        from_name: "Ada Lovelace",
+      });
+    }
+  );
+
+  test("fills in paypal's address when existing street and city are empty strings", () => {
+    const u = paypal_donor_update(
+      {
+        address: {
+          address_line_1: "12 Fleet St",
+          admin_area_2: "London",
+          country_code: "GB",
+        },
+      },
+      { from_addr_street: "", from_addr_city: "" }
+    );
+    expect(u).toEqual({
+      from_addr_street: "12 Fleet St",
+      from_addr_city: "London",
+      from_addr_state: "",
+      from_addr_zip_code: "",
+      from_addr_country: "GB",
+    });
   });
 });

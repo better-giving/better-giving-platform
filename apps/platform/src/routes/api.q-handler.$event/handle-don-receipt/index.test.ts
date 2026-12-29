@@ -11,7 +11,13 @@ import {
   test,
   vi,
 } from "vitest";
-import { type IDonation, tax_receipt_id, tip_receipt_id } from "@/donations";
+import {
+  calc_donation_settle,
+  type IDonation,
+  type IDonationSettled,
+  tax_receipt_id,
+  tip_receipt_id,
+} from "@/donations";
 import { PLACEHOLDER_EMAIL } from "@/donations/schema";
 import { user } from "$/pg/schema/auth";
 import { dists } from "$/pg/schema/dist";
@@ -23,6 +29,7 @@ import {
 import { funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
 import { partner_payments } from "$/pg/schema/partner";
+import { subscriptions } from "$/pg/schema/subscription";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -85,7 +92,12 @@ vi.mock("@/errors/report", () => ({ report_error }));
 
 import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
-import { claim_receipt_send, RECEIPT_LEASE_MS } from "$/pg/queries/donation";
+import {
+  claim_receipt_send,
+  donation_get,
+  donation_put,
+  RECEIPT_LEASE_MS,
+} from "$/pg/queries/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_don_fund_receipt, handle_don_receipt } from ".";
 
@@ -111,6 +123,7 @@ beforeEach(async () => {
   await db.delete(donation_donors);
   await db.delete(donation_recipients);
   await db.delete(donations);
+  await db.delete(subscriptions);
   await db.delete(funds);
   await db.delete(user);
   await db.delete(npos);
@@ -854,4 +867,142 @@ describe("send_receipts - the mail the donor reads", () => {
       expect(text).toContain(`Item: ${item_label}`);
     }
   );
+
+  test("prints a full or partial Donor address without stray commas", async () => {
+    await handle_don_receipt({
+      ...don(),
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const full_text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+      plainText: true,
+    });
+    expect(full_text).toContain(
+      "Donor address: 123 Main St, Apt 4, Austin, TX, 78701, United States"
+    );
+
+    send_email_or_throw.mockClear();
+    const partial_id = "don-partial-addr";
+    await donation_put(test_db.current!.db as any, {
+      ...don(),
+      id: partial_id,
+      from_addr_street: "123 Main St",
+      from_addr_city: "",
+      from_addr_state: "",
+      from_addr_zip_code: "",
+      from_addr_country: "United States",
+    });
+    const loaded = await donation_get(partial_id);
+    await handle_don_receipt(loaded!);
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const partial_text = await render(
+      send_email_or_throw.mock.calls[0]![0].node,
+      { plainText: true }
+    );
+    expect(partial_text).toContain("Donor address: 123 Main St, United States");
+  });
+
+  test.each([
+    ["absent", {}],
+    [
+      "blank or whitespace strings",
+      {
+        from_addr_street: "   ",
+        from_addr_city: "",
+        from_addr_state: " ",
+        from_addr_zip_code: "",
+        from_addr_country: "  ",
+      },
+    ],
+  ])("omits Donor address when fields are %s", async (_label, addr) => {
+    await handle_don_receipt({ ...don(), ...addr });
+
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+      plainText: true,
+    });
+    expect(text).not.toContain("Donor address");
+  });
+
+  test("preserves Donor address on a recurring renewal saved and reloaded from the database", async () => {
+    const with_addr: IDonationSettled = {
+      ...don(),
+      frequency: "monthly",
+      source: "partner-api",
+      via: "card",
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+      settlement: {
+        id: "sttl-1",
+        date: "2026-10-03T00:00:00.000Z",
+        currency: "USD",
+        net: 97,
+        fee: 3,
+      },
+    };
+
+    const renewal = calc_donation_settle({
+      kind: "rebill",
+      order_id: with_addr.id,
+      prior: with_addr,
+      amount: with_addr.amount,
+      subs_id: "sub-1",
+      new_id: "don-renewal-1",
+      settlement: {
+        id: "sttl-2",
+        date: "2026-11-03T00:00:00.000Z",
+        currency: "USD",
+        net: 97,
+        fee: 3,
+      },
+    });
+    if (renewal.op !== "put")
+      throw new Error(`expected put, got ${renewal.op}`);
+
+    await test_db.current!.db.insert(subscriptions).values({
+      id: "sub-1",
+      interval: "month",
+      interval_count: 1,
+      next_billing: "2026-12-03T00:00:00.000Z",
+      amount: 100,
+      amount_usd: 100,
+      currency: "USD",
+      product_id: "prod-1",
+      to_npo_id: npo_id,
+      to_name: "Freegan Food Foundation",
+      platform: "stripe",
+      status: "active",
+      from_id: "donor@test.com",
+      created_at: "2026-10-03T00:00:00.000Z",
+      updated_at: "2026-10-03T00:00:00.000Z",
+    });
+    await donation_put(test_db.current!.db as any, renewal.row);
+    const reloaded = await donation_get(renewal.row.id);
+    expect(reloaded).toMatchObject({
+      from_addr_street: "123 Main St, Apt 4",
+      from_addr_city: "Austin",
+      from_addr_state: "TX",
+      from_addr_zip_code: "78701",
+      from_addr_country: "United States",
+    });
+
+    await handle_don_receipt(reloaded!);
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    const renewal_text = await render(
+      send_email_or_throw.mock.calls[0]![0].node,
+      { plainText: true }
+    );
+    expect(renewal_text).toContain(
+      "Donor address: 123 Main St, Apt 4, Austin, TX, 78701, United States"
+    );
+  });
 });
