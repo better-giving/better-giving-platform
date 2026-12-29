@@ -125,6 +125,7 @@ export const email = {
     process.env.EMAIL_SENDER_NAME?.trim()
   ),
   optional: process.env.EMAIL_OPTIONAL === "on",
+  skip_reserved: process.env.EMAIL_SKIP_RESERVED === "on",
 } as const;
 
 /** a setting that lists addresses, split by commas */
