@@ -4,6 +4,7 @@ import { bank_transfer_name } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
+import { from_full } from "@/helpers/name";
 import type { IDonDistPayload } from "@/queue";
 import { is_zapier_hook_url } from "@/zapier/hook-url";
 import { new_donation_item } from "@/zapier/new-donation";
@@ -174,8 +175,8 @@ async function send_npo_notice(r: IDonDistPayload) {
     is_recurring,
     bank_transfer: bank_transfer_name(r.via),
     from: {
-      full_name: r.from?.name || "Anonymous",
-      first_name: r.from?.name ? r.from.name.split(" ")[0] : "Anonymous",
+      full_name: r.from?.name?.trim() || "Anonymous",
+      first_name: from_full(r.from?.name).fn || "Anonymous",
       address:
         [
           r.from?.address?.street,

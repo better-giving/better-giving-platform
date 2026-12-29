@@ -1,7 +1,8 @@
 import { useEffect } from "react";
+import { safeParse } from "valibot";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { donor_fv_blank } from "@/donations/schema";
+import { donor_fv_blank, intent as intent_schema } from "@/donations/schema";
 import { Context } from "../../../context";
 import { donation_recipient_init, type TDonation } from "../../../types";
 import { stb } from "../../__tests__/test-data";
@@ -163,13 +164,16 @@ const express = {
   is_partial: false,
 };
 
-const mount = (handlers: {
-  on_error: (msg: string) => void;
-  on_unavailable?: (msg: string) => void;
-  on_shown?: () => void;
-}) =>
+const mount = (
+  handlers: {
+    on_error: (msg: string) => void;
+    on_unavailable?: (msg: string) => void;
+    on_shown?: () => void;
+  },
+  overrides?: Partial<TDonation>
+) =>
   stb(
-    <Context {...init()}>
+    <Context {...init()} {...overrides}>
       <ExpressCheckout {...express} validate={async () => true} {...handlers} />
     </Context>
   );
@@ -554,4 +558,93 @@ describe("stripe express: the wallet sheet is told when a payment dies", () => {
     // nothing failed — the sheet must not be told otherwise
     expect(payment_failed_mock).not.toHaveBeenCalled();
   });
+});
+
+describe("stripe express: donor name from wallet billing details", () => {
+  afterEach(() => {
+    stripe.value = null;
+    elements.value = null;
+    el.billing = billing_init();
+    payment_failed_mock.mockReset();
+    redirect_mock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  test.each([
+    [
+      "one-word name",
+      "Cher",
+      { first_name: "Cher", last_name: undefined },
+      "Cher",
+    ],
+    [
+      "two-word name",
+      "John Doe",
+      { first_name: "John", last_name: "Doe" },
+      "John Doe",
+    ],
+    [
+      "four-word name",
+      "Mary Ann Van Dyke",
+      { first_name: "Mary", last_name: "Ann Van Dyke" },
+      "Mary Ann Van Dyke",
+    ],
+    [
+      "extra whitespace",
+      "  Mary   Ann  Van   Dyke  ",
+      { first_name: "Mary", last_name: "Ann Van Dyke" },
+      "Mary Ann Van Dyke",
+    ],
+    [
+      "blank name",
+      "   ",
+      { first_name: undefined, last_name: undefined },
+      null,
+    ],
+    [
+      "missing name",
+      undefined,
+      { first_name: undefined, last_name: undefined },
+      null,
+    ],
+  ])(
+    "%s submits a valid intent and preserves the full name on redirect",
+    async (_, raw_name, expected_donor, expected_param) => {
+      el.billing = { ...billing_init(), name: raw_name };
+      elements.value = { submit: async () => ({}) };
+      stripe.value = { confirmPayment: async () => ({}) };
+      const fetch_spy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+          Response.json({ order_id: "ord_1", client_secret: "cs_1" })
+        );
+
+      const on_error = vi.fn();
+      const Stub = mount(
+        { on_error },
+        {
+          config: {
+            id: null,
+            success_redirect: "https://partner.example/thanks",
+            freq_opts: undefined,
+          },
+        }
+      );
+      const screen = await render(<Stub />);
+      await screen.getByTestId("express-btn").click();
+
+      await vi.waitFor(() => expect(redirect_mock).toHaveBeenCalledOnce());
+      expect(on_error).not.toHaveBeenCalled();
+      expect(payment_failed_mock).not.toHaveBeenCalled();
+
+      const body = JSON.parse(String(fetch_spy.mock.calls[0]![1]?.body));
+      const parsed = safeParse(intent_schema, body);
+      expect(parsed.issues).toBeUndefined();
+      expect(body.donor.first_name).toBe(expected_donor.first_name);
+      expect(body.donor.last_name).toBe(expected_donor.last_name);
+
+      const dest_url = new URL(redirect_mock.mock.calls[0]![0].dest.url);
+      expect(dest_url.searchParams.get("donor_name")).toBe(expected_param);
+    }
+  );
 });
