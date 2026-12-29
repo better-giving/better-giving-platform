@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   type SQL,
   sql,
@@ -14,13 +15,18 @@ import { alias } from "drizzle-orm/pg-core";
 import { report_error } from "@/errors/report";
 import { DELIVERED_STATES } from "@/payouts/wise-path";
 import type { IMsg } from "@/queue/types";
+import { SENDING_WINDOW_MS } from "@/stripe-connect/sent";
 import { donation_lock } from "../pg/queries/donation";
 import type { DbOrTx } from "../pg/queries/helpers";
 import { settlement_locked } from "../pg/queries/payout";
 import { donation_disputes } from "../pg/schema/dispute";
 import { dists } from "../pg/schema/dist";
 import { donations } from "../pg/schema/donation";
-import { partner_events, partner_payments } from "../pg/schema/partner";
+import {
+  partner_events,
+  partner_payments,
+  partner_tenants,
+} from "../pg/schema/partner";
 import { payouts, settlements } from "../pg/schema/payout";
 import { donation_takes } from "../pg/schema/take";
 import {
@@ -30,6 +36,7 @@ import {
 import { emit_event, push_events, REBUILD_MS, revised_part } from "./events";
 import {
   emit_payment_event,
+  emit_payment_updated,
   emit_payout_returned,
   emit_payout_settled,
   emit_reversal_event,
@@ -39,6 +46,7 @@ import { ever_settled, is_paid, refunded_unsettled } from "./payment-read";
 /** rows of each kind read per run */
 export const BATCH = 100;
 export const WINDOW = sql`now() - make_interval(secs => ${REBUILD_MS / 1000})`;
+const SENDING_CUTOFF = sql`now() - make_interval(secs => ${SENDING_WINDOW_MS / 1000})`;
 
 const event_with = (npo_id: unknown, key: unknown) =>
   sql`exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${npo_id} and ${partner_events.dedupe_key} = ${key})`;
@@ -588,22 +596,79 @@ async function payout_events(db: DbOrTx): Promise<IMsg[]> {
   return msgs;
 }
 
+/** settled shares routed to a nonprofit's Stripe account with no transfer past
+ * `SENDING_WINDOW_MS` and no `not_sent` event yet (including a `distributed`
+ * event that already reported `not_sent`, as for a bank payment settling past
+ * it), within `REBUILD_MS` so event pruning cannot re-fire old rows. requires
+ * a tenant row so an orphan payment never stalls `BATCH` */
+const unsent_share_rows = (db: DbOrTx, only?: string) =>
+  db
+    .select({
+      donation_id: dists.donation_id,
+      npo_id: partner_payments.npo_id,
+    })
+    .from(dists)
+    .innerJoin(
+      partner_payments,
+      and(
+        eq(partner_payments.donation_id, dists.donation_id),
+        eq(partner_payments.npo_id, dists.to_id)
+      )
+    )
+    .innerJoin(
+      partner_tenants,
+      eq(partner_tenants.npo_id, partner_payments.npo_id)
+    )
+    .where(
+      and(
+        only ? eq(dists.donation_id, only) : undefined,
+        isNotNull(dists.stripe_routed_to),
+        isNull(dists.stripe_transfer_id),
+        eq(dists.status, "settled"),
+        gt(dists.date_created, WINDOW),
+        lt(dists.date_created, SENDING_CUTOFF),
+        no_event(
+          partner_payments.npo_id,
+          sql`'payment.updated:not_sent:' || ${dists.donation_id}`
+        ),
+        sql`not exists (select 1 from ${partner_events} where ${partner_events.npo_id} = ${partner_payments.npo_id} and ${partner_events.dedupe_key} = 'payment.updated:distributed:' || ${dists.donation_id} and ${partner_events.data}->>'stripe_payout' = 'not_sent')`
+      )
+    )
+    .orderBy(asc(dists.date_created))
+    .limit(only ? 1 : BATCH);
+
+async function unsent_shares(db: DbOrTx): Promise<IMsg[]> {
+  const rows = await unsent_share_rows(db);
+  return per_gift(db, rows, async (tx, r) => {
+    const [now] = await unsent_share_rows(tx, r.donation_id);
+    if (!now) return [];
+    return emit_payment_updated(tx, {
+      donation_id: now.donation_id,
+      npo_id: now.npo_id,
+      change: "not_sent",
+    });
+  });
+}
+
 /**
  * writes the events a failed write lost, from the money state that committed
- * without them. nothing redelivers a settle, a refund, a dispute or a payout
- * once its transaction has committed, so the cron's pass rebuilds each missing
- * event under the same dedupe key the original write used: a run that finds
- * the event already there writes nothing, and one that finds it missing
+ * without them, and runs the two time-based transitions that have no webhook:
+ * crypto deposits past `valid_until` expiring (`lapsed_deposits`) and settled
+ * routed shares past `SENDING_WINDOW_MS` with no transfer turning `not_sent`
+ * (`unsent_shares`). nothing redelivers a settle, a refund, a dispute or a
+ * payout once its transaction has committed, so the cron's pass rebuilds each
+ * missing event under the same dedupe key the original write used: a run that
+ * finds the event already there writes nothing, and one that finds it missing
  * writes it late, so it takes a later `seq` than events that followed it
  * (sites don't assume order). a row is read for `REBUILD_MS` after its own
  * time (the payment's, the refund's, the dispute's open or close, the
- * settlement's), and at most `BATCH` rows of each kind per run, oldest
- * first. only what the live path writes is rebuilt: a change it reports to
- * no site stays unreported. a dispute lost but paid by a refund is the
- * exception: its close is written here only (`told_status`).
+ * settlement's, the routed share's), and at most `BATCH` rows of each kind per
+ * run, oldest first. only what the live path writes is rebuilt: a change it
+ * reports to no site stays unreported, except a dispute lost but paid by a
+ * refund (`told_status`) and the two transition sweeps above.
  *
- * reads each lost event's source, one kind at a time: a kind that fails is
- * reported and the rest still run. returns how many events it wrote
+ * reads each step's source, one kind at a time: a kind that fails is reported
+ * and the rest still run. returns how many events it wrote
  */
 export async function reconcile_events(db: DbOrTx): Promise<number> {
   const msgs: IMsg[] = [];
@@ -614,6 +679,7 @@ export async function reconcile_events(db: DbOrTx): Promise<number> {
     refunds,
     disputes,
     payout_events,
+    unsent_shares,
   ]) {
     try {
       msgs.push(...(await step(db)));
