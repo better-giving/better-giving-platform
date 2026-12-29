@@ -188,6 +188,7 @@ describe("Turnstile component", () => {
 
   test("defers rendering until active becomes true and removes widget when deactivated", async () => {
     const on_token = vi.fn();
+    const on_status = vi.fn();
     function Harness() {
       const [active, set_active] = useState(false);
       return (
@@ -197,6 +198,7 @@ describe("Turnstile component", () => {
             active={active}
             theme="dark"
             on_token={on_token}
+            on_status={on_status}
           />
           <button type="button" onClick={() => set_active((a) => !a)}>
             Toggle
@@ -207,6 +209,7 @@ describe("Turnstile component", () => {
 
     const screen = await render(<Harness />);
     expect(api_mock.render).not.toHaveBeenCalled();
+    expect(on_status).toHaveBeenLastCalledWith("idle");
 
     const toggle = screen.getByRole("button", { name: "Toggle", exact: true });
     await toggle.click();
@@ -226,6 +229,7 @@ describe("Turnstile component", () => {
       expect(api_mock.remove).toHaveBeenCalledWith("widget-1")
     );
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("idle");
   });
 
   test("injects script tag, removes it from head on load error, and retries on reset_key change", async () => {
@@ -275,7 +279,7 @@ describe("Turnstile component", () => {
     expect(document.querySelector(script_selector)).not.toBeNull();
   });
 
-  test("reports error when render or reset throws or when script loads without window.turnstile", async () => {
+  test("reports error when render throws", async () => {
     const on_status = vi.fn();
     api_mock.render.mockImplementationOnce(() => {
       throw new Error("render boom");
@@ -287,12 +291,14 @@ describe("Turnstile component", () => {
       </TurnstileProvider>
     );
     await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
-    await cleanup();
+  });
 
-    on_status.mockClear();
+  test("reports error when reset throws", async () => {
+    const on_status = vi.fn();
     api_mock.reset.mockImplementationOnce(() => {
       throw new Error("reset boom");
     });
+
     function ResetHarness() {
       const [key, set_key] = useState(0);
       return (
@@ -304,15 +310,14 @@ describe("Turnstile component", () => {
         </TurnstileProvider>
       );
     }
-    const reset_screen = await render(<ResetHarness />);
-    await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(2));
-    await reset_screen
-      .getByRole("button", { name: "Reset", exact: true })
-      .click();
+    const screen = await render(<ResetHarness />);
+    await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    await screen.getByRole("button", { name: "Reset", exact: true }).click();
     await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
-    await cleanup();
+  });
 
-    on_status.mockClear();
+  test("reports error when script loads without window.turnstile", async () => {
+    const on_status = vi.fn();
     window.turnstile = undefined;
     mswWorker.use(
       http.get(TURNSTILE_SCRIPT_SRC.split("?")[0]!, () =>

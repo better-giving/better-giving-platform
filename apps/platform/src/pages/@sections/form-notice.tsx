@@ -41,15 +41,15 @@ interface ITurnstileRetry {
  * user can retry without losing form inputs. */
 export function TurnstileRetry({ on_retry }: ITurnstileRetry) {
   return (
-    <>
+    <div className="grid gap-1.5">
       <p>Security check failed.</p>
       <button
         type="button"
         onClick={on_retry}
-        className="btn btn-secondary btn-sm justify-self-start"
+        className="btn btn-secondary btn-sm bg-background hover:bg-gray-4 active:bg-gray-5 justify-self-start"
       >
         Try again
       </button>
-    </>
+    </div>
   );
 }

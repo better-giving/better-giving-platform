@@ -3,6 +3,7 @@ import { valibotResolver } from "@hookform/resolvers/valibot";
 import { Mail } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import {
+  data,
   href,
   Link,
   type MetaDescriptor,
@@ -106,7 +107,8 @@ export const clientAction = async ({
   try {
     return await serverAction();
   } catch (err) {
-    if (is_rate_limited(err)) return rate_limit_form_error();
+    if (is_rate_limited(err))
+      return data(rate_limit_form_error(), { status: 429 });
     throw err;
   }
 };
@@ -120,6 +122,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
   const action_data = useActionData();
   const notice_ref = useRef<HTMLDivElement>(null);
   const submit_ref = useRef<HTMLButtonElement>(null);
+  const notice_id = useId();
   const check_status_id = useId();
 
   const form_id = "sign-up-form";
@@ -146,6 +149,7 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
     root_error &&
     !(turnstile.supersedes_error && root_error === TURNSTILE_ERROR_MSG)
   );
+  const notice_visible = show_root_error || turnstile.failed;
   useEffect(() => {
     if (show_root_error) notice_ref.current?.focus();
   }, [show_root_error, action_data]);
@@ -239,39 +243,47 @@ export default function Page({ loaderData: to }: Route.ComponentProps) {
           password to choose.
         </p>
 
-        <div className="grid gap-2 mt-6 mb-4">
-          {(show_root_error || turnstile.failed) && (
-            <FormNotice ref={notice_ref}>
+        <div className="grid gap-2 mt-6">
+          {notice_visible && (
+            <FormNotice id={notice_id} ref={notice_ref}>
               {show_root_error && <p>{root_error}</p>}
               {turnstile.failed && (
                 <TurnstileRetry on_retry={retry_turnstile} />
               )}
             </FormNotice>
           )}
-          <button
-            ref={submit_ref}
-            disabled={is_submitting}
-            aria-disabled={turnstile.blocked || undefined}
-            aria-busy={is_submitting || undefined}
-            aria-describedby={turnstile.pending ? check_status_id : undefined}
-            onClick={(e) => {
-              if (is_submitting || turnstile.blocked) e.preventDefault();
-            }}
-            form={form_id}
-            type="submit"
-            className="btn btn-lg btn-primary w-full"
-          >
-            {is_submitting ? "Submitting..." : "Sign Up"}
-          </button>
-          <p
-            id={check_status_id}
-            role="status"
-            className="min-h-4 text-center text-xs text-gray-11"
-          >
-            {!is_submitting && turnstile.pending
-              ? "Checking your browser…"
-              : ""}
-          </p>
+          <div className="grid gap-1 mb-2">
+            <button
+              ref={submit_ref}
+              disabled={is_submitting}
+              aria-disabled={turnstile.blocked || undefined}
+              aria-busy={is_submitting || undefined}
+              aria-describedby={
+                turnstile.pending
+                  ? check_status_id
+                  : notice_visible
+                    ? notice_id
+                    : undefined
+              }
+              onClick={(e) => {
+                if (is_submitting || turnstile.blocked) e.preventDefault();
+              }}
+              form={form_id}
+              type="submit"
+              className="btn btn-lg btn-primary w-full"
+            >
+              {is_submitting ? "Submitting..." : "Sign Up"}
+            </button>
+            <p
+              id={check_status_id}
+              role="status"
+              className="min-h-4 text-center text-xs text-gray-11"
+            >
+              {!is_submitting && turnstile.pending
+                ? "Checking your browser…"
+                : ""}
+            </p>
+          </div>
         </div>
 
         <span className="flex-center gap-1 max-sm:text-sm">

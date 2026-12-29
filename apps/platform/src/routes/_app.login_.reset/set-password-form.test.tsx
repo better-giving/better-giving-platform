@@ -5,6 +5,7 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
 import { Expired } from "./expired";
@@ -127,11 +128,13 @@ describe("SetPasswordForm", () => {
       .toBeVisible();
   });
 
-  test("keeps typed passwords and shows a wait-a-minute notice on 429", async () => {
+  test("keeps typed passwords, skips loader revalidation, and shows a wait-a-minute notice on 429", async () => {
+    const loader = vi.fn(() => null);
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <SetPasswordForm email="d@example.com" token="tok" />,
+        loader,
         HydrateFallback: () => null,
         action: (args: ActionFunctionArgs) =>
           clientAction({
@@ -156,6 +159,7 @@ describe("SetPasswordForm", () => {
     const notice = screen.getByRole("alert");
     await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(notice).toHaveFocus();
+    expect(loader).toHaveBeenCalledTimes(1);
     await expect
       .element(screen.getByLabelText("New Password", { exact: true }))
       .toHaveValue("ValidPass1!");
@@ -210,20 +214,22 @@ describe("/login/reset init and expired forms", () => {
       remove: vi.fn(),
     };
 
+    const calls = vi.fn(async () => ({
+      receivedValues: { email: "d@example.com" },
+      errors: {
+        email: {
+          type: "value",
+          message: "Security check failed. Try again.",
+        },
+      },
+    }));
+
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <InitForm to="/marketplace" />,
         HydrateFallback: () => null,
-        action: async () => ({
-          receivedValues: { email: "d@example.com" },
-          errors: {
-            email: {
-              type: "value",
-              message: "Security check failed. Try again.",
-            },
-          },
-        }),
+        action: calls,
       },
     ]);
     const screen = await render(
@@ -244,13 +250,21 @@ describe("/login/reset init and expired forms", () => {
       .toHaveTextContent("Checking your browser…");
 
     await email.fill("d@example.com");
+    (send_btn.element() as HTMLElement).click();
     await email.click();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).not.toHaveBeenCalled();
 
     opts!["error-callback"]();
+    const err_alert = screen.getByRole("alert");
     await expect
-      .element(screen.getByRole("alert"))
+      .element(err_alert)
       .toMatchTextContent("Security check failed.");
     await expect.element(email).toHaveFocus();
+    await expect
+      .element(send_btn)
+      .toHaveAttribute("aria-describedby", err_alert.element().id);
     await screen
       .getByRole("button", { name: "Try again", exact: true })
       .click();
@@ -287,7 +301,39 @@ describe("/login/reset init and expired forms", () => {
     expect(screen.getByRole("alert").query()).toBeNull();
   });
 
-  test("Expired blocks submit until token, recovers from Turnstile error, and focuses 429 alert while re-blocking on reset", async () => {
+  test("InitForm renders non-Turnstile server email errors on the Email field and focuses it", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/login/reset",
+        Component: () => <InitForm to="/marketplace" />,
+        HydrateFallback: () => null,
+        action: async () => ({
+          receivedValues: { email: "d@example.com" },
+          errors: {
+            email: {
+              type: "value",
+              message: "Failed to send reset email",
+            },
+          },
+        }),
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/login/reset"]} />);
+
+    const email = screen.getByPlaceholder("Email address");
+    await email.fill("d@example.com");
+    await screen
+      .getByRole("button", { name: "Send Code", exact: true })
+      .click();
+
+    await expect
+      .element(screen.getByText("Failed to send reset email"))
+      .toBeVisible();
+    expect(screen.getByRole("alert").query()).toBeNull();
+    await expect.element(email).toHaveFocus();
+  });
+
+  test("Expired blocks submit until token, deduplicates Turnstile failures, and focuses 429 alert while re-blocking on reset", async () => {
     type RenderOpts = Parameters<TurnstileApi["render"]>[1];
     let opts: RenderOpts | undefined;
     const reset = vi.fn();
@@ -300,18 +346,34 @@ describe("/login/reset init and expired forms", () => {
       remove: vi.fn(),
     };
 
+    let attempt = 0;
+    const calls = vi.fn(async (args: ActionFunctionArgs) => {
+      attempt += 1;
+      if (attempt === 1) {
+        return {
+          receivedValues: { email: "d@example.com" },
+          errors: {
+            email: {
+              type: "value",
+              message: "Security check failed. Try again.",
+            },
+          },
+        };
+      }
+      return clientAction({
+        ...args,
+        serverAction: async () => {
+          throw too_many_429();
+        },
+      } as any);
+    });
+
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <Expired email="d@example.com" to="/marketplace" />,
         HydrateFallback: () => null,
-        action: (args: ActionFunctionArgs) =>
-          clientAction({
-            ...args,
-            serverAction: async () => {
-              throw too_many_429();
-            },
-          } as any),
+        action: calls,
       },
     ]);
     const screen = await render(
@@ -326,22 +388,49 @@ describe("/login/reset init and expired forms", () => {
     });
     await vi.waitFor(() => expect(opts).toBeDefined());
     await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
+    (resend_btn.element() as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).not.toHaveBeenCalled();
 
     opts!["error-callback"]();
+    const err_alert = screen.getByRole("alert");
     await expect
-      .element(screen.getByRole("alert"))
+      .element(err_alert)
       .toMatchTextContent("Security check failed.");
+    await expect
+      .element(resend_btn)
+      .toHaveAttribute("aria-describedby", err_alert.element().id);
     await screen
       .getByRole("button", { name: "Try again", exact: true })
       .click();
     await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-reset-exp"));
     await expect.element(resend_btn).toHaveFocus();
 
-    opts!.callback("tok_exp");
+    opts!.callback("tok_exp_1");
     await expect.element(resend_btn).not.toHaveAttribute("aria-disabled");
     await resend_btn.click();
 
+    // server Turnstile refusal deduplicates when widget reset fails
     const alert = screen.getByRole("alert");
+    await expect
+      .element(alert)
+      .toHaveTextContent("Security check failed. Try again.");
+    await expect.element(alert).toHaveFocus();
+    opts!["error-callback"]();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again", exact: true }))
+      .toBeVisible();
+    expect(
+      screen.getByText("Security check failed. Try again.").query()
+    ).toBeNull();
+
+    await screen
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    opts!.callback("tok_exp_2");
+    await expect.element(resend_btn).not.toHaveAttribute("aria-disabled");
+    await resend_btn.click();
+
     await expect.element(alert).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(alert).toHaveFocus();
     await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");

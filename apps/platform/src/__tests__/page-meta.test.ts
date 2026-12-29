@@ -27,7 +27,10 @@ import { meta as tuesday } from "#/routes/_landing.giving-tuesday/route";
 import { meta as oss } from "#/routes/_landing.open-source/route";
 import { meta as pricing } from "#/routes/_landing.pricing/route";
 import { meta as donate } from "#/routes/campaigns.$fund_id.donate/route";
-import { meta as nonprofit } from "#/routes/nonprofits.$slug/route";
+import {
+  loader as nonprofit_loader,
+  meta as nonprofit,
+} from "#/routes/nonprofits.$slug/route";
 import { meta as referral } from "#/routes/referral-program/route";
 import { meta as simplify } from "#/routes/simplify-fundraising-maximize-impact/route";
 import { meta as simplify_plural } from "#/routes/simplify-fundraising-maximize-impacts/route";
@@ -118,6 +121,15 @@ describe("page canonicals", () => {
     ]);
   });
 
+  test("signup index uses referral title when targeting referrals", () => {
+    const ds = signup_index({
+      loaderData: "/dashboard/referrals",
+    } as never) as (MetaDescriptor & Record<string, unknown>)[];
+    expect(ds).toContainEqual({
+      title: "Sign Up Referral | Better Giving",
+    });
+  });
+
   test("a nonprofit landing canonicalizes to its own slug", () => {
     const url = `${base_url}/nonprofits/education`;
     const ds = nonprofit({
@@ -136,6 +148,24 @@ describe("page canonicals", () => {
       expect(nonprofit({ params: { slug } } as never)).toEqual([]);
     }
   );
+
+  test("nonprofit landing loader resolves valid slugs and throws 404 for unknown or prototype slugs", async () => {
+    const ctx = await nonprofit_loader({
+      params: { slug: "education" },
+    } as never);
+    expect(ctx.meta_subject.title).toBeTruthy();
+
+    for (const slug of ["unknown-category", "constructor", "toString"]) {
+      let thrown: unknown;
+      try {
+        await nonprofit_loader({ params: { slug } } as never);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(Response);
+      expect((thrown as Response).status).toBe(404);
+    }
+  });
 
   test("campaign donate canonicalizes to the request path", () => {
     const url = `${base_url}/campaigns/library-drive/donate`;

@@ -5,6 +5,7 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { type TurnstileApi, TurnstileProvider } from "#/components/turnstile";
 import { TURNSTILE_FIELD } from "@/turnstile";
 
@@ -14,7 +15,7 @@ import { TURNSTILE_FIELD } from "@/turnstile";
 vi.mock("./api", () => ({ action: vi.fn() }));
 vi.mock("../_app.signup/loader", () => ({ loader: vi.fn() }));
 
-import SignupPage, { clientAction, meta } from "./route";
+import SignupPage, { clientAction } from "./route";
 
 type RenderOpts = Parameters<TurnstileApi["render"]>[1];
 
@@ -61,28 +62,14 @@ describe("signup — the acceptance line links what it names", () => {
   });
 });
 
-describe("signup meta", () => {
-  test("returns default meta when loaderData is absent on error responses", () => {
-    expect(meta({ loaderData: undefined } as any)).toEqual([
-      { title: "Sign Up - Better Giving" },
-      { name: "robots", content: "noindex" },
-    ]);
-  });
-
-  test("returns referral meta when loaderData targets referrals", () => {
-    expect(meta({ loaderData: "/dashboard/referrals" } as any)).toContainEqual({
-      title: "Sign Up Referral | Better Giving",
-    });
-  });
-});
-
 describe("signup rate limit (429)", () => {
-  test("keeps typed inputs and shows a wait-a-minute notice on 429", async () => {
+  test("keeps typed inputs, skips loader revalidation, and shows a wait-a-minute notice on 429", async () => {
+    const loader = vi.fn(() => "/register");
     const Stub = createRoutesStub([
       {
         path: "/signup",
         Component: SignupPage as any,
-        loader: () => "/register",
+        loader,
         HydrateFallback: () => null,
         action: (args: ActionFunctionArgs) =>
           clientAction({
@@ -105,6 +92,7 @@ describe("signup rate limit (429)", () => {
     const notice = screen.getByRole("alert");
     await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(notice).toHaveFocus();
+    expect(loader).toHaveBeenCalledTimes(1);
     await expect
       .element(screen.getByPlaceholder("First Name"))
       .toHaveValue("Ada");
@@ -195,6 +183,9 @@ describe("signup Turnstile submit guard", () => {
 
     await fill_signup(screen);
     (submit.element() as HTMLElement).click();
+    await screen.getByPlaceholder("Confirm email").click();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
     expect(tokens).toEqual([]);
 
     opts!.callback("tok_1");
@@ -216,6 +207,7 @@ describe("signup Turnstile submit guard", () => {
       .element(screen.getByText("Checking your browser…", { exact: true }))
       .toBeVisible();
     (submit.element() as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 50));
     expect(tokens).toHaveLength(1);
 
     opts!.callback("tok_2");
@@ -264,6 +256,9 @@ describe("signup Turnstile submit guard", () => {
     await expect.element(email).toHaveFocus();
     const submit = screen.getByRole("button", { name: "Sign Up", exact: true });
     await expect.element(submit).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(submit)
+      .toHaveAttribute("aria-describedby", alert.element().id);
 
     await screen
       .getByRole("button", { name: "Try again", exact: true })
@@ -350,5 +345,12 @@ describe("signup Turnstile submit guard", () => {
 
     opts!.callback("tok_2");
     expect(screen.getByRole("alert").query()).toBeNull();
+
+    // subsequent submit clears retry dismissal so a new server Turnstile error surfaces
+    await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    await expect.element(screen.getByRole("alert")).toHaveFocus();
   });
 });

@@ -1,3 +1,4 @@
+import { data } from "react-router";
 import { is_cf_challenge } from "#/helpers/cf-challenge";
 import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
 import type { IFormInvalid } from "#/types/action";
@@ -24,7 +25,8 @@ export const clientAction = async ({
   try {
     return await serverAction();
   } catch (err) {
-    if (is_rate_limited(err)) return rate_limit_form_error();
+    if (is_rate_limited(err))
+      return data(rate_limit_form_error(), { status: 429 });
     if (!is_cf_challenge(err)) throw err;
     return {
       errors: {

@@ -16,6 +16,7 @@ export function InitForm(props: Props) {
   const fetcher = useFetcher();
   const notice_ref = useRef<HTMLDivElement>(null);
   const submit_ref = useRef<HTMLButtonElement>(null);
+  const notice_id = useId();
   const check_status_id = useId();
   const is_submitting = fetcher.state !== "idle";
   const turnstile = use_turnstile(is_submitting, fetcher.data);
@@ -45,6 +46,7 @@ export function InitForm(props: Props) {
     server_error &&
     !(turnstile.supersedes_error && server_error === TURNSTILE_ERROR_MSG)
   );
+  const notice_visible = show_server_error || turnstile.failed;
 
   useEffect(() => {
     if (show_server_error) {
@@ -98,38 +100,48 @@ export function InitForm(props: Props) {
       />
 
       <div className="grid gap-2 mt-6">
-        {(show_server_error || turnstile.failed) && (
-          <FormNotice ref={notice_ref}>
+        {notice_visible && (
+          <FormNotice id={notice_id} ref={notice_ref}>
             {show_server_error && <p>{server_error}</p>}
             {turnstile.failed && <TurnstileRetry on_retry={retry_turnstile} />}
           </FormNotice>
         )}
-        <button
-          ref={submit_ref}
-          disabled={is_submitting}
-          aria-disabled={turnstile.blocked || undefined}
-          aria-busy={is_submitting || undefined}
-          aria-describedby={turnstile.pending ? check_status_id : undefined}
-          onClick={(e) => {
-            if (is_submitting || turnstile.blocked) e.preventDefault();
-          }}
-          type="submit"
-          className="w-full btn btn-lg btn-primary"
-        >
-          {is_submitting ? "Sending..." : "Send Code"}
-        </button>
-        <p
-          id={check_status_id}
-          role="status"
-          className="min-h-4 text-center text-xs text-gray-11"
-        >
-          {!is_submitting && turnstile.pending ? "Checking your browser…" : ""}
-        </p>
+        <div className="grid gap-1 mb-2">
+          <button
+            ref={submit_ref}
+            disabled={is_submitting}
+            aria-disabled={turnstile.blocked || undefined}
+            aria-busy={is_submitting || undefined}
+            aria-describedby={
+              turnstile.pending
+                ? check_status_id
+                : notice_visible
+                  ? notice_id
+                  : undefined
+            }
+            onClick={(e) => {
+              if (is_submitting || turnstile.blocked) e.preventDefault();
+            }}
+            type="submit"
+            className="w-full btn btn-lg btn-primary"
+          >
+            {is_submitting ? "Sending..." : "Send Code"}
+          </button>
+          <p
+            id={check_status_id}
+            role="status"
+            className="min-h-4 text-center text-xs text-gray-11"
+          >
+            {!is_submitting && turnstile.pending
+              ? "Checking your browser…"
+              : ""}
+          </p>
+        </div>
       </div>
 
       <Link
         to={login_url(props.to)}
-        className="mt-3 link aria-disabled:text-gray-11 max-sm:text-sm font-medium text-center"
+        className="link aria-disabled:text-gray-11 max-sm:text-sm font-medium text-center"
         aria-disabled={is_submitting}
       >
         Back to sign in

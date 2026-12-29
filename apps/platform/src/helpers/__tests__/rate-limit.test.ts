@@ -1,10 +1,6 @@
 import { UNSAFE_ErrorResponseImpl as ErrorResponseImpl } from "react-router";
 import { describe, expect, test } from "vitest";
-import {
-  is_rate_limited,
-  RATE_LIMIT_MSG,
-  rate_limit_form_error,
-} from "../rate-limit";
+import { is_rate_limited, rate_limit_form_error } from "../rate-limit";
 
 describe("is_rate_limited", () => {
   test("matches a React Router 429 error response", () => {
@@ -31,9 +27,6 @@ describe("is_rate_limited", () => {
   });
 
   test("builds the root server form error payload with wait-a-minute copy", () => {
-    expect(RATE_LIMIT_MSG).toBe(
-      "Too many attempts. Wait a minute and try again."
-    );
     expect(rate_limit_form_error()).toEqual({
       errors: {
         root: {

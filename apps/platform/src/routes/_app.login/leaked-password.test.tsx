@@ -5,6 +5,7 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
 
@@ -43,11 +44,12 @@ afterEach(async () => {
 
 /** the login page whose `.data` submit Cloudflare answers with `thrown` */
 async function submit_answered_with(thrown: () => unknown) {
+  const loader = vi.fn(() => ({ to: "/marketplace" }));
   const Stub = createRoutesStub([
     {
       path: "/login",
       Component: Page as any,
-      loader: () => ({ to: "/marketplace" }),
+      loader,
       HydrateFallback: () => null,
       action: (args: ActionFunctionArgs) =>
         clientAction({
@@ -65,7 +67,7 @@ async function submit_answered_with(thrown: () => unknown) {
     .fill("donor@example.com");
   await screen.getByLabelText("Password", { exact: true }).fill("12345678");
   await screen.getByRole("button", { name: "Log in", exact: true }).click();
-  return screen;
+  return Object.assign(screen, { loader });
 }
 
 describe("/login clientAction passes through what it does not handle", () => {
@@ -135,6 +137,7 @@ describe("/login rate limit (429)", () => {
       .element(notice)
       .toHaveTextContent("Too many attempts. Wait a minute and try again.");
     await expect.element(notice).toHaveFocus();
+    expect(screen.loader).toHaveBeenCalledTimes(1);
     await expect
       .element(screen.getByLabelText("Email", { exact: true }))
       .toHaveValue("donor@example.com");
@@ -194,16 +197,27 @@ describe("/login Turnstile submit guard", () => {
       .toBeVisible();
 
     const email = screen.getByLabelText("Email", { exact: true });
+    const password = screen.getByLabelText("Password", { exact: true });
     await email.fill("donor@example.com");
-    await screen.getByLabelText("Password", { exact: true }).fill("12345678");
+    await password.fill("12345678");
+    (submit.element() as HTMLElement).click();
+    await password.click();
+    await userEvent.keyboard("{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).not.toHaveBeenCalled();
+
     await email.click();
 
     opts!["error-callback"]();
+    const err_alert = screen.getByRole("alert");
     await expect
-      .element(screen.getByRole("alert"))
+      .element(err_alert)
       .toMatchTextContent("Security check failed.");
     await expect.element(email).toHaveFocus();
     await expect.element(submit).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(submit)
+      .toHaveAttribute("aria-describedby", err_alert.element().id);
 
     await screen
       .getByRole("button", { name: "Try again", exact: true })

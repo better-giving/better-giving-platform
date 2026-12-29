@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { Mail } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import {
+  data,
   href,
   Link,
   redirect,
@@ -306,7 +307,8 @@ export const clientAction = async ({
     return await serverAction();
   } catch (err) {
     if (is_cf_challenge(err)) return { leaked_password: true } as const;
-    if (is_rate_limited(err)) return rate_limit_form_error();
+    if (is_rate_limited(err))
+      return data(rate_limit_form_error(), { status: 429 });
     throw err;
   }
 };
@@ -322,6 +324,7 @@ export default function Page({
   const form_action = retry_form_action(params);
   const notice_ref = useRef<HTMLDivElement>(null);
   const submit_ref = useRef<HTMLButtonElement>(null);
+  const notice_id = useId();
   const check_status_id = useId();
 
   const form_id = "signin-form";
@@ -351,6 +354,7 @@ export default function Page({
     root_error &&
     !(turnstile.supersedes_error && root_error === TURNSTILE_ERROR_MSG)
   );
+  const notice_visible = leaked_password || show_root_error || turnstile.failed;
   useEffect(() => {
     if (show_root_error || leaked_password) notice_ref.current?.focus();
   }, [show_root_error, leaked_password, actionData]);
@@ -444,8 +448,8 @@ export default function Page({
           />
         </RmxForm>
         <div className="grid gap-2 mt-5">
-          {(leaked_password || show_root_error || turnstile.failed) && (
-            <FormNotice ref={notice_ref}>
+          {notice_visible && (
+            <FormNotice id={notice_id} ref={notice_ref}>
               {leaked_password ? (
                 <>
                   <p>
@@ -467,32 +471,40 @@ export default function Page({
               )}
             </FormNotice>
           )}
-          <button
-            ref={submit_ref}
-            disabled={is_submitting}
-            aria-disabled={turnstile.blocked || undefined}
-            aria-busy={is_submitting || undefined}
-            aria-describedby={turnstile.pending ? check_status_id : undefined}
-            onClick={(e) => {
-              if (is_submitting || turnstile.blocked) e.preventDefault();
-            }}
-            form={form_id}
-            type="submit"
-            className="btn btn-field btn-primary w-full"
-          >
-            Log in
-          </button>
-          <p
-            id={check_status_id}
-            role="status"
-            className="min-h-4 text-center text-xs text-gray-11"
-          >
-            {!is_submitting && turnstile.pending
-              ? "Checking your browser…"
-              : ""}
-          </p>
+          <div className="grid gap-1 mb-2">
+            <button
+              ref={submit_ref}
+              disabled={is_submitting}
+              aria-disabled={turnstile.blocked || undefined}
+              aria-busy={is_submitting || undefined}
+              aria-describedby={
+                turnstile.pending
+                  ? check_status_id
+                  : notice_visible
+                    ? notice_id
+                    : undefined
+              }
+              onClick={(e) => {
+                if (is_submitting || turnstile.blocked) e.preventDefault();
+              }}
+              form={form_id}
+              type="submit"
+              className="btn btn-field btn-primary w-full"
+            >
+              Log in
+            </button>
+            <p
+              id={check_status_id}
+              role="status"
+              className="min-h-4 text-center text-xs text-gray-11"
+            >
+              {!is_submitting && turnstile.pending
+                ? "Checking your browser…"
+                : ""}
+            </p>
+          </div>
         </div>
-        <span className="flex-center gap-1 max-sm:text-sm mt-4">
+        <span className="flex-center gap-1 max-sm:text-sm">
           Don't have an account?
           <Link
             to={signup_url(to)}

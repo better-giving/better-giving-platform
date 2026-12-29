@@ -269,6 +269,7 @@ export function Turnstile({
       return;
     }
     let cancelled = false;
+    publish("");
     publish_status("pending");
 
     void load_turnstile().then((api) => {
