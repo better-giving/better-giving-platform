@@ -308,6 +308,7 @@ describe("cloudflare.config.ts stages", () => {
     expect(staging.filter((k) => !production.includes(k))).toEqual([
       "ANVIL_TEST_MODE",
       "EMAIL_OPTIONAL",
+      "EMAIL_SKIP_RESERVED",
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "HUBSPOT_OPTIONAL",
       "NOWPAYMENTS_SIMULATE",

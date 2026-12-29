@@ -65,6 +65,7 @@ export const SERVER_KEYS = [
   "OPENEXCHANGE_APP_ID",
   "EMAIL_SENDER_NAME",
   "EMAIL_OPTIONAL",
+  "EMAIL_SKIP_RESERVED",
   "STAFF_ACTIVITY_EMAILS",
   "STAFF_GRANTS_EMAILS",
   "STAFF_INBOX_EMAILS",
@@ -144,6 +145,8 @@ export const OPTIONAL_KEYS = [
   "HUBSPOT_ACCESS_TOKEN",
   // set to "on" to skip missing or refused credentials instead of throwing
   "EMAIL_OPTIONAL",
+  // set to "on" to drop reserved test-domain recipients instead of sending to them
+  "EMAIL_SKIP_RESERVED",
   "HUBSPOT_OPTIONAL",
   "SLACK_OPTIONAL",
   // opens the subject of mail that goes to staff alone; absent, the subject goes
