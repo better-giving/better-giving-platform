@@ -68,6 +68,7 @@ export function UsForm({ reg }: IUsReg) {
             {...register("o_legal_name")}
             label="Legal name"
             required
+            classes="lg:col-span-2"
             error={errors.o_legal_name?.message}
           />
           <Select<string>
@@ -107,6 +108,7 @@ export function UsForm({ reg }: IUsReg) {
               {...register("o_registration_number")}
               label="EIN or registration number"
               tooltip="Leave blank if there is none."
+              classes="lg:col-span-2"
               error={errors.o_registration_number?.message}
             />
           )}

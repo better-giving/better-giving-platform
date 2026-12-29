@@ -17,7 +17,9 @@ type Props = Omit<
    *  box shows a bar and reads as mixed; it is the caller's to clear on the
    *  next change. */
   indeterminate?: boolean;
-  /** the predicate under the row, lowercase: "required". */
+  /** the predicate under the row, lowercase: "required". for a group
+   *  refused as a whole, put `check-group` on its fieldset and pass each box
+   *  `aria-invalid` and the message's id in `aria-describedby` instead. */
   error?: string;
   /** appended last, on the root. */
   classes?: string;
@@ -32,6 +34,7 @@ export function Checkbox({
   classes = "",
   ref,
   "aria-describedby": described_by,
+  "aria-invalid": aria_invalid,
   ...props
 }: Props) {
   const error_id = useId();
@@ -61,13 +64,13 @@ export function Checkbox({
   );
   return (
     <div className={classes}>
-      <label className="grid min-block-[var(--ds-hit-target,--spacing(6))] cursor-pointer grid-cols-[auto_1fr] items-center-safe gap-x-3 text-sm has-disabled:cursor-not-allowed has-disabled:text-gray-11">
+      <label className="grid min-block-[var(--ds-hit-target,--spacing(6))] cursor-pointer grid-cols-[auto_1fr] items-center-safe gap-x-3 text-sm has-[:disabled,[aria-disabled=true]]:cursor-not-allowed has-[:disabled,[aria-disabled=true]]:text-gray-11">
         <input
           {...props}
           ref={attach}
           type="checkbox"
           className="checkbox"
-          aria-invalid={error ? true : undefined}
+          aria-invalid={aria_invalid ?? (error ? true : undefined)}
           aria-describedby={
             [described_by, error ? error_id : undefined]
               .filter(Boolean)
@@ -77,7 +80,7 @@ export function Checkbox({
         <span>{children}</span>
       </label>
       {error && (
-        <p id={error_id} className="mbs-1 text-xs text-destructive-subtle-fg">
+        <p id={error_id} className="field-err mbs-1">
           {error}
         </p>
       )}

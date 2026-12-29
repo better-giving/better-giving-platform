@@ -70,7 +70,7 @@ const group1: LinkGroup = {
 };
 
 const group2: LinkGroup = {
-  title: "Fund Management",
+  title: "Fund management",
   links: [
     {
       title: "Savings",

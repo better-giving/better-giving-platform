@@ -338,16 +338,12 @@ export function SettleForm({
                 required={!from_gift}
                 value={npo_field.value}
                 on_change={npo_field.onChange}
+                error={legacy_errors.npo?.message}
               />
               {from_gift && (
                 <p className="text-gray-11 text-sm mt-1">
                   Optional — the donation below decides where this goes. A gift
                   to a fund is settled across the fund&apos;s nonprofits.
-                </p>
-              )}
-              {legacy_errors.npo && (
-                <p className="text-xs text-destructive-subtle-fg mt-1">
-                  {legacy_errors.npo.message}
                 </p>
               )}
             </div>
@@ -415,7 +411,7 @@ export function SettleForm({
             )}
 
             {error && (
-              <p role="alert" className="text-xs text-destructive-subtle-fg">
+              <p role="alert" className="field-err text-destructive-subtle-fg">
                 {error}
               </p>
             )}
@@ -447,10 +443,8 @@ export function SettleForm({
                       on_clear_preview_error?.();
                       set_bank_errors((prev) => ({ ...prev, npo: undefined }));
                     }}
+                    error={bank_errors.npo}
                   />
-                  {bank_errors.npo && (
-                    <p className="field-err mt-1">{bank_errors.npo}</p>
-                  )}
                 </div>
               </div>
 
@@ -945,7 +939,7 @@ export function SettleForm({
             </div>
 
             {error && (
-              <p role="alert" className="text-xs text-destructive-subtle-fg">
+              <p role="alert" className="field-err text-destructive-subtle-fg">
                 {error}
               </p>
             )}

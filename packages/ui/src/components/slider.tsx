@@ -67,12 +67,13 @@ type Props = One | Two;
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. the thumbs are centred on their values, so one at either end
- *  overhangs the track by half its size: the row is inset by that half. it is
+ *  overhangs its row by half its size: the row is inset by that half, and the
+ *  track runs on under it to the field's edges. the row is
  *  at least --ds-hit-target tall, and a press anywhere on it moves the nearest
  *  thumb. */
 const control =
   "relative flex min-block-(--ds-hit-target) items-center-safe mx-2.5";
-const track = "block-2 flex-1 rounded-full bg-panel inset-shadow-track";
+const track = "-mx-2.5 block-2 flex-1 rounded-full bg-panel inset-shadow-track";
 const range = "block-full rounded-full bg-primary data-disabled:bg-gray-9";
 /** a 20px --primary disc with a 2px --surface edge. Ark places it along the
  *  row; this centres it across. its hit area is a --ds-hit-target square,
@@ -174,7 +175,7 @@ export function Slider(props: Props) {
             {show_readout ? (
               <span
                 aria-hidden="true"
-                className={`ms-auto figures text-sm leading-none font-bold ${disabled ? "text-gray-11" : ""}`}
+                className={`ms-auto figures text-lg leading-none font-medium ${disabled ? "text-gray-11" : ""}`}
               >
                 {readout}
               </span>

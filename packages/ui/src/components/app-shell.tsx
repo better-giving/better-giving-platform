@@ -39,28 +39,29 @@ const shell_class = [
   `${bar_h} [--ds-sidebar-w:--spacing(64)] [--ds-sidebar-w-collapsed:--spacing(14)] data-collapsed:[--ds-sidebar-w:var(--ds-sidebar-w-collapsed)]`,
 ].join(" ");
 /** the footer: the page's padding inline, 24px under, a line of 14px
- *  gray-11 items 20px apart that wraps 4px under itself; its links gray-12
- *  hovered or pressed, and underlined hovered */
+ *  gray-11 items 20px apart that wraps 4px under itself; its links lead in
+ *  gray-12, underlined hovered */
 const footer_class =
-  "flex flex-wrap gap-x-5 gap-y-1 px-5 pbe-6 text-sm/5 text-gray-11 md:px-10 [&_a]:rounded [&_a]:hover:text-gray-12 [&_a]:hover:underline [&_a]:active:text-gray-12 [&_a]:focus-visible:outline-2 [&_a]:focus-visible:outline-offset-2 [&_a]:focus-visible:outline-ring";
+  "flex flex-wrap gap-x-5 gap-y-1 px-5 pbe-6 text-sm/5 text-gray-11 md:px-10 [&_a]:rounded [&_a]:text-gray-12 [&_a]:hover:underline [&_a]:focus-visible:outline-2 [&_a]:focus-visible:outline-offset-2 [&_a]:focus-visible:outline-ring";
 /** the rail: labels, group titles, counts and the account's text leave sight
  *  but stay in the accessible names; rows hold their glyph on the rail's line
  *  by padding, never by centring in a width that is still moving; groups part
- *  on a hairline instead of their titles. nav-list draws the count's dot, which
- *  fades in over the second half of the width's ease, as the rail's tools
+ *  on 24px (nav-list's 20 and 4) instead of their titles, and in forced colors,
+ *  which leave them no other mark, on a line. nav-list draws the count's dot,
+ *  which fades in over the second half of the width's ease, as the rail's tools
  *  do */
 const rail_class = [
   "in-data-collapsed:[&_[data-part=label]]:sr-only in-data-collapsed:[&_h2]:sr-only",
-  "in-data-collapsed:[&_nav_a]:px-[calc(var(--spacing)*1.375)]",
-  "in-data-collapsed:[&_nav>*+*]:border-bs in-data-collapsed:[&_nav>*+*]:border-hairline in-data-collapsed:[&_nav>*+*]:pbs-5.25",
+  "in-data-collapsed:[&_nav_a]:px-1.5",
+  "in-data-collapsed:[&_nav>*+*]:pbs-1 forced-colors:in-data-collapsed:[&_nav>*+*]:border-bs forced-colors:in-data-collapsed:[&_nav>*+*]:border-[CanvasText] forced-colors:in-data-collapsed:[&_nav>*+*]:pbs-5",
   "in-data-collapsed:[&_[data-part=dot]]:transition-[opacity,display] in-data-collapsed:[&_[data-part=dot]]:transition-discrete in-data-collapsed:[&_[data-part=dot]]:duration-fast in-data-collapsed:[&_[data-part=dot]]:ease-out in-data-collapsed:[&_[data-part=dot]]:delay-(--duration-fast) in-data-collapsed:[&_[data-part=dot]]:starting:opacity-0",
 ].join(" ");
 /** the sidebar's head: the mark at the start, 16px in, and the toggle at the
- *  end, 17px in, so on the 56px rail (55px inside its edge) the toggle's
- *  centre is the glyphs' 28px line. the rail draws no mark, so the 12px gap
- *  goes with it. the drawer's head: 16px each side, 8px apart */
+ *  end, 18px in, so on the 56px rail the toggle's centre is the glyphs' 28px
+ *  line. the rail draws no mark, so the 12px gap goes with it. the drawer's
+ *  head: 16px each side, 8px apart */
 const head_class =
-  "flex block-(--ds-bar-h) shrink-0 items-center-safe gap-3 ps-4 pe-4.25 in-data-collapsed:gap-0";
+  "flex block-(--ds-bar-h) shrink-0 items-center-safe gap-3 ps-4 pe-4.5 in-data-collapsed:gap-0";
 const drawer_head_class =
   "flex block-(--ds-bar-h) shrink-0 items-center-safe gap-2 px-4";
 /** the mark's box: as wide as the mark, and narrower when the head has less
@@ -83,10 +84,10 @@ const sidebar_mark = `${mark_box} transition-[opacity,visibility] duration-fast 
 const toggle_class =
   "ms-auto max-md:hidden [&[aria-expanded=true][aria-expanded=true]]:text-gray-11 hover:[&[aria-expanded=true][aria-expanded=true]]:text-gray-12 active:[&[aria-expanded=true][aria-expanded=true]]:text-gray-12 forced-colors:[&[aria-expanded=true][aria-expanded=true]]:not-focus-visible:outline-none";
 /** search and new, under the head: 8px in and over, 12px under. the rail
- *  holds their glyphs at the start, 14px in, and parts them from the links on
- *  a hairline */
+ *  holds their glyphs at the start, 14px in, 28px over the links: these 12 and
+ *  the links' 16 */
 const tools_class =
-  "grid shrink-0 grid-cols-[minmax(0,1fr)] gap-1 px-2 pbs-2 pbe-3 in-data-collapsed:justify-items-start in-data-collapsed:border-be in-data-collapsed:border-hairline in-data-collapsed:px-3.5 in-data-collapsed:pbe-2";
+  "grid shrink-0 grid-cols-[minmax(0,1fr)] gap-1 px-2 pbs-2 pbe-3 in-data-collapsed:justify-items-start in-data-collapsed:px-3.5 forced-colors:in-data-collapsed:border-be forced-colors:in-data-collapsed:border-[CanvasText]";
 /** search: a 36px field-like button on --surface with the --input edge, its
  *  glyph on the rows' glyph line (8px + 1px + 11px in) */
 const search_class =
@@ -100,23 +101,25 @@ const create_class =
  *  the glyphs out of their rows after search and new leave, lifting the
  *  links for the delay */
 const rail_tool_class =
-  "hidden in-data-collapsed:grid in-data-collapsed:my-2.5 in-data-collapsed:ms-[calc(var(--spacing)*1.375)] in-data-collapsed:transition-opacity in-data-collapsed:duration-fast in-data-collapsed:ease-out in-data-collapsed:delay-(--duration-fast) in-data-collapsed:starting:opacity-0";
-/** the links: 8px over and in, 16px under; the rail's 14px in, 11px under
- *  the tools' hairline. the rail's labels are nowrap, inherited from the nav,
+  "hidden in-data-collapsed:grid in-data-collapsed:my-2.5 in-data-collapsed:ms-1.5 in-data-collapsed:transition-opacity in-data-collapsed:duration-fast in-data-collapsed:ease-out in-data-collapsed:delay-(--duration-fast) in-data-collapsed:starting:opacity-0";
+/** the links: 8px over and in, 16px under; the rail's 14px in, 16px over after
+ *  the tools. they scroll, and the account row under them shows its line while
+ *  there are more below. the rail's labels are nowrap, inherited from the nav,
  *  which holds it for --duration-slow after an expand: a row that has just
  *  come back is remounted, so the hold is on the nav, and a label never wraps
  *  in a width still growing */
 const nav_class =
-  "scrollbars min-block-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pbs-2 pbe-4 [transition:white-space_0s_var(--duration-slow)_allow-discrete] in-data-collapsed:px-3.5 in-data-collapsed:whitespace-nowrap";
+  "scrollbars min-block-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pbs-2 pbe-4 [transition:white-space_0s_var(--duration-slow)_allow-discrete] in-data-collapsed:px-3.5 in-data-collapsed:whitespace-nowrap scroll-edge-body";
 const nav_after_tools_class =
-  "scrollbars min-block-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pbs-2 pbe-4 [transition:white-space_0s_var(--duration-slow)_allow-discrete] in-data-collapsed:px-3.5 in-data-collapsed:whitespace-nowrap in-data-collapsed:pbs-2.75";
+  "scrollbars min-block-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pbs-2 pbe-4 [transition:white-space_0s_var(--duration-slow)_allow-discrete] in-data-collapsed:px-3.5 in-data-collapsed:whitespace-nowrap in-data-collapsed:pbs-4 scroll-edge-body";
 /** site-nav's skip link chip */
 const skip_class =
   "sr-only focus:not-sr-only focus:absolute focus:inset-bs-3 focus:start-3 focus:z-floating focus:rounded focus:bg-popover focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-gray-12 focus:shadow-floating focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 /** the drawer: 18rem or 85%, the full height at the inline start, the
- *  sidebar's fill with a hairline end edge and the floating shadow, sliding
- *  in from its own edge. it overrides the dialog's popup motion. */
-const drawer_class = `${bar_h} fixed inset-y-0 start-0 flex block-dvh inline-[min(--spacing(72),85%)] flex-col border-e border-hairline bg-card text-gray-12 shadow-floating outline-none [--sheet-from:-100%] rtl:[--sheet-from:100%] data-[state=open]:animate-sheet-in! data-[state=closed]:animate-sheet-out!`;
+ *  sidebar's fill and the floating shadow, sliding in from its own edge, which
+ *  the scrim marks: only forced colors, which drop both, draw it. it overrides
+ *  the dialog's popup motion. */
+const drawer_class = `${bar_h} fixed inset-y-0 start-0 flex block-dvh inline-[min(--spacing(72),85%)] flex-col bg-card text-gray-12 shadow-floating outline-none scroll-edge-box forced-colors:border-e forced-colors:border-[CanvasText] [--sheet-from:-100%] rtl:[--sheet-from:100%] data-[state=open]:animate-sheet-in! data-[state=closed]:animate-sheet-out!`;
 
 /** who is signed in, at the sidebar's foot */
 export type ShellAccount = {
@@ -131,14 +134,14 @@ export type ShellAccount = {
 
 /** the sidebar's search: a button opening the app's own search */
 export type ShellSearch = {
-  /** the button's text and name: "Search supporters, gifts…". */
+  /** the button's text and name: "Search supporters, gifts". */
   label: string;
   onPress: () => void;
 };
 
 /** the sidebar's new: a menu of things to create, or one action */
 export type ShellCreate = {
-  /** the row's text and name: "New…". */
+  /** the row's text and name: "New". */
   label: string;
 } & (
   | {
@@ -323,7 +326,7 @@ export function AppShell({
       </a>
       <aside
         id={sidebar_id}
-        className={`sticky inset-bs-0 z-sticky row-span-full flex block-dvh min-inline-0 flex-col border-e border-hairline bg-card max-md:hidden ${rail_class}`}
+        className={`sticky inset-bs-0 z-sticky row-span-full flex block-dvh min-inline-0 flex-col bg-card scroll-edge-box forced-colors:border-e forced-colors:border-[CanvasText] max-md:hidden ${rail_class}`}
       >
         <SidebarBody
           brand={brand}
@@ -350,7 +353,7 @@ export function AppShell({
           and #id links clear of it */}
       <header
         data-shell-bar=""
-        className="sticky inset-bs-0 z-sticky flex block-(--ds-bar-h) min-inline-0 items-center-safe gap-2 border-be border-hairline bg-background px-3 text-gray-12 md:hidden"
+        className="sticky inset-bs-0 z-sticky flex block-(--ds-bar-h) min-inline-0 items-center-safe gap-2 border-be border-hairline bg-background px-3 text-gray-12 scroll-edge-bar md:hidden"
       >
         <Button
           variant="ghost"
@@ -513,13 +516,13 @@ function SidebarBody({
       />
       {/* the rail's 32px avatar is wider than the 8px insets leave: the rail
           drops them, so it centres on the glyphs' line */}
-      <div className="shrink-0 border-bs border-hairline px-2 py-3 pbe-[calc(--spacing(3)+env(safe-area-inset-bottom,0px))] in-data-collapsed:px-0">
+      <div className="shrink-0 border-bs border-hairline scroll-edge-foot px-2 py-3 pbe-[calc(--spacing(3)+env(safe-area-inset-bottom,0px))] in-data-collapsed:px-0">
         <Menu
           placement="top-start"
           trigger={
             <button
               type="button"
-              className="flex inline-full cursor-pointer items-center-safe gap-3 rounded px-1 py-2 text-start transition-colors duration-fast hover:bg-gray-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-expanded:bg-gray-5 forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:-outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] in-data-collapsed:p-1 in-data-collapsed:ps-[calc(var(--spacing)*2.875)]"
+              className="flex inline-full cursor-pointer items-center-safe gap-3 rounded px-1 py-2 text-start transition-colors duration-fast hover:bg-gray-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-expanded:bg-gray-5 forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:-outline-offset-2 forced-colors:aria-expanded:outline-[Highlight] in-data-collapsed:p-1 in-data-collapsed:ps-3"
             >
               <Avatar name={account.name} src={account.src} decorative />
               <span className="grid min-inline-0 flex-1 in-data-collapsed:sr-only">

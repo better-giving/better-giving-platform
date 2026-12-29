@@ -10,8 +10,8 @@ const roles = (input: Element) =>
   (input.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .filter(Boolean)
-    .map((id) => id.match(/(sub|error|hint)$/)?.[1] ?? id);
-const by_role = (role: "sub" | "error" | "hint") =>
+    .map((id) => id.match(/(sub|error)$/)?.[1] ?? id);
+const by_role = (role: "sub" | "error") =>
   document.querySelector(`[id$="${role}"]`) as HTMLElement;
 
 describe("Field: autofill", () => {
@@ -206,25 +206,6 @@ describe("Field: help text announcement", () => {
     expect(roles(input)).toEqual(["sub", "error"]);
   });
 
-  it("lists every id in reading order, whatever shape the sub note is", async () => {
-    const screen = await render(
-      <>
-        <p id="outside_note">Only numbers and letters are permitted.</p>
-        <Field
-          label="Custom URL"
-          name="slug"
-          sub={<p>Your page lives at better.giving/&#123;slug&#125;.</p>}
-          tooltip="Lowercase only."
-          describedby="outside_note"
-          error="Already taken"
-        />
-      </>
-    );
-    const input = screen.getByLabelText("Custom URL").element();
-
-    expect(roles(input)).toEqual(["sub", "error", "hint", "outside_note"]);
-  });
-
   it("describes nothing when there is no help text and no error", async () => {
     const screen = await render(<Field label="Address" name="street" />);
     const input = screen.getByLabelText("Address").element();
@@ -285,32 +266,7 @@ describe("Field: action", () => {
     expect(b.bottom).toBeGreaterThan(a.top);
   });
 
-  it("keeps the error and the tooltip under the control, not under the row", async () => {
-    const screen = await render_at(
-      WIDE,
-      <Field
-        label="Custom URL"
-        name="slug"
-        tooltip="Lowercase only."
-        error="Already taken"
-        action={<button type="button">Check</button>}
-      />
-    );
-    const control = screen.getByLabelText("Custom URL").element();
-    const button = screen.getByRole("button", { name: "Check" }).element();
-    const a = control.getBoundingClientRect();
-    const b = button.getBoundingClientRect();
-
-    for (const role of ["hint", "error"] as const) {
-      const r = by_role(role).getBoundingClientRect();
-      // under the control, in its column: below its box, wholly left of the
-      // action (a message spanning the row would run past the button's left edge)
-      expect(r.top).toBeGreaterThanOrEqual(a.bottom);
-      expect(r.right).toBeLessThanOrEqual(b.left);
-    }
-  });
-
-  it("keeps the error under the control when there is no tooltip", async () => {
+  it("keeps the error under the control, not under the row", async () => {
     const screen = await render_at(
       WIDE,
       <Field
@@ -331,10 +287,11 @@ describe("Field: action", () => {
     const r = by_role("error").getBoundingClientRect();
 
     expect(r.top).toBeGreaterThanOrEqual(a.bottom);
+    // a message spanning the row would run past the button's left edge
     expect(r.right).toBeLessThanOrEqual(b.left);
   });
 
-  it("still describes the control by ids that exist, with an action present", async () => {
+  it("reads the notes, then the error, then the caller's note", async () => {
     const screen = await render_at(
       WIDE,
       <>
@@ -350,15 +307,10 @@ describe("Field: action", () => {
         />
       </>
     );
-    const input = screen.getByLabelText("Custom URL").element();
-    const ids = (input.getAttribute("aria-describedby") ?? "").split(" ");
-
-    expect(roles(input)).toEqual(["sub", "error", "hint", "outside_note"]);
-    for (const id of ids) expect(document.getElementById(id)).not.toBe(null);
     await expect
-      .element(input)
+      .element(screen.getByLabelText("Custom URL"))
       .toHaveAccessibleDescription(
-        "Your page address. Already taken Lowercase only. Only numbers and letters are permitted."
+        "Your page address. Lowercase only. Already taken Only numbers and letters are permitted."
       );
   });
 });

@@ -42,14 +42,11 @@ function k(file: string, family: string, value: string) {
  *  that stops being spelled is dead weight, so each sweep fails on an unused
  *  one. */
 export const REGISTRY_SPELLINGS = {
-  // the ladder has no 1.375 / 2.75 / 2.875 rung and the shell uses calc()
+  // the ladder has no 2.75 / 4.5 rung and the shell uses calc()
   spacing: [
-    k("app-shell.tsx", "pe", "4.25"),
+    k("app-shell.tsx", "pe", "4.5"),
     k("app-shell.tsx", "px", "2.75"),
-    k("app-shell.tsx", "px", "[calc(var(--spacing)*1.375)]"),
     k("app-shell.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
-    k("app-shell.tsx", "ms", "[calc(var(--spacing)*1.375)]"),
-    k("app-shell.tsx", "ps", "[calc(var(--spacing)*2.875)]"),
     k("avatar.tsx", "me", "[calc(var(--avatar-overlap)+var(--avatar-ring-w))]"),
     k("nav-list.tsx", "my", "[calc(0.5lh-var(--spacing)*2)]"),
     // the search input's icon inset: 10px icon inset + 20px icon + 8px gap, 38px

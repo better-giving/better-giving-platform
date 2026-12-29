@@ -1,6 +1,6 @@
 # radio
 
-Registry item `radio` (file: `components/radio.tsx`). Needs the `tokens` item (2.1.0 or later, for the `radio` utility) and `react`.
+Registry item `radio` (file: `components/radio.tsx`). Needs the `tokens` item (2.14.0 or later, for the `radio` utility and the error line) and `react`.
 
 ## API
 
@@ -16,7 +16,7 @@ Registry item `radio` (file: `components/radio.tsx`). Needs the `tokens` item (2
 
 - `RadioGroup`: a `<fieldset>` with its `<legend>`.
   - `legend` (required): the question the group asks. `name` (required): the name every radio inside submits under.
-  - `error`: the predicate under the group, lowercase with no full stop (`"required"`).
+  - `error`: the predicate, lowercase with no full stop (`"required"`). It sits under the radios. Cleared as a radio is picked, it leaves its height until the form is sent, so the send button does not jump under the pointer. Outside a form it keeps the height while the group is on the page.
   - `classes`: appended last, on the fieldset. Every other prop is the fieldset's; ids you pass in `aria-describedby` are kept, and an error's id follows them.
 - `Radio`: a native radio in its own `<label>`.
   - `children` (required): the words beside the circle, which are its accessible name.
@@ -27,7 +27,7 @@ Registry item `radio` (file: `components/radio.tsx`). Needs the `tokens` item (2
 - Unchecked: a 16px circle, `--surface` fill, `--input` edge; hover darkens the edge to `--input-hover`.
 - Checked: a 10px `--primary` dot.
 - Disabled: `--gray-3` fill and a `--hairline` edge, as the checkbox; a checked dot mutes to gray-11, and so does the text.
-- Error: every radio in the group takes the `--destructive` edge, which hover leaves alone, and the predicate shows once under the group.
+- Error: no single radio is wrong, so each keeps its edge and the words are red instead. The predicate shows once, 4px under the last radio, in `--destructive-subtle-fg` at 14px.
 - Focus-visible: a 2px `--ring` outline with no offset, for keyboard focus only.
 
 ## Accessibility

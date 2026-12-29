@@ -1,6 +1,6 @@
 import { Field } from "@ark-ui/react/field";
 import { Fieldset } from "@ark-ui/react/fieldset";
-import type { Ref } from "react";
+import { type Ref, useId } from "react";
 
 interface Props {
   classes?: string;
@@ -14,15 +14,20 @@ export function DonateFrequencies({
   ref,
   ...p
 }: Props & { ref?: Ref<HTMLInputElement> }) {
+  const err_id = useId();
   return (
     <Fieldset.Root className={classes}>
       <Fieldset.Legend className="label mb-1">
         Donation frequency
       </Fieldset.Legend>
-      <input ref={ref} className="sr-only" />
-      <p className="text-destructive-subtle-fg text-xs mb-2 empty:hidden">
-        {p.error}
-      </p>
+      {/** focus this element on error */}
+      <input
+        ref={ref}
+        className="sr-only"
+        aria-label="Which frequencies to offer"
+        aria-invalid={!!p.error}
+        aria-describedby={p.error ? err_id : undefined}
+      />
       {/* the box is a container (hairline); each row is a whole label, so the
           row is the control: it rests on the field fill and hovers at step 4.
           the checkbox carries checked; an unchecked row's label drops to the
@@ -55,6 +60,12 @@ export function DonateFrequencies({
           </Field.Root>
         ))}
       </div>
+      <p
+        id={err_id}
+        className="field-err text-destructive-subtle-fg mt-1 empty:hidden"
+      >
+        {p.error}
+      </p>
     </Fieldset.Root>
   );
 }

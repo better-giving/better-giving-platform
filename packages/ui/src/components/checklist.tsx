@@ -149,19 +149,19 @@ export function restored(
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
  *  source text. a neutral (gray), warning or success tone, with the notice
- *  card's fill, edge and ink. */
+ *  card's fill and ink. */
 const tones: Record<Tone, { icon: LucideIcon; vars: string }> = {
   neutral: {
     icon: Info,
-    vars: "[--tone-fill:var(--gray-3)] [--tone-edge:var(--gray-6)] [--tone-ink:var(--gray-11)]",
+    vars: "[--tone-fill:var(--gray-3)] [--tone-ink:var(--gray-11)]",
   },
   warning: {
     icon: TriangleAlert,
-    vars: "[--tone-fill:var(--warning-subtle)] [--tone-edge:var(--warning-6)] [--tone-ink:var(--warning-11)]",
+    vars: "[--tone-fill:var(--warning-subtle)] [--tone-ink:var(--warning-11)]",
   },
   success: {
     icon: CircleCheck,
-    vars: "[--tone-fill:var(--success-subtle)] [--tone-edge:var(--success-6)] [--tone-ink:var(--success-11)]",
+    vars: "[--tone-fill:var(--success-subtle)] [--tone-ink:var(--success-11)]",
   },
 };
 
@@ -326,23 +326,25 @@ export function ChecklistView({
             />
           </div>
         </CardBody>
-        {/* its text is the tier's alone, so a tick within a tier says nothing */}
+        {/* its text is the tier's alone, so a tick within a tier says nothing.
+            forced colors drop its fill, so a line marks where it starts there */}
         <div
           role="status"
           aria-live="polite"
           data-tone={tone}
-          className={`flex items-start gap-3 border-bs border-(--tone-edge) bg-(--tone-fill) px-4 py-4 sm:px-6 ${vars}`}
+          className={`flex items-start bg-(--tone-fill) px-4 py-4 sm:px-6 forced-colors:border-bs forced-colors:border-[CanvasText] ${vars}`}
         >
-          {/* one headline line tall, so the glyph centers on its first line */}
-          <span className="flex block-6 shrink-0 items-center-safe text-(--tone-ink)">
+          {/* one headline line tall, so the glyph centers on its first line. it
+              takes no width: the lines under that one start at its edge */}
+          <span className="-me-5 flex block-6 inline-5 shrink-0 items-center-safe text-(--tone-ink)">
             <Icon size={20} aria-hidden="true" />
           </span>
           <div>
-            <p className="font-display text-base font-bold">
+            <p className="indent-8 font-display text-base font-bold *:indent-0">
               {words.verdict[tier].headline}
             </p>
             {words.verdict[tier].sub && (
-              <p className="text-sm">{words.verdict[tier].sub}</p>
+              <p className="text-sm text-gray-11">{words.verdict[tier].sub}</p>
             )}
           </div>
         </div>
@@ -356,11 +358,11 @@ export function ChecklistView({
           className="flex flex-wrap items-center-safe gap-3 print:hidden"
         >
           <p className="text-sm font-semibold">{words.confirm(done)}</p>
-          <Button variant="destructive-outline" onClick={on_reset}>
-            {words.clear_all}
-          </Button>
           <Button variant="secondary" ref={keep_ref} onClick={on_keep}>
             {words.keep}
+          </Button>
+          <Button variant="destructive" onClick={on_reset}>
+            {words.clear_all}
           </Button>
         </div>
       ) : (
@@ -393,7 +395,9 @@ export function ChecklistView({
             aria-labelledby={title_id}
             classes={link_ids ? linked : ""}
           >
-            <CardHeader classes="text-lg">
+            {/* the items bring the room under the head: the list's 8px and the
+                first item's 12 */}
+            <CardHeader classes="text-lg pbe-0!">
               <h2 id={title_id}>{section.title}</h2>
               {section.sub && (
                 <p className="mbs-1 max-inline-160 text-sm text-gray-11">
@@ -401,25 +405,30 @@ export function ChecklistView({
                 </p>
               )}
             </CardHeader>
-            <ul className="px-4 py-1 sm:px-6">
+            <ul className="px-4 py-2 sm:px-6">
               {section.items.map((item) => {
                 const box_id = `${uid}-${item.id}`;
                 return (
                   <li
                     key={item.id}
                     id={link_ids ? item.id : undefined}
-                    className={`grid grid-cols-[auto_1fr] gap-3 border-bs border-hairline py-2.5 break-inside-avoid first:border-bs-0 ${link_ids ? linked : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)] break-inside-avoid ${link_ids ? linked : ""}`}
                   >
                     <input
                       type="checkbox"
                       id={box_id}
-                      className="checkbox mbs-0.5"
+                      className="checkbox [grid-area:1/1] mbs-3.5"
                       checked={checked.has(item.id)}
                       onChange={() => on_toggle(item.id)}
                     />
-                    {/* the badge first, so it heads the first line when the
-                        text wraps and is heard before the question */}
-                    <label htmlFor={box_id} className="cursor-pointer text-sm">
+                    {/* the label is the whole item, the box over its start, so
+                        a press anywhere ticks it and two items touch. the badge
+                        first, so it heads the first line when the text wraps
+                        and is heard before the question */}
+                    <label
+                      htmlFor={box_id}
+                      className="cursor-pointer py-3 ps-7 text-sm [grid-area:1/1]"
+                    >
                       {item.flag && (
                         <>
                           <Badge variant="warning" classes="me-2">

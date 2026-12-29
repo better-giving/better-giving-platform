@@ -265,7 +265,11 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
           </button>
         )}
         {errors.people?.message && (
-          <p id={people_error_id} role="alert" className="field-err mt-1">
+          <p
+            id={people_error_id}
+            role="alert"
+            className="field-err text-destructive-subtle-fg mt-1"
+          >
             {errors.people.message}
           </p>
         )}

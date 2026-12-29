@@ -23,6 +23,7 @@ interface Props {
   label: string;
   required?: boolean;
   value: INpoOpt | undefined;
+  error?: string;
   on_change: (opt: INpoOpt) => void;
 }
 
@@ -37,6 +38,7 @@ export function NpoSelector(p: Props) {
       item_text={(o) => o.name}
       adornment={(open) => <DrawerIcon is_open={open} className="icon-xl" />}
       value={p.value}
+      error={p.error}
       // the control offers no clear trigger, so undefined never arrives
       on_change={(o) => o && p.on_change(o)}
     />

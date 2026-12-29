@@ -9,10 +9,11 @@ import { Menu } from "./menu";
 export type { Crumb };
 
 /** full literal class strings, never composed: tailwind v4 is a jit over
- *  source text. 4rem tall on the page fill with a hairline under it, 40px in,
- *  12px under 768px, where a button in the bar takes 16px of padding. */
+ *  source text. 4rem tall on the page fill, a hairline under it while the page
+ *  is scrolled, 40px in, 12px under 768px, where a button in the bar takes 16px
+ *  of padding. */
 const bar_class = [
-  "relative flex block-16 min-inline-0 items-center-safe gap-3 border-be border-hairline bg-background px-10 text-gray-12",
+  "relative flex block-16 min-inline-0 items-center-safe gap-3 border-be border-hairline bg-background px-10 text-gray-12 scroll-edge-bar",
   "max-md:gap-2 max-md:px-3 max-md:[&_.btn:not(.btn-icon)]:px-4",
 ].join(" ");
 const title_class =
