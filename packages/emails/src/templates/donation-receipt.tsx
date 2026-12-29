@@ -51,7 +51,10 @@ export interface IData extends Omit<IDonation, "program_name"> {
   is_part_of_sale?: boolean;
   /** is a gift from the donor's IRA, whose receipt makes no deduction claim */
   is_ira_qcd?: boolean;
-  /** the day the shares or the IRA gift reached us, in place of `date` */
+  /** is a check the donor pledged, then mailed to us */
+  is_check?: boolean;
+  /** the day the shares, the IRA gift or the check reached us, in place of
+   * `date` */
   received_on?: string;
   from: IDonor;
   /** tax receipt ID - if provided, shows as tax receipt */
@@ -155,6 +158,7 @@ function Message({ children }: { children: string }) {
 const item = (d: IData) => {
   if (d.stock) return d.is_part_of_sale ? `Part of ${d.stock}` : d.stock;
   if (d.is_ira_qcd) return "Donation from your IRA";
+  if (d.is_check) return "Donation by check";
   if (d.bank_transfer) return `Donation by ${d.bank_transfer}`;
   return "Online donation";
 };
@@ -185,7 +189,13 @@ function Jsx(d: IData) {
   }
   about.push(
     d.received_on
-      ? { label: "Received on", value: d.received_on }
+      ? {
+          label: "Received on",
+          value: d.received_on,
+          note: d.is_check
+            ? "If you mailed your check before this date, the IRS generally treats it as given on the day you mailed it. Keep your own record of the mailing date."
+            : undefined,
+        }
       : { label: "Transaction date", value: d.date }
   );
   return (

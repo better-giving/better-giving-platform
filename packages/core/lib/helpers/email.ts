@@ -4,7 +4,7 @@ import {
   type IAmount,
   type IDonor,
 } from "emails";
-import { bank_transfer_name } from "../donations/helpers";
+import { bank_transfer_name, is_pledged_check } from "../donations/helpers";
 import type { IDonation } from "../donations/interfaces";
 import { stock_text } from "../donations/stock";
 import { to_pretty_utc, to_utc_day } from "./date";
@@ -85,6 +85,7 @@ type TReceiptDon = Pick<
   | "currency"
   | "program"
   | "via"
+  | "source"
   | "stock"
 >;
 
@@ -110,6 +111,7 @@ const to_remainder = (
 /** the fields a gift's receipt and its tip's both carry */
 const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => {
   const is_ira_qcd = d.via === "ira_qcd";
+  const is_check = is_pledged_check(d);
   return {
     id: d.id,
     date: to_pretty_utc(d.created_at),
@@ -117,8 +119,10 @@ const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => {
     is_securities: d.via === "stocks" && !d.stock,
     is_part_of_sale: d.via === "stocks" && d.amount.tip > 0,
     is_ira_qcd,
+    is_check,
     // staff record these with the day they arrived, not the time
-    received_on: d.stock || is_ira_qcd ? to_utc_day(d.created_at) : undefined,
+    received_on:
+      d.stock || is_ira_qcd || is_check ? to_utc_day(d.created_at) : undefined,
     bank_transfer: bank_transfer_name(d.via),
     tax_receipt_id: ctx.tax_receipt_id,
     from: ctx.from,

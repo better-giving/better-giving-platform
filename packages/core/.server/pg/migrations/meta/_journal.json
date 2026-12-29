@@ -883,6 +883,13 @@
       "when": 1798351034892,
       "tag": "0125_donation_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798488273826,
+      "tag": "0126_partner_check_pledges",
+      "breakpoints": true
     }
   ]
 }

@@ -262,7 +262,7 @@ const send = async (
       ...(deposit && {
         deposit: { ...deposit, network_name: chains[deposit.network].name },
       }),
-      ...(pledge && { transfer: transfer_of(pledge) }),
+      ...(pledge && { transfer: await transfer_of(db, npo_id, pledge) }),
     },
     200,
     { "cache-control": "no-store" }

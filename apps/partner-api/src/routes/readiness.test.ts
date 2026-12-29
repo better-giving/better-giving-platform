@@ -187,6 +187,7 @@ describe("GET /api/partner/v1/readiness", () => {
         crypto: { state: "unrequested", offered: false },
         stock: { state: "unrequested", offered: false },
         ira_qcd: { state: "unrequested", offered: false },
+        check: { state: "active", offered: true },
       },
       intervals: {
         card: ["monthly"],
@@ -199,6 +200,7 @@ describe("GET /api/partner/v1/readiness", () => {
         crypto: [],
         stock: [],
         ira_qcd: [],
+        check: [],
       },
       fee_rules: {
         card: { percent: 0.022, fixed_minor: 30, round_up_minor: 1 },
@@ -216,6 +218,7 @@ describe("GET /api/partner/v1/readiness", () => {
         crypto: { percent: 0.01, fixed_minor: 0 },
         stock: { percent: 0, fixed_minor: 0 },
         ira_qcd: { percent: 0, fixed_minor: 0 },
+        check: { percent: 0, fixed_minor: 0 },
       },
       contribution: { options: [0.1, 0.15, 0.2], starts_at: null },
       wallet_hosts: [],

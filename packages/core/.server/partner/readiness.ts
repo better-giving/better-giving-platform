@@ -50,6 +50,7 @@ export const RAILS = [
   "crypto",
   "stock",
   "ira_qcd",
+  "check",
 ] as const;
 export type Rail = (typeof RAILS)[number];
 
@@ -80,8 +81,9 @@ interface ICurrencyLimits {
 }
 
 interface IRail {
-  /** the checkout method whose tab offers it */
-  method: DonateMethodId;
+  /** the checkout method whose tab offers it. absent where a nonprofit has no
+   * setting to turn it off */
+  method?: DonateMethodId;
   /** the platform credential checkout needs for it */
   configured: () => boolean;
   fee: IFeeTerms;
@@ -107,7 +109,8 @@ interface IRail {
   /** a nonprofit's connected stripe account, when it has one, can hold the
    * rail back (`connect_status`); paypal, daf and crypto have no such account */
   connected_account?: true;
-  /** the donor sends it through their broker or custodian: nothing is charged */
+  /** the donor sends it, by mail or through their broker or custodian: nothing
+   * is charged */
   pledge?: true;
 }
 
@@ -199,6 +202,9 @@ const RAIL: Record<Rail, IRail> = {
   },
   stock: { ...pledged, method: "stocks" },
   ira_qcd: { ...pledged, method: "ira_qcd" },
+  // anyone can mail us a check for any nonprofit, whatever methods it has on:
+  // its donate page says how (apps/platform/src/routes/donate.$id/faq.tsx)
+  check: pledged,
 };
 
 const INTERVAL: Partial<Record<TFrequency, Interval>> = {
@@ -341,7 +347,7 @@ function body_of(
     .filter((x) => x !== undefined);
 
   const state = (r: IRail): RailState => {
-    if (!methods.includes(r.method)) return "unrequested";
+    if (r.method && !methods.includes(r.method)) return "unrequested";
     if (!npo.active || !r.configured()) return "inactive";
     return r.connected_account ? account_state(npo) : "active";
   };

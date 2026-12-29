@@ -33,8 +33,13 @@ describe("donation receipt mail", () => {
   const text_of = (d: dr.IData) =>
     render(dr.template(d).node, { plainText: true });
 
-  /** a $250 gift to one nonprofit */
-  const don_by = (via: string, stock?: IStock, tip = 0) => ({
+  /** a $250 gift to one nonprofit, from better.giving unless `source` is given */
+  const don_by = (
+    via: string,
+    stock?: IStock,
+    tip = 0,
+    source = "bg-marketplace"
+  ) => ({
     id: "don-9",
     to_id: "20",
     to_name: "Freegan Food Foundation",
@@ -44,6 +49,7 @@ describe("donation receipt mail", () => {
     upusd: 1,
     currency: "USD",
     via,
+    source,
     stock,
   });
 
@@ -55,10 +61,15 @@ describe("donation receipt mail", () => {
   };
 
   /** the receipt `build_receipts` mails for the gift, as plain text */
-  const receipt_text = (via: string, stock?: IStock, tip?: number) =>
+  const receipt_text = (
+    via: string,
+    stock?: IStock,
+    tip?: number,
+    source?: string
+  ) =>
     text_of(
       to_receipt(
-        don_by(via, stock, tip),
+        don_by(via, stock, tip, source),
         [20],
         [{ id: 20, name: "Freegan Food Foundation" }],
         ctx
@@ -157,6 +168,15 @@ describe("donation receipt mail", () => {
       "No goods or services were provided to you in exchange for your gift."
     );
     expect(text).not.toContain("the full amount you paid");
+  });
+
+  test("a pledged check's receipt names it, gives the day it came, says the mailing day can count, and keeps the full-amount deduction line", async () => {
+    const text = await receipt_text("cheque", undefined, 0, "partner-api");
+
+    expect(text).toContain("Item: Donation by check");
+    expect(text).toContain("Received on: Oct 3, 2026");
+    expect(text).toContain("treats it as given on the day you mailed it");
+    expect(text).toContain("the full amount you paid qualifies");
   });
 
   test.each(["stripe:card", "cheque", "ach", "wire"])(

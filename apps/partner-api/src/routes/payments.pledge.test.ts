@@ -62,6 +62,7 @@ const { partner_gift_url } = await import("$/pg/queries/partner-payment");
 const { readiness } = await import("$/partner/readiness");
 const { mint_key } = await import("$/partner/keys");
 const { action } = await import("./payments");
+const { loader: payment_loader } = await import("./payments.$id");
 const { action: told_action } = await import("./payments.$id.told");
 
 type Db = Parameters<typeof mint_key>[0];
@@ -144,7 +145,15 @@ const ira_body = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-const BODY = { stock: stock_body, ira_qcd: ira_body };
+const check_body = (patch: Record<string, unknown> = {}) => ({
+  ...common,
+  gift_id: "gift-c1",
+  method: "check",
+  amount: { ...NOTHING, gift: 25_000, contribution: 2_500 },
+  ...patch,
+});
+
+const BODY = { stock: stock_body, ira_qcd: ira_body, check: check_body };
 
 const send = (
   handler: (args: never) => unknown,
@@ -254,6 +263,41 @@ describe("POST /payments, a pledge", () => {
     });
   });
 
+  test("a check answers its payee, address and memo, for the gift and the contribution together", async () => {
+    const { npo, key } = await seed();
+    const sponsor = await sponsor_of(npo.id);
+
+    const res = await post(key, check_body({ reference: "RIVER-7Q2D" }));
+
+    expect(res.status).toBe(200);
+    const { id, transfer } = await res.json();
+    expect(transfer).toEqual({
+      reference: "RIVER-7Q2D",
+      contact_email: emails.hi,
+      ein: sponsor.ein,
+      amount_minor: 27_500,
+      payee_name: sponsor.legal_name,
+      mailing_address: sponsor.address,
+      memo: "RIVER-7Q2D, River School",
+    });
+    const [don] = await db().select().from(donations);
+    expect(don).toMatchObject({
+      id,
+      status: "intent",
+      via: "cheque",
+      amount_base: 250,
+      amount_tip: 25,
+    });
+  });
+
+  test("a check sent with no reference has the nonprofit's name in its memo once", async () => {
+    const { key } = await seed();
+
+    const res = await post(key, check_body());
+
+    expect((await res.json()).transfer.memo).toBe("River School");
+  });
+
   test.each([
     ["one character", "Société Générale & Núñez".normalize("NFC")],
     ["a letter and its mark", "Société Générale & Núñez".normalize("NFD")],
@@ -302,6 +346,7 @@ describe("POST /payments, a pledge", () => {
       { stock: { ...STOCK, contribution_shares: "1" } },
     ],
     ["ira_qcd", "custodian", { custodian: "Another Custodian" }],
+    ["check", "amount", { amount: { ...NOTHING, gift: 27_500 } }],
   ] as const)(
     "a repeated %s gift id answers the first pledge, and one with another %s is a conflict",
     async (method, _, changed) => {
@@ -349,6 +394,7 @@ describe("POST /payments, a pledge", () => {
       "stock.contribution_shares",
     ],
     ["an ira gift of nothing", ira_body({ amount: NOTHING }), "amount.gift"],
+    ["a check of nothing", check_body({ amount: NOTHING }), "amount.gift"],
     [
       "a covered fee",
       ira_body({ amount: { ...NOTHING, gift: 5000, gift_fee_cover: 100 } }),
@@ -425,8 +471,34 @@ describe("POST /payments, a pledge's gift_url", () => {
   );
 });
 
+describe("GET /payments/{id}, a pledge", () => {
+  test("a check that hasn't arrived reads pending at what was pledged, mailed or not", async () => {
+    const { key } = await seed();
+    const { id } = await (await post(key, check_body())).json();
+    await tell(key, id);
+
+    const res = await (payment_loader({
+      request: new Request(`https://app.test/api/partner/v1/payments/${id}`, {
+        headers: { authorization: `Bearer ${key}` },
+      }),
+      params: { id },
+      context: {},
+    } as never) as Promise<Response>);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id,
+      status: "pending",
+      method: "check",
+      amount: { ...NOTHING, gift: 25_000, contribution: 2_500 },
+    });
+    // the mail to staff, and no receipt
+    expect(enqueue.mock.calls.flat().map((m) => m.id)).toEqual(["pledge-told"]);
+  });
+});
+
 describe("POST /payments/{id}/told", () => {
-  test.each(["stock", "ira_qcd"] as const)(
+  test.each(["stock", "ira_qcd", "check"] as const)(
     "staff are told of a %s gift once, however often the donor says it was sent",
     async (method) => {
       const { key } = await seed();

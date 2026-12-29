@@ -13,14 +13,16 @@ export const METHODS = [
   "crypto",
   "stock",
   "ira_qcd",
+  "check",
 ] as const;
 export type Method = (typeof METHODS)[number];
 
-/** the methods a donor sends through their own broker or IRA custodian: no
- * processor charges them, and staff record what arrives */
+/** the methods a donor sends themselves, by mail or through their own broker or
+ * IRA custodian: no processor charges them, and staff record what arrives */
 export const PLEDGE_METHODS = [
   "stock",
   "ira_qcd",
+  "check",
 ] as const satisfies readonly Method[];
 export type PledgeMethod = (typeof PLEDGE_METHODS)[number];
 

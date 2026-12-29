@@ -178,8 +178,8 @@ const watched = (before: () => Promise<unknown> = async () => {}) => {
 };
 
 // which checkout method's tab offers each rail, written out apart from
-// readiness.ts so a wrong mapping there fails here
-const RAIL_METHOD: Record<Rail, DonateMethodId> = {
+// readiness.ts so a wrong mapping there fails here. a check has no tab
+const RAIL_METHOD: Record<Exclude<Rail, "check">, DonateMethodId> = {
   card: "stripe",
   apple_pay: "stripe",
   google_pay: "stripe",
@@ -191,7 +191,7 @@ const RAIL_METHOD: Record<Rail, DonateMethodId> = {
   stock: "stocks",
   ira_qcd: "ira_qcd",
 };
-const RAIL_NAMES = Object.keys(RAIL_METHOD) as Rail[];
+const RAIL_NAMES = Object.keys(RAIL_METHOD) as (keyof typeof RAIL_METHOD)[];
 
 /** what checkout's frequency selector offers, in the contract's words */
 const recurring_of = (freqs: TFrequency[] | null): string[] =>
@@ -252,6 +252,7 @@ describe("readiness", () => {
       crypto: [],
       stock: [],
       ira_qcd: [],
+      check: [],
     });
     expect(r.coins).toEqual(
       accepted_coins().map((c) => ({ ...c, memo_required: false }))
@@ -291,6 +292,7 @@ describe("readiness", () => {
       crypto: { percent: fee_terms.crypto.rate, fixed_minor: 0 },
       stock: { percent: 0, fixed_minor: 0 },
       ira_qcd: { percent: 0, fixed_minor: 0 },
+      check: { percent: 0, fixed_minor: 0 },
     });
     expect(r.charges_enabled).toBe(true);
   });
@@ -342,6 +344,7 @@ describe("readiness", () => {
       crypto: [],
       stock: [],
       ira_qcd: [],
+      check: [],
     });
   });
 
@@ -408,6 +411,14 @@ describe("readiness", () => {
     expect(r.rails.card).toEqual({ state: "unrequested", offered: false });
     expect(r.charges_enabled).toBe(false);
     expect(Object.values(r.intervals).flat()).toEqual([]);
+  });
+
+  test("a check is offered while the nonprofit is active, whatever methods it has on", async () => {
+    const on = await read(await seed_tenant({ donate_methods: ["crypto"] }));
+    const off = await read(await seed_tenant({ active: false }));
+
+    expect(on.rails.check).toEqual({ state: "active", offered: true });
+    expect(off.rails.check).toEqual({ state: "inactive", offered: false });
   });
 
   test("stock and ira gifts alone are offered, and charge no donor online", async () => {
@@ -564,6 +575,7 @@ const OTHER_RAILS = [
   "crypto",
   "stock",
   "ira_qcd",
+  "check",
 ] as const;
 
 describe("rails on the connected stripe account", () => {
@@ -1268,6 +1280,7 @@ describe("the currencies a gift can be made in", () => {
           crypto: {},
           stock: {},
           ira_qcd: {},
+          check: {},
         },
       },
     ]);

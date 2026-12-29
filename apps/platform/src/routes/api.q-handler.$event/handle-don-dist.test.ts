@@ -752,9 +752,9 @@ describe("handle_don_dist redelivery", () => {
 });
 
 describe("handle_don_dist npo notification", () => {
-  const notice_text = async (via: string) => {
+  const notice_text = async (via: string, source = eur_gift.source) => {
     query_webhooks.mockResolvedValue([]);
-    await handle_don_dist(app_db, { ...eur_gift, via });
+    await handle_don_dist(app_db, { ...eur_gift, via, source });
     return render(send_email_or_throw.mock.calls[0]![0].node, {
       plainText: true,
     });
@@ -772,10 +772,14 @@ describe("handle_don_dist npo notification", () => {
     }
   );
 
-  test.each(["stocks", "ira_qcd"])(
-    "a %s gift's notice calls its date the day it was recorded",
-    async (via) => {
-      expect(await notice_text(via)).toContain(
+  test.each([
+    ["stocks", undefined],
+    ["ira_qcd", undefined],
+    ["cheque", "partner-api"],
+  ])(
+    "a pledged %s gift's notice calls its date the day it was recorded",
+    async (via, source) => {
+      expect(await notice_text(via, source)).toContain(
         "Date recorded: 2026-09-21 10:00:00 UTC"
       );
     }

@@ -109,8 +109,8 @@ const schema = v.object({
    * cheque that names nothing is still money that has to be recorded.
    */
   for_donation_id: v.optional(v.string(), ""),
-  /** the donation of the stock or IRA pledge this money settles. the pledge
-   * names its nonprofit and donor, and the donor gets a tax receipt */
+  /** the donation of the stock, IRA or cheque pledge this money settles. the
+   * pledge names its nonprofit and donor, and the donor gets a tax receipt */
   pledge_id: v.optional(v.string(), ""),
   /**
    * minted by the client when the preview opens, so a confirm whose response
@@ -398,13 +398,15 @@ async function pledged(
   const don = await donation_get(id);
   if (!don) return not_found_msg(id);
   const row = await pledge_get(db, don.id);
-  if (!row) return `Donation ${id} is not a stock or IRA pledge.`;
+  if (!row) return `Donation ${id} is not a stock, IRA or cheque pledge.`;
   // the form opens on Cheque, which asks for no shares
   const is_stock = row.pledge.method === "stock";
   if (is_stock !== (from === "stocks")) {
-    return is_stock
-      ? `Donation ${id} is a stock pledge, so set the method to Stocks.`
-      : `Donation ${id} is an IRA pledge, so set the method to Cheque.`;
+    if (is_stock) {
+      return `Donation ${id} is a stock pledge, so set the method to Stocks.`;
+    }
+    const kind = row.pledge.method === "check" ? "a cheque" : "an IRA";
+    return `Donation ${id} is ${kind} pledge, so set the method to Cheque.`;
   }
   if (npo_id && Number(don.to_id) !== npo_id) {
     return `Donation ${id} is for ${don.to_name}, not the nonprofit picked here.`;

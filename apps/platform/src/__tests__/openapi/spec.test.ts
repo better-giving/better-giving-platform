@@ -904,6 +904,49 @@ describe("wallet host rows against the published schema", () => {
   });
 });
 
+describe("a pledge's answer against the published schema", () => {
+  test("a check's transfer, its memo included, is what the docs say", async () => {
+    const { key } = await keyed_npo("check-pledge");
+    const { action } = await route_module("partner-api/routes/payments");
+    const res = await action!({
+      request: new Request("https://bg.test/api/partner/v1/payments", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key.key}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          gift_id: "gift-check",
+          method: "check",
+          currency: "USD",
+          amount: {
+            gift: 25_000,
+            gift_fee_cover: 0,
+            contribution: 0,
+            contribution_fee_cover: 0,
+          },
+          contribution_offered: false,
+          deployment_origin: "https://giving.example.org",
+          donor: { email: "dee@example.org", first_name: "D", last_name: "R" },
+          form: { id: "form-1", name: "Give" },
+        }),
+      }),
+      params: {},
+      context: {},
+    });
+    const ok = op_of("create_payment").responses?.["200"] as {
+      content: Record<string, { schema: Json }>;
+    };
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.transfer).toHaveProperty("memo");
+    expect(schema_errors(ok.content["application/json"].schema, body)).toEqual(
+      []
+    );
+  });
+});
+
 describe("assistant connections body against the published schema", () => {
   test("a real body validates, with and without an app and a last use", async () => {
     const { db } = test_db.current!;
@@ -1138,8 +1181,8 @@ describe("fee_rules against the checkout's fee", () => {
     if (rail === "crypto") {
       return min_fee_allowance(usd, fee_terms.crypto.rate) * 100;
     }
-    // a stock or ira gift's checkout has no fee to cover
-    if (rail === "stock" || rail === "ira_qcd") return 0;
+    // a pledge's checkout has no fee to cover
+    if (["stock", "ira_qcd", "check"].includes(rail)) return 0;
     const terms = {
       card: fee_terms.stripe,
       apple_pay: fee_terms.stripe,
@@ -1206,6 +1249,7 @@ describe("fee_rules against the checkout's fee", () => {
       crypto: undefined,
       stock: undefined,
       ira_qcd: undefined,
+      check: undefined,
     });
   });
 
