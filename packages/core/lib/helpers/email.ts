@@ -7,6 +7,7 @@ import {
 import { bank_transfer_name, is_pledged_check } from "../donations/helpers";
 import type { IDonation } from "../donations/interfaces";
 import { stock_text } from "../donations/stock";
+import type { TFrequency } from "../schemas";
 import { to_pretty_utc, to_utc_day } from "./date";
 import { amount_decimals, rd_amount, rd2num } from "./decimal/utils";
 
@@ -87,7 +88,16 @@ type TReceiptDon = Pick<
   | "via"
   | "source"
   | "stock"
+  | "frequency"
 >;
+
+/** each frequency as the receipt words it */
+const REPEATS: Record<TFrequency, donation_receipt.IData["repeats"]> = {
+  "one-time": undefined,
+  weekly: "weekly",
+  monthly: "monthly",
+  annual: "yearly",
+};
 
 /**
  * `whole - part` in the units each figure prints in. printing truncates, so
@@ -190,6 +200,7 @@ export const to_receipt = (
     is_bg,
     is_fund: d.to_type === "fund",
     gift_url: ctx.gift_url,
+    repeats: REPEATS[d.frequency],
     lines,
   };
 };
