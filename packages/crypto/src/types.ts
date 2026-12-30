@@ -27,6 +27,9 @@ export interface IRawToken {
   /** Indicates if the token requires an extra ID (e.g., memo, tag) for transactions */
   extra_id_exists: boolean;
 
+  /** Indicates if the extra ID is optional rather than required */
+  extra_id_optional: boolean;
+
   /** Regular expression pattern for validating the extra ID, if applicable */
   extra_id_regex: string | null;
 
@@ -129,6 +132,10 @@ export interface IToken {
   network: string;
   /** display precision */
   precision: number;
+  /** whether the token supports an extra ID (memo or tag); absent on custom tokens */
+  extra_id_exists?: boolean;
+  /** whether an existing extra ID is optional rather than mandatory */
+  extra_id_optional?: boolean;
 }
 
 export interface ITokensMap {

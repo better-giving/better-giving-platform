@@ -197,6 +197,7 @@ const accepted_coins = () =>
       name: x.name,
       network: x.network,
       network_name: chains[x.network].name,
+      memo_required: x.extra_id_exists === true && x.extra_id_optional !== true,
       logo: is_custom(x.id) ? `${base_url}${x.logo}` : logo_url(x.logo),
     }));
 
@@ -233,9 +234,7 @@ describe("readiness", () => {
       daf: [],
       crypto: [],
     });
-    expect(r.coins).toEqual(
-      accepted_coins().map((c) => ({ ...c, memo_required: false }))
-    );
+    expect(r.coins).toEqual(accepted_coins());
     expect(r.fee_rules).toEqual({
       card: {
         percent: fee_terms.stripe.rate,
@@ -697,44 +696,40 @@ describe("rails on the connected stripe account", () => {
 });
 
 describe("coins' memo flag", () => {
-  // a code can sit on several networks; id and network name the one token
+  // a code can sit on several networks; code and network name the one token
   const coin_of = (
     r: Awaited<ReturnType<typeof read>>,
-    x: { code: string; network: string }
+    code: string,
+    network: string
   ) => {
     const hits = r.coins.filter(
-      (c) => c.coin === x.code && c.network === x.network
+      (c) => c.coin === code && c.network === network
     );
-    expect(hits, `${x.code} on ${x.network}`).toHaveLength(1);
+    expect(hits, `${code} on ${network}`).toHaveLength(1);
     return hits[0];
   };
 
-  test("required, optional and absent memo", async () => {
+  test("required, optional and absent memo coins from the token catalog", async () => {
     const npo_id = await seed_tenant({ donate_methods: ["crypto"] });
-    const [needs, optional, none] = tokens_list.filter((x) => !is_custom(x.id));
-    const flagged = [needs, optional, none];
-    const keep = flagged.map((x) => ({ ...x }));
-    try {
-      Object.assign(needs, { extra_id_exists: true, extra_id_optional: false });
-      Object.assign(optional, {
-        extra_id_exists: true,
-        extra_id_optional: true,
-      });
-      Object.assign(none, { extra_id_exists: false });
 
-      const r = await read(npo_id);
+    const r = await read(npo_id);
 
-      expect(coin_of(r, needs)?.memo_required).toBe(true);
-      expect(coin_of(r, optional)?.memo_required).toBe(false);
-      expect(coin_of(r, none)?.memo_required).toBe(false);
-    } finally {
-      flagged.forEach((x, i) => {
-        for (const k of ["extra_id_exists", "extra_id_optional"]) {
-          delete (x as unknown as Record<string, unknown>)[k];
-        }
-        Object.assign(x, keep[i]);
-      });
-    }
+    // mandatory memo coins
+    expect(coin_of(r, "LUNA", "luna")?.memo_required).toBe(true);
+    expect(coin_of(r, "LUNC", "lunc")?.memo_required).toBe(true);
+    // optional memo coins
+    expect(coin_of(r, "XRP", "xrp")?.memo_required).toBe(false);
+    expect(coin_of(r, "XLM", "xlm")?.memo_required).toBe(false);
+    expect(coin_of(r, "SEI", "sei")?.memo_required).toBe(false);
+    // non-memo and custom coins
+    expect(coin_of(r, "BTC", "btc")?.memo_required).toBe(false);
+    const custom = tokens_list.find(
+      (x) => is_custom(x.id) && is_deposit_chain(x.network)
+    );
+    expect(custom).toBeDefined();
+    expect(coin_of(r, custom!.code, custom!.network)?.memo_required).toBe(
+      false
+    );
   });
 
   test("a token with the flag unset, or only the optional flag, is not required", async () => {

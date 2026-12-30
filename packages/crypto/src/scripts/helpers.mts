@@ -96,6 +96,8 @@ export const to_processed = (t: Filtered): IToken => {
     network: t.network,
     color: (chains as any)[t.network].color,
     cg_id: t.cg_id,
+    extra_id_exists: t.extra_id_exists,
+    extra_id_optional: t.extra_id_optional,
   };
 };
 

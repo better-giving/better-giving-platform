@@ -977,7 +977,7 @@ const PARTNER_READINESS = {
           memo_required: {
             type: "boolean",
             description:
-              "True when a deposit memo is mandatory for the coin; a coin whose memo is optional reads false. Readiness sends this flag only, never a memo value, so a memo that comes with a deposit is the integrator's to show the donor whatever this flag says. The flag currently reads false for every coin, because the coin data it is computed from carries no memo flags: false does not mean a coin takes no memo.",
+              "True when a deposit memo is mandatory for the coin; a coin whose memo is optional reads false. Readiness sends this flag only, never a memo value, so a memo that comes with a deposit is the integrator's to show the donor whatever this flag says.",
           },
           logo: { type: "string", format: "uri" },
         },
