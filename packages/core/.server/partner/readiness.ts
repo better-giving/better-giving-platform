@@ -155,7 +155,7 @@ function fee_rule({ fee, round_up_minor }: IRail): IFeeRule {
 }
 
 /** a deposit memo is mandatory only where the coin has one and it isn't optional */
-export const memo_required_of = (
+const memo_required_of = (
   t: Pick<IToken, "extra_id_exists" | "extra_id_optional">
 ): boolean => t.extra_id_exists === true && t.extra_id_optional !== true;
 

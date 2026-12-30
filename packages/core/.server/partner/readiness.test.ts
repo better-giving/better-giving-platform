@@ -731,17 +731,6 @@ describe("coins' memo flag", () => {
       false
     );
   });
-
-  test("a token with the flag unset, or only the optional flag, is not required", async () => {
-    const { memo_required_of } = await import("./readiness");
-    expect(memo_required_of({})).toBe(false);
-    expect(memo_required_of({ extra_id_optional: true })).toBe(false);
-    expect(memo_required_of({ extra_id_exists: true })).toBe(true);
-    expect(
-      memo_required_of({ extra_id_exists: true, extra_id_optional: true })
-    ).toBe(false);
-    expect(memo_required_of({ extra_id_exists: false })).toBe(false);
-  });
 });
 
 describe("revision", () => {

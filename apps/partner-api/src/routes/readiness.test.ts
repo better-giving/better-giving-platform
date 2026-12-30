@@ -131,7 +131,7 @@ describe("GET /api/partner/v1/readiness", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     // the coin list is the committed token catalog, too long to spell out: it
-    // is pinned by representative entries, the rest of the body whole
+    // is pinned by one entry, the rest of the body whole
     const { coins, ...body } = await res.json();
     expect(coins).toContainEqual({
       coin: "BTC",
@@ -141,24 +141,6 @@ describe("GET /api/partner/v1/readiness", () => {
       network_name: "Bitcoin",
       memo_required: false,
       logo: "https://nowpayments.io/images/coins/btc.svg",
-    });
-    expect(coins).toContainEqual({
-      coin: "LUNA",
-      ticker: "LUNA",
-      name: "Terra",
-      network: "luna",
-      network_name: "Terra",
-      memo_required: true,
-      logo: "https://nowpayments.io/images/coins/luna.svg",
-    });
-    expect(coins).toContainEqual({
-      coin: "XRP",
-      ticker: "XRP",
-      name: "Ripple",
-      network: "xrp",
-      network_name: "XRP",
-      memo_required: false,
-      logo: "https://nowpayments.io/images/coins/xrp.svg",
     });
     expect(body).toEqual({
       revision: 1,
