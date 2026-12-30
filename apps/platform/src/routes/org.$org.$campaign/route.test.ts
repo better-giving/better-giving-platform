@@ -265,6 +265,7 @@ async function return_redirect(url: string, cookie?: string) {
   const redirect = bounced as Response;
   expect(redirect.status).toBe(303);
   expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+  expect(redirect.headers.get("referrer-policy")).toBe("no-referrer");
   const location = redirect.headers.get("location");
   expect(location).toBeTruthy();
 
@@ -878,6 +879,7 @@ describe("public campaign page", () => {
     expect(redirect.status).toBe(301);
     expect(redirect.headers.get("location")).toBe(paid.location);
     expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+    expect(redirect.headers.get("referrer-policy")).toBe("no-referrer");
     expect((await load(paid.url)).thanks_receipt).toBeNull();
   });
 

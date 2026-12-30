@@ -22,7 +22,7 @@ export function StuckMsg({ dest, classes = "" }: IStuckMsg) {
         // `--form-primary` is set on #donation-container, which the prompt is
         // portaled out of: there it falls back to the :root brand color, and
         // inline in the form it picks up the merchant's accent.
-        className="underline text-form-primary"
+        className="wrap-anywhere underline text-form-primary"
         href={dest.url}
         // a merchant's own page may refuse to load in the embed, so theirs
         // opens in a tab of its own. ours is same-origin and stays put.
@@ -30,7 +30,9 @@ export function StuckMsg({ dest, classes = "" }: IStuckMsg) {
           ? { target: "_blank", rel: "noopener" }
           : undefined)}
       >
-        {dest.is_custom ? "Continue" : "View your receipt"}
+        {dest.is_custom
+          ? `Continue to ${new URL(dest.url).host}`
+          : "View your receipt"}
       </a>
     </p>
   );

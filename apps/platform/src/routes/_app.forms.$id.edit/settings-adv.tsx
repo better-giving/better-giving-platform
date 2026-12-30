@@ -41,8 +41,8 @@ export function SettingsAdv({
       <p className="mb-4">
         <InfoIcon className="relative inline bottom-px icon-sm" />{" "}
         <span className="text-sm">
-          Redirects require the script embed. If you use a plain iframe, replace
-          it with the script snippet shown after you save.
+          For automatic redirects, save the URL below. Then replace your plain
+          iframe with the container and add the script as shown.
         </span>
       </p>
       <Field
