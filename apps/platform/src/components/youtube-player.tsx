@@ -106,6 +106,7 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
     <iframe
       ref={frame}
       className={`${style} ${props.classes ?? ""}`}
+      referrerPolicy="strict-origin"
       src={src ?? undefined}
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
       allowFullScreen

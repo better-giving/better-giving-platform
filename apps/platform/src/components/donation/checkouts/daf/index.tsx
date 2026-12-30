@@ -1,6 +1,5 @@
 import { ContentLoader, use_ask_prompt } from "@better-giving/ui";
 import { useEffect, useRef, useState } from "react";
-import { href } from "react-router";
 import { error_prompt, user_error_prompt } from "#/helpers/error-prompt";
 import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
 import { chariot_connect_id } from "@/constants/env";
@@ -18,9 +17,11 @@ import { apply_campaign } from "../../apply-campaign";
 import { donation_amounts, whole_dollar_amounts } from "../../common/amounts";
 import { usd_option } from "../../common/constants";
 import { currency } from "../../common/currency";
+import { post_intent } from "../../common/post-intent";
 import { use_donation_redirect } from "../../common/redirect";
 import {
   donation_return_url,
+  type ICampaignReturn,
   type IDonationDest,
 } from "../../common/return-url";
 import { StuckMsg, stuck_prompt } from "../../common/stuck-prompt";
@@ -234,14 +235,14 @@ export function ChariotCheckout(props: DafDonationDetails) {
         apply_campaign(intent, d.config);
 
         set_sent(true);
-        const res = await fetch(href("/api/donation-intents"), {
-          method: "POST",
-          body: JSON.stringify(intent),
-        });
-        const { id } = await json_ok<{ id: string }>(res);
+        const res = await post_intent(intent);
+        const { id, campaign_return } = await json_ok<
+          { id: string } & ICampaignReturn
+        >(res);
 
         const dest = donation_return_url({
           donation_id: id,
+          campaign_return,
           base_url: d.base_url,
           success_redirect: d.config?.success_redirect,
           amount: grant_amount,

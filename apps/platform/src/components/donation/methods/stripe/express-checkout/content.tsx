@@ -5,7 +5,6 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { useRef } from "react";
-import { href } from "react-router";
 import { GENERIC_ERROR_MESSAGE } from "@/constants/common";
 import type {
   IDonationIntent,
@@ -15,9 +14,11 @@ import type {
 import { report_degraded, report_error } from "@/errors/report";
 import { from_full } from "@/helpers/name";
 import { apply_campaign } from "../../../apply-campaign";
+import { post_intent } from "../../../common/post-intent";
 import { use_donation_redirect } from "../../../common/redirect";
 import {
   donation_return_url,
+  type ICampaignReturn,
   type IDonationDest,
 } from "../../../common/return-url";
 import { use_donation } from "../../../context";
@@ -157,10 +158,7 @@ export function Content({
     // sheet, so no path out of it may be silent — a throw owes the sheet the
     // same answer an error return does.
     try {
-      const res = await fetch(href("/api/donation-intents"), {
-        method: "POST",
-        body: JSON.stringify(intent),
-      });
+      const res = await post_intent(intent);
 
       if (!res.ok) {
         // nothing the donor can fix in the sheet, but it still has to close on
@@ -169,11 +167,16 @@ export function Content({
         return on_error(`Failed to create donation intent: ${res.statusText}`);
       }
 
-      const { order_id, client_secret }: IStripeIntentReturn = await res.json();
+      const {
+        order_id,
+        client_secret,
+        campaign_return,
+      }: IStripeIntentReturn & ICampaignReturn = await res.json();
 
       // resolved before the confirm: stripe needs it for `confirmParams`
       const dest = donation_return_url({
         donation_id: order_id,
+        campaign_return,
         base_url: don.base_url,
         success_redirect: don.config?.success_redirect,
         amount:

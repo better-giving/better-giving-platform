@@ -30,11 +30,6 @@ vi.mock("./paypal/capture-order", () => ({
   capture_order: capture_order_mock,
 }));
 
-const cookie_parse_mock = vi.hoisted(() => vi.fn().mockResolvedValue(null));
-const cookie_serialize_mock = vi.hoisted(() =>
-  vi.fn().mockResolvedValue("donations=stub")
-);
-
 vi.mock("$/pg/queries/npo", () => ({ npo_get: npo_get_mock }));
 vi.mock("$/pg/queries/fund", () => ({ fund_get: fund_get_mock }));
 vi.mock("$/pg/queries/program", () => ({
@@ -57,13 +52,8 @@ vi.mock("$/pg/queries/campaign", () => ({
 vi.mock("$/pg/queries/supporter-campaign", () => ({
   sc_get_for_npo: sc_get_for_npo_mock,
 }));
-vi.mock("#/.server/cookie", () => ({
-  donations_cookie: {
-    parse: cookie_parse_mock,
-    serialize: cookie_serialize_mock,
-  },
-}));
-
+const { campaign_return_cookie, donations_cookie } =
+  await import("#/.server/cookie");
 const { action } = await import("./route");
 
 const to_stub = {
@@ -124,10 +114,10 @@ describe("api.donation-intents action", () => {
     expect(ctx.donor.email).toBe("a@b.co");
 
     expect(res!.status).toBe(200);
-    // browser fetch forbids reading set-cookie; assert cookie was built with don_id key
-    expect(cookie_serialize_mock).toHaveBeenCalledWith(
-      expect.objectContaining({ "don-1": expect.any(Number) })
-    );
+    const [grant] = res.headers.getSetCookie();
+    expect(await donations_cookie.parse(grant!)).toEqual({
+      "don-1": expect.any(Number),
+    });
     await expect(res!.json()).resolves.toEqual({
       client_secret: "cs",
       order_id: "don-1",
@@ -250,7 +240,7 @@ describe("api.donation-intents action", () => {
         "This campaign isn't accepting donations right now."
       );
       expect(stripe_intent_mock).not.toHaveBeenCalled();
-      expect(cookie_serialize_mock).not.toHaveBeenCalled();
+      expect(res.headers.getSetCookie()).toEqual([]);
     });
 
     it("refuses an inactive fund with the campaign 404", async () => {
@@ -398,7 +388,7 @@ describe("api.donation-intents action", () => {
     const res = await invoke(post(valid_body("card")));
 
     expect(res!.status).toBe(400);
-    expect(cookie_serialize_mock).not.toHaveBeenCalled();
+    expect(res.headers.getSetCookie()).toEqual([]);
     await expect(res!.text()).resolves.toBe("less than min");
   });
 
@@ -660,6 +650,43 @@ describe("campaign attribution", () => {
     expect(stripe_intent_mock).not.toHaveBeenCalled();
   });
 
+  it("pairs an attributed checkout with its own signed campaign return cookie", async () => {
+    campaign_by_id_mock.mockResolvedValueOnce(row({ status: "live" }));
+    stripe_intent_mock.mockResolvedValueOnce(
+      ok_result("don-c", { client_secret: "cs" })
+    );
+    const res = await invoke(with_campaign());
+    const body = (await res.json()) as {
+      client_secret: string;
+      campaign_return: string;
+    };
+    expect(body.client_secret).toBe("cs");
+    expect(body.campaign_return).toMatch(/^[0-9a-f-]{36}$/);
+    const cookies = res.headers.getSetCookie();
+    const ticket = cookies.find((c) =>
+      c.startsWith(`bg-campaign-return-${body.campaign_return}=`)
+    );
+    expect(ticket).toContain("Path=/org");
+    expect(ticket).toContain("HttpOnly");
+    expect(ticket).toContain("Secure");
+    expect(ticket).toContain("SameSite=Lax");
+    expect(ticket).toContain("Max-Age=3600");
+    expect(
+      await campaign_return_cookie(body.campaign_return).parse(ticket!)
+    ).toEqual({
+      marker: body.campaign_return,
+      campaign_id: CAMPAIGN,
+      donation_id: "don-c",
+    });
+    expect(
+      await donations_cookie.parse(
+        cookies.find((c) => c.startsWith("donations="))!
+      )
+    ).toEqual({
+      "don-c": expect.any(Number),
+    });
+  });
+
   it("drops a campaign owned by someone else and still takes the gift", async () => {
     campaign_by_id_mock.mockResolvedValueOnce(
       row({ status: "live", owner_npo_id: 99 })
@@ -669,6 +696,8 @@ describe("campaign attribution", () => {
     expect(res.status).toBe(200);
     const ctx: Ctx = stripe_intent_mock.mock.calls[0]![0];
     expect(ctx.intent.campaign_id).toBeUndefined();
+    await expect(res.json()).resolves.toEqual({ ok: 1 });
+    expect(res.headers.getSetCookie()).toHaveLength(1);
   });
 
   it("drops an unknown campaign and still takes the gift", async () => {
