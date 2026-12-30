@@ -472,21 +472,32 @@ describe("POST /api/partner/v1/payments", () => {
     expect(don!.status).toBe("created");
   });
 
-  test("a paypal order still open after an hour is replayed", async () => {
-    const { key } = await seed();
-    const first = await (
-      await post(key.key, body({ method: "paypal" }))
-    ).json();
-    await db()
-      .update(partner_payments)
-      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
-    get_order.mockResolvedValue({ status: "CREATED" });
+  // a refused capture's order can be approved again, so it is still open too
+  test.each<["created" | "failed", string]>([
+    ["created", "CREATED"],
+    ["failed", "PAYER_ACTION_REQUIRED"],
+  ])(
+    "a paypal order still open after an hour is replayed (donation %s, order %s)",
+    async (status, order_status) => {
+      const { key } = await seed();
+      const first = await (
+        await post(key.key, body({ method: "paypal" }))
+      ).json();
+      await db()
+        .update(donations)
+        .set({ status })
+        .where(eq(donations.id, first.id));
+      await db()
+        .update(partner_payments)
+        .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+      get_order.mockResolvedValue({ status: order_status });
 
-    expect(
-      await (await post(key.key, body({ method: "paypal" }))).json()
-    ).toEqual(first);
-    expect(create_order).toHaveBeenCalledTimes(1);
-  });
+      expect(
+        await (await post(key.key, body({ method: "paypal" }))).json()
+      ).toEqual(first);
+      expect(create_order).toHaveBeenCalledTimes(1);
+    }
+  );
 
   test("a paypal order paypal no longer has is replaced under the same gift_id", async () => {
     const { key } = await seed();

@@ -1200,10 +1200,11 @@ const UNAPPROVED_SUBSCRIPTION = new Set<string | undefined>([
 const REFUSED_CAPTURE = new Set<string | undefined>(["DECLINED", "FAILED"]);
 
 /** `GET /paypal-approvals/{token}`: whether the donor approved the order, or
- * paypal started the subscription, that `token` names, or paypal refused the
- * approved order's capture. it captures nothing. the site offers its form again
- * on `unapproved` and `declined`, so neither is said without paypal's own copy
- * of the order: a lookup that fails is a 503 */
+ * paypal started the subscription, that `token` names, or paypal refused or
+ * denied the approved order's capture. it captures nothing. the site offers its
+ * form again on `unapproved` and `declined`, so neither is said without
+ * paypal's own copy of the order or subscription: a lookup that fails is a
+ * 503 */
 export async function read_paypal_approval(
   db: Db,
   npo_id: number,
@@ -1241,8 +1242,8 @@ export async function read_paypal_approval(
     }
     const { status, purchase_units } = await paypal.get_order(token);
     if (gift.status === "failed") {
-      // a capture paypal took since, whose event hasn't settled the gift yet,
-      // makes the order `approved`
+      // a capture paypal has since taken or holds, whose event hasn't settled
+      // the gift yet, makes the order `approved`
       const captures = (purchase_units ?? []).flatMap(
         (u) => u.payments?.captures ?? []
       );

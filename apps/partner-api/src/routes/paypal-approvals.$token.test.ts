@@ -180,6 +180,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     // paypal can ask for another way to pay instead of declining
     ["no capture", "PAYER_ACTION_REQUIRED", [], "declined"],
     ["a declined capture", "COMPLETED", ["DECLINED"], "declined"],
+    ["a failed capture", "COMPLETED", ["FAILED"], "declined"],
     [
       "a completed capture after a declined one",
       "COMPLETED",
@@ -207,16 +208,20 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     }
   );
 
-  test("a failed gift is a 503, never declined, while paypal can't be asked", async () => {
-    const { key } = await seed();
-    const token = await give(key, "paypal");
-    await db().update(donations).set({ status: "failed" });
-    paypal.get_order.mockRejectedValue(
-      new DOMException("timed out", "TimeoutError")
-    );
+  test.each<[string, Error]>([
+    ["times out", new DOMException("timed out", "TimeoutError")],
+    ["no longer has the order", new PayPalApiError("get order", 404, "{}")],
+  ])(
+    "a failed gift is a 503, never declined, when paypal %s",
+    async (_, failure) => {
+      const { key } = await seed();
+      const token = await give(key, "paypal");
+      await db().update(donations).set({ status: "failed" });
+      paypal.get_order.mockRejectedValue(failure);
 
-    expect((await ask(key, token)).status).toBe(503);
-  });
+      expect((await ask(key, token)).status).toBe(503);
+    }
+  );
 
   test("a gift already paid is approved, though paypal no longer has its order", async () => {
     const { key } = await seed();

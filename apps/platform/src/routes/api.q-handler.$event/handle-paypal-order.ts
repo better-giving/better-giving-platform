@@ -97,7 +97,8 @@ export async function capture_if_approved({
     if (issues.includes("ORDER_ALREADY_CAPTURED")) return;
     const refused = issues.find((i) => PAYPAL_FUNDING_REFUSED.has(i));
     if (!refused) throw e;
-    // the donor left before capture, so this report is the only trace of it
+    // only a partner's payment is marked failed: for a checkout order, whose
+    // donor has left, this report is the only trace of the refusal
     report_degraded(e, { order_id, don_id, issue: refused });
     return { kind: "funding_refused", issue: refused };
   }

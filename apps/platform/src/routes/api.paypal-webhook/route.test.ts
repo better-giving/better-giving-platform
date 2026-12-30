@@ -1601,9 +1601,14 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       });
     });
 
-    it.each(["INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED"])(
-      "tells the site the payment failed when paypal refuses the funding (%s), once",
-      async (issue) => {
+    // a partner's paypal donation is `created`; `intent` awaits capture too
+    it.each<[string, "created" | "intent"]>([
+      ["INSTRUMENT_DECLINED", "created"],
+      ["PAYER_ACTION_REQUIRED", "intent"],
+    ])(
+      "tells the site the payment failed when paypal refuses the funding (%s, donation %s), once",
+      async (issue, status) => {
+        await donation_update(db() as any, ORDER_ID, { status });
         paypal_refuses(issue);
 
         await deliver(approved_ev());
