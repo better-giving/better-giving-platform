@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { donation_receipt } from "emails";
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import {
   afterAll,
   beforeAll,
@@ -684,9 +684,7 @@ describe("send_receipts - the mail the donor reads", () => {
     });
 
     expect(send_email_or_throw).toHaveBeenCalledOnce();
-    const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-      plainText: true,
-    });
+    const text = await render_text(send_email_or_throw.mock.calls[0]![0].node);
     expect(text).toContain(`Receipt ID: ${await tax_receipt_id(DON_ID)}`);
     // a fund is not a nonprofit: better giving grants among its members
     expect(text).toContain("Fund: Climate Fund");
@@ -700,9 +698,7 @@ describe("send_receipts - the mail the donor reads", () => {
   test("a tax receipt says the full amount is a charitable contribution", async () => {
     await handle_don_receipt(don());
 
-    const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-      plainText: true,
-    });
+    const text = await render_text(send_email_or_throw.mock.calls[0]![0].node);
     expect(text).toContain("qualifies as a charitable contribution");
   });
 
@@ -710,9 +706,7 @@ describe("send_receipts - the mail the donor reads", () => {
     // the daf issues the donor's tax receipt for a grant
     await handle_don_receipt({ ...don(), via: "chariot" });
 
-    const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-      plainText: true,
-    });
+    const text = await render_text(send_email_or_throw.mock.calls[0]![0].node);
     expect(text).toContain("YOUR DONATION SUMMARY");
     expect(text).toContain("is a US 501(c)(3) tax-exempt nonprofit");
     expect(text).not.toContain("charitable contribution");
@@ -731,9 +725,9 @@ describe("send_receipts - the mail the donor reads", () => {
       });
 
       expect(send_email_or_throw).toHaveBeenCalledOnce();
-      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-        plainText: true,
-      });
+      const text = await render_text(
+        send_email_or_throw.mock.calls[0]![0].node
+      );
       expect(text).toContain("Hi Example Foundation");
       expect(text).toContain(`Item: ${item_label}`);
     }
@@ -753,9 +747,9 @@ describe("send_receipts - the mail the donor reads", () => {
       });
 
       expect(send_email_or_throw).toHaveBeenCalledOnce();
-      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-        plainText: true,
-      });
+      const text = await render_text(
+        send_email_or_throw.mock.calls[0]![0].node
+      );
       expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
       expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
     }
@@ -775,9 +769,9 @@ describe("send_receipts - the mail the donor reads", () => {
       });
 
       expect(send_email_or_throw).toHaveBeenCalledOnce();
-      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-        plainText: true,
-      });
+      const text = await render_text(
+        send_email_or_throw.mock.calls[0]![0].node
+      );
       expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
       expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
     }

@@ -44,7 +44,7 @@ hash -r
 
 # pnpm
 export PNPM_HOME="$HOME/.local/share/pnpm"
-try sh -c 'curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.4.2 SHELL=/bin/bash sh -'
+try sh -c 'curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=12.31.0 SHELL=/bin/bash sh -'
 ln -sf "$PNPM_HOME/bin/pnpm" /usr/local/bin/pnpm
 
 # chromium

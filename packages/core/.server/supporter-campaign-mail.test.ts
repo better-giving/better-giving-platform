@@ -2,6 +2,7 @@ import {
   supporter_campaign_notif as to_supporter,
   supporter_campaign_npo_notif as to_npo,
 } from "emails";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
 import { render } from "react-email";
 import { describe, expect, test } from "vitest";
@@ -162,7 +163,7 @@ describe.each([
       "\nThank you.\r\n\r\nSee https://evil.test/a\n<b>Bye</b>\n"
     );
     const html = await html_of(sent);
-    const text = await render(sent.node, { plainText: true });
+    const text = await render_text(sent.node);
 
     expect(html).toContain("and sent you this message:");
     expect(html).toContain(

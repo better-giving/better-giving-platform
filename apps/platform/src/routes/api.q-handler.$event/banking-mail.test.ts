@@ -1,5 +1,5 @@
 import { banking } from "emails";
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import { expect, test } from "vitest";
 
 test("a rejected account's mail says which account and why", async () => {
@@ -9,7 +9,7 @@ test("a rejected account's mail says which account and why", async () => {
     account_summary: "USD account ending in 6789",
     rejection_reason: "The bank statement is older than 3 months.",
   });
-  const text = await render(node, { plainText: true });
+  const text = await render_text(node);
 
   expect(text).toContain("Account: USD account ending in 6789");
   expect(text).toMatch(
