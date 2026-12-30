@@ -18,6 +18,7 @@ import {
   type ITribute,
   reversed_statuses,
 } from "@/donations";
+import { is_paid } from "@/donations/helpers";
 import { db } from "../db";
 import { is_unique_violation } from "../errors";
 import { dists } from "../schema/dist";
@@ -368,49 +369,64 @@ export async function donation_tribute_upsert(
     });
 }
 
-/** insert a donation's tribute once; returns false when one already exists */
-export async function donation_tribute_create(
+/** The donation lock orders the recipient write against settlement. Only
+ * the winning form submission can take responsibility for the email. */
+export async function donation_tribute_save(
   donation_id: string,
-  tribute: ITribute,
-  conn: DbOrTx = db
-): Promise<boolean> {
-  const [row] = await conn
-    .insert(donation_tributes)
-    .values({
-      donation_id,
-      name: tribute.full_name,
-      notif_email: tribute.notif?.to_email ?? null,
-      notif_fullname: tribute.notif?.to_fullname ?? null,
-      notif_msg: tribute.notif?.from_msg ?? null,
-    })
-    .onConflictDoNothing({ target: donation_tributes.donation_id })
-    .returning({ donation_id: donation_tributes.donation_id });
+  tribute: ITribute | { notif: NonNullable<ITribute["notif"]> }
+) {
+  return db.transaction(async (tx) => {
+    const [gift] = await tx
+      .select({
+        status: donations.status,
+        amount_base: donations.amount_base,
+        upusd: donations.upusd,
+        currency: donations.currency,
+      })
+      .from(donations)
+      .where(eq(donations.id, donation_id))
+      .for("update");
+    if (!gift) return null;
 
-  return !!row;
-}
+    const { notif } = tribute;
+    const send_now = !!notif && is_paid(gift.status as IDonation["status"]);
+    const fields = {
+      notif_email: notif?.to_email ?? null,
+      notif_fullname: notif?.to_fullname ?? null,
+      notif_msg: notif?.from_msg ?? null,
+      notif_by_action: send_now,
+    };
+    const [saved] =
+      "full_name" in tribute
+        ? await tx
+            .insert(donation_tributes)
+            .values({ donation_id, name: tribute.full_name, ...fields })
+            .onConflictDoNothing({ target: donation_tributes.donation_id })
+            .returning({ name: donation_tributes.name })
+        : await tx
+            .update(donation_tributes)
+            .set(fields)
+            .where(
+              and(
+                eq(donation_tributes.donation_id, donation_id),
+                isNull(donation_tributes.notif_email)
+              )
+            )
+            .returning({ name: donation_tributes.name });
+    if (!saved) return null;
 
-/** attach a notification recipient once; returns the saved honoree name or null */
-export async function donation_tribute_add_notif(
-  donation_id: string,
-  notif: NonNullable<ITribute["notif"]>,
-  conn: DbOrTx = db
-): Promise<string | null> {
-  const [row] = await conn
-    .update(donation_tributes)
-    .set({
-      notif_email: notif.to_email,
-      notif_fullname: notif.to_fullname,
-      notif_msg: notif.from_msg,
-    })
-    .where(
-      and(
-        eq(donation_tributes.donation_id, donation_id),
-        isNull(donation_tributes.notif_email)
-      )
-    )
-    .returning({ name: donation_tributes.name });
-
-  return row?.name ?? null;
+    await tx
+      .update(donations)
+      .set({ updated_at: new Date().toISOString() })
+      .where(eq(donations.id, donation_id));
+    return {
+      name: saved.name,
+      send_now,
+      amount_base: gift.amount_base,
+      upusd: gift.upusd,
+      currency: gift.currency,
+    };
+  });
 }
 
 export async function donation_get(id: string): Promise<IDonation | undefined> {

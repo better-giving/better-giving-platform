@@ -26,8 +26,7 @@ import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
   donation_get,
-  donation_tribute_add_notif,
-  donation_tribute_create,
+  donation_tribute_save,
   donation_update,
 } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
@@ -179,52 +178,48 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
   if (p.type === "tribute") {
     if (don.tribute?.notif) {
-      return dataWithError(null, "A tribute recipient has already been added.");
+      return dataWithError(
+        null,
+        "This tribute already has a recipient. Refresh the page to see the saved details."
+      );
     }
     if (don.tribute && !p.notif) {
       return dataWithError(
         null,
-        "This donation is already dedicated. Add a recipient to send a tribute notification."
+        "This donation is already dedicated. You can still add a recipient."
       );
     }
 
-    let full_name: string;
-    let added_recipient = false;
-    if (!don.tribute) {
-      const created = await donation_tribute_create(don.id, {
-        full_name: p.full_name,
-        notif: p.notif,
-      });
-      if (!created) {
-        return dataWithError(null, "This donation is already dedicated.");
-      }
-      full_name = p.full_name;
-    } else {
-      const saved_name = await donation_tribute_add_notif(don.id, p.notif!);
-      if (!saved_name) {
-        return dataWithError(
-          null,
-          "A tribute recipient has already been added."
-        );
-      }
-      full_name = saved_name;
-      added_recipient = true;
+    const saved = await donation_tribute_save(
+      don.id,
+      don.tribute
+        ? { notif: p.notif! }
+        : { full_name: p.full_name, notif: p.notif }
+    );
+    if (!saved) {
+      return dataWithError(
+        null,
+        don.tribute
+          ? "This tribute already has a recipient. Refresh the page to see the saved details."
+          : "This donation is already dedicated. Refresh the page to see the tribute."
+      );
     }
 
-    const amount_usd = don.amount.base / don.upusd;
-
-    // send only if paid
-    if (p.notif && is_paid(don.status)) {
+    if (p.notif && saved.send_now) {
       const data: dtn.IData = {
         to_name: don.to_name,
-        in_honor_of: full_name,
+        in_honor_of: saved.name,
         notif_to_full_name: p.notif.to_fullname,
         from: {
           first_name: from_full(don.from_name).fn ?? "Anonymous",
           full_name: don.from_name ?? "Anonymous",
         },
         from_msg: p.notif.from_msg,
-        amount: to_amount(don.amount.base, amount_usd, don.currency),
+        amount: to_amount(
+          saved.amount_base,
+          saved.amount_base / saved.upusd,
+          saved.currency
+        ),
       };
       const { node, subject } = dtn.template(data);
 
@@ -232,9 +227,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     }
     return dataWithSuccess(
       null,
-      added_recipient
-        ? "Tribute recipient added."
-        : "Tribute added to donation."
+      don.tribute ? "Tribute recipient added." : "Tribute added to donation."
     );
   }
 

@@ -16,8 +16,7 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: m.donation_get,
-  donation_tribute_add_notif: vi.fn(),
-  donation_tribute_create: vi.fn(),
+  donation_tribute_save: vi.fn(),
   donation_update: vi.fn(),
 }));
 vi.mock("$/pg/queries/match", () => ({
@@ -47,11 +46,7 @@ vi.mock("#/.server/auth", async () => ({
 
 import { to_auth } from "#/.server/auth";
 import { send_email } from "$/email";
-import {
-  donation_tribute_add_notif,
-  donation_tribute_create,
-  donation_update,
-} from "$/pg/queries/donation";
+import { donation_tribute_save, donation_update } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import { action, loader } from "./api";
 
@@ -133,8 +128,7 @@ beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   vi.mocked(to_auth).mockClear();
   vi.mocked(send_email).mockReset();
-  vi.mocked(donation_tribute_create).mockReset();
-  vi.mocked(donation_tribute_add_notif).mockReset();
+  vi.mocked(donation_tribute_save).mockReset();
   vi.mocked(donation_update).mockReset();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
@@ -329,6 +323,13 @@ describe("donation thank-you action", () => {
       context: {},
     });
 
+  const saved = {
+    name: "Grandma",
+    amount_base: 100,
+    upusd: 1,
+    currency: "USD",
+  };
+
   it("creates an initial tribute and reports it added", async () => {
     m.donation_get.mockResolvedValue({
       ...don,
@@ -336,12 +337,15 @@ describe("donation thank-you action", () => {
       tribute: undefined,
     });
     m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-    vi.mocked(donation_tribute_create).mockResolvedValueOnce(true);
+    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
+      ...saved,
+      send_now: false,
+    });
 
     const res = await post_tribute({ full_name: "Grandma" });
 
     expect(res).toEqual({ toast: "Tribute added to donation." });
-    expect(donation_tribute_create).toHaveBeenCalledWith(DON_ID, {
+    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
       full_name: "Grandma",
       notif: undefined,
     });
@@ -355,7 +359,10 @@ describe("donation thank-you action", () => {
       tribute: { full_name: "Grandma" },
     });
     m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-    vi.mocked(donation_tribute_add_notif).mockResolvedValueOnce("Grandma");
+    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
+      ...saved,
+      send_now: true,
+    });
 
     const res = await post_tribute({
       full_name: "Different Name",
@@ -367,10 +374,12 @@ describe("donation thank-you action", () => {
     });
 
     expect(res).toEqual({ toast: "Tribute recipient added." });
-    expect(donation_tribute_add_notif).toHaveBeenCalledWith(DON_ID, {
-      to_fullname: "Aunt May",
-      to_email: "honoree@test.com",
-      from_msg: "In her memory",
+    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
+      notif: {
+        to_fullname: "Aunt May",
+        to_email: "honoree@test.com",
+        from_msg: "In her memory",
+      },
     });
     expect(send_email).toHaveBeenCalledOnce();
     const mail = vi.mocked(send_email).mock.calls[0]![0];
@@ -385,7 +394,10 @@ describe("donation thank-you action", () => {
       tribute: { full_name: "Grandma" },
     });
     m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-    vi.mocked(donation_tribute_add_notif).mockResolvedValueOnce("Grandma");
+    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
+      ...saved,
+      send_now: false,
+    });
 
     const res = await post_tribute({
       full_name: "Grandma",
@@ -397,10 +409,12 @@ describe("donation thank-you action", () => {
     });
 
     expect(res).toEqual({ toast: "Tribute recipient added." });
-    expect(donation_tribute_add_notif).toHaveBeenCalledWith(DON_ID, {
-      to_fullname: "Aunt May",
-      to_email: "honoree@test.com",
-      from_msg: "In her memory",
+    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
+      notif: {
+        to_fullname: "Aunt May",
+        to_email: "honoree@test.com",
+        from_msg: "In her memory",
+      },
     });
     expect(send_email).not.toHaveBeenCalled();
   });
@@ -416,10 +430,9 @@ describe("donation thank-you action", () => {
 
     expect(res).toEqual({
       error:
-        "This donation is already dedicated. Add a recipient to send a tribute notification.",
+        "This donation is already dedicated. You can still add a recipient.",
     });
-    expect(donation_tribute_create).not.toHaveBeenCalled();
-    expect(donation_tribute_add_notif).not.toHaveBeenCalled();
+    expect(donation_tribute_save).not.toHaveBeenCalled();
     expect(send_email).not.toHaveBeenCalled();
   });
 });

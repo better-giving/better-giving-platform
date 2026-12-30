@@ -196,7 +196,8 @@ describe("resending an unsettled gift's receipts", () => {
     expect(send_email_or_throw).not.toHaveBeenCalled();
     expect(retrieve_intent).not.toHaveBeenCalled();
     expect(res).toEqual({
-      error: "This donation isn't settled, so it has no tax receipt to send.",
+      error:
+        "We can't resend a tax receipt until this donation settles. Check its status in My donations.",
     });
   });
 });

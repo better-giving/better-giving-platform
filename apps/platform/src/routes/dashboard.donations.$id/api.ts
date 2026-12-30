@@ -69,7 +69,7 @@ export const action = async ({
   if (don.status !== "settled") {
     return dataWithError(
       null,
-      "This donation isn't settled, so it has no tax receipt to send."
+      "We can't resend a tax receipt until this donation settles. Check its status in My donations."
     );
   }
 

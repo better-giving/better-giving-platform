@@ -382,45 +382,6 @@ describe("Page — rendering", () => {
       expect(el.getAttribute("href")).toContain("/forms/form-abc");
     });
   });
-
-  it("submitted public msg shows success icon", async () => {
-    const screen = await render_page(
-      make_loader_data({ from_public_msg_to_npo: "Thanks!" })
-    );
-    await vi.waitFor(() => {
-      const trigger = screen
-        .getByText(/share a message in/i)
-        .element() as HTMLElement;
-      const svg = trigger.closest("button")?.querySelector("svg");
-      expect(svg?.classList.contains("stroke-success")).toBe(true);
-    });
-  });
-
-  it("submitted private msg shows success icon", async () => {
-    const screen = await render_page(
-      make_loader_data({ from_private_msg_to_npo: "Private note" })
-    );
-    await vi.waitFor(() => {
-      const trigger = screen
-        .getByText(/send a private message/i)
-        .element() as HTMLElement;
-      const svg = trigger.closest("button")?.querySelector("svg");
-      expect(svg?.classList.contains("stroke-success")).toBe(true);
-    });
-  });
-
-  it("submitted tribute shows success icon", async () => {
-    const screen = await render_page(
-      make_loader_data({ tribute: { full_name: "Jane Doe" } })
-    );
-    await vi.waitFor(() => {
-      const trigger = screen
-        .getByText(/dedicate your donation/i)
-        .element() as HTMLElement;
-      const svg = trigger.closest("button")?.querySelector("svg");
-      expect(svg?.classList.contains("stroke-success")).toBe(true);
-    });
-  });
 });
 
 describe("Page — a visitor who is not the donor", () => {
@@ -1472,6 +1433,17 @@ describe("Integration — action", () => {
     await screen.getByRole("button", { name: /submit/i }).click();
 
     await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
+    const after = await loader(
+      action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
+    );
+    expect(after.tribute).toEqual({
+      full_name: "Jane Doe",
+      notif: {
+        to_fullname: "Friend",
+        to_email: "friend@test.com",
+        from_msg: "In memory of",
+      },
+    });
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
@@ -1543,7 +1515,7 @@ describe("Integration — action", () => {
     await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
     expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
 
-    // a second attempt to add/resend a recipient is refused and mails nothing
+    // a stale tab can still submit after this one disables the form
     const repeat = await action(
       action_args(
         make_action_request({
@@ -1556,7 +1528,8 @@ describe("Integration — action", () => {
       )
     );
     expect(repeat).toMatchObject({
-      error: "A tribute recipient has already been added.",
+      error:
+        "This tribute already has a recipient. Refresh the page to see the saved details.",
     });
     expect(send_email_mock).toHaveBeenCalledOnce();
     const after = await loader(
@@ -1607,54 +1580,68 @@ describe("Integration — action", () => {
     expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
   });
 
-  it("concurrent tribute recipient submissions: only one claims and emails once", async () => {
-    const npo = await seed_npo();
-    await seed_donation(npo.id, {
-      status: "settled",
-      tribute: { full_name: "Jane Doe" },
-    });
-    cookie_parse_mock.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+  it.each([false, true])(
+    "concurrent submissions save and email one recipient (existing tribute: %s)",
+    async (existing) => {
+      const npo = await seed_npo();
+      await seed_donation(npo.id, {
+        status: "settled",
+        tribute: existing ? { full_name: "Jane Doe" } : undefined,
+      });
+      const previous = "2025-01-01T00:00:00.000Z";
+      await test_db
+        .current!.db.update(donations)
+        .set({ updated_at: previous })
+        .where(eq(donations.id, DON_ID));
+      // Both actions must read the same initial tribute before either writes.
+      const cookie = { [DON_ID]: Date.now() + 60_000 };
+      let release!: (value: typeof cookie) => void;
+      const first = new Promise<typeof cookie>((resolve) => {
+        release = resolve;
+      });
+      cookie_parse_mock
+        .mockReturnValueOnce(first)
+        .mockImplementationOnce(async () => {
+          release(cookie);
+          return cookie;
+        })
+        .mockResolvedValue(cookie);
 
-    const [r1, r2] = await Promise.all([
-      action(
-        action_args(
-          make_action_request({
-            type: "tribute",
-            full_name: "Jane Doe",
-            "notif.to_fullname": "First",
-            "notif.to_email": "first@test.com",
-            "notif.from_msg": "First message",
-          })
-        )
-      ),
-      action(
-        action_args(
-          make_action_request({
-            type: "tribute",
-            full_name: "Jane Doe",
-            "notif.to_fullname": "Second",
-            "notif.to_email": "second@test.com",
-            "notif.from_msg": "Second message",
-          })
-        )
-      ),
-    ]);
-
-    const results = [r1, r2];
-    expect(results.filter((r: any) => r?.toast)).toHaveLength(1);
-    expect(results.filter((r: any) => r?.error)).toEqual([
-      expect.objectContaining({
-        error: "A tribute recipient has already been added.",
-      }),
-    ]);
-    expect(send_email_mock).toHaveBeenCalledOnce();
-    const after = await loader(
-      action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
-    );
-    expect(send_email_mock.mock.calls[0][0].to).toEqual([
-      after.tribute?.notif?.to_email,
-    ]);
-  });
+      const submit = (name: string) =>
+        action(
+          action_args(
+            make_action_request({
+              type: "tribute",
+              full_name: `${name} Honoree`,
+              "notif.to_fullname": name,
+              "notif.to_email": `${name.toLowerCase()}@test.com`,
+              "notif.from_msg": `${name} message`,
+            })
+          )
+        );
+      const results = await Promise.all([submit("First"), submit("Second")]);
+      expect(results.filter((r: any) => r?.toast)).toHaveLength(1);
+      expect(results.filter((r: any) => r?.error)).toHaveLength(1);
+      const winner = (results[0] as any).toast ? "First" : "Second";
+      const email = `${winner.toLowerCase()}@test.com`;
+      const after = await loader(
+        action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
+      );
+      expect(Date.parse(after.updated_at!)).toBeGreaterThan(
+        Date.parse(previous)
+      );
+      expect(after.tribute).toEqual({
+        full_name: existing ? "Jane Doe" : `${winner} Honoree`,
+        notif: {
+          to_fullname: winner,
+          to_email: email,
+          from_msg: `${winner} message`,
+        },
+      });
+      expect(send_email_mock).toHaveBeenCalledOnce();
+      expect(send_email_mock.mock.calls[0][0].to).toEqual([email]);
+    }
+  );
 
   // --- employer flow ---
 

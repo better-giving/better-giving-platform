@@ -23,7 +23,7 @@ export function TributeForm({ classes = "", init }: Props) {
 
   const [with_notif, set_with_notif] = useState(!!init?.notif);
 
-  const custom_msg = watch("notif.from_msg");
+  const message_length = watch("notif.from_msg")?.trim().length ?? 0;
 
   return (
     <Form onSubmit={handleSubmit} method="POST" className={`${classes}`}>
@@ -79,10 +79,10 @@ export function TributeForm({ classes = "", init }: Props) {
             error={errors.notif?.from_msg?.message}
           />
           <p
-            data-exceed={(custom_msg?.length ?? 0) > from_msg_max_length}
+            data-exceed={message_length > from_msg_max_length}
             className="text-xs text-gray-11 -mt-2 data-[exceed='true']:text-destructive-subtle-fg"
           >
-            {custom_msg?.length ?? 0}/{from_msg_max_length}
+            {message_length}/{from_msg_max_length}
           </p>
         </div>
       )}
