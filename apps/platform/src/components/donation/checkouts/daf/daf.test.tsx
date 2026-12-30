@@ -2,6 +2,7 @@ import { HttpResponse, http } from "msw";
 import { href } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { campaign_checkout } from "#/__tests__/fixtures/campaign-checkout";
 import { fv, stb, success_detail } from "#/__tests__/fixtures/daf";
 import { mswWorker } from "#/setup-tests-browser";
 import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
@@ -23,9 +24,7 @@ vi.mock("../../context", () => ({
 }));
 use_donation_mock.mockReturnValue({ don: don_mock, don_set: don_set_mock });
 
-// leaving for the thank-you page is one shared helper with its own tests
-// (../../common/redirect.test.ts) — what's asserted here is what the donor is
-// left looking at when it reports back that the browser never left.
+// the mock records the destination and can signal that the browser never left.
 const redirect_mock = vi.hoisted(() => vi.fn());
 vi.mock("../../common/redirect", () => ({
   use_donation_redirect: () => redirect_mock,
@@ -147,12 +146,19 @@ describe("daf checkout: a grant that goes through but never lands", () => {
     expect(screen.getByText(/couldn't open your receipt/i).query()).toBeNull();
   });
 
-  test("a donor connect returns with no address still gets their grant recorded", async () => {
+  test("a donor without an address gets their grant recorded and returns to the campaign", async () => {
+    const { config, campaign_return, dest } = campaign_checkout(
+      don_mock.base_url
+    );
+    use_donation_mock.mockReturnValue({
+      don: { ...don_mock, config },
+      don_set: don_set_mock,
+    });
     let body: { donor: { email: string; address?: unknown } } | undefined;
     mswWorker.use(
       http.post(href("/api/donation-intents"), async ({ request }) => {
         body = (await request.json()) as typeof body;
-        return HttpResponse.json({ id: "don_1" });
+        return HttpResponse.json({ id: "don_1", campaign_return });
       })
     );
     seed_script();
@@ -171,8 +177,14 @@ describe("daf checkout: a grant that goes through but never lands", () => {
     );
 
     const posted = await vi.waitUntil(() => body);
+    expect(posted).toMatchObject({ campaign_id: config.campaign_id });
     expect(posted.donor.email).toBe("john@doe.com");
     expect(posted.donor.address).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(redirect_mock).toHaveBeenCalledWith(
+        expect.objectContaining({ dest })
+      )
+    );
   });
 
   test("a refusal the server answers before any grant exists leaves the launcher live, and says why", async () => {

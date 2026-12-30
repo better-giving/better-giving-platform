@@ -184,7 +184,10 @@ vi.mock("./express-checkout", () => ({
           type="button"
           data-testid="express-stuck-custom"
           onClick={() => {
-            const dest = { url: "https://npo.org/thanks", is_custom: true };
+            const dest = {
+              url: "https://npo.org/thanks?donation_id=ord_1&donor_name=Ada",
+              is_custom: true,
+            };
             props.on_paid?.(dest);
             props.on_stuck?.(dest);
           }}
@@ -946,10 +949,16 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     await screen.getByTestId("express-stuck-custom").click();
 
-    const link = screen.getByRole("link", { name: /receipt/i });
+    await expect
+      .element(screen.getByRole("dialog"))
+      .toMatchTextContent(/couldn't open the next page automatically/i);
+    const link = screen.getByRole("link", { name: /^continue to npo\.org$/i });
     await expect
       .element(link)
-      .toHaveAttribute("href", "https://npo.org/thanks");
+      .toHaveAttribute(
+        "href",
+        "https://npo.org/thanks?donation_id=ord_1&donor_name=Ada"
+      );
     await expect.element(link).toHaveAttribute("target", "_blank");
     await expect.element(link).toHaveAttribute("rel", "noopener");
   });

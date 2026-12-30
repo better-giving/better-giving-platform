@@ -639,7 +639,11 @@ describe("campaign page", () => {
 
   test("a thank-you names the gift that landed", async () => {
     const screen = await mount(
-      page({ thanks: { amount: "$100", receipt: "/donations/gift-1" } })
+      page({
+        thanks: { amount: "$100", receipt: "/donations/gift-1" },
+        story: long_story,
+        videos: [{ url: "https://youtu.be/abcdefghijk", title: "Clinic tour" }],
+      })
     );
     await expect
       .element(screen.getByText("Your $100 gift is in."))
@@ -647,6 +651,12 @@ describe("campaign page", () => {
     const receipt = screen.getByRole("link", { name: "View your receipt" });
     await expect.element(receipt).toBeVisible();
     expect(receipt.element().getAttribute("href")).toBe("/donations/gift-1");
+    // Eager route discovery sends the gift ID before the donor opens the receipt.
+    expect(receipt.element().matches("a[data-discover]")).toBe(false);
+    // YouTube needs the site origin even when the return page withholds its URL.
+    await expect
+      .element(screen.getByTitle("Play video: Clinic tour"))
+      .toHaveAttribute("referrerpolicy", "strict-origin");
   });
 
   test("a failed return says the gift did not go through", async () => {
