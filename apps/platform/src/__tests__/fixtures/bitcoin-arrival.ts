@@ -19,3 +19,18 @@ export const bitcoin_arrival = {
     contribution_fee_cover: 2,
   },
 };
+
+// A donor sends $50 of a $100 Bitcoin quote.
+export const confirmed_bitcoin = {
+  currency: "BTC",
+  base: 0.001,
+  tip: 0,
+  fee: 0,
+  upusd: 0.00002,
+  amount: {
+    gift: 10000,
+    gift_fee_cover: 0,
+    contribution: 0,
+    contribution_fee_cover: 0,
+  },
+};

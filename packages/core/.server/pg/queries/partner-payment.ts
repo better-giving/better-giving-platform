@@ -57,13 +57,15 @@ function split_coin(total: string, parts: IPartnerAmount): IAmount {
 export function partner_display(
   payment: Payment,
   upusd: number
-): IPartnerDisplay {
+): IPartnerDisplay | undefined {
   const { currency, amount, arrival } = payment;
   const parts = arrival?.amount ?? amount;
   const deposit = arrival_of({
     ...payment,
     paid: is_paid(payment.status, payment.settled),
   });
+  // A confirmed deposit has its own amount and rate. The quote can differ.
+  if (payment.method === "crypto" && !deposit) return undefined;
   const usd = in_usd(parts, currency, usd_rate(currency, upusd));
   return {
     usd: {
@@ -123,7 +125,12 @@ export async function partner_display_for_list(
           .innerJoin(donations, eq(donations.id, dists.donation_id))
           .innerJoin(partner_payments, payment)
           .where(inArray(dists.id, ids));
-  return new Map(rows.map((row) => [row.id, partner_display(row, row.upusd)]));
+  const displays = new Map<string, IPartnerDisplay>();
+  for (const row of rows) {
+    const display = partner_display(row, row.upusd);
+    if (display) displays.set(row.id, display);
+  }
+  return displays;
 }
 
 /** A staff notice uses the receipt amount for a whole contribution.
@@ -148,11 +155,9 @@ export async function contribution_by_rev_log(
     .where(eq(rev_logs.id, rev_log_id));
   if (!row) return null;
   if (row.payment) {
-    const { coin, usd } = partner_display(
-      { ...row, ...row.payment },
-      row.upusd
-    );
-    return { value: coin?.tip ?? input, usd: usd.tip };
+    const display = partner_display({ ...row, ...row.payment }, row.upusd);
+    if (!display) return null;
+    return { value: display.coin?.tip ?? input, usd: display.usd.tip };
   }
   if (is_fiat(row.coin) || snap(row.tip) !== snap(input)) return null;
   return {

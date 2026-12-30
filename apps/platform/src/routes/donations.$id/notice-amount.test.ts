@@ -1,6 +1,9 @@
 import { render } from "react-email";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
+import {
+  bitcoin_arrival,
+  confirmed_bitcoin,
+} from "#/__tests__/fixtures/bitcoin-arrival";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
 import { doc_args } from "$/__tests__/fixtures/route-args";
@@ -63,6 +66,7 @@ async function post(id: string, fields: Record<string, string>) {
 
 test.each([
   {
+    status: "settled" as const,
     currency: "JPY",
     upusd: 1 / 0.00674,
     base: 1000,
@@ -77,23 +81,30 @@ test.each([
     expected: /1000 JPY\s+\(?approx\. 6\.75 USD/,
   },
   {
+    status: "settled" as const,
     ...bitcoin_arrival,
     expected: /0\.00019992 BTC\s+\(?approx\. 10\.04 USD/,
   },
+  {
+    status: "confirmed" as const,
+    ...confirmed_bitcoin,
+    expected: /0\.001 BTC\s+\(?approx\. 50\.00 USD/,
+  },
 ])(
-  "notices added after payment show the receipt's $currency gift and dollar share",
+  "notices for a $status $currency gift show its received amount and dollar share",
   async (payment) => {
     send_email.mockClear();
-    const { currency, upusd, base, tip, fee, amount, expected } = payment;
-    const id = `gift-${currency}`;
+    const { status, currency, upusd, base, tip, fee, amount, expected } =
+      payment;
+    const id = `gift-${currency}-${status}`;
     const db = test_db.current!.db;
     const npo = (await seed_npo(db, {
-      registration_number: `EIN-${currency}`,
+      registration_number: `EIN-${currency}-${status}`,
     }))!;
     const crypto = currency === "BTC";
     await db.insert(donations).values({
       id,
-      status: "settled",
+      status,
       currency,
       upusd,
       amount_base: base,
@@ -121,15 +132,16 @@ test.each([
       method: crypto ? "crypto" : "card",
       currency: crypto ? "USD" : currency,
       amount: "quote" in payment ? payment.quote : amount,
-      arrival: crypto
-        ? {
-            coin: currency,
-            coin_amount: "0.00023238",
-            valued_by: "arrival_rate",
-            repeat_of: null,
-            amount,
-          }
-        : undefined,
+      arrival:
+        crypto && status === "settled"
+          ? {
+              coin: currency,
+              coin_amount: "0.00023238",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount,
+            }
+          : undefined,
     });
 
     await post(id, { type: "private_msg", msg: "Thanks for your work" });

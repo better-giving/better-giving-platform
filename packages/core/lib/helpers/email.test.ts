@@ -92,6 +92,7 @@ describe("to_amount_shares", () => {
     [100, 25, "DOGE", 7],
     [0.1, 300, "ETH", 3],
     [0.0015, 150, "BTC", 3],
+    [0.00019999, 9.88, "BTC", 3],
   ] as const)(
     "%s %s (%s usd) over %s prints what the whole prints",
     (amount, usd, denom, n) => {
