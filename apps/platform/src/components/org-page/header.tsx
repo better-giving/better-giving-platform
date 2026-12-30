@@ -99,10 +99,11 @@ export function OrgHeader({
           </Link>
         )}
         {/* the glyph is the registry bare-icon-button's 16px, the name's size
-            where the bar shows one, padded so its 44px touch target (14px
-            past the glyph) reaches neither the logo or name before it nor
-            Donate. a page with no Share draws no wrapper, so Donate keeps the
-            bar's edge */}
+            where the bar shows one, spaced (bar gap, plus mobile padding here
+            and margin on Donate) so its 44px touch target (14px past the
+            glyph) reaches neither the logo or name before it nor Donate. a
+            page with no Share draws no wrapper, so Donate keeps the bar's
+            edge */}
         {share && (
           <div className="flex shrink-0 items-center max-sm:pl-3">
             <Share trigger="icon" {...share} />
