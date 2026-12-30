@@ -1,4 +1,4 @@
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import {
   afterEach,
   beforeAll,
@@ -395,7 +395,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       const npo = await nonprofit(true);
       const former = await person("former@hope.test");
       await hold(former.id, npo.id);
-      await put_members(db(), npo.id, 1, [
+      await put_members(route_db, npo.id, 1, [
         { email: "money@hope.test", money: true },
         { email: "other@hope.test", money: false },
       ]);
@@ -413,7 +413,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       const { node, subject, to } = mail.mock.calls[0]![0];
       expect(to).toEqual(["money@hope.test"]);
       expect(subject).toContain(subject_part);
-      const text = await render(node as never, { plainText: true });
+      const text = await render_text(node as never);
       expect(text).toContain("USD account ending in 1234");
       expect(text).toContain(change);
       expect(text).toContain("10:42 AM Pacific Time");
@@ -429,7 +429,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
     "the added notice for an account %s says staff review it: %s",
     async (_, under_review) => {
       const npo = await nonprofit(true);
-      await put_members(db(), npo.id, 1, [
+      await put_members(route_db, npo.id, 1, [
         { email: "money@hope.test", money: true },
       ]);
       const mail = vi.mocked(send_email_or_throw);
@@ -443,7 +443,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       });
 
       const { node } = mail.mock.calls[0]![0];
-      const text = await render(node as never, { plainText: true });
+      const text = await render_text(node as never);
       expect(text.includes("staff review the account before any payout")).toBe(
         under_review === true
       );
@@ -463,7 +463,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       const npo = await nonprofit(true);
       const former = await person("former@hope.test");
       await hold(former.id, npo.id);
-      await put_members(db(), npo.id, 1, [
+      await put_members(route_db, npo.id, 1, [
         { email: "money@hope.test", money: true },
         { email: "other@hope.test", money: false },
       ]);
@@ -482,7 +482,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       expect(mail).toHaveBeenCalledOnce();
       const { node, to } = mail.mock.calls[0]![0];
       expect(to).toEqual(["money@hope.test"]);
-      const text = await render(node as never, { plainText: true });
+      const text = await render_text(node as never);
       expect(text).toContain("Account: USD account ending in 1234");
       expect(text).toMatch(status);
     }
@@ -508,7 +508,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       ],
     ])("%s", async (_, changed_at, sent_at, sentence) => {
       const npo = await nonprofit(true);
-      await put_members(db(), npo.id, 1, [
+      await put_members(route_db, npo.id, 1, [
         { email: "money@hope.test", money: true },
       ]);
       const mail = vi.mocked(send_email_or_throw);
@@ -519,14 +519,14 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
       await handle_banking_new_account({ npo_id: npo.id, changed_at });
 
       const { node } = mail.mock.calls[0]![0];
-      const text = await render(node as never, { plainText: true });
+      const text = await render_text(node as never);
       expect(text).toContain(sentence);
     });
   });
 
   it("sends no bank change notice when nobody has money access", async () => {
     const npo = await nonprofit(true);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "other@hope.test", money: false },
     ]);
     const mail = vi.mocked(send_email_or_throw);
@@ -544,7 +544,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
 
   it("falls back cleanly when bank_summary and changed_at are omitted", async () => {
     const npo = await nonprofit(true);
-    await put_members(db(), npo.id, 1, [
+    await put_members(route_db, npo.id, 1, [
       { email: "money@hope.test", money: true },
     ]);
     const mail = vi.mocked(send_email_or_throw);
@@ -554,7 +554,7 @@ describe("the people a hosted nonprofit's mail and members page reach", () => {
 
     expect(mail).toHaveBeenCalledOnce();
     const { node } = mail.mock.calls[0]![0];
-    const text = await render(node as never, { plainText: true });
+    const text = await render_text(node as never);
     expect(text).toContain("A bank account was removed");
     expect(text).not.toContain("Pacific Time");
   });

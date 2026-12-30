@@ -1,4 +1,4 @@
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import {
   afterAll,
   beforeAll,
@@ -496,7 +496,7 @@ describe("stripe setup_intent.setup_failed → donor email", () => {
     await handle_setup_intent_failed(setup_failed());
 
     const { node } = send_email_mock.mock.calls[0]![0];
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
     expect(text).toMatch(/^Hi Ada,$/m);
     expect(text).toContain("mandate refused");
     expect(text).toContain("Reference: seti_1");

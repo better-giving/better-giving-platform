@@ -1,4 +1,5 @@
 import { donation_receipt as dr } from "emails";
+import { render_text } from "emails/render-text";
 import { render } from "react-email";
 import { describe, expect, test } from "vitest";
 import type { IStock } from "@/donations";
@@ -30,8 +31,7 @@ describe("donation receipt mail", () => {
     expect(html).not.toContain("better.giving/register");
   });
 
-  const text_of = (d: dr.IData) =>
-    render(dr.template(d).node, { plainText: true });
+  const text_of = (d: dr.IData) => render_text(dr.template(d).node);
 
   /** a $250 gift to one nonprofit, from better.giving unless `source` is given */
   const don_by = (
@@ -199,7 +199,7 @@ describe("donation receipt mail", () => {
       currency: "ETH",
       value_usd,
     });
-    const text = await render(
+    const text = await render_text(
       dr.template({
         ...data,
         from: { ...data.from, address: "1 Main St, Springfield" },
@@ -214,8 +214,7 @@ describe("donation receipt mail", () => {
           },
           { kind: "fee", name: "Better Giving", amount: eth(0.0006, 1.9) },
         ],
-      }).node,
-      { plainText: true }
+      }).node
     );
 
     // the text part sets headings in capitals
@@ -238,9 +237,7 @@ describe("donation receipt mail", () => {
   test.each(["Example Shelter", "Example Shelter, Inc."])(
     "the thank-you line ends in one period after '%s'",
     async (to_name) => {
-      const text = await render(dr.template({ ...data, to_name }).node, {
-        plainText: true,
-      });
+      const text = await render_text(dr.template({ ...data, to_name }).node);
 
       expect(text).toMatch(
         /via Better Giving to Example Shelter(, Inc)?\.\s+Your/
@@ -249,13 +246,12 @@ describe("donation receipt mail", () => {
   );
 
   test("a gift to Better Giving itself names its program and no grant", async () => {
-    const text = await render(
+    const text = await render_text(
       dr.template({
         ...data,
         is_bg: true,
         lines: [{ ...data.lines[0]!, program: "Donor Help Desk" }],
-      }).node,
-      { plainText: true }
+      }).node
     );
 
     expect(text).toContain("Program: Donor Help Desk");
@@ -267,9 +263,7 @@ describe("donation receipt mail", () => {
 
   test("a tip's receipt sends no employer's form to the gift's page", async () => {
     const mail = (is_tip: boolean) =>
-      render(dr.template({ ...data, is_bg: true, is_tip }).node, {
-        plainText: true,
-      });
+      render_text(dr.template({ ...data, is_bg: true, is_tip }).node);
 
     expect(await mail(false)).toContain("/donations/don-123");
     expect(await mail(true)).not.toContain("/donations/don-123");

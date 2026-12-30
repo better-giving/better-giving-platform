@@ -606,7 +606,7 @@ const fund_gift: TPath = async () => {
   });
   const creator = await seed_user(db(), "fund-owner@test.com");
   const fund = await seed_fund(db(), {
-    id: "a0a0a0a0-b1b1-c2c2-d3d3-e4e4e4e4e4e4",
+    id: "a0a0a0a0-b1b1-42c2-93d3-e4e4e4e4e4e4",
     npo_owner: null,
     creator_id: creator!.id,
     members: [npo_id, second!.id],
