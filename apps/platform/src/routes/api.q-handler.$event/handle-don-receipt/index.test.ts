@@ -30,6 +30,7 @@ import { funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
 import { partner_payments } from "$/pg/schema/partner";
 import { subscriptions } from "$/pg/schema/subscription";
+import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -125,6 +126,7 @@ beforeEach(async () => {
   await db.delete(donations);
   await db.delete(subscriptions);
   await db.delete(funds);
+  await db.delete(user_npo_memberships);
   await db.delete(user);
   await db.delete(npos);
 
@@ -1004,5 +1006,89 @@ describe("send_receipts - the mail the donor reads", () => {
     expect(renewal_text).toContain(
       "Donor address: 123 Main St, Apt 4, Austin, TX, 78701, United States"
     );
+  });
+});
+
+describe("handle_don_receipt - log hygiene", () => {
+  test("logs receipt ids and amounts, and private/tribute ids, without donor PII", async () => {
+    const db = test_db.current!.db;
+    const admin = await seed_user(db, "admin@nonprofit.org");
+    await db
+      .insert(user_npo_memberships)
+      .values({ user_id: admin!.id, npo_id });
+
+    send_email_or_throw
+      .mockResolvedValueOnce({ id: "mail-receipt", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-tip", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-private", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-tribute", response: "250 ok" });
+
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await handle_don_receipt({
+      ...don(),
+      from_email: "ada@donor.org",
+      from_name: "Ada Lovelace",
+      from_addr_street: "742 Evergreen Terrace",
+      from_addr_city: "Springfield",
+      from_addr_state: "IL",
+      from_addr_zip_code: "62704",
+      from_addr_country: "United States",
+      amount: { base: 100, tip: 5, fee_allowance: 3 },
+      from_private_msg_to_npo: "Please put this toward winter coats",
+      tribute: {
+        full_name: "Rose Alvarez",
+        notif: {
+          to_fullname: "Mary Johnson",
+          to_email: "mary@tribute.org",
+          from_msg: "Thinking of Rose today",
+        },
+      },
+    });
+
+    expect(info.mock.calls).toEqual([
+      [
+        "sent receipt:",
+        "mail-receipt",
+        {
+          donation_id: DON_ID,
+          currency: "USD",
+          amount: { value: 103, currency: "USD", value_usd: 103 },
+          lines: [
+            {
+              kind: "beneficiary",
+              currency: "USD",
+              value: 100,
+              value_usd: 100,
+            },
+            {
+              kind: "fee",
+              currency: "USD",
+              value: 3,
+              value_usd: 3,
+            },
+          ],
+        },
+      ],
+      [
+        "sent receipt:",
+        "mail-tip",
+        {
+          donation_id: DON_ID,
+          currency: "USD",
+          amount: { value: 5, currency: "USD", value_usd: 5 },
+          lines: [
+            {
+              kind: "beneficiary",
+              currency: "USD",
+              value: 5,
+              value_usd: 5,
+            },
+          ],
+        },
+      ],
+      ["sent private message to npo admins:", "mail-private", DON_ID],
+      ["sent tribute notification:", "mail-tribute", DON_ID],
+    ]);
   });
 });

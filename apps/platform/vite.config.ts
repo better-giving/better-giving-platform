@@ -238,6 +238,7 @@ export default defineConfig((config) => {
           "HOSTED_SITE_ORIGIN_OVERRIDES",
           "EMAIL_SENDER_NAME",
           "EMAIL_OPTIONAL",
+          "EMAIL_SKIP_RESERVED",
           "STAFF_ACTIVITY_EMAILS",
           "STAFF_GRANTS_EMAILS",
           "STAFF_INBOX_EMAILS",
