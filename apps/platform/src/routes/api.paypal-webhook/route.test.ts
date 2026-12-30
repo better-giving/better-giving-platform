@@ -1661,6 +1661,18 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       ]);
     });
 
+    it("keeps the status of a payment that closed while paypal was refusing it", async () => {
+      paypal_refuses();
+      before_lock.current = async (tx, id) => {
+        await donation_update(tx, id, { status: "expired" });
+      };
+
+      await deliver(approved_ev());
+
+      expect((await donation_get(ORDER_ID))!.status).toBe("expired");
+      expect(await events_of(db(), npo_id)).toEqual([]);
+    });
+
     it("is told it settled once, from the capture the approval made", async () => {
       get_order_mock.mockResolvedValueOnce({
         id: "ORDER-1",

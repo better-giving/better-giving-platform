@@ -658,9 +658,10 @@ const CLOSED = ["expired", "failed", "cancelled"] as const;
  * not abandoned until its payment is closed. */
 const OPEN = ["created", "intent"] as const;
 
-/** a closed checkout whose provider will not accept money on it again. a
- * crypto deposit address can still be paid after `expired` or `failed`, and
- * settles then, so those keep the campaign */
+/** a closed checkout, which a delete detaches from its campaign. a crypto
+ * deposit address can still be paid after `expired` or `failed`, and settles
+ * then, so those keep the campaign. a paypal order whose capture was refused
+ * can be paid again too, and then settles with no campaign */
 const closed_for_good = or(
   and(
     inArray(donations.status, [...CLOSED]),

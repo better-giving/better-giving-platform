@@ -14,8 +14,8 @@ export interface IPaypalCaptured {
  */
 export type TCaptureOutcome = "taken" | "declined" | "unknown";
 
-/** the issues of a refused (422) capture that mean paypal refused the payer's
- * funding: nothing was taken */
+/** the issues of a refused (422) capture that only the payer can clear, by
+ * paying another way or going back to paypal: nothing was taken */
 export const PAYPAL_FUNDING_REFUSED: ReadonlySet<string> = new Set([
   "INSTRUMENT_DECLINED",
   "PAYER_ACTION_REQUIRED",

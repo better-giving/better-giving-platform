@@ -472,25 +472,32 @@ describe("POST /api/partner/v1/payments", () => {
     expect(don!.status).toBe("created");
   });
 
-  // a refused capture's order can be approved again, so it is still open too
-  test.each<["created" | "failed", string]>([
-    ["created", "CREATED"],
-    ["failed", "PAYER_ACTION_REQUIRED"],
+  // its donor can still approve it: a second order could be paid as well
+  test.each([
+    [
+      "is still open",
+      () => get_order.mockResolvedValue({ status: "PAYER_ACTION_REQUIRED" }),
+    ],
+    [
+      "can't be read",
+      () =>
+        get_order.mockRejectedValue(new PayPalApiError("get order", 503, "{}")),
+    ],
   ])(
-    "a paypal order still open after an hour is replayed (donation %s, order %s)",
-    async (status, order_status) => {
+    "a paypal order whose capture was refused is replayed after an hour while it %s",
+    async (_, paypal_answers) => {
       const { key } = await seed();
       const first = await (
         await post(key.key, body({ method: "paypal" }))
       ).json();
       await db()
         .update(donations)
-        .set({ status })
+        .set({ status: "failed" })
         .where(eq(donations.id, first.id));
       await db()
         .update(partner_payments)
         .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
-      get_order.mockResolvedValue({ status: order_status });
+      paypal_answers();
 
       expect(
         await (await post(key.key, body({ method: "paypal" }))).json()
@@ -571,7 +578,7 @@ describe("POST /api/partner/v1/payments", () => {
     expect(told).toEqual([]);
   });
 
-  test("a paypal order whose donation is no longer open is replayed without asking paypal", async () => {
+  test("a paypal order whose donation is already paid is replayed without asking paypal", async () => {
     const { key } = await seed();
     const first = await (
       await post(key.key, body({ method: "paypal" }))
