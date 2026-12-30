@@ -16,9 +16,9 @@ Read .agents/rules/kru.md for Kru seats, skills, MCPs, and verify gates.
 
 Versions below are pinned in this repo. Do not bump them as part of unrelated work.
 
-- **Node** `24.x` (`.nvmrc`, `engines.node` in root and member `package.json`, no patch pin). **pnpm** `12.4.2` (`packageManager` in root `package.json`).
-- **Catalog (`pnpm-workspace.yaml`):** TypeScript `5.9.3`, `@types/node` `24.13.6`, `vite-plus` `1.10.0` (`vp run`, `vp check` = Oxlint `1.97.0` + Oxfmt `0.82.0`, `vp staged`, `vp test`, `vp pack`), `vite` (`@voidzero-dev/vite-plus-core` `8.4.2000`), and `vitest` `5.1.2`. `vite` and `vitest` carry `overrides` so every dependent resolves the same copy and move together with `vite-plus`. Members keep `vitest` as a devDependency because hundreds of tests import `"vitest"` directly rather than `"vite-plus/test"`.
-- **`apps/platform`:** React Router `8.5.4`, React `19.2.9`, Tailwind `4.3.1`, drizzle-orm `0.45.2`, drizzle-kit `0.31.10`, `@neondatabase/serverless` `1.1.0`, `pg` `8.20.0` (Hyperdrive requests), `@electric-sql/pglite` `0.4.5` (tests), better-auth `1.6.22`, Playwright `1.63.0`, `cf` `1.0.0`.
+- **Node** `24.x` (`.nvmrc`, `engines.node` in root and member `package.json`, no patch pin). **pnpm** `12.31.0` (`packageManager` in root `package.json`).
+- **Catalog (`pnpm-workspace.yaml`):** TypeScript `5.9.3`, `@types/node` `24.19.5`, `vite-plus` `1.12.0` (`vp run`, `vp check` = Oxlint `1.99.0` + Oxfmt `0.84.0`, `vp staged`, `vp test`, `vp pack`), `vite` (`@voidzero-dev/vite-plus-core` `8.4.5000`), and `vitest` `5.1.2`. `vite` and `vitest` carry `overrides` so every dependent resolves the same copy and move together with `vite-plus`. Members keep `vitest` as a devDependency because hundreds of tests import `"vitest"` directly rather than `"vite-plus/test"`.
+- **`apps/platform`:** React Router `8.5.5`, React `19.3.1`, Tailwind `4.3.5`, drizzle-orm `0.45.4`, drizzle-kit `0.31.11`, `@neondatabase/serverless` `1.1.0`, `pg` `8.20.0` (Hyperdrive requests), `@electric-sql/pglite` `0.5.17` (tests run Postgres 18.7. Until Neon production runs Postgres 19, keep PGlite `< 0.6` and use SQL compatible with Postgres 18. PGlite 0.6 runs Postgres 19 and can accept SQL that production rejects. CI does not check that the versions match.), better-auth `1.6.22`, Playwright `1.63.0`, `cf` `1.4.0`.
 
 ## Layout
 
@@ -51,7 +51,7 @@ Run from the repo root (`.github/workflows/ci.yml` runs these):
 
 | Step | Command | Where it runs |
 | --- | --- | --- |
-| Install | `pnpm install --frozen-lockfile` | `checks` and `test` (Node `.nvmrc`, pnpm `12.4.2`) |
+| Install | `pnpm install --frozen-lockfile` | `checks` and `test` (Node `.nvmrc`, pnpm `12.31.0`) |
 | Lint + format | `pnpm check` (`vp check`; `pnpm lint` = `vp lint`, `pnpm format` = `vp fmt`) | `checks` |
 | Typecheck | `pnpm typecheck` (`vp run -r task:typecheck`) | `checks` |
 | Playwright | `pnpm --filter platform exec playwright install --with-deps chromium` | `test`, before suite |

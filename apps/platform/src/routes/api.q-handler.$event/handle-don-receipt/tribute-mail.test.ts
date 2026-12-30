@@ -1,4 +1,5 @@
 import { donation_tribute_notif as dtn } from "emails";
+import { render_text } from "emails/render-text";
 import { render } from "react-email";
 import { describe, expect, test } from "vitest";
 
@@ -16,7 +17,7 @@ describe("tribute notification mail", () => {
     const { node } = dtn.template(data);
     // react separates adjacent text nodes with `<!-- -->`
     const html = (await render(node)).replaceAll("<!-- -->", "");
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
 
     expect(html).toMatch(/in honor of\s+Rose Alvarez/);
     expect(text).toMatch(/in honor of\s+Rose Alvarez/);
@@ -27,7 +28,7 @@ describe("tribute notification mail", () => {
       ...data,
       from_msg: "She loved this creek.",
     });
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
 
     // the text part sets headings in capitals
     expect(text).toMatch(/A MESSAGE FROM JANE DOE\s+She loved this creek\./);
