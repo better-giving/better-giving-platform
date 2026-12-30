@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import {
   type ActionFunctionArgs,
   createRoutesStub,
@@ -11,7 +12,7 @@ import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
 import { read_turnstile_token } from "$/turnstile";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
-import { clientAction } from "./route";
+import Page, { clientAction } from "./route";
 import { SetPasswordForm } from "./set-password-form";
 
 // ./route re-exports the server loader and action from ./api
@@ -30,6 +31,16 @@ const too_many_429 = () =>
     "Too Many Requests",
     "Too many requests. Try again in 60 seconds."
   );
+
+function through_client_action(
+  server_action: (args: ActionFunctionArgs) => Promise<unknown>
+) {
+  return (args: ActionFunctionArgs) =>
+    clientAction({
+      ...args,
+      serverAction: () => server_action(args),
+    } as Parameters<typeof clientAction>[0]);
+}
 
 describe("SetPasswordForm", () => {
   test("asks the password manager for a new password saved under the account", async () => {
@@ -129,48 +140,94 @@ describe("SetPasswordForm", () => {
       .toBeVisible();
   });
 
-  test("keeps typed passwords, skips loader revalidation, and shows a wait-a-minute notice on 429", async () => {
+  test("keeps passwords and focuses each 429 notice, then focuses the mismatched confirmation on retry", async () => {
     const loader = vi.fn(() => null);
+    let attempts = 0;
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <SetPasswordForm email="d@example.com" token="tok" />,
         loader,
         HydrateFallback: () => null,
-        action: (args: ActionFunctionArgs) =>
-          clientAction({
-            ...args,
-            serverAction: async () => {
-              throw too_many_429();
+        action: through_client_action(async () => {
+          if (++attempts <= 2) throw too_many_429();
+          return {
+            receivedValues: {},
+            errors: {
+              password_confirmation: {
+                type: "value",
+                message: "password mismatch",
+              },
             },
-          } as any),
+          };
+        }),
         ErrorBoundary: () => <p>error boundary</p>,
       },
     ]);
     const screen = await render(<Stub initialEntries={["/login/reset"]} />);
 
-    await screen
-      .getByLabelText("New Password", { exact: true })
-      .fill("ValidPass1!");
-    await screen
-      .getByLabelText("Confirm New Password", { exact: true })
-      .fill("ValidPass1!");
-    await screen.getByRole("button", { name: "Confirm", exact: true }).click();
-
+    const password = screen.getByLabelText("New Password", { exact: true });
+    const confirmation = screen.getByLabelText("Confirm New Password", {
+      exact: true,
+    });
+    const submit = screen.getByRole("button", { name: "Confirm", exact: true });
     const notice = screen.getByRole("alert");
-    await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
-    await expect.element(notice).toHaveFocus();
+    await password.fill("ValidPass1!");
+    await confirmation.fill("ValidPass2!");
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await submit.click();
+      await expect.element(notice).toHaveTextContent(WAIT_A_MINUTE);
+      await expect.element(notice).toHaveFocus();
+      expect(attempts).toBe(attempt);
+    }
     expect(loader).toHaveBeenCalledTimes(1);
+    await expect.element(password).toHaveValue("ValidPass1!");
+    await expect.element(confirmation).toHaveValue("ValidPass2!");
+
+    await submit.click();
+    await expect.element(screen.getByText("password mismatch")).toBeVisible();
     await expect
-      .element(screen.getByLabelText("New Password", { exact: true }))
-      .toHaveValue("ValidPass1!");
-    await expect
-      .element(screen.getByLabelText("Confirm New Password", { exact: true }))
-      .toHaveValue("ValidPass1!");
+      .element(screen.getByText(WAIT_A_MINUTE))
+      .not.toBeInTheDocument();
+    await expect.element(confirmation).toHaveFocus();
   });
 });
 
 describe("/login/reset init and expired forms", () => {
+  for (const { label, step } of [
+    { label: "Send reset link", step: { type: "init" } },
+    {
+      label: "Resend reset email",
+      step: { type: "expired", email: "d@example.com" },
+    },
+  ]) {
+    test.each([
+      { site_key: "0xTEST", disabled: true },
+      { site_key: undefined, disabled: false },
+    ])(
+      `before hydration, ${label} has disabled=$disabled with site key $site_key`,
+      ({ site_key, disabled }) => {
+        const Stub = createRoutesStub([
+          { id: "reset", path: "/login/reset", Component: Page },
+        ]);
+        const loaderData = { reset: { redirect: "/marketplace", step } };
+        const html = renderToString(
+          <TurnstileProvider site_key={site_key}>
+            <Stub
+              initialEntries={["/login/reset"]}
+              hydrationData={{ loaderData }}
+            />
+          </TurnstileProvider>
+        );
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const submit = [...doc.querySelectorAll("button")].find(
+          (button) => button.type === "submit" && button.textContent === label
+        );
+        expect(submit?.disabled).toBe(disabled);
+      }
+    );
+  }
+
   test("InitForm keeps typed email and shows wait-a-minute notice on 429", async () => {
     const Stub = createRoutesStub([
       {
@@ -234,7 +291,7 @@ describe("/login/reset init and expired forms", () => {
         path: "/login/reset",
         Component: () => <InitForm to="/marketplace" />,
         HydrateFallback: () => null,
-        action: refuse,
+        action: through_client_action(refuse),
       },
     ]);
     const screen = await render(
@@ -318,7 +375,7 @@ describe("/login/reset init and expired forms", () => {
         path: "/login/reset",
         Component: () => <InitForm to="/marketplace" />,
         HydrateFallback: () => null,
-        action: async () => ({
+        action: through_client_action(async () => ({
           receivedValues: { email: "d@example.com" },
           errors: {
             email: {
@@ -326,7 +383,7 @@ describe("/login/reset init and expired forms", () => {
               message: "Failed to send reset email",
             },
           },
-        }),
+        })),
       },
     ]);
     const screen = await render(<Stub initialEntries={["/login/reset"]} />);
@@ -360,23 +417,16 @@ describe("/login/reset init and expired forms", () => {
     const tokens: string[] = [];
     const refuse = async (args: ActionFunctionArgs) => {
       tokens.push(read_turnstile_token(await args.request.formData()));
-      if (tokens.length === 1) {
-        return {
-          receivedValues: { email: "d@example.com" },
-          errors: {
-            email: {
-              type: "value",
-              message: "Security check failed. Try again.",
-            },
+      if (tokens.length > 1) throw too_many_429();
+      return {
+        receivedValues: { email: "d@example.com" },
+        errors: {
+          email: {
+            type: "value",
+            message: "Security check failed. Try again.",
           },
-        };
-      }
-      return clientAction({
-        ...args,
-        serverAction: async () => {
-          throw too_many_429();
         },
-      } as any);
+      };
     };
 
     const Stub = createRoutesStub([
@@ -384,7 +434,7 @@ describe("/login/reset init and expired forms", () => {
         path: "/login/reset",
         Component: () => <Expired email="d@example.com" to="/marketplace" />,
         HydrateFallback: () => null,
-        action: refuse,
+        action: through_client_action(refuse),
       },
     ]);
     const screen = await render(
@@ -457,11 +507,6 @@ describe("/login/reset clientAction passes through what it does not handle", () 
       request: new Request("http://localhost/login/reset"),
       serverAction,
     }) as any;
-
-  test("resolves to what serverAction resolves", async () => {
-    const data = { ok: true };
-    await expect(clientAction(args(async () => data))).resolves.toBe(data);
-  });
 
   test.each([
     ["a cf block", cf_block()],

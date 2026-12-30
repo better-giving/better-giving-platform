@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import {
   type ActionFunctionArgs,
   createRoutesStub,
@@ -75,11 +76,6 @@ describe("/login clientAction passes through what it does not handle", () => {
   const args = (serverAction: () => Promise<unknown>) =>
     ({ request: new Request("http://localhost/login"), serverAction }) as any;
 
-  test("resolves to what serverAction resolves", async () => {
-    const data = { ok: true };
-    await expect(clientAction(args(async () => data))).resolves.toBe(data);
-  });
-
   test.each([
     ["a cf block", cf_block()],
     ["a redirect", new Response(null, { status: 302 })],
@@ -149,6 +145,31 @@ describe("/login rate limit (429)", () => {
 });
 
 describe("/login Turnstile submit guard", () => {
+  test.each([
+    { site_key: "0xTEST", disabled: true },
+    { site_key: undefined, disabled: false },
+  ])(
+    "before hydration, Log in has disabled=$disabled with site key $site_key",
+    ({ site_key, disabled }) => {
+      const Stub = createRoutesStub([
+        { id: "login", path: "/login", Component: Page },
+      ]);
+      const html = renderToString(
+        <TurnstileProvider site_key={site_key}>
+          <Stub
+            initialEntries={["/login"]}
+            hydrationData={{ loaderData: { login: { to: "/marketplace" } } }}
+          />
+        </TurnstileProvider>
+      );
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const submit = [...doc.querySelectorAll("button")].find(
+        (button) => button.type === "submit" && button.textContent === "Log in"
+      );
+      expect(submit?.disabled).toBe(disabled);
+    }
+  );
+
   test("blocks submit until token, re-blocks on refusal reset, preserves input focus on error, and deduplicates server failure", async () => {
     type RenderOpts = Parameters<TurnstileApi["render"]>[1];
     let opts: RenderOpts | undefined;
@@ -184,7 +205,11 @@ describe("/login Turnstile submit guard", () => {
         Component: Page as any,
         loader: () => ({ to: "/marketplace" }),
         HydrateFallback: () => null,
-        action: refuse,
+        action: (args: ActionFunctionArgs) =>
+          clientAction({
+            ...args,
+            serverAction: () => refuse(args),
+          } as Parameters<typeof clientAction>[0]),
       },
     ]);
 

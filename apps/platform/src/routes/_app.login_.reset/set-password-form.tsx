@@ -18,7 +18,7 @@ export function SetPasswordForm(props: Props) {
     formState: { errors },
   } = useRemixForm<IPasswordSchema>({ fetcher });
 
-  const root_error = errors.root?.server?.message;
+  const root_error = fetcher.data?.errors?.root?.server?.message;
   useEffect(() => {
     if (root_error) notice_ref.current?.focus();
   }, [root_error, fetcher.data]);
