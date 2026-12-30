@@ -149,16 +149,17 @@ describe("old profile url", () => {
 
   it("rethrows without reporting when the request aborts during hosted site lookup", async () => {
     const db = test_db.current!.db;
-    const npo = await seed_npo(db, {
+    await seed_npo(db, {
       registration_number: "EIN-PROF-ABORT",
       slug: "prof-abort",
       published: true,
     });
     const controller = new AbortController();
+    const reason = new DOMException("aborted", "AbortError");
     vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
       async () => {
-        controller.abort();
-        throw new DOMException("aborted", "AbortError");
+        controller.abort(reason);
+        throw reason;
       }
     );
     report_error.mockClear();
@@ -166,8 +167,9 @@ describe("old profile url", () => {
     const args = doc_args(
       new Request("https://x/profile/prof-abort", { signal: controller.signal })
     );
-    await expect(call(args.request, args.url, "prof-abort")).rejects.toThrow();
-    expect(npo).toBeTruthy();
+    await expect(call(args.request, args.url, "prof-abort")).rejects.toBe(
+      reason
+    );
     expect(report_error).not.toHaveBeenCalled();
   });
 });

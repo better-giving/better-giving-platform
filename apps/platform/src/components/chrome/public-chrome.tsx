@@ -11,7 +11,7 @@ export type Chrome = "marketing" | "minimal" | "bare";
 // new route becomes a red test, not a silent marketing misbucket.
 //
 //   bare      — auth funnel; logo-only, no footer
-//   minimal   — transactional/browse; logo + auth-aware avatar
+//   minimal   — transactional; logo + auth-aware avatar
 //   marketing — informational/landing; full marketing nav + footer
 //
 // the bucket also carries the page-width intent, and the header and footer
@@ -24,7 +24,7 @@ export const CHROME_BY_SEGMENT: Record<string, Chrome> = {
   register: "bare",
   "check-email": "bare",
 
-  // minimal — transactional / browse
+  // minimal — transactional
   //
   // note: `funds`, `profile` and `fundraisers` are redirect-only
   // resource routes (route.ts, no component) — they never mount the layout, so
