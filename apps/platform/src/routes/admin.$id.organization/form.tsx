@@ -1,12 +1,10 @@
 import {
-  Confirmed,
   Copier,
   ExtLink,
   Form as F,
   Field,
   Fieldset,
   Group,
-  Info,
   type IPrompt,
   MaskedInput,
   Modal,
@@ -206,20 +204,13 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
         </h2>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm">
           <CopyLink url={`${base_url}${profile_url}`} label="Copy page link" />
-          <div className="flex items-center justify-between gap-4 max-sm:w-full">
-            {published ? (
-              <Confirmed>Page is public</Confirmed>
-            ) : (
-              <Info classes="text-warning-subtle-fg">Page is hidden</Info>
-            )}
-            <Switch
-              checked={published}
-              onChange={(e) => publish(e.target.checked)}
-              disabled={publishing}
-            >
-              Published
-            </Switch>
-          </div>
+          <Switch
+            checked={published}
+            onChange={(e) => publish(e.target.checked)}
+            disabled={publishing}
+          >
+            Published
+          </Switch>
         </div>
         <Fieldset disabled={page.busy} className="contents">
           <Field

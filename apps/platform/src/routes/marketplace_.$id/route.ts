@@ -32,7 +32,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   if (site) {
     return redirect(site.url, { status: 302, headers: PRIVATE });
   }
-  // public and cached a day: an unpublished org's slug stays unnamed (its admins use /org/<id>)
+  // the 301 below is public and cached a day: an unpublished org's slug stays unnamed (its admins use /org/<id>)
   if (!npo.published) {
     throw new Response(null, { status: 404, headers: PRIVATE });
   }

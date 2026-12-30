@@ -1099,16 +1099,14 @@ describe("organization — published toggle", () => {
     const npo = await seed_npo({ published: false });
     const screen = await render_org(npo.id);
 
-    // initially unpublished
-    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
+    const toggle = screen.getByRole("switch", { name: "Published" });
+    await expect.element(toggle).not.toBeChecked();
 
     const tagline = screen.getByLabelText(/tagline/i);
     await tagline.fill("Unsaved tagline");
 
     // click toggle — dispatch via JS (element below fold, not visible to Playwright)
-    (
-      screen.getByRole("switch", { name: "Published" }).element() as HTMLElement
-    ).click();
+    (toggle.element() as HTMLElement).click();
 
     await vi.waitFor(async () =>
       expect((await npo_get(npo.id))?.published).toBe(true)
@@ -1120,9 +1118,7 @@ describe("organization — published toggle", () => {
     await expect
       .element(screen.getByRole("button", { name: "Save Better Giving Page" }))
       .toBeEnabled();
-    await expect
-      .element(screen.getByText("Page is public"))
-      .toBeInTheDocument();
+    await expect.element(toggle).toBeChecked();
 
     // verify NPO is viewable on its public profile once published
     await cleanup();
@@ -1148,7 +1144,6 @@ describe("organization — published toggle", () => {
     await vi.waitFor(() => expect(calls).toBe(1));
     await expect.element(toggle).toBeEnabled();
     await expect.element(toggle).not.toBeChecked();
-    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
 
     await tagline.fill("New tagline");
     await screen
@@ -1164,7 +1159,6 @@ describe("organization — published toggle", () => {
 
     expect((await npo_get(npo.id))?.published).toBe(false);
     await expect.element(toggle).not.toBeChecked();
-    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
   });
 });
 
@@ -1442,8 +1436,8 @@ describe("organization — back-to-back saves", () => {
     await expect.element(tagline).toBeEnabled();
     await expect.element(general).toBeDisabled();
     await expect
-      .element(screen.getByText("Page is public"))
-      .toBeInTheDocument();
+      .element(screen.getByRole("switch", { name: "Published" }))
+      .toBeChecked();
   });
 
   it("two group saves fired together both write and settle", async () => {
