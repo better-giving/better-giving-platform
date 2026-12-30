@@ -49,13 +49,18 @@ function Jsx({ org_name, registrant_first_name, endow_id, base_url }: IData) {
         </Text>
       )}
       <Text>
+        Your Better Giving page stays hidden from donors until you publish it.
+        Adding a banner, details about your organization, and social media links
+        helps donors decide to give.
+      </Text>
+      <Text>
         Details on all aspects of editing your page can be found{" "}
         <Link href={HELP.edit_overview}>here</Link>.
       </Text>
       <Text>
         Embedding the {APP_NAME} donation form on your own website's donation
-        page is key to increasing your donations. Instructions on how to do that{" "}
-        <Link href={HELP.embed_form}>can be found here</Link>.
+        page is key to increasing your donations.{" "}
+        <Link href={HELP.embed_form}>Read how to embed the donation form</Link>.
       </Text>
     </PublicLayout>
   );

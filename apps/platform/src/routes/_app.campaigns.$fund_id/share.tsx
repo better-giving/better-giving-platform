@@ -8,8 +8,9 @@ import x from "#/assets/icons/social/x.webp";
 import { app_name } from "@/constants/env";
 
 /** the glyph in the brand primary, and its hover step. set on the svg, so the
- * registry button's own gray inks don't fight it */
-const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-primary-hover";
+ * registry button's own gray inks don't fight it. a registry gap: the bare
+ * icon button has no brand-ink variant */
+const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-(--primary-hover)";
 
 interface SocialMedia {
   id: "x" | "telegram" | "linkedin" | "fb";

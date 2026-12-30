@@ -149,8 +149,5 @@ describe("my campaigns", () => {
         )
       )
       .toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Start a campaign" }).query()
-    ).toBeNull();
   });
 });

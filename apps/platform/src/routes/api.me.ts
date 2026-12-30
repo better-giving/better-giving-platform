@@ -24,7 +24,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     orgs,
   };
 
-  return Response.json(public_user, {
-    headers: { "cache-control": "private, no-store" },
-  });
+  return Response.json(
+    // empty bookmarks list kept for older browser tabs expecting an array
+    { ...public_user, bookmarks: [] },
+    {
+      headers: { "cache-control": "private, no-store" },
+    }
+  );
 };

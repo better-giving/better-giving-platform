@@ -52,6 +52,31 @@ describe("/check-email loader", () => {
     expect(res.headers.get("Location")).toBe("/dashboard");
   });
 
+  it("keeps an unverified user on the resend form", async () => {
+    get_session.mockResolvedValueOnce({ user: { emailVerified: false } });
+    const request = new Request(
+      "https://better.giving/check-email?email=lead@example.org"
+    );
+
+    const res = await loader({ ...doc_args(request) } as any);
+
+    expect(res).toEqual({
+      email: "lead@example.org",
+      redirect_to: "",
+      stale: false,
+    });
+  });
+
+  it("sends a visitor without an email to /signup", async () => {
+    const request = new Request("https://better.giving/check-email");
+
+    const res = (await loader({ ...doc_args(request) } as any)) as Response;
+
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("/signup");
+  });
+
   it("hands a dead link's address and return page to the resend form", async () => {
     const query = new URLSearchParams({
       email: "lead+giving@example.org",

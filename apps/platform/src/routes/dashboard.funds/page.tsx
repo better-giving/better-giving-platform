@@ -172,7 +172,7 @@ export function MyCampaigns(props: IMyCampaigns) {
   }
   return (
     <>
-      <PageHeader title="My campaigns" classes="mb-6" />
+      <PageHeader title="My campaigns" />
       <CampaignTable
         columns={COLUMNS}
         // a fundraiser's row can carry both View and Edit

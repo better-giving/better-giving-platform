@@ -3539,7 +3539,7 @@
         },
         {
           "feature": "Donor marketplace",
-          "better_giving": "No — nonprofits use embedded forms and their own Better Giving page",
+          "better_giving": "No. Nonprofits use embedded forms and their own Better Giving page",
           "better_giving_sources": ["bg_product"],
           "competitor": "Yes, a large donor site with project pages",
           "competitor_sources": ["gg_fee"],
@@ -5255,7 +5255,7 @@
         },
         {
           "feature": "Crypto donor marketplace",
-          "better_giving": "No — nonprofits use embedded forms and their own Better Giving page",
+          "better_giving": "No. Nonprofits use embedded forms and their own Better Giving page",
           "better_giving_sources": ["bg_product"],
           "competitor": "Yes, a profile on its crypto donor marketplace",
           "competitor_sources": ["tg_packages"],

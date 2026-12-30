@@ -64,7 +64,7 @@ export function OrgHeader({
 }: IOrgHeader) {
   const bar = useRef<HTMLDivElement>(null);
   const donate_in = use_shown_after(donate_after, bar);
-  const donate_classes = `ml-1 max-sm:px-4 sm:ml-2 ${donate_after !== undefined ? (donate_in ? DONATE_IN : DONATE_OUT) : ""} ${donate_from_lg ? "max-lg:hidden" : ""}`;
+  const donate_classes = `shrink-0 ${share ? "max-sm:ml-3" : "ml-1 sm:ml-2"} max-sm:px-4 ${donate_after !== undefined ? (donate_in ? DONATE_IN : DONATE_OUT) : ""} ${donate_from_lg ? "max-lg:hidden" : ""}`;
   const logo_only = variant === "logo";
 
   return (
@@ -101,20 +101,18 @@ export function OrgHeader({
         {/* the glyph is the registry bare-icon-button's 16px, the name's size
             where the bar shows one, padded so its 44px touch target (14px
             past the glyph) reaches neither the logo or name before it nor
-            Donate. a page with no Share draws no group, so Donate keeps the
+            Donate. a page with no Share draws no wrapper, so Donate keeps the
             bar's edge */}
         {share && (
-          <div className="flex shrink-0 items-center max-sm:pl-3 pr-3 sm:pr-2">
+          <div className="flex shrink-0 items-center max-sm:pl-3">
             <Share trigger="icon" {...share} />
           </div>
         )}
-        <div className="flex shrink-0 items-center">
-          {donate_to ? (
-            <DonateButton to={donate_to} classes={donate_classes} />
-          ) : on_donate ? (
-            <DonateButton on_click={on_donate} classes={donate_classes} />
-          ) : null}
-        </div>
+        {donate_to ? (
+          <DonateButton to={donate_to} classes={donate_classes} />
+        ) : on_donate ? (
+          <DonateButton on_click={on_donate} classes={donate_classes} />
+        ) : null}
       </div>
     </header>
   );

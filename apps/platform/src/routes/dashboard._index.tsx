@@ -23,6 +23,8 @@ export const loader = async ({ context }: Route.LoaderArgs) => {
     avatar_url: db_user?.avatar_url ?? undefined,
     is_admin: user.role === "admin",
     orgs,
+    // empty list kept for older browser tabs expecting an array
+    bookmarks: [] as never[],
   };
 };
 
