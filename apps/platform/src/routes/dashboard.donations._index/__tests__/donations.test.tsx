@@ -227,6 +227,51 @@ describe("my donations — pagination", () => {
       .element(screen.getByRole("button", { name: /view more/i }))
       .not.toBeInTheDocument();
   });
+
+  it("clicking 'View More' renders every donation sharing the same timestamp once", async () => {
+    const npo = await seed_npo();
+    const same_date = "2025-06-15T12:00:00.000Z";
+    const insert_order = [7, 2, 12, 4, 9, 1, 11, 5, 8, 3, 10, 6];
+    for (const i of insert_order) {
+      await seed_donation(npo.id, i, {
+        created_at: same_date,
+        updated_at: same_date,
+      });
+    }
+
+    const screen = await render_donations();
+
+    await expect.element(screen.getByText("Test NPO").first()).toBeVisible();
+    await vi.waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "View receipt" }).elements()
+      ).toHaveLength(10);
+    });
+    const view_more = screen.getByRole("button", { name: /view more/i });
+    await expect.element(view_more).toBeInTheDocument();
+
+    await view_more.click();
+
+    await expect.element(view_more).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(
+        screen
+          .getByRole("link", { name: "View receipt" })
+          .elements()
+          .map((x) => x.getAttribute("href")?.split("/").at(-1))
+      ).toEqual(
+        Array.from(
+          { length: 12 },
+          (_, i) => `don-${(12 - i).toString().padStart(3, "0")}`
+        )
+      )
+    );
+    for (let i = 1; i <= 12; i++) {
+      expect(
+        screen.getByText(`${10 + i}.00`, { exact: true }).elements()
+      ).toHaveLength(1);
+    }
+  });
 });
 
 describe("my donations — the empty table", () => {

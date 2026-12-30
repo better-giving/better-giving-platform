@@ -1,8 +1,16 @@
 import { eq } from "drizzle-orm";
 import { http } from "msw";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -36,6 +44,7 @@ import { admin_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
 import { forms } from "$/pg/schema/form";
+import { npos } from "$/pg/schema/npo";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader as export_loader } from "../admin.$id.donations_.export";
 import DonationsPage, { loader } from "./route";
@@ -46,6 +55,19 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await test_db.current?.client.close();
+});
+
+beforeEach(async () => {
+  const db = test_db.current!.db;
+  await db.delete(dists);
+  await db.delete(donation_donors);
+  await db.delete(donations);
+  await db.delete(forms);
+  await db.delete(npos);
+});
+
+afterEach(async () => {
+  await cleanup();
 });
 
 test("Export CSV saves every gift, not only the ones the table has loaded", async () => {
@@ -180,4 +202,106 @@ test("Export CSV saves every gift, not only the ones the table has loaded", asyn
       screen.getByText(`donor${i}@test.com`, { exact: true }).elements()
     ).toHaveLength(1);
   }
+});
+
+test("paginates and exports donations sharing the same timestamp in matching order", async () => {
+  const db = test_db.current!.db;
+  const npo = (await seed_npo(db, { registration_number: "EIN-TIE" }))!;
+  const same_date = "2026-06-15T12:00:00.000Z";
+  const insert_order = [5, 11, 2, 9, 1, 12, 4, 8, 3, 10, 6, 7];
+  const expected_order = [9, 8, 7, 6, 5, 4, 3, 2, 12, 11, 10, 1];
+  const expected_ids = expected_order.map((i) => `dist-${i}`);
+
+  await db.insert(donations).values(
+    insert_order.map((i) => ({
+      id: `don-${i}`,
+      upusd: 1,
+      status: "settled" as const,
+      amount_base: 10,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    }))
+  );
+  await db.insert(donation_donors).values(
+    insert_order.map((i) => ({
+      donation_id: `don-${i}`,
+      email: `same${i}@test.com`,
+    }))
+  );
+  await db.insert(dists).values(
+    insert_order.map((i) => ({
+      id: `dist-${i}`,
+      donation_id: `don-${i}`,
+      to_id: npo.id,
+      status: "settled" as const,
+      date_created: same_date,
+      amount: 10,
+      amount_usd: 10,
+      amount_denom: "USD",
+      net: 9,
+    }))
+  );
+  mswWorker.use(
+    http.get("*/admin/:id/donations/export", ({ request, params }) => {
+      const context = new RouterContextProvider();
+      context.set(admin_ctx, Number(params.id));
+      return export_loader({ context, url: new URL(request.url) } as any);
+    })
+  );
+  const files = catch_downloads();
+
+  const Stub = createRoutesStub([
+    {
+      path: "/admin/:id/donations",
+      Component: DonationsPage,
+      loader: loader as any,
+      middleware: [
+        async ({ context }, next) => {
+          context.set(admin_ctx, npo.id);
+          return next();
+        },
+      ],
+    },
+  ]);
+  const screen = await render(
+    <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
+  );
+
+  await vi.waitFor(() =>
+    expect(screen.getByText(/same\d+@test\.com/).elements()).toHaveLength(10)
+  );
+  expect(
+    screen.getByText("same10@test.com", { exact: true }).query()
+  ).toBeNull();
+  expect(
+    screen.getByText("same1@test.com", { exact: true }).query()
+  ).toBeNull();
+
+  const view_more = screen.getByRole("button", { name: /view more/i });
+  await expect.element(view_more).toBeInTheDocument();
+  await view_more.click();
+
+  await expect.element(view_more).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(screen.getByText(/same\d+@test\.com/).elements()).toHaveLength(12)
+  );
+  for (const i of expected_order) {
+    expect(
+      screen.getByText(`same${i}@test.com`, { exact: true }).elements()
+    ).toHaveLength(1);
+  }
+  const table_ids = screen
+    .getByText(/same\d+@test\.com/)
+    .elements()
+    .map((el) => el.textContent?.replace(/^same(\d+)@test\.com$/, "dist-$1"));
+  expect(table_ids).toEqual(expected_ids);
+
+  await screen.getByRole("button", { name: "Export CSV" }).click();
+  await screen.getByRole("button", { name: "Export", exact: true }).click();
+  await vi.waitFor(() => expect(files).toHaveLength(1));
+  expect(csv_of(files[0]).ids).toEqual(table_ids);
 });
