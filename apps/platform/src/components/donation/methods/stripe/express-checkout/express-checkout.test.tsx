@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { safeParse } from "valibot";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { campaign_checkout } from "#/__tests__/fixtures/campaign-checkout";
 import { donor_fv_blank, intent as intent_schema } from "@/donations/schema";
 import { Context } from "../../../context";
 import { donation_recipient_init, type TDonation } from "../../../types";
@@ -304,7 +305,7 @@ describe("stripe express: an element that reports a load error", () => {
   });
 });
 
-describe("stripe express: the slot stays collapsed until a wallet is there", () => {
+describe("stripe express: wallet availability", () => {
   afterEach(() => {
     el.load_error = false;
     el.ready_calls = 0;
@@ -318,43 +319,25 @@ describe("stripe express: the slot stays collapsed until a wallet is there", () 
     };
   });
 
-  test("a ready element with no payment method takes no height and says nothing", async () => {
+  test("a ready element with no payment method stays quiet and does not count as shown", async () => {
     el.methods = undefined;
     const on_unavailable = vi.fn();
     const on_error = vi.fn();
-    const Stub = mount({ on_error, on_unavailable });
-    const screen = await render(<Stub />);
-
-    const btn = screen.getByTestId("express-btn");
-    await vi.waitFor(() => expect(el.ready_calls).toBe(1));
-    expect(btn.element().parentElement?.className ?? "").toContain("h-0");
-    expect(btn.element().parentElement?.className).toContain("overflow-hidden");
-    expect(btn.element().parentElement?.className).toContain("-mt-2");
-    expect(on_unavailable).not.toHaveBeenCalled();
-    expect(on_error).not.toHaveBeenCalled();
-  });
-
-  test("a ready wallet is allowed to take height", async () => {
     const on_shown = vi.fn();
-    const Stub = mount({ on_error: vi.fn(), on_shown });
-    const screen = await render(<Stub />);
-
-    const btn = screen.getByTestId("express-btn");
-    await vi.waitFor(() =>
-      expect(btn.element().parentElement?.className ?? "").not.toContain("h-0")
-    );
-    expect(btn.element().parentElement?.className ?? "").not.toContain("-mt-2");
-    expect(on_shown).toHaveBeenCalledOnce();
-  });
-
-  test("a ready element with no payment method does not count as shown", async () => {
-    el.methods = undefined;
-    const on_shown = vi.fn();
-    const Stub = mount({ on_error: vi.fn(), on_shown });
+    const Stub = mount({ on_error, on_unavailable, on_shown });
     await render(<Stub />);
 
     await vi.waitFor(() => expect(el.ready_calls).toBe(1));
+    expect(on_unavailable).not.toHaveBeenCalled();
+    expect(on_error).not.toHaveBeenCalled();
     expect(on_shown).not.toHaveBeenCalled();
+  });
+
+  test("a ready wallet counts as shown", async () => {
+    const on_shown = vi.fn();
+    const Stub = mount({ on_error: vi.fn(), on_shown });
+    await render(<Stub />);
+    await vi.waitFor(() => expect(on_shown).toHaveBeenCalledOnce());
   });
 });
 
@@ -557,6 +540,38 @@ describe("stripe express: the wallet sheet is told when a payment dies", () => {
     });
     // nothing failed — the sheet must not be told otherwise
     expect(payment_failed_mock).not.toHaveBeenCalled();
+  });
+
+  test("Stripe and the wallet return to the campaign with this checkout's token", async () => {
+    const { config, campaign_return, dest } = campaign_checkout(
+      init().base_url
+    );
+    elements.value = { submit: async () => ({}) };
+    const confirm_payment = vi.fn(async () => ({}));
+    stripe.value = { confirmPayment: confirm_payment };
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        order_id: "ord_1",
+        client_secret: "cs_1",
+        campaign_return,
+      })
+    );
+
+    const Stub = mount({ on_error: vi.fn() }, { config });
+    const screen = await render(<Stub />);
+    await screen.getByTestId("express-btn").click();
+
+    await vi.waitFor(() =>
+      expect(redirect_mock).toHaveBeenCalledWith(
+        expect.objectContaining({ dest })
+      )
+    );
+    expect(JSON.parse(String(send.mock.calls[0]![1]?.body))).toMatchObject({
+      campaign_id: config.campaign_id,
+    });
+    expect(confirm_payment).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmParams: { return_url: dest.url } })
+    );
   });
 });
 

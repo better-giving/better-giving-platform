@@ -41,17 +41,23 @@ export function SettingsAdv({
       <p className="mb-4">
         <InfoIcon className="relative inline bottom-px icon-sm" />{" "}
         <span className="text-sm">
-          Additional setup is required on your embed for these settings to take
-          effect.
+          For automatic redirects, save the URL below. Then replace your plain
+          iframe with the container and add the script as shown.
         </span>
       </p>
       <Field
         sub={
           <p className="text-sm mb-2">
-            The URL to redirect to after a successful donation. Donation
-            information such as{" "}
+            For redirects to external sites, the{" "}
+            <ExtLink
+              className="font-mono link text-xs"
+              href="https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams"
+            >
+              URL parameters
+            </ExtLink>{" "}
+            include{" "}
             <code className="text-xs text-warning-subtle-fg bg-gray-3 p-0.5 rounded">
-              donor_name
+              donation_id
             </code>
             ,{" "}
             <code className="text-xs text-warning-subtle-fg bg-gray-3 p-0.5 rounded">
@@ -61,20 +67,15 @@ export function SettingsAdv({
             <code className="text-xs text-warning-subtle-fg bg-gray-3 p-0.5 rounded">
               donation_currency
             </code>
-            , and{" "}
+            ,{" "}
             <code className="text-xs text-warning-subtle-fg bg-gray-3 p-0.5 rounded">
               payment_method
+            </code>
+            , and{" "}
+            <code className="text-xs text-warning-subtle-fg bg-gray-3 p-0.5 rounded">
+              donor_name
             </code>{" "}
-            would be included on the{" "}
-            <ExtLink
-              className="font-mono link text-xs"
-              href="https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams"
-            >
-              URLSearchParams
-            </ExtLink>{" "}
-            upon redirect. A redirect only works with the script embed: if you
-            pasted the plain iframe before setting one, replace it with the
-            script snippet shown after you save.
+            when known. Links to Better Giving pages omit these details.
           </p>
         }
         {...register("success_redirect")}
