@@ -113,6 +113,7 @@ export function Form({ classes = "", user, fetcher }: IForm) {
         label="Country"
         required
         clearable
+        flags={false}
         ref={country.ref}
         value={country.value || undefined}
         on_change={(c) => country.onChange(c ?? "")}
