@@ -319,6 +319,7 @@ describe("cloudflare.config.ts stages", () => {
       "OWED_DEDUCTIONS",
       "REQUIRED_KEYS",
       "SENTRY_DSN",
+      "STRIPE_CONNECT_ROUTING",
     ]);
   });
 
