@@ -791,6 +791,27 @@ describe("handle_don_dist npo notification", () => {
     expect(text).toContain("Transaction ID: don-1");
     expect(text).toContain("Transaction date: 2026-09-21 10:00:00 UTC");
     expect(text).toContain("Online donation");
+    expect(text).toMatch(/^Full name: Ada Lovelace$/m);
     expect(text).not.toContain("payout");
   });
+
+  test.each([
+    [{ name: "  Mary Ann Van Dyke  " }, "Mary", "Mary Ann Van Dyke"],
+    [{ name: "   " }, "Anonymous", "Anonymous"],
+    [undefined, "Anonymous", "Anonymous"],
+  ])(
+    "normalizes donor %o to first name %j and full name %j",
+    async (from, expected_first, expected_full) => {
+      query_webhooks.mockResolvedValue([]);
+      await handle_don_dist(app_db, { ...eur_gift, from });
+
+      const mail = send_email_or_throw.mock.calls[0]![0];
+      expect(mail.node.props.from).toMatchObject({
+        first_name: expected_first,
+        full_name: expected_full,
+      });
+      const text = await render(mail.node, { plainText: true });
+      expect(text).toMatch(new RegExp(`^Full name: ${expected_full}$`, "m"));
+    }
+  );
 });
