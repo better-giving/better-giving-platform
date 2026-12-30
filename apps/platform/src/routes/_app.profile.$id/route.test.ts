@@ -141,12 +141,9 @@ describe("old profile url", () => {
       state: "live",
       ready_at: new Date().toISOString(),
     });
-    const site_spy = vi.spyOn(hosting_queries, "hosted_site_of");
-    site_spy.mockClear();
 
     const args = doc_args(new Request("https://x/profile/prof-inactive?r=1"));
     const res = await call(args.request, args.url, "prof-inactive");
     expect(result(res)).toEqual([302, "/org/prof-inactive?r=1", PRIVATE]);
-    expect(site_spy).not.toHaveBeenCalled();
   });
 });

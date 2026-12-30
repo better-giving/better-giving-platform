@@ -11,7 +11,7 @@ import type { Route } from "./+types/route";
 const PRIVATE = { "cache-control": "private, no-store" };
 
 /** redirects /marketplace/<slug|id> to the nonprofit's hosted site or /org/<slug|id> */
-export const loader = async ({ params, url }: Route.LoaderArgs) => {
+export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const id = npo_id(params.id);
   const { search } = url;
   // looked up, not forwarded: a 301 to a 404 is cached as permanent
@@ -19,14 +19,16 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
   if (!npo || npo.active === false) {
     throw new Response(null, { status: 404 });
   }
+  request.signal.throwIfAborted();
   // a ready hosted site owns this nonprofit's public address even while its
   // platform profile is unpublished
   let site = null;
   try {
     site = await hosted_site_of(db, npo.id);
   } catch (err) {
-    report_error(err, { endow_id: npo.id });
+    if (!request.signal.aborted) report_error(err, { endow_id: npo.id });
   }
+  request.signal.throwIfAborted();
   if (site) {
     return redirect(site.url, { status: 302, headers: PRIVATE });
   }

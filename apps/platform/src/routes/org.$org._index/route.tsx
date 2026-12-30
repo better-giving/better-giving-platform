@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import { href } from "react-router";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import flying_character from "#/assets/images/flying-character.webp";
 import { Article } from "#/components/org-page/layouts/article";
 import { Cover } from "#/components/org-page/layouts/cover";
@@ -22,38 +21,6 @@ import { use_donor_messages } from "./donor-messages";
 import { org_credential, org_details } from "./layout-data";
 
 export { headers, loader } from "./api";
-const cached_loader = createClientLoaderCache<Route.ClientLoaderArgs>({});
-
-function external_redirect_to(err: unknown): string | null {
-  if (!(err instanceof Response) || err.status < 300 || err.status >= 400) {
-    return null;
-  }
-  const to = err.headers.get("Location");
-  if (!to) return null;
-  try {
-    return new URL(to, window.location.href).origin !== window.location.origin
-      ? to
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-export const clientLoader = Object.assign(
-  (args: Route.ClientLoaderArgs) =>
-    cached_loader({
-      ...args,
-      serverLoader: () =>
-        args.serverLoader().catch((err) => {
-          const to = external_redirect_to(err);
-          if (!to) throw err;
-          // remix-client-cache calls navigate(to) on deferred 302s, which rejects external origins
-          window.location.assign(to);
-          return new Promise<never>(() => {});
-        }),
-    }),
-  { hydrate: true as const }
-);
 
 export const links: Route.LinksFunction = () => [...richtext_styles];
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
@@ -108,8 +75,7 @@ const LAYOUTS: Record<TOrgLayout, ComponentType<IOrgLayout>> = {
 
 export const handle = { markdown: true };
 
-export default CacheRoute(Page);
-function Page({ loaderData }: Route.ComponentProps) {
+export default function Page({ loaderData }: Route.ComponentProps) {
   // keyed, so the messages paged in for one org never carry to the next
   return <OrgPage key={loaderData.npo.id} d={loaderData} />;
 }

@@ -8,16 +8,18 @@ import type { Route } from "./+types/route";
 
 const PRIVATE = { "cache-control": "private, no-store" };
 
-export const loader = async ({ params, url }: Route.LoaderArgs) => {
+export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const id = npo_id(params.id);
   const npo = await (typeof id === "number" ? npo_get(id) : npo_by_slug(id));
   if (npo && npo.active !== false) {
+    request.signal.throwIfAborted();
     let site = null;
     try {
       site = await hosted_site_of(db, npo.id);
     } catch (err) {
-      report_error(err, { endow_id: npo.id });
+      if (!request.signal.aborted) report_error(err, { endow_id: npo.id });
     }
+    request.signal.throwIfAborted();
     if (site) {
       return redirect(site.url, { status: 302, headers: PRIVATE });
     }

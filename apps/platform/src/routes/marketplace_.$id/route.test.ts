@@ -121,6 +121,7 @@ describe("old marketplace urls", () => {
       );
       expect((res as Response).status).toBe(404);
       expect((res as Response).headers.get("location")).toBeNull();
+      expect((res as Response).headers.get("cache-control")).toBe(PRIVATE);
     }
   });
 
@@ -218,6 +219,34 @@ describe("old marketplace urls", () => {
         await call(loader, "/marketplace/mkt-err?x=1", { id: "mkt-err" })
       )
     ).toEqual([301, "/org/mkt-err?x=1", MOVED]);
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo!.id });
+  });
+
+  it("404s an unpublished org uncached and reports when the hosted site lookup errors", async () => {
+    const db = test_db.current!.db;
+    const npo = await seed_npo(db, {
+      registration_number: "EIN-MKT-PRIV-ERR",
+      slug: "mkt-priv-err",
+      published: false,
+    });
+    await db.insert(hosted_sites).values({
+      npo_id: npo!.id,
+      label: "mkt-priv-err",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const down = new Error("site lookup down");
+    vi.spyOn(hosting_queries, "hosted_site_of").mockRejectedValueOnce(down);
+    report_error.mockClear();
+
+    const res = await call(loader, "/marketplace/mkt-priv-err", {
+      id: "mkt-priv-err",
+    }).catch((e: unknown) => e);
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(404);
+    expect((res as Response).headers.get("location")).toBeNull();
+    expect((res as Response).headers.get("cache-control")).toBe(PRIVATE);
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo!.id });
   });
