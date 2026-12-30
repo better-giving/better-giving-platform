@@ -4,13 +4,13 @@ import {
   type IDonor,
 } from "emails";
 import { to_pretty_utc } from "@/helpers/date";
-import { to_amount } from "@/helpers/email";
 import { from_full } from "@/helpers/name";
 import type { IDonMatchChasePayload } from "@/queue";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { donation_get } from "$/pg/queries/donation";
 import { claim_match_chase, mark_match_send_failed } from "$/pg/queries/match";
+import { receipt_gift_amount } from "$/receipt";
 import { to_donor } from "$/staff-mail";
 
 /**
@@ -28,6 +28,7 @@ export async function handle_don_match_chase(p: IDonMatchChasePayload) {
   // than the stamp — the same ordering the pack send uses
   const don = await donation_get(p.id);
   if (!don) throw new Error(`donation not found: ${p.id}`);
+  const amount = await receipt_gift_amount(don);
 
   // `donation_get` also resolves legacy v1 ids; the claim keys off the row's
   // own id, which is what the event's foreign key points at.
@@ -44,13 +45,7 @@ export async function handle_don_match_chase(p: IDonMatchChasePayload) {
   const dn: IDon = {
     id: don.id,
     date: to_pretty_utc(don.created_at),
-    // the base gift, not the tip — the tip is a separate donation to Better
-    // Giving and is not what an employer matches
-    amount: to_amount(
-      don.amount.base,
-      don.amount.base / don.upusd,
-      don.currency
-    ),
+    amount,
     to_name: don.to_name,
   };
   const from: IDonor = {

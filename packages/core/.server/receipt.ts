@@ -1,12 +1,35 @@
 import type { donation_receipt, IDonor } from "emails";
 import { type IDonation, tax_receipt_id, tip_receipt_id } from "@/donations";
-import { to_receipt, to_tip_receipt } from "@/helpers/email";
+import { to_amount, to_receipt, to_tip_receipt } from "@/helpers/email";
 import { app, base_url } from "./env";
 import { npo_get } from "./pg/queries/npo";
 import {
+  type IPartnerGift,
   partner_gift_get,
   partner_display,
 } from "./pg/queries/partner-payment";
+
+function receipt_display(d: IDonation, partner: IPartnerGift | null) {
+  return partner && d.currency !== "USD"
+    ? partner_display(partner, d.upusd)
+    : undefined;
+}
+
+/** A follow-up notice quotes the beneficiary line, excluding fees and tips. */
+export async function receipt_gift_amount(
+  d: IDonation,
+  partner?: IPartnerGift | null
+) {
+  if (partner === undefined && d.currency !== "USD") {
+    partner = await partner_gift_get(d.id);
+  }
+  const display = receipt_display(d, partner ?? null);
+  return to_amount(
+    display?.coin?.base ?? d.amount.base,
+    display?.usd.base ?? d.amount.base / d.upusd,
+    d.currency
+  );
+}
 
 export class NpoNotFoundError extends Error {
   constructor(npo_id: string) {
@@ -29,10 +52,7 @@ export async function build_receipts(
   // chariot receipts are issued by the daf, not by us
   const is_ours = !d.via.startsWith("chariot");
   const partner = await partner_gift_get(d.id);
-  const display =
-    partner && d.currency !== "USD"
-      ? partner_display(partner, d.upusd)
-      : undefined;
+  const display = receipt_display(d, partner);
   const gift = display?.coin ? { ...d, amount: display.coin } : d;
   const ctx = {
     from,

@@ -66,6 +66,7 @@ vi.mock("$/pg/queries/dist", async (actual) => {
 
 import { eq } from "drizzle-orm";
 import { render } from "react-email";
+import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
 import { db as app_db } from "$/pg/db";
@@ -891,6 +892,12 @@ describe("handle_don_dist npo notification", () => {
 
   test.each([
     {
+      ...bitcoin_arrival,
+      via: "crypto:btc",
+      gift_text: /Quantity: 0\.00019992 BTC\s+approx\. 10\.04 USD/,
+      tip_text: /Amount: 0\.00003006 BTC\s+approx\. 1\.51 USD/,
+    },
+    {
       currency: "BTC",
       via: "crypto:btc",
       upusd: 0.00023238 / 11.5,
@@ -940,17 +947,18 @@ describe("handle_don_dist npo notification", () => {
     },
   ])(
     "hosted $currency notices for $base match checkout while the hook keeps the distribution amounts",
-    async ({
-      currency,
-      via,
-      upusd,
-      base,
-      tip,
-      fee,
-      amount,
-      gift_text,
-      tip_text,
-    }) => {
+    async (payment) => {
+      const {
+        currency,
+        via,
+        upusd,
+        base,
+        tip,
+        fee,
+        amount,
+        gift_text,
+        tip_text,
+      } = payment;
       const npo = (await seed_npo(db(), {
         registration_number: "EIN-DIST-HOSTED",
       }))!;
@@ -1017,7 +1025,7 @@ describe("handle_don_dist npo notification", () => {
         donation_id: "don-hosted",
         method: crypto ? "crypto" : "card",
         currency: crypto ? "USD" : currency,
-        amount: crypto ? { ...amount, gift: 999, contribution: 150 } : amount,
+        amount: "quote" in payment ? payment.quote : amount,
         arrival: crypto
           ? {
               coin: currency,

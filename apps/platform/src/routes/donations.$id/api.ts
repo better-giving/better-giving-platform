@@ -15,7 +15,6 @@ import { dataWithSuccess } from "#/.server/toast";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
 import { to_pretty_utc } from "@/helpers/date";
-import { to_amount } from "@/helpers/email";
 import { resp } from "@/helpers/https";
 import { from_full } from "@/helpers/name";
 import { is_gift_returned } from "@/match";
@@ -31,8 +30,12 @@ import {
   match_event_get,
   open_match_event,
 } from "$/pg/queries/match";
-import { partner_gift_url } from "$/pg/queries/partner-payment";
+import {
+  partner_gift_get,
+  partner_gift_url,
+} from "$/pg/queries/partner-payment";
 import { npo_admins } from "$/pg/queries/user";
+import { receipt_gift_amount } from "$/receipt";
 import { to_staff } from "$/staff-mail";
 import type { Route } from "./+types/route";
 import { type Schema, schema } from "./schema";
@@ -159,7 +162,8 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
   const don = await donation_get(params.id);
   if (!don) throw resp.status(404, "donation not found");
-  if (await partner_gift_url(don.id)) {
+  const partner = await partner_gift_get(don.id);
+  if (partner?.gift_url) {
     throw resp.status(403, "this gift's page is on the nonprofit's own site");
   }
   // employer capture is not recipient-shaped — a fund donation reaches the same
@@ -186,9 +190,6 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
   if (p.type === "tribute" && !don.tribute) {
     await donation_update(db, don.id, { tribute: p });
 
-    const amount_usd = don.amount.base / don.upusd;
-
-    //send only if paid
     if (p.notif && is_paid(don.status)) {
       const data: dtn.IData = {
         to_name: don.to_name,
@@ -199,7 +200,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
           full_name: don.from_name ?? "Anonymous",
         },
         from_msg: p.notif.from_msg,
-        amount: to_amount(don.amount.base, amount_usd, don.currency),
+        amount: await receipt_gift_amount(don, partner),
       };
       const { node, subject } = dtn.template(data);
 
@@ -275,13 +276,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       const data: dmfn.IData = {
         id: don.id,
         date: to_pretty_utc(don.created_at),
-        // the base gift, not the tip — the tip is a separate donation to us and
-        // is not what an employer matches
-        amount: to_amount(
-          don.amount.base,
-          don.amount.base / don.upusd,
-          don.currency
-        ),
+        amount: await receipt_gift_amount(don, partner),
         to_name: don.to_name,
         from: {
           first_name: from_full(don.from_name).fn || "there",
@@ -326,11 +321,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
     const data: dpm.IData = {
       id: don.id,
-      amount: to_amount(
-        don.amount.base,
-        don.amount.base / don.upusd,
-        don.currency
-      ),
+      amount: await receipt_gift_amount(don, partner),
       date: to_pretty_utc(don.created_at),
       to_name: don.to_name,
       from: {

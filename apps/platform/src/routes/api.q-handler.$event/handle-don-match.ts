@@ -6,6 +6,7 @@ import {
   mark_match_send_failed,
   open_match_event,
 } from "$/pg/queries/match";
+import { receipt_gift_amount } from "$/receipt";
 import { send_match_pack } from "./send-match-pack";
 
 /**
@@ -23,6 +24,7 @@ import { send_match_pack } from "./send-match-pack";
 export async function handle_don_match(p: IDonMatchPayload) {
   const don = await donation_get(p.id);
   if (!don) throw new Error(`donation not found: ${p.id}`);
+  const amount = await receipt_gift_amount(don);
 
   // `donation_get` also resolves legacy v1 ids; every write below keys off the
   // row's own id, which is what the event's foreign key points at.
@@ -40,7 +42,7 @@ export async function handle_don_match(p: IDonMatchPayload) {
   // out, and qstash needs a 200 for it or it will keep retrying.
   if (!claimed) return;
 
-  const res = await send_match_pack(don, p.from_company_name);
+  const res = await send_match_pack(don, p.from_company_name, amount);
 
   // tested on `data`, not `error`, which is typed `unknown` and so cannot
   // narrow. the stamp is already burnt and nothing comes back for it, so the

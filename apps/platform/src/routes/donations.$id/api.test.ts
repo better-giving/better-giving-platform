@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   match_event_get: vi.fn(),
   get_session: vi.fn(),
   cookie_parse: vi.fn(),
+  partner_gift_get: vi.fn(),
   partner_gift_url: vi.fn(),
 }));
 
@@ -27,6 +28,7 @@ vi.mock("$/pg/queries/donation-message", () => ({
   donation_message_put: vi.fn(),
 }));
 vi.mock("$/pg/queries/partner-payment", () => ({
+  partner_gift_get: m.partner_gift_get,
   partner_gift_url: m.partner_gift_url,
 }));
 vi.mock("$/pg/queries/user", () => ({ npo_admins: vi.fn() }));
@@ -128,6 +130,7 @@ beforeEach(() => {
   vi.mocked(donation_update).mockClear();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
+  m.partner_gift_get.mockResolvedValue(null);
   m.partner_gift_url.mockResolvedValue(null);
   m.cookie_parse.mockResolvedValue(null);
   m.get_session.mockResolvedValue({ user: undefined });
@@ -314,6 +317,7 @@ describe("a gift with its page on the nonprofit's own site", () => {
   const GIFT_URL = `${SITE}/gift/tok_1`;
 
   beforeEach(() => {
+    m.partner_gift_get.mockResolvedValue({ gift_url: GIFT_URL });
     m.partner_gift_url.mockResolvedValue(GIFT_URL);
   });
 

@@ -36,6 +36,7 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
+import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
 import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
@@ -322,6 +323,13 @@ test("paginates and exports donations sharing the same timestamp in matching ord
 
 test.each([
   {
+    ...bitcoin_arrival,
+    printed: "BTC0.00019992$10.04",
+    printed_tip: "+$1.51",
+    printed_fee: "$0.12",
+    lifetime: "$10",
+  },
+  {
     currency: "JPY",
     base: 1000,
     tip: 150,
@@ -351,7 +359,7 @@ test.each([
       contribution: 150,
       contribution_fee_cover: 0,
     },
-    // The lifetime total rounds $65.496 directly to whole dollars.
+    // the lifetime total rounds $65.496 directly to whole dollars
     printed: "JPY10000$65.50",
     printed_tip: "+$0.98",
     printed_fee: null,
@@ -389,18 +397,19 @@ test.each([
   },
 ])(
   "the $currency gift of $base matches the receipt in donor and nonprofit lists",
-  async ({
-    currency,
-    base,
-    tip,
-    fee,
-    upusd,
-    amount,
-    printed,
-    printed_tip,
-    printed_fee,
-    lifetime,
-  }) => {
+  async (payment) => {
+    const {
+      currency,
+      base,
+      tip,
+      fee,
+      upusd,
+      amount,
+      printed,
+      printed_tip,
+      printed_fee,
+      lifetime,
+    } = payment;
     const db = test_db.current!.db;
     const npo = (await seed_npo(db, { registration_number: "EIN-LIST" }))!;
     const donation_id = amount ? "hosted" : "direct";
@@ -427,7 +436,7 @@ test.each([
         fingerprint: "fp",
         method: crypto ? "crypto" : "card",
         currency: crypto ? "USD" : currency,
-        amount,
+        amount: "quote" in payment ? payment.quote : amount,
         arrival: crypto
           ? {
               coin: "BTC",

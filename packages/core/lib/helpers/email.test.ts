@@ -277,7 +277,7 @@ describe("to_receipt", () => {
     const tip = to_tip_receipt(d, { ...ctx, tax_receipt_id: "R-2" });
     expect(gift.amount.value).toBe(0.00016668);
     expect(tip.amount.value).toBe(0.00003333);
-    // The original tip is $1.665. Converting the displayed satoshis gives $1.66.
+    // the original tip is $1.665. converting the displayed satoshis gives $1.66
     expect(tip.amount.value_usd).toBe(1.67);
     expect(cents([gift.amount.value, tip.amount.value], 1e8)).toBe(20001);
   });

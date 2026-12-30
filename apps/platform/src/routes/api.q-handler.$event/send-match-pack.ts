@@ -5,7 +5,6 @@ import {
 } from "emails";
 import type { IDonation } from "@/donations";
 import { to_pretty_utc } from "@/helpers/date";
-import { to_amount } from "@/helpers/email";
 import { from_full } from "@/helpers/name";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
@@ -20,13 +19,15 @@ import { to_donor } from "$/staff-mail";
  * anything. we hold no data about any employer's program, so there is nothing
  * else to look up.
  */
-export async function send_match_pack(d: IDonation, employer_name: string) {
+export async function send_match_pack(
+  d: IDonation,
+  employer_name: string,
+  amount: IDon["amount"]
+) {
   const don: IDon = {
     id: d.id,
     date: to_pretty_utc(d.created_at),
-    // the base gift, not the tip — the tip is a separate donation to Better
-    // Giving and is not what an employer matches
-    amount: to_amount(d.amount.base, d.amount.base / d.upusd, d.currency),
+    amount,
     to_name: d.to_name,
   };
   const from: IDonor = {
