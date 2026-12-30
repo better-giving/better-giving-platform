@@ -17,6 +17,7 @@ import { ErrorTrigger } from "../../../error";
 import { use_donation_redirect } from "../../common/redirect";
 import {
   donation_return_url,
+  type ICampaignReturn,
   type IDonationDest,
 } from "../../common/return-url";
 import { StuckMsg, stuck_prompt } from "../../common/stuck-prompt";
@@ -60,7 +61,7 @@ type Status =
   | "done"
   | { error: unknown };
 
-interface Props extends IDonationIntent {
+interface Props extends IDonationIntent, ICampaignReturn {
   order_id: string;
   bank_only?: boolean;
 }
@@ -111,7 +112,13 @@ function scroll_alert_to_top(node: HTMLElement) {
   node.scrollIntoView({ block: "start" });
 }
 
-export function Checkout({ order_id, donor, bank_only, ...intent }: Props) {
+export function Checkout({
+  order_id,
+  campaign_return,
+  donor,
+  bank_only,
+  ...intent
+}: Props) {
   const { don } = use_donation();
   const ask_prompt = use_ask_prompt();
   const [complete, set_complete] = useState(false);
@@ -174,6 +181,7 @@ export function Checkout({ order_id, donor, bank_only, ...intent }: Props) {
     // resolved before the confirm: stripe needs it for `confirmParams`
     const dest = donation_return_url({
       donation_id: order_id,
+      campaign_return,
       base_url: don.base_url,
       success_redirect: don.config?.success_redirect,
       amount:

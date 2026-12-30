@@ -13,6 +13,7 @@ import { ErrorBoundaryClass } from "../../../error";
 import { apply_campaign } from "../../apply-campaign";
 import { stripe_amounts } from "../../common/amounts";
 import { currency as currencyfn } from "../../common/currency";
+import type { ICampaignReturn } from "../../common/return-url";
 import { stripe_promise } from "../../common/stripe";
 import { Summary } from "../../common/summary";
 import { use_donation } from "../../context";
@@ -25,7 +26,7 @@ const fetcher = async (intent: IDonationIntent) =>
   fetch(href("/api/donation-intents"), {
     method: "POST",
     body: JSON.stringify(intent),
-  }).then((res) => json_ok<IStripeIntentReturn>(res));
+  }).then((res) => json_ok<IStripeIntentReturn & ICampaignReturn>(res));
 
 // stripe renders the payment fields in its own iframe, which cannot see this
 // page's @font-face rules, so the faces are handed over as absolute urls. they
@@ -147,6 +148,7 @@ export function StripeCheckout(props: IStripeCheckoutProps) {
             <Checkout
               {...intent}
               order_id={data.order_id}
+              campaign_return={data.campaign_return}
               bank_only={bank_only}
             />
           </Elements>

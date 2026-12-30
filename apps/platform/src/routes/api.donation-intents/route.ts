@@ -1,7 +1,9 @@
 import type { ActionFunction } from "react-router";
 import { type BaseIssue, getDotPath, object, safeParse } from "valibot";
 import {
+  campaign_return_cookie,
   donations_cookie,
+  type ICampaignReturnCookie,
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
 import { to_from } from "@/donations/helpers";
@@ -36,7 +38,7 @@ const providers = {
 const capture_schema = object({ order_id: $req, don_id: $req });
 
 const json_with_cookie_fn =
-  (existing: null | IDonationIntentExpiries) =>
+  (existing: null | IDonationIntentExpiries, campaign_id?: string) =>
   async (data: Record<string, any>, key: string) => {
     const now = Date.now();
     const obj = existing || {};
@@ -57,12 +59,21 @@ const json_with_cookie_fn =
 
     const expiry_per_id = Object.fromEntries(sorted_entries);
 
-    return new Response(JSON.stringify(data), {
-      headers: {
-        "content-type": "application/json",
-        "set-cookie": await donations_cookie.serialize(expiry_per_id),
-      },
+    const headers = new Headers({
+      "set-cookie": await donations_cookie.serialize(expiry_per_id),
     });
+    if (!campaign_id) return Response.json(data, { headers });
+
+    const marker = crypto.randomUUID();
+    headers.append(
+      "set-cookie",
+      await campaign_return_cookie(marker).serialize({
+        marker,
+        campaign_id,
+        donation_id: key,
+      } satisfies ICampaignReturnCookie)
+    );
+    return Response.json({ ...data, campaign_return: marker }, { headers });
   };
 
 // every checkout shows this body via `json_ok`, which surfaces it for the
@@ -167,6 +178,6 @@ export const action: ActionFunction = async ({ request }) => {
   const result = await providers[via](ctx);
   if (result instanceof Response) return result;
 
-  const json_with_cookie = json_with_cookie_fn(expiry_per_intent);
+  const json_with_cookie = json_with_cookie_fn(expiry_per_intent, campaign_id);
   return await json_with_cookie(result.body, result.don_id);
 };

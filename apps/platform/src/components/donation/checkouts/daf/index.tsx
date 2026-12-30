@@ -21,6 +21,7 @@ import { currency } from "../../common/currency";
 import { use_donation_redirect } from "../../common/redirect";
 import {
   donation_return_url,
+  type ICampaignReturn,
   type IDonationDest,
 } from "../../common/return-url";
 import { StuckMsg, stuck_prompt } from "../../common/stuck-prompt";
@@ -238,10 +239,13 @@ export function ChariotCheckout(props: DafDonationDetails) {
           method: "POST",
           body: JSON.stringify(intent),
         });
-        const { id } = await json_ok<{ id: string }>(res);
+        const { id, campaign_return } = await json_ok<
+          { id: string } & ICampaignReturn
+        >(res);
 
         const dest = donation_return_url({
           donation_id: id,
+          campaign_return,
           base_url: d.base_url,
           success_redirect: d.config?.success_redirect,
           amount: grant_amount,

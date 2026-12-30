@@ -18,6 +18,7 @@ import { apply_campaign } from "../../../apply-campaign";
 import { use_donation_redirect } from "../../../common/redirect";
 import {
   donation_return_url,
+  type ICampaignReturn,
   type IDonationDest,
 } from "../../../common/return-url";
 import { use_donation } from "../../../context";
@@ -169,11 +170,16 @@ export function Content({
         return on_error(`Failed to create donation intent: ${res.statusText}`);
       }
 
-      const { order_id, client_secret }: IStripeIntentReturn = await res.json();
+      const {
+        order_id,
+        client_secret,
+        campaign_return,
+      }: IStripeIntentReturn & ICampaignReturn = await res.json();
 
       // resolved before the confirm: stripe needs it for `confirmParams`
       const dest = donation_return_url({
         donation_id: order_id,
+        campaign_return,
         base_url: don.base_url,
         success_redirect: don.config?.success_redirect,
         amount:

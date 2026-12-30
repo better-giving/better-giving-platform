@@ -265,6 +265,7 @@ describe("worker cache: request bypass rules", () => {
     "bg-draft=draft",
     "donations=intent1",
     "bg-campaign-thanks=tok",
+    "bg-campaign-return-1b44992d-2799-4d2f-9daf-53179f3146d3=tok",
     "bg-toast=flash",
     "cc_cookie=1; __Secure-better-auth.session_token=tok; _ga=123",
   ])("bypasses cache on session/state cookie: %s", async (cookie) => {

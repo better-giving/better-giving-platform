@@ -1,5 +1,27 @@
 import { href, matchPath } from "react-router";
 
+/** Checkout strips these fields from saved internal links. The campaign's
+ * 303 also removes the return marker and any fields Stripe adds. */
+export const RETURN_PARAMS = [
+  "thanks",
+  "donation_id",
+  "donation_amount",
+  "donation_currency",
+  "donor_name",
+  "payment_method",
+  "redirect_status",
+  "payment_intent",
+  "payment_intent_client_secret",
+  "setup_intent",
+  "setup_intent_client_secret",
+  "source_type",
+] as const;
+
+export interface ICampaignReturn {
+  /** selects this checkout's signed cookie on the campaign page */
+  campaign_return?: string;
+}
+
 export interface IDonationDest {
   /** where the donor lands once the donation is through */
   url: string;
@@ -10,7 +32,7 @@ export interface IDonationDest {
   is_custom: boolean;
 }
 
-export interface IDonationReturnUrl {
+export interface IDonationReturnUrl extends ICampaignReturn {
   /** id of the donation row our own receipt route reads */
   donation_id: string;
   base_url: string;
@@ -38,11 +60,16 @@ export function donation_return_url(x: IDonationReturnUrl): IDonationDest {
   }
 
   const url = new URL(custom);
-  if (url.origin === new URL(x.base_url).origin) {
-    // internal campaign pages resolve the gift server-side from the signed
-    // donations cookie, keeping donor details and gift ids out of our urls.
+  const base = new URL(x.base_url);
+  if (
+    url.protocol === base.protocol &&
+    url.host.replace(/^www\./, "") === base.host.replace(/^www\./, "")
+  ) {
+    // The signed cookies belong to the host that created the intent.
+    url.host = base.host;
+    for (const key of RETURN_PARAMS) url.searchParams.delete(key);
     if (matchPath("/org/:org/:campaign", url.pathname) !== null) {
-      url.searchParams.set("thanks", "1");
+      url.searchParams.set("thanks", x.campaign_return ?? "1");
     }
     return { url: url.toString(), is_custom: true };
   }

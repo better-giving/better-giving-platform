@@ -20,9 +20,26 @@ import { HttpError, json_ok } from "@/helpers/https";
 import { apply_campaign } from "../apply-campaign";
 import { use_donation_redirect } from "../common/redirect";
 import { retry_once } from "../common/retry";
-import { donation_return_url, type IDonationDest } from "../common/return-url";
+import {
+  donation_return_url,
+  type ICampaignReturn,
+  type IDonationDest,
+} from "../common/return-url";
 import { use_donation } from "../context";
 import type { IPayPalExpress } from "./stripe/use-rhf";
+
+interface IPayPalIntent extends ICampaignReturn {
+  tx_id: string;
+  don_id: string;
+  /** the order's or subscription's charged total, at the currency's scale */
+  amount: string;
+}
+
+interface IPayPalIntentResponse extends ICampaignReturn {
+  tx_id: string;
+  don_id?: string;
+  amount?: string;
+}
 
 interface Props extends IPayPalExpress {
   on_error: (msg: string) => void;
@@ -209,12 +226,7 @@ export function Paypal({
       // intent A's and silently misroute capture).
       const create_intent = async (
         method: "paypal" | "venmo"
-      ): Promise<{
-        tx_id: string;
-        don_id: string;
-        /** the order's or subscription's charged total, at the currency's scale */
-        amount: string;
-      }> => {
+      ): Promise<IPayPalIntent> => {
         const { amnt, tip, fee_allowance, frequency } = props_ref.current;
         const d = don_ref.current;
         const intent: IDonationIntent = {
@@ -232,14 +244,13 @@ export function Paypal({
         if (d.config?.id) intent.form_id = d.config.id;
         apply_campaign(intent, d.config);
 
-        const { tx_id, don_id, amount } = await fetch(
+        const { tx_id, don_id, amount, campaign_return } = await fetch(
           href("/api/donation-intents"),
           { method: "POST", body: JSON.stringify(intent) }
-        ).then((res) =>
-          json_ok<{ tx_id: string; don_id?: string; amount?: string }>(res)
-        );
+        ).then((res) => json_ok<IPayPalIntentResponse>(res));
         return {
           tx_id,
+          campaign_return,
           don_id: don_id ?? "",
           // a deploy older than this bundle answers without it
           amount:
@@ -252,14 +263,14 @@ export function Paypal({
       };
 
       const build_redirect_url = (
-        onhold_id: string,
-        amount: string,
+        { don_id, amount, campaign_return }: IPayPalIntent,
         payment_method: string,
         donor_name?: { given_name?: string; surname?: string }
       ) => {
         const d = don_ref.current;
         return donation_return_url({
-          donation_id: onhold_id,
+          donation_id: don_id,
+          campaign_return,
           base_url: d.base_url,
           success_redirect: d.config?.success_redirect,
           // the other rails send a js number's string ("10.5", not "10.50")
@@ -320,10 +331,11 @@ export function Paypal({
       // real payment with no confirmation. always surface something.
       // don_id is captured per-click via the intent promise, not shared state.
       const handle_one_time_approve = async (
-        { don_id, amount }: { don_id: string; amount: string },
+        intent: IPayPalIntent,
         order_id: string,
         method: "PayPal" | "Venmo"
       ) => {
+        const { don_id } = intent;
         // a second payment could charge twice
         const tell_unconfirmed = () => {
           on_unconfirmed_ref.current?.();
@@ -364,7 +376,13 @@ export function Paypal({
           const onhold_id = body.purchase_units?.[0]?.custom_id || don_id;
           if (!onhold_id) return tell_unconfirmed();
 
-          do_redirect(build_redirect_url(onhold_id, amount, ps_id, ps?.name));
+          do_redirect(
+            build_redirect_url(
+              { ...intent, don_id: onhold_id },
+              ps_id,
+              ps?.name
+            )
+          );
         } catch (err) {
           report_error(err, { order_id, don_id });
           on_unconfirmed_ref.current?.();
@@ -392,8 +410,9 @@ export function Paypal({
                 try {
                   // server set custom_id=don.id on subscription; donation row
                   // enriched from BILLING.SUBSCRIPTION.ACTIVATED webhook.
-                  const { don_id, amount } = await intent_promise;
-                  do_redirect(build_redirect_url(don_id, amount, "paypal"));
+                  do_redirect(
+                    build_redirect_url(await intent_promise, "paypal")
+                  );
                 } catch (err) {
                   report_error(err);
                   on_error_ref.current(

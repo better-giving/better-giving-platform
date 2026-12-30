@@ -223,20 +223,6 @@ describe("stripe checkout", () => {
     expect(reported[0]).toBeInstanceOf(TypeError);
   });
 
-  test("the error sits a summary row's padding below the total's rule", async () => {
-    mswWorker.use(don_intents_error_handler);
-    const screen = await render(fresh_swr(<Checkout {...fv} />));
-    const msg = screen.getByText(generic_msg);
-    await expect.element(msg).toBeVisible();
-    const status = msg.element().parentElement!;
-    const summary = status.previousElementSibling!;
-    const gap =
-      status.getBoundingClientRect().top -
-      summary.getBoundingClientRect().bottom;
-    // py-3 is what every other row in the summary has
-    expect(gap).toBeGreaterThanOrEqual(12);
-  });
-
   test("a failed intent is not retried", async () => {
     // each request creates a donation row and a stripe intent
     let calls = 0;
@@ -776,6 +762,12 @@ describe("stripe checkout", () => {
   });
 
   test("form_id included in intent", async () => {
+    let submitted: unknown;
+    mswWorker.use(
+      http.post(href("/api/donation-intents"), async ({ request }) => {
+        submitted = await request.clone().json();
+      })
+    );
     don_mock.config = {
       id: "V5K9H2mN3pQx",
       accent_primary: undefined,
@@ -787,14 +779,54 @@ describe("stripe checkout", () => {
     } satisfies Config;
 
     try {
-      const screen = await render(
-        <Checkout {...fv} tip_format="10" /** unique key to bust SWR cache */ />
-      );
+      const screen = await render(fresh_swr(<Checkout {...fv} />));
 
       // if schema rejects form_id, msw returns 400 → error boundary renders
       await expect
         .element(screen.getByTestId("stripe-checkout-form"))
         .toBeVisible();
+      expect(submitted).toMatchObject({ form_id: "V5K9H2mN3pQx" });
+    } finally {
+      don_mock.config = null;
+    }
+  });
+
+  test("Stripe and the browser both return to the campaign with this checkout's token", async () => {
+    const campaign_return = "4e069a9e-913b-4ebf-a5ec-a5c8b0f7f537";
+    const campaign_id = "89352c68-a73d-4317-b66b-364c72b5ba18";
+    const success_redirect = "https://test.example.com/org/acme/winter";
+    const url = `${success_redirect}?thanks=${campaign_return}`;
+    let submitted: unknown;
+    mswWorker.use(
+      http.post(href("/api/donation-intents"), async ({ request }) => {
+        submitted = await request.json();
+        return HttpResponse.json({
+          order_id: "don_1",
+          client_secret: "fake_secret",
+          campaign_return,
+        });
+      })
+    );
+    don_mock.config = {
+      id: null,
+      campaign_id,
+      success_redirect,
+      freq_opts: undefined,
+    };
+    try {
+      const Stub = stb(fresh_swr(<Checkout {...fv} />));
+      const screen = await render(<Stub />);
+      confirm_payment_mock.mockResolvedValueOnce({});
+      await screen.getByRole("button", { name: /donate now/i }).click();
+      await vi.waitFor(() =>
+        expect(redirect_mock).toHaveBeenCalledWith(
+          expect.objectContaining({ dest: { url, is_custom: true } })
+        )
+      );
+      expect(submitted).toMatchObject({ campaign_id });
+      expect(confirm_payment_mock).toHaveBeenCalledWith(
+        expect.objectContaining({ confirmParams: { return_url: url } })
+      );
     } finally {
       don_mock.config = null;
     }

@@ -257,38 +257,6 @@ export async function campaign_thanks_donation(
   return row ?? null;
 }
 
-const ACTIVE_OR_SETTLED = new Set([
-  "created",
-  "intent",
-  "confirmed",
-  "settled",
-]);
-
-/** best matching donation id in `ordered_ids` for `campaign_id`, preferring
- * active or settled gifts over terminal non-gift statuses while preserving
- * `ordered_ids` order within each group. */
-export async function campaign_owned_donation_id(
-  campaign_id: string,
-  ordered_ids: string[]
-): Promise<string | null> {
-  const ids = [...new Set(ordered_ids.map((id) => id.trim()).filter(Boolean))];
-  if (ids.length === 0) return null;
-  const rows = await db
-    .select({ id: donations.id, status: donations.status })
-    .from(donations)
-    .where(
-      and(eq(donations.campaign_id, campaign_id), inArray(donations.id, ids))
-    );
-  if (rows.length === 0) return null;
-  const status_by_id = new Map(rows.map((r) => [r.id, r.status]));
-  const active = ids.find((id) => {
-    const status = status_by_id.get(id);
-    return status !== undefined && ACTIVE_OR_SETTLED.has(status);
-  });
-  if (active) return active;
-  return ids.find((id) => status_by_id.has(id)) ?? null;
-}
-
 /** verifies a donation belongs to `campaign_id` and its donor email matches `email`. */
 export async function campaign_donation_owned_by_email(
   campaign_id: string,
