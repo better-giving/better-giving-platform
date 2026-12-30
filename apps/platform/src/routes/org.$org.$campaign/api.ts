@@ -13,6 +13,8 @@ import {
 } from "#/.server/cookie";
 import { RETURN_PARAMS } from "#/components/donation/common/return-url";
 import { moved } from "#/helpers/moved";
+import { to_from } from "@/donations/helpers";
+import { donor_fv_init } from "@/donations/schema";
 import { snap } from "@/helpers/decimal";
 import { resp } from "@/helpers/https";
 import { frequency } from "@/schemas";
@@ -37,6 +39,7 @@ const PRIVATE_RETURN = { ...PRIVATE, "referrer-policy": "no-referrer" };
 
 // a return can land before the row leaves created
 const OPEN_STATUSES = new Set(["created", "intent", "confirmed"]);
+const PAYPAL_PLACEHOLDER = to_from(donor_fv_init).from_name;
 
 export const headers: Route.HeadersFunction = ({
   loaderHeaders,
@@ -76,13 +79,16 @@ function clean_return_target(
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
-function format_thanks(row: ICampaignThanksDonation): {
+function format_thanks(
+  row: ICampaignThanksDonation,
+  crypto_pledge?: number
+): {
   thanks_amount: string | null;
   thanks_name: string | null;
 } {
-  const total = snap(
-    row.amount_base + row.amount_tip + row.amount_fee_allowance
-  );
+  const total =
+    crypto_pledge ??
+    snap(row.amount_base + row.amount_tip + row.amount_fee_allowance);
   if (!Number.isFinite(total) || total <= 0) {
     return { thanks_amount: null, thanks_name: null };
   }
@@ -92,7 +98,9 @@ function format_thanks(row: ICampaignThanksDonation): {
   return {
     thanks_amount: usd ? to_usd(total) : `${total} ${currency}`,
     thanks_name:
-      name === "" || name.toLowerCase() === "anonymous" ? "You" : name,
+      !name || name === PAYPAL_PLACEHOLDER || name.toLowerCase() === "anonymous"
+        ? "You"
+        : name,
   };
 }
 
@@ -146,16 +154,14 @@ async function owns_gift(
   );
 }
 
-async function return_donation_id(
-  request: Request,
-  url: URL,
-  campaign_id: string
-) {
+async function return_gift(request: Request, url: URL, campaign_id: string) {
   const marker = url.searchParams.get("thanks");
   if (marker === null) {
     const id = url.searchParams.get("donation_id")?.trim();
     if (!id || !(await owns_gift(request, campaign_id, id))) return;
-    return (await campaign_thanks_donation(campaign_id, id))?.id;
+    const gift = await campaign_thanks_donation(campaign_id, id);
+    if (!gift) return;
+    return { campaign_id, donation_id: gift.id };
   }
   if (!UUID_V4.test(marker)) return;
   const cookie = campaign_return_cookie(marker);
@@ -168,7 +174,11 @@ async function return_donation_id(
     ticket.campaign_id === campaign_id &&
     (await owns_gift(request, campaign_id, ticket.donation_id))
   ) {
-    return ticket.donation_id;
+    return {
+      campaign_id,
+      donation_id: ticket.donation_id,
+      crypto_pledge: ticket.crypto_pledge,
+    };
   }
 }
 
@@ -247,19 +257,10 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   if (returning) {
     const redirect_failed =
       url.searchParams.get("redirect_status")?.trim() === "failed";
-    const donation_id = redirect_failed
-      ? undefined
-      : await return_donation_id(request, url, campaign.id);
-    throw await return_redirect(
-      url,
-      canonical_path,
-      redirect_failed || donation_id
-        ? {
-            campaign_id: campaign.id,
-            ...(redirect_failed ? { failed: true } : { donation_id }),
-          }
-        : undefined
-    );
+    const notice_data = redirect_failed
+      ? { campaign_id: campaign.id, failed: true }
+      : await return_gift(request, url, campaign.id);
+    throw await return_redirect(url, canonical_path, notice_data);
   }
 
   const [thanks_cookie, session] = await Promise.all([
@@ -293,7 +294,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       ? gift
       : null;
   const thanks = thanks_row
-    ? format_thanks(thanks_row)
+    ? format_thanks(thanks_row, thanks_cookie?.crypto_pledge)
     : { thanks_amount: null, thanks_name: null };
   const thanks_settled = thanks_row?.status === "settled";
   const thanks_usd = thanks_row ? unsettled_base_usd(thanks_row) : null;

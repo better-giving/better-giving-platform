@@ -33,6 +33,7 @@ export interface ICampaignReturnCookie {
   marker: string;
   campaign_id: string;
   donation_id: string;
+  crypto_pledge?: number;
 }
 
 /** Short-lived handoff so an internal campaign page shows its thank-you or
@@ -52,5 +53,6 @@ export interface ICampaignThanksCookie {
   notice: string;
   campaign_id: string;
   donation_id?: string;
+  crypto_pledge?: number;
   failed?: boolean;
 }

@@ -38,7 +38,11 @@ const providers = {
 const capture_schema = object({ order_id: $req, don_id: $req });
 
 const json_with_cookie_fn =
-  (existing: null | IDonationIntentExpiries, campaign_id?: string) =>
+  (
+    existing: null | IDonationIntentExpiries,
+    campaign_id?: string,
+    crypto_pledge?: number
+  ) =>
   async (data: Record<string, any>, key: string) => {
     const now = Date.now();
     const obj = existing || {};
@@ -71,6 +75,7 @@ const json_with_cookie_fn =
         marker,
         campaign_id,
         donation_id: key,
+        crypto_pledge,
       } satisfies ICampaignReturnCookie)
     );
     return Response.json({ ...data, campaign_return: marker }, { headers });
@@ -178,6 +183,11 @@ export const action: ActionFunction = async ({ request }) => {
   const result = await providers[via](ctx);
   if (result instanceof Response) return result;
 
-  const json_with_cookie = json_with_cookie_fn(expiry_per_intent, campaign_id);
+  // A crypto confirmation can replace the stored base with the amount received.
+  const json_with_cookie = json_with_cookie_fn(
+    expiry_per_intent,
+    campaign_id,
+    via === "crypto" ? intent.amount.base : undefined
+  );
   return await json_with_cookie(result.body, result.don_id);
 };

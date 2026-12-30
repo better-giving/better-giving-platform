@@ -8,6 +8,8 @@ import {
   it,
   vi,
 } from "vitest";
+import { to_from } from "@/donations/helpers";
+import { donor_fv_init, type IDonationIntent } from "@/donations/schema";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { user } from "$/pg/schema/auth";
 import { npos } from "$/pg/schema/npo";
@@ -22,6 +24,8 @@ const get_session = vi.hoisted(() =>
 
 const stripe_intent = vi.hoisted(() => vi.fn());
 vi.mock("$/donation-intents/stripe", () => ({ stripe_intent }));
+const crypto_intent = vi.hoisted(() => vi.fn());
+vi.mock("$/donation-intents/crypto", () => ({ crypto_intent }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -151,6 +155,7 @@ async function gift(o: {
   email: string;
   status: string;
   name: string;
+  via?: string;
   amount_base?: number;
   campaign_id?: string;
   with_donor?: boolean;
@@ -166,7 +171,7 @@ async function gift(o: {
     currency: "USD",
     frequency: "one-time",
     source: "bg-marketplace",
-    via: "stripe",
+    via: o.via ?? "stripe",
     campaign_id: o.campaign_id ?? "camp-public",
   });
   if (o.with_donor !== false) {
@@ -222,6 +227,43 @@ async function owned_cookie(...ids: string[]): Promise<string> {
     entries[id] = base + i * 1_000;
   });
   return donations_cookie_for(entries);
+}
+
+async function checkout(
+  npo_id: number,
+  campaign_id: string,
+  payment: Pick<IDonationIntent, "via" | "amount" | "currency">,
+  cookie = ""
+) {
+  const { action } = await import("#/routes/api.donation-intents/route");
+  const { RouterContextProvider } = await import("react-router");
+  const req = new Request("https://x/api/donation-intents", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      ...payment,
+      via_extra: "",
+      to_id: String(npo_id),
+      campaign_id,
+      donor: { email: "ada@test.com" },
+      source: "bg-marketplace",
+      frequency: "one-time",
+    }),
+  });
+  const res = (await action({
+    ...doc_args(req),
+    params: {},
+    context: new RouterContextProvider(),
+    pattern: "/api/donation-intents",
+  })) as Response;
+  expect(res.status).toBe(200);
+  const { campaign_return } = (await res.json()) as {
+    campaign_return: string;
+  };
+  return {
+    marker: campaign_return,
+    cookie: apply_cookies(cookie, res.headers),
+  };
 }
 
 async function checkout_ticket(
@@ -677,7 +719,7 @@ describe("public campaign page", () => {
     expect(data.npo).not.toHaveProperty("tagline");
   });
 
-  it("bounces a campaign return to a clean url and reads the gift from the signed cookie", async () => {
+  it("redirects to a clean campaign URL and loads the gift identified by the signed cookie", async () => {
     const npo = await org();
     await campaign(npo.id);
     const db = test_db.current!.db;
@@ -732,6 +774,27 @@ describe("public campaign page", () => {
     expect(data.campaign.raised).toBe(0);
   });
 
+  it("shows You until PayPal supplies the donor's name", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    await gift({
+      id: "paypal-gift",
+      via: "paypal",
+      status: "created",
+      email: donor_fv_init.email,
+      name: to_from(donor_fv_init).from_name!,
+    });
+    const pending = await return_for("paypal-gift");
+    expect(pending.data.thanks_name).toBe("You");
+    await test_db
+      .current!.db.update(donation_donors)
+      .set({ email: "ada@test.com", name: "Ada Reed" })
+      .where(eq(donation_donors.donation_id, "paypal-gift"));
+    expect((await load(pending.url, pending.cookie)).thanks_name).toBe(
+      "Ada Reed"
+    );
+  });
+
   it("formats a non-USD gift as the amount plus its currency code", async () => {
     const npo = await org();
     await campaign(npo.id);
@@ -764,48 +827,64 @@ describe("public campaign page", () => {
     expect(data.thanks_settled).toBe(false);
   });
 
+  it("keeps the original BTC pledge when confirmation changes the gift amount", async () => {
+    const npo = await org();
+    const campaign_id = crypto.randomUUID();
+    await campaign(npo.id, { id: campaign_id });
+    crypto_intent.mockResolvedValueOnce({
+      don_id: "btc-gift",
+      body: { order_id: "btc-gift", amount: 0.0112 },
+    });
+    const ticket = await checkout(npo.id, campaign_id, {
+      via: "crypto",
+      currency: "BTC",
+      amount: { base: 0.01, tip: 0.001, fee_allowance: 0.00011 },
+    });
+    await test_db.current!.db.insert(donations).values({
+      id: "btc-gift",
+      campaign_id,
+      upusd: 0.00002,
+      status: "confirmed",
+      amount_base: 0.0101,
+      amount_tip: 0.001,
+      amount_fee_allowance: 0.0001,
+      currency: "BTC",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "crypto:btc",
+    });
+    const result = await follow_return(
+      `https://x/org/acme/winter?thanks=${ticket.marker}&donation_amount=999`,
+      ticket.cookie
+    );
+    expect_notice(result.location);
+    expect(result.data.thanks_amount).toBe("0.01 BTC");
+    expect(result.data.thanks_receipt).toBe("/donations/btc-gift");
+    expect(result.data.thanks_usd).toBeCloseTo(505);
+  });
+
   it("shows the completed checkout even with a newer intent for this campaign", async () => {
     const npo = await org();
     const campaign_id = crypto.randomUUID();
     await campaign(npo.id, { id: campaign_id });
-    const { action } = await import("#/routes/api.donation-intents/route");
-    const { RouterContextProvider } = await import("react-router");
-    let cookie = "";
-    async function checkout(id: string, base: number) {
+    function card(id: string, base: number, cookie?: string) {
       stripe_intent.mockResolvedValueOnce({
         don_id: id,
         body: { order_id: id },
       });
-      const req = new Request("https://x/api/donation-intents", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: JSON.stringify({
+      return checkout(
+        npo.id,
+        campaign_id,
+        {
           via: "card",
-          via_extra: "",
           amount: { base, tip: 0, fee_allowance: 0 },
           currency: "USD",
-          to_id: String(npo.id),
-          campaign_id,
-          donor: { email: "ada@test.com" },
-          source: "bg-marketplace",
-          frequency: "one-time",
-        }),
-      });
-      const res = (await action({
-        ...doc_args(req),
-        params: {},
-        context: new RouterContextProvider(),
-        pattern: "/api/donation-intents",
-      })) as Response;
-      expect(res.status).toBe(200);
-      cookie = apply_cookies(cookie, res.headers);
-      const { campaign_return } = (await res.json()) as {
-        campaign_return: string;
-      };
-      return campaign_return;
+        },
+        cookie
+      );
     }
-    const first = await checkout("paid", 25);
-    const second = await checkout("later", 90);
+    const { marker: first, cookie: initial } = await card("paid", 25);
+    const { marker: second, cookie } = await card("later", 90, initial);
     await gift({
       id: "later",
       campaign_id,
@@ -979,6 +1058,12 @@ describe("public campaign page", () => {
     );
 
     // a different signed-in user cannot claim another donor's donation_id
+    await gift({
+      id: "other-gift",
+      email: "other@test.com",
+      status: "settled",
+      name: "Chris",
+    });
     get_session.mockResolvedValue({
       user: { id: "user-other", email: "other@test.com", role: null },
     });

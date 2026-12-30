@@ -113,7 +113,7 @@ describe("crypto direct mode: the donor says they've paid", () => {
     expect(redirect_mock).not.toHaveBeenCalled();
   });
 
-  test("a campaign gift shows the processor amount and returns to the right checkout", async () => {
+  test("a crypto gift shows the processor amount and returns to the campaign with its checkout token", async () => {
     // pay_amount is price_amount reconverted at nowpayments' rate, so it drifts
     // from base + tip + fee_allowance; sending the form's figure underpays
     const { config, campaign_return, dest } = campaign_checkout(
