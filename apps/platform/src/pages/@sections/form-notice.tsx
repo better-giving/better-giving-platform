@@ -43,7 +43,7 @@ export function AuthFormMessage({ message }: { message: string | undefined }) {
 
   return (
     <p>
-      <span className="block font-medium">{RATE_LIMIT_CAUSE}</span>{" "}
+      <span className="block text-base text-gray-12">{RATE_LIMIT_CAUSE}</span>{" "}
       {RATE_LIMIT_ACTION}
     </p>
   );
