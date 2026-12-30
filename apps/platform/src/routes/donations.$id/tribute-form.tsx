@@ -1,5 +1,6 @@
+import { EMAILS } from "@better-giving/brand";
 import { Checkbox, Field } from "@better-giving/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { type FetcherWithComponents, Form, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { from_msg_max_length, type ITribute } from "@/donations/schema";
@@ -12,8 +13,10 @@ interface Props {
 type TributeResult = { notification_error?: string };
 
 export function TributeForm({ init, classes }: Props) {
-  // Keep the email outcome visible when the saved tribute replaces the draft fields.
+  // the fetcher outlives the draft fields so the email error stays visible
   const fetcher = useFetcher<TributeResult>();
+  const error_id = useId();
+  const notification_error = fetcher.data?.notification_error;
   return (
     <>
       <TributeFields
@@ -21,13 +24,22 @@ export function TributeForm({ init, classes }: Props) {
         init={init}
         classes={classes}
         fetcher={fetcher}
+        error_id={notification_error ? error_id : undefined}
       />
       <p
+        id={error_id}
         role="alert"
-        className="field-err text-destructive-subtle-fg mt-2 empty:hidden"
+        className="field-err text-destructive-subtle-fg not-empty:mt-2"
       >
-        {fetcher.data?.notification_error}
+        {notification_error}
       </p>
+      {notification_error && (
+        <p className="field-help mt-1">
+          <a className="link" href={`mailto:${EMAILS.support}`}>
+            Email support
+          </a>
+        </p>
+      )}
     </>
   );
 }
@@ -36,14 +48,21 @@ function TributeFields({
   classes = "",
   init,
   fetcher,
-}: Props & { fetcher: FetcherWithComponents<TributeResult> }) {
+  error_id,
+}: Props & {
+  fetcher: FetcherWithComponents<TributeResult>;
+  error_id?: string;
+}) {
+  // validation from an earlier draft does not apply to the saved fields
+  const [initial_result] = useState(fetcher.data);
   const {
     handleSubmit,
     register,
     watch,
     formState: { errors },
   } = useRemixForm<TributeFv>({
-    fetcher,
+    fetcher:
+      fetcher.data === initial_result ? { ...fetcher, data: {} } : fetcher,
     defaultValues: { ...init, type: "tribute" },
   });
 
@@ -113,6 +132,7 @@ function TributeFields({
         </div>
       )}
       <button
+        aria-describedby={error_id}
         disabled={
           fetcher.state !== "idle" || (!!init?.full_name && !!init.notif)
         }

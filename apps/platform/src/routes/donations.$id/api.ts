@@ -243,7 +243,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       if (!sent?.data) {
         return {
           notification_error:
-            "We saved the recipient but couldn't send the tribute email. Contact support.",
+            "We saved the recipient but couldn't send the tribute email.",
         };
       }
     }

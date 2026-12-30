@@ -402,7 +402,7 @@ describe("donation thank-you action", () => {
     });
     expect(res).toEqual({
       notification_error:
-        "We saved the recipient but couldn't send the tribute email. Contact support.",
+        "We saved the recipient but couldn't send the tribute email.",
     });
     expect(send_email).toHaveBeenCalledOnce();
   });

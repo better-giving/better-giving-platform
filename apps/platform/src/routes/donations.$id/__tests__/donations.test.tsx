@@ -1,3 +1,4 @@
+import { EMAILS } from "@better-giving/brand";
 import { eq } from "drizzle-orm";
 import { createRoutesStub } from "react-router";
 import {
@@ -1532,11 +1533,13 @@ describe("Integration — action", () => {
         await expect
           .element(
             screen.getByRole("alert").filter({
-              hasText:
-                /saved the recipient.*couldn't send the tribute email.*contact support/i,
+              hasText: /saved the recipient.*couldn't send the tribute email/i,
             })
           )
           .toBeVisible();
+        await expect
+          .element(screen.getByRole("link", { name: /email support/i }))
+          .toHaveAttribute("href", `mailto:${EMAILS.support}`);
       } else {
         await expect
           .element(screen.getByText(/couldn't send the tribute email/i))
@@ -1622,9 +1625,13 @@ describe("Integration — action", () => {
     expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
   });
 
-  it.each([false, true])(
-    "a stale form shows the saved tribute without sending its draft (saved recipient: %s)",
-    async (with_recipient) => {
+  it.each([
+    { with_recipient: false, over_limit: false },
+    { with_recipient: true, over_limit: false },
+    { with_recipient: true, over_limit: true },
+  ])(
+    "a stale form shows the saved tribute without sending its draft (saved recipient: $with_recipient, draft over limit: $over_limit)",
+    async ({ with_recipient, over_limit }) => {
       const npo = await seed_npo();
       await seed_donation(npo.id, {
         status: "settled",
@@ -1649,7 +1656,9 @@ describe("Integration — action", () => {
       await notify.click();
       await screen.getByLabelText(/recipient name/i).fill("Draft");
       await screen.getByLabelText(/email address/i).fill("draft@test.com");
-      await screen.getByLabelText(/custom message/i).fill("Draft message");
+      await screen
+        .getByLabelText(/custom message/i)
+        .fill(over_limit ? "a".repeat(251) : "Draft message");
 
       const db = test_db.current!.db;
       if (with_recipient) {
@@ -1681,6 +1690,9 @@ describe("Integration — action", () => {
         await expect
           .element(screen.getByLabelText(/custom message/i))
           .toHaveValue("For Jane");
+        await expect
+          .element(screen.getByText("max 250 characters"))
+          .not.toBeInTheDocument();
       } else {
         await expect.element(notify).not.toBeChecked();
         await notify.click();
