@@ -37,8 +37,8 @@ const send_alert = vi.hoisted(() => vi.fn(async (_: any) => {}));
 vi.mock("$/kit/slack", () => ({ fiat_monitor: { send_alert } }));
 
 import { eq, sql } from "drizzle-orm";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
-import { render } from "react-email";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import {
@@ -498,5 +498,4 @@ async function fail_refund() {
   }
 }
 
-const mail_text = (m: { node: ReactElement }) =>
-  render(m.node, { plainText: true });
+const mail_text = (m: { node: ReactElement }) => render_text(m.node);
