@@ -3,7 +3,11 @@ import { useEffect, useId, useRef } from "react";
 import { Link, useFetcher } from "react-router";
 import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { login_url } from "#/helpers/login-url";
-import { FormNotice, TurnstileRetry } from "#/pages/@sections/form-notice";
+import {
+  AuthFormMessage,
+  FormNotice,
+  TurnstileRetry,
+} from "#/pages/@sections/form-notice";
 import { TURNSTILE_ERROR_MSG } from "@/turnstile";
 
 type Props = { email: string; to: string };
@@ -67,7 +71,7 @@ export function Expired(props: Props) {
         <div className="grid gap-2">
           {notice_visible && (
             <FormNotice id={notice_id} ref={notice_ref} classes="text-start">
-              {show_server_error && <p>{server_error}</p>}
+              {show_server_error && <AuthFormMessage message={server_error} />}
               {turnstile.failed && (
                 <TurnstileRetry on_retry={retry_turnstile} />
               )}
@@ -76,7 +80,7 @@ export function Expired(props: Props) {
           <div className="grid gap-1 mb-2">
             <button
               ref={submit_ref}
-              disabled={is_submitting}
+              disabled={is_submitting || turnstile.native_disabled}
               aria-disabled={turnstile.blocked || undefined}
               aria-busy={is_submitting || undefined}
               aria-describedby={

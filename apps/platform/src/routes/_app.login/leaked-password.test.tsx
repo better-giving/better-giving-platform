@@ -8,6 +8,7 @@ import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
+import { TURNSTILE_FIELD } from "@/turnstile";
 
 // ./route defines its server loader and action alongside Page; stub server deps
 // so only the client side evaluates in browser mode
@@ -161,17 +162,21 @@ describe("/login Turnstile submit guard", () => {
       remove: vi.fn(),
     };
 
-    const calls = vi.fn(async () => ({
-      receivedValues: {},
-      errors: {
-        root: {
-          server: {
-            type: "value",
-            message: "Security check failed. Try again.",
+    const tokens: FormDataEntryValue[] = [];
+    const refuse = async ({ request }: ActionFunctionArgs) => {
+      tokens.push((await request.formData()).get(TURNSTILE_FIELD) ?? "");
+      return {
+        receivedValues: {},
+        errors: {
+          root: {
+            server: {
+              type: "value",
+              message: "Security check failed. Try again.",
+            },
           },
         },
-      },
-    }));
+      };
+    };
 
     const Stub = createRoutesStub([
       {
@@ -179,7 +184,7 @@ describe("/login Turnstile submit guard", () => {
         Component: Page as any,
         loader: () => ({ to: "/marketplace" }),
         HydrateFallback: () => null,
-        action: calls,
+        action: refuse,
       },
     ]);
 
@@ -200,11 +205,11 @@ describe("/login Turnstile submit guard", () => {
     const password = screen.getByLabelText("Password", { exact: true });
     await email.fill("donor@example.com");
     await password.fill("12345678");
-    (submit.element() as HTMLElement).click();
+    const button = submit.element() as HTMLButtonElement;
+    button.click();
     await password.click();
     await userEvent.keyboard("{Enter}");
-    await new Promise((r) => setTimeout(r, 50));
-    expect(calls).not.toHaveBeenCalled();
+    button.form!.requestSubmit();
 
     await email.click();
 
@@ -229,14 +234,13 @@ describe("/login Turnstile submit guard", () => {
     await expect.element(submit).not.toHaveAttribute("aria-disabled");
 
     await submit.click();
-    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
     await expect
       .element(screen.getByRole("alert"))
       .toHaveTextContent("Security check failed. Try again.");
-    // re-blocked while Turnstile resets after refusal
+    expect(tokens).toEqual(["tok_login_1"]);
     await expect.element(submit).toHaveAttribute("aria-disabled", "true");
+    button.form!.requestSubmit();
 
-    // widget reset fails: single notice stays focused without duplicate wording
     opts!["error-callback"]();
     await expect
       .element(screen.getByRole("button", { name: "Try again", exact: true }))
@@ -254,5 +258,10 @@ describe("/login Turnstile submit guard", () => {
     opts!.callback("tok_login_2");
     await expect.element(submit).not.toHaveAttribute("aria-disabled");
     expect(screen.getByRole("alert").query()).toBeNull();
+    await submit.click();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Security check failed. Try again.");
+    expect(tokens).toEqual(["tok_login_1", "tok_login_2"]);
   });
 });

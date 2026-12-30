@@ -51,17 +51,12 @@ describe("Turnstile component", () => {
     expect(api_mock.render).not.toHaveBeenCalled();
   });
 
-  test("renders interaction-only offscreen until interactive, disables duplicate response-field, and updates token and status on callbacks", async () => {
+  test("keeps the widget inert until interactive, disables duplicate response-field, and updates token and status on callbacks", async () => {
     const on_token = vi.fn();
     const on_status = vi.fn();
     const screen = await render(
       <TurnstileProvider site_key="0xSITEKEY">
-        <Turnstile
-          action="signup"
-          on_token={on_token}
-          on_status={on_status}
-          classes="mt-4"
-        />
+        <Turnstile action="signup" on_token={on_token} on_status={on_status} />
       </TurnstileProvider>
     );
 
@@ -79,13 +74,11 @@ describe("Turnstile component", () => {
     const box = screen.container.querySelector<HTMLDivElement>("div");
     expect(box?.getAttribute("aria-hidden")).toBe("true");
     expect(box?.inert).toBe(true);
-    expect(box?.className).toContain("size-0");
 
     last_options!["before-interactive-callback"]();
     await vi.waitFor(() => {
       expect(box?.getAttribute("aria-hidden")).toBeNull();
       expect(box?.inert).toBe(false);
-      expect(box?.className).toBe("mt-4");
     });
 
     last_options!.callback("tok_abc");

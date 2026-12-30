@@ -16,9 +16,9 @@ import { Success } from "./success";
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
 
-/** Cloudflare challenges a new password that appears in a known breach with
- * this email, and the worker rate limiter answers 429 before the action runs.
- * Both stay on the form instead of falling to the error boundary. */
+/** Only the set-password step sends a password, so Cloudflare's challenge for
+ * a leaked email and password pair belongs on that field. A 429 from the
+ * Worker can affect any step and belongs on the form. */
 export const clientAction = async ({
   serverAction,
 }: Route.ClientActionArgs) => {

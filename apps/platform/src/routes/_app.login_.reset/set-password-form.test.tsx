@@ -8,6 +8,7 @@ import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { cf_block, cf_challenge } from "#/__tests__/fixtures/cf-challenge";
 import { TurnstileProvider, type TurnstileApi } from "#/components/turnstile";
+import { read_turnstile_token } from "$/turnstile";
 import { Expired } from "./expired";
 import { InitForm } from "./init-form";
 import { clientAction } from "./route";
@@ -190,7 +191,7 @@ describe("/login/reset init and expired forms", () => {
 
     await screen.getByPlaceholder("Email address").fill("d@example.com");
     await screen
-      .getByRole("button", { name: "Send Code", exact: true })
+      .getByRole("button", { name: "Send reset link", exact: true })
       .click();
 
     const notice = screen.getByRole("alert");
@@ -214,22 +215,26 @@ describe("/login/reset init and expired forms", () => {
       remove: vi.fn(),
     };
 
-    const calls = vi.fn(async () => ({
-      receivedValues: { email: "d@example.com" },
-      errors: {
-        email: {
-          type: "value",
-          message: "Security check failed. Try again.",
+    const tokens: string[] = [];
+    const refuse = async ({ request }: ActionFunctionArgs) => {
+      tokens.push(read_turnstile_token(await request.formData()));
+      return {
+        receivedValues: { email: "d@example.com" },
+        errors: {
+          email: {
+            type: "value",
+            message: "Security check failed. Try again.",
+          },
         },
-      },
-    }));
+      };
+    };
 
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <InitForm to="/marketplace" />,
         HydrateFallback: () => null,
-        action: calls,
+        action: refuse,
       },
     ]);
     const screen = await render(
@@ -239,7 +244,7 @@ describe("/login/reset init and expired forms", () => {
     );
 
     const send_btn = screen.getByRole("button", {
-      name: "Send Code",
+      name: "Send reset link",
       exact: true,
     });
     const email = screen.getByPlaceholder("Email address");
@@ -250,11 +255,11 @@ describe("/login/reset init and expired forms", () => {
       .toHaveTextContent("Checking your browser…");
 
     await email.fill("d@example.com");
-    (send_btn.element() as HTMLElement).click();
+    const button = send_btn.element() as HTMLButtonElement;
+    button.click();
     await email.click();
     await userEvent.keyboard("{Enter}");
-    await new Promise((r) => setTimeout(r, 50));
-    expect(calls).not.toHaveBeenCalled();
+    button.form!.requestSubmit();
 
     opts!["error-callback"]();
     const err_alert = screen.getByRole("alert");
@@ -281,8 +286,9 @@ describe("/login/reset init and expired forms", () => {
       .toHaveTextContent("Security check failed. Try again.");
     await expect.element(alert).toHaveFocus();
     await expect.element(send_btn).toHaveAttribute("aria-disabled", "true");
+    expect(tokens).toEqual(["tok_init_1"]);
+    button.form!.requestSubmit();
 
-    // widget reset fails: single notice stays focused with no duplicate under Email
     opts!["error-callback"]();
     await expect
       .element(screen.getByRole("button", { name: "Try again", exact: true }))
@@ -299,6 +305,11 @@ describe("/login/reset init and expired forms", () => {
     opts!.callback("tok_init_2");
     await expect.element(send_btn).not.toHaveAttribute("aria-disabled");
     expect(screen.getByRole("alert").query()).toBeNull();
+    await send_btn.click();
+    await expect
+      .element(alert)
+      .toHaveTextContent("Security check failed. Try again.");
+    expect(tokens).toEqual(["tok_init_1", "tok_init_2"]);
   });
 
   test("InitForm renders non-Turnstile server email errors on the Email field and focuses it", async () => {
@@ -323,7 +334,7 @@ describe("/login/reset init and expired forms", () => {
     const email = screen.getByPlaceholder("Email address");
     await email.fill("d@example.com");
     await screen
-      .getByRole("button", { name: "Send Code", exact: true })
+      .getByRole("button", { name: "Send reset link", exact: true })
       .click();
 
     await expect
@@ -346,10 +357,10 @@ describe("/login/reset init and expired forms", () => {
       remove: vi.fn(),
     };
 
-    let attempt = 0;
-    const calls = vi.fn(async (args: ActionFunctionArgs) => {
-      attempt += 1;
-      if (attempt === 1) {
+    const tokens: string[] = [];
+    const refuse = async (args: ActionFunctionArgs) => {
+      tokens.push(read_turnstile_token(await args.request.formData()));
+      if (tokens.length === 1) {
         return {
           receivedValues: { email: "d@example.com" },
           errors: {
@@ -366,14 +377,14 @@ describe("/login/reset init and expired forms", () => {
           throw too_many_429();
         },
       } as any);
-    });
+    };
 
     const Stub = createRoutesStub([
       {
         path: "/login/reset",
         Component: () => <Expired email="d@example.com" to="/marketplace" />,
         HydrateFallback: () => null,
-        action: calls,
+        action: refuse,
       },
     ]);
     const screen = await render(
@@ -388,9 +399,9 @@ describe("/login/reset init and expired forms", () => {
     });
     await vi.waitFor(() => expect(opts).toBeDefined());
     await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
-    (resend_btn.element() as HTMLElement).click();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(calls).not.toHaveBeenCalled();
+    const button = resend_btn.element() as HTMLButtonElement;
+    button.click();
+    button.form!.requestSubmit();
 
     opts!["error-callback"]();
     const err_alert = screen.getByRole("alert");
@@ -410,12 +421,14 @@ describe("/login/reset init and expired forms", () => {
     await expect.element(resend_btn).not.toHaveAttribute("aria-disabled");
     await resend_btn.click();
 
-    // server Turnstile refusal deduplicates when widget reset fails
     const alert = screen.getByRole("alert");
     await expect
       .element(alert)
       .toHaveTextContent("Security check failed. Try again.");
     await expect.element(alert).toHaveFocus();
+    await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
+    expect(tokens).toEqual(["tok_exp_1"]);
+    button.form!.requestSubmit();
     opts!["error-callback"]();
     await expect
       .element(screen.getByRole("button", { name: "Try again", exact: true }))
@@ -434,6 +447,7 @@ describe("/login/reset init and expired forms", () => {
     await expect.element(alert).toHaveTextContent(WAIT_A_MINUTE);
     await expect.element(alert).toHaveFocus();
     await expect.element(resend_btn).toHaveAttribute("aria-disabled", "true");
+    expect(tokens).toEqual(["tok_exp_1", "tok_exp_2"]);
   });
 });
 

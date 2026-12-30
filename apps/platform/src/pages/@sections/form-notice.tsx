@@ -1,4 +1,9 @@
 import type { ReactNode, Ref } from "react";
+import {
+  RATE_LIMIT_ACTION,
+  RATE_LIMIT_CAUSE,
+  RATE_LIMIT_MSG,
+} from "#/helpers/rate-limit";
 
 interface IFormNotice {
   classes?: string;
@@ -30,6 +35,17 @@ export function FormNotice({
     >
       {children}
     </div>
+  );
+}
+
+export function AuthFormMessage({ message }: { message: string | undefined }) {
+  if (message !== RATE_LIMIT_MSG) return <p>{message}</p>;
+
+  return (
+    <p>
+      <span className="block font-medium">{RATE_LIMIT_CAUSE}</span>{" "}
+      {RATE_LIMIT_ACTION}
+    </p>
   );
 }
 

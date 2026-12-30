@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { use_hydrated } from "#/hooks/use-hydrated";
 import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_SRC } from "@/turnstile";
 
 const use_isomorphic_layout_effect =
@@ -142,6 +143,7 @@ function load_turnstile(): Promise<TurnstileApi | null> {
  * or explicit retry. Without a configured site key, `blocked` stays false. */
 export function use_turnstile(submitting: boolean, response_data: unknown) {
   const site_key = useContext(TurnstileSiteKeyContext);
+  const hydrated = use_hydrated();
   const [token, set_token] = useState("");
   const [status, set_status] = useState<TurnstileStatus>(
     site_key ? "pending" : "idle"
@@ -169,29 +171,33 @@ export function use_turnstile(submitting: boolean, response_data: unknown) {
     }
   }, [submitting, response_data, site_key]);
 
+  const handle_status = useCallback((next: TurnstileStatus) => {
+    set_status(next);
+    if (next === "error") set_dismissed(true);
+  }, []);
+
   const retry = useCallback(() => {
     set_token("");
     set_status(site_key ? "pending" : "idle");
-    set_dismissed(true);
     set_reset_key((n) => n + 1);
   }, [site_key]);
 
   const active = Boolean(site_key);
-  const failed = active && status === "error";
   return {
     token,
     set_token,
     status,
-    set_status,
+    set_status: handle_status,
     reset_key,
     retry,
+    native_disabled: active && !hydrated,
     blocked: active && status !== "ready",
     pending: active && status === "pending",
-    failed,
-    /** true when the client widget owns Turnstile error state (failed or
-     * actively retrying after a user retry), so a stale server Turnstile error
-     * is neither duplicated nor re-flashed. */
-    supersedes_error: active && (failed || dismissed),
+    failed: active && status === "error",
+    /** A widget failure replaces the server's Turnstile error. Keep it hidden
+     * through automatic and manual retries until the next submission finishes
+     * or the response changes. */
+    supersedes_error: active && dismissed,
   };
 }
 

@@ -28,7 +28,11 @@ import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { is_cf_challenge } from "#/helpers/cf-challenge";
 import { login_url, reset_url, signup_url } from "#/helpers/login-url";
 import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
-import { FormNotice, TurnstileRetry } from "#/pages/@sections/form-notice";
+import {
+  AuthFormMessage,
+  FormNotice,
+  TurnstileRetry,
+} from "#/pages/@sections/form-notice";
 import type { IFormInvalid } from "#/types/action";
 import { type ISignIn, sign_in } from "#/types/auth";
 import { report_error } from "@/errors/report";
@@ -297,9 +301,9 @@ function OAuthError({ code, to }: IOAuthError) {
   );
 }
 
-/** Cloudflare challenges a submit whose email and password appear in a known
- * breach, and the worker rate limiter answers 429 before the action runs. Both
- * stay on the form instead of falling to the error boundary. */
+/** A fetch can't complete Cloudflare's challenge for a leaked email and
+ * password pair, so the form offers a password reset. The Worker can also
+ * return 429 before the action runs. Both errors stay on the form. */
 export const clientAction = async ({
   serverAction,
 }: Route.ClientActionArgs) => {
@@ -464,7 +468,7 @@ export default function Page({
                   </p>
                 </>
               ) : (
-                show_root_error && <p>{root_error}</p>
+                show_root_error && <AuthFormMessage message={root_error} />
               )}
               {turnstile.failed && (
                 <TurnstileRetry on_retry={retry_turnstile} />
@@ -474,7 +478,7 @@ export default function Page({
           <div className="grid gap-1 mb-2">
             <button
               ref={submit_ref}
-              disabled={is_submitting}
+              disabled={is_submitting || turnstile.native_disabled}
               aria-disabled={turnstile.blocked || undefined}
               aria-busy={is_submitting || undefined}
               aria-describedby={

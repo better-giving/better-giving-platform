@@ -1,9 +1,11 @@
 import { isRouteErrorResponse } from "react-router";
 
-export const RATE_LIMIT_MSG = "Too many attempts. Wait a minute and try again.";
+export const RATE_LIMIT_CAUSE = "Too many attempts.";
+export const RATE_LIMIT_ACTION = "Wait a minute and try again.";
+export const RATE_LIMIT_MSG = `${RATE_LIMIT_CAUSE} ${RATE_LIMIT_ACTION}`;
 
-/** true when a submit's `.data` request was turned away by the worker rate
- * limiter, which answers 429 before React Router runs the action. */
+/** Matches any React Router 429 error response, including one the Worker
+ * returns before the action runs. */
 export function is_rate_limited(err: unknown): boolean {
   return isRouteErrorResponse(err) && err.status === 429;
 }

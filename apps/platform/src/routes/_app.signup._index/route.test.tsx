@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import {
   type ActionFunctionArgs,
   createRoutesStub,
@@ -7,7 +8,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import { type TurnstileApi, TurnstileProvider } from "#/components/turnstile";
-import { TURNSTILE_FIELD } from "@/turnstile";
+import { read_turnstile_token } from "$/turnstile";
 
 // the route module re-exports its server loader/action, which pull the whole
 // auth + nodemailer tree into the browser bundle. the stub supplies both, so
@@ -45,20 +46,23 @@ async function fill_signup(screen: Awaited<ReturnType<typeof render>>) {
 describe("signup — the acceptance line links what it names", () => {
   // label and href both come from the context's own `terms` entry. a hardcoded
   // href means a nonprofit accepts a document it is never shown a route to.
+  const nonprofit = ["Terms of Use (Nonprofits)", "/terms-of-use-npo"];
+  const referral = ["Terms of Use (Referrals)", "/terms-of-use-referrals"];
+  const donor = ["Terms of Use (Donors)", "/terms-of-use"];
   test.each([
-    ["/register/abc", "Terms of Use (Nonprofits)", "/terms-of-use-npo"],
-    [
-      "/dashboard/referrals",
-      "Terms of Use (Referrals)",
-      "/terms-of-use-referrals",
-    ],
-    ["/marketplace", "Terms of Use (Donors)", "/terms-of-use"],
-  ])("%s → %s", async (to, title, expected_href) => {
+    ["/register/abc", [nonprofit]],
+    ["/dashboard/referrals", [referral]],
+    ["/marketplace", [donor, nonprofit]],
+  ] as const)("%s links the applicable terms", async (to, links) => {
     const screen = await render_signup(to);
 
-    await expect
-      .element(screen.getByRole("link", { name: title, exact: true }))
-      .toHaveAttribute("href", expected_href);
+    for (const [title, href] of links) {
+      await expect
+        .element(screen.getByRole("link", { name: title, exact: true }))
+        .toHaveAttribute("href", href);
+    }
+    const terms = screen.getByRole("link", { name: /Terms of Use/ });
+    expect(terms.elements()).toHaveLength(links.length);
   });
 });
 
@@ -133,6 +137,28 @@ describe("signup rate limit (429)", () => {
 });
 
 describe("signup Turnstile submit guard", () => {
+  test.each([
+    { site_key: "0xTEST", disabled: true },
+    { site_key: undefined, disabled: false },
+  ])(
+    "before hydration, Sign Up has disabled=$disabled with site key $site_key",
+    ({ site_key, disabled }) => {
+      const Stub = createRoutesStub([
+        { path: "/signup", Component: SignupPage as any },
+      ]);
+      const html = renderToString(
+        <TurnstileProvider site_key={site_key}>
+          <Stub initialEntries={["/signup"]} />
+        </TurnstileProvider>
+      );
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const submit = [...doc.querySelectorAll("button")].find(
+        (button) => button.textContent === "Sign Up"
+      );
+      expect(submit?.disabled).toBe(disabled);
+    }
+  );
+
   test("blocks submit until Turnstile mints a token and re-blocks while resetting after refusal", async () => {
     let opts: RenderOpts | undefined;
     const reset = vi.fn();
@@ -152,19 +178,22 @@ describe("signup Turnstile submit guard", () => {
         Component: SignupPage as any,
         loader: () => "/register",
         HydrateFallback: () => null,
-        action: async ({ request }) => {
-          const fd = await request.formData();
-          tokens.push(fd.get(TURNSTILE_FIELD)?.toString() ?? "");
-          return {
-            receivedValues: {},
-            errors: {
-              first_name: {
-                type: "value",
-                message: "Enter your real first name.",
-              },
+        action: (args: ActionFunctionArgs) =>
+          clientAction({
+            ...args,
+            serverAction: async () => {
+              tokens.push(read_turnstile_token(await args.request.formData()));
+              return {
+                receivedValues: {},
+                errors: {
+                  first_name: {
+                    type: "value",
+                    message: "Enter your real first name.",
+                  },
+                },
+              };
             },
-          };
-        },
+          } as any),
       },
     ]);
 
@@ -182,11 +211,11 @@ describe("signup Turnstile submit guard", () => {
       .toBeVisible();
 
     await fill_signup(screen);
-    (submit.element() as HTMLElement).click();
+    const button = submit.element() as HTMLButtonElement;
+    button.click();
     await screen.getByPlaceholder("Confirm email").click();
     await userEvent.keyboard("{Enter}");
-    await new Promise((r) => setTimeout(r, 50));
-    expect(tokens).toEqual([]);
+    button.form!.requestSubmit();
 
     opts!.callback("tok_1");
     await expect.element(submit).not.toHaveAttribute("aria-disabled");
@@ -199,22 +228,20 @@ describe("signup Turnstile submit guard", () => {
       .element(screen.getByText("Enter your real first name."))
       .toBeVisible();
     await vi.waitFor(() => expect(reset).toHaveBeenCalledWith("w-signup"));
-    expect(tokens).toEqual(['"tok_1"']);
+    expect(tokens).toEqual(["tok_1"]);
 
-    // stays blocked while the reset token is still pending
     await expect.element(submit).toHaveAttribute("aria-disabled", "true");
     await expect
       .element(screen.getByText("Checking your browser…", { exact: true }))
       .toBeVisible();
-    (submit.element() as HTMLElement).click();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(tokens).toHaveLength(1);
+    button.click();
+    button.form!.requestSubmit();
 
     opts!.callback("tok_2");
     await expect.element(submit).not.toHaveAttribute("aria-disabled");
     await submit.click();
-    await vi.waitFor(() => expect(tokens).toHaveLength(2));
-    expect(tokens[1]).toBe('"tok_2"');
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledTimes(2));
+    expect(tokens).toEqual(["tok_1", "tok_2"]);
   });
 
   test("shows a plain retryable notice on Turnstile error without stealing input focus and moves focus to submit on retry", async () => {
@@ -272,7 +299,8 @@ describe("signup Turnstile submit guard", () => {
     await expect.element(submit).not.toHaveAttribute("aria-disabled");
   });
 
-  test("deduplicates server Turnstile failure when widget reset fails and does not re-flash stale error on retry", async () => {
+  const modes = ["manual", "automatic"];
+  test.each(modes)("clears the single refusal on %s recovery", async (mode) => {
     let opts: RenderOpts | undefined;
     const reset = vi.fn();
     window.turnstile = {
@@ -321,7 +349,6 @@ describe("signup Turnstile submit guard", () => {
       .toHaveTextContent("Security check failed. Try again.");
     await expect.element(alert).toHaveFocus();
 
-    // widget reset fails: single notice stays focused without duplicate wording
     opts!["error-callback"]();
     await expect
       .element(screen.getByRole("button", { name: "Try again", exact: true }))
@@ -334,20 +361,26 @@ describe("signup Turnstile submit guard", () => {
     ).toBeNull();
     await expect.element(alert).toHaveFocus();
 
-    // clicking Try again clears the alert and never re-flashes the stale server error
-    await screen
-      .getByRole("button", { name: "Try again", exact: true })
-      .click();
-    expect(screen.getByRole("alert").query()).toBeNull();
-    await expect
-      .element(screen.getByRole("button", { name: "Sign Up", exact: true }))
-      .toHaveFocus();
+    const submit = screen.getByRole("button", { name: "Sign Up", exact: true });
+    const email = screen.getByPlaceholder("Email address");
+    if (mode === "manual") {
+      await screen
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      expect(alert.query()).toBeNull();
+      await expect.element(submit).toHaveFocus();
+    } else {
+      await email.click();
+      await expect.element(email).toHaveFocus();
+    }
 
     opts!.callback("tok_2");
-    expect(screen.getByRole("alert").query()).toBeNull();
+    await expect.element(submit).not.toHaveAttribute("aria-disabled");
+    expect(alert.query()).toBeNull();
+    if (mode === "automatic") await expect.element(email).toHaveFocus();
 
     // subsequent submit clears retry dismissal so a new server Turnstile error surfaces
-    await screen.getByRole("button", { name: "Sign Up", exact: true }).click();
+    await submit.click();
     await expect
       .element(screen.getByRole("alert"))
       .toHaveTextContent("Security check failed. Try again.");

@@ -2,7 +2,7 @@ import { PasswordInput } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
-import { FormNotice } from "#/pages/@sections/form-notice";
+import { AuthFormMessage, FormNotice } from "#/pages/@sections/form-notice";
 import type { IPasswordSchema } from "./schema";
 
 type Props = {
@@ -76,7 +76,11 @@ export function SetPasswordForm(props: Props) {
       </div>
 
       <div className="grid gap-2 mt-6">
-        {root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>}
+        {root_error && (
+          <FormNotice ref={notice_ref}>
+            <AuthFormMessage message={root_error} />
+          </FormNotice>
+        )}
         <button
           name="intent"
           value="confirm"
