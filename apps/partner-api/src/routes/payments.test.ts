@@ -533,6 +533,33 @@ describe("POST /api/partner/v1/payments", () => {
     );
   });
 
+  test("a paypal order whose capture was refused is replaced under the same gift_id once paypal no longer has it, telling the site nothing more", async () => {
+    const { key, mine } = await seed();
+    const first = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    await db()
+      .update(donations)
+      .set({ status: "failed" })
+      .where(eq(donations.id, first.id));
+    await db()
+      .update(partner_payments)
+      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    get_order.mockRejectedValue(new PayPalApiError("get order", 404, "{}"));
+    create_order.mockResolvedValue({ id: "ORDER-2" });
+
+    const again = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+
+    expect(again.client.token).toBe("ORDER-2");
+    expect(again.id).not.toBe(first.id);
+    const told = (await events_of(db(), mine.id)).filter((e) =>
+      e.type.startsWith("payment.")
+    );
+    expect(told).toEqual([]);
+  });
+
   test("a paypal order whose donation is no longer open is replayed without asking paypal", async () => {
     const { key } = await seed();
     const first = await (

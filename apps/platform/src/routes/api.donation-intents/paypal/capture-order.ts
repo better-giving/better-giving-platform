@@ -5,6 +5,7 @@ import {
 import { paypal_donor_update } from "@/donations/helpers";
 import {
   type IPaypalCaptured,
+  PAYPAL_FUNDING_REFUSED,
   paypal_capture_outcome,
 } from "@/donations/paypal-capture";
 import { report_degraded, report_error } from "@/errors/report";
@@ -18,12 +19,6 @@ interface ICaptureInput {
   don_id: string;
 }
 
-/** orders.capture-422 issues that mean paypal refused the payer's funding — nothing was taken */
-const REFUSED_ISSUES = new Set([
-  "INSTRUMENT_DECLINED",
-  "PAYER_ACTION_REQUIRED",
-]);
-
 // the sdk flattens a non-2xx into `Failed to capture order: <status> <body>`.
 // anything that doesn't parse to a refused issue stays a thrown unknown.
 const refused_issue = (err: unknown): string | undefined => {
@@ -32,7 +27,8 @@ const refused_issue = (err: unknown): string | undefined => {
   if (!m?.[1]) return;
   try {
     const { details } = JSON.parse(m[1]) as { details?: { issue?: string }[] };
-    return details?.find((d) => d.issue && REFUSED_ISSUES.has(d.issue))?.issue;
+    return details?.find((d) => d.issue && PAYPAL_FUNDING_REFUSED.has(d.issue))
+      ?.issue;
   } catch {
     return;
   }

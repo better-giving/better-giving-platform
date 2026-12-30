@@ -1493,12 +1493,14 @@ export async function action({ request }: Route.ActionArgs) {
             }
           );
           if (!refused) return new Response("captured", { status: 200 });
-          // nothing was taken and the site's form has left: it is told so,
-          // unless a capture settled it meanwhile
+          // nothing was taken: the payment is closed and the site told so,
+          // unless a capture settled it or a delivery closed it meanwhile. a
+          // capture paypal completes later still settles a failed one
           const events = await db.transaction(async (tx) => {
             const state = await donation_settle_state_locked(tx, don_id);
-            if (!state || state.sttl_id) return [];
+            if (!state || !AWAITING_CAPTURE.has(state.status)) return [];
             if (refused.kind === "funding_refused") {
+              await donation_update(tx, don_id, { status: "failed" });
               return emit_payment_event(tx, {
                 donation_id: don_id,
                 type: "payment.failed",
@@ -1508,7 +1510,6 @@ export async function action({ request }: Route.ActionArgs) {
             // closed as the gift id's retry closes a dead order
             // (apps/partner-api's `src/partner/payments.ts`), which then finds
             // it expired and tells the site nothing more
-            if (!["created", "intent"].includes(state.status)) return [];
             await donation_update(tx, don_id, { status: "expired" });
             return emit_payment_event(tx, {
               donation_id: don_id,

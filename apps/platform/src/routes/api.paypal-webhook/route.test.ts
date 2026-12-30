@@ -152,6 +152,7 @@ const { balance_of, disputes_of, PAID_GRANT, seed_card_gift } =
   await import("$/__tests__/fixtures/card-gift");
 const { events_of, seed_partner, seed_partner_recurring, with_events_broken } =
   await import("$/__tests__/fixtures/partner");
+const { payment_of } = await import("$/partner/payment-read");
 const { reconcile_events } = await import("$/partner/reconcile");
 const { retry_stops } = await import("$/partner/recurring-stop");
 
@@ -1573,14 +1574,22 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       }
     );
 
-    it("reports a funding source paypal refuses and answers 200, as no redelivery heals it", async () => {
+    const paypal_refuses = (issue = "INSTRUMENT_DECLINED") => {
       get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
       const refused = new PayPalApiError(
         "capture order",
         422,
-        '{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"INSTRUMENT_DECLINED"}]}'
+        `{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"${issue}"}]}`
       );
       capture_order_mock.mockRejectedValue(refused);
+      return refused;
+    };
+    /** the payment as the site's `GET /payments/{id}` reads it */
+    const payment = () =>
+      payment_of(db() as unknown as DbOrTx, npo_id, ORDER_ID);
+
+    it("reports a funding source paypal refuses and answers 200, as no redelivery heals it", async () => {
+      const refused = paypal_refuses();
 
       const res = await deliver(approved_ev());
 
@@ -1595,14 +1604,7 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
     it.each(["INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED"])(
       "tells the site the payment failed when paypal refuses the funding (%s), once",
       async (issue) => {
-        get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
-        capture_order_mock.mockRejectedValue(
-          new PayPalApiError(
-            "capture order",
-            422,
-            `{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"${issue}"}]}`
-          )
-        );
+        paypal_refuses(issue);
 
         await deliver(approved_ev());
         await deliver(approved_ev());
@@ -1617,8 +1619,42 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
           reason: issue,
         });
         expect(partner_pushes()).toHaveLength(1);
+        const { reason: _, ...told } = events[0]!.data;
+        expect(await payment()).toEqual({
+          ...told,
+          occurred_at: expect.any(String),
+        });
       }
     );
+
+    it("settles a refused payment when paypal reports a completed capture for it later", async () => {
+      paypal_refuses();
+      await deliver(approved_ev());
+      expect((await payment())!.status).toBe("failed");
+
+      const res = await deliver(capture_ev());
+
+      expect(res.status).toBe(200);
+      expect((await payment())!.status).toBe("succeeded");
+      expect(all_kinds()).toEqual(["don-sttl-dist", "don-sttl-receipt"]);
+      const events = await events_of(db(), npo_id);
+      expect(events.map((e) => e.type).sort()).toEqual([
+        "payment.failed",
+        "payment.settled",
+      ]);
+    });
+
+    it("keeps a paid payment paid when a refusal for its order lands after", async () => {
+      await deliver(capture_ev());
+      paypal_refuses();
+
+      await deliver(approved_ev());
+
+      expect((await payment())!.status).toBe("succeeded");
+      expect(await events_of(db(), npo_id)).toEqual([
+        expect.objectContaining({ type: "payment.settled" }),
+      ]);
+    });
 
     it("is told it settled once, from the capture the approval made", async () => {
       get_order_mock.mockResolvedValueOnce({

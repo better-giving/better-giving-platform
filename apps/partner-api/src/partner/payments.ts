@@ -23,7 +23,12 @@ import { to_fn } from "$/donation-recipient";
 import { paypal } from "$/kit/paypal";
 import { push_events } from "$/partner/events";
 import { emit_payment_event } from "$/partner/payment-events";
-import { payment_of, SUPERSEDED } from "$/partner/payment-read";
+import {
+  ever_settled,
+  is_paid,
+  payment_of,
+  SUPERSEDED,
+} from "$/partner/payment-read";
 import type {
   Interval,
   Method,
@@ -172,10 +177,15 @@ const answer_of = (
   }
 };
 
+/** paypal no longer has the order or subscription asked about */
+const is_gone = (err: unknown): boolean =>
+  err instanceof PayPalApiError && err.http_status === 404;
+
 /** a PayPal order whose donation is already expired (the webhook found its
  * approved order dead), or one the donor has had for over an hour that PayPal
- * has since voided. any other answer, or a lookup that fails, leaves the order
- * as is: an order still open may yet be approved */
+ * has since voided or no longer has. any other answer, or a lookup that fails
+ * another way, leaves the order as is: an order still open may yet be
+ * approved */
 const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
 async function order_voided(
@@ -192,17 +202,18 @@ async function order_voided(
   if (Date.now() - new Date(created_at).getTime() < ORDER_CHECK_AFTER_MS) {
     return false;
   }
-  // paypal is asked only about an order that could still be paid
-  if (!don || !["created", "intent"].includes(don.status)) return false;
+  // paypal is asked only about an order that could still be paid: one whose
+  // capture it refused can be approved again
+  if (!don || !["created", "intent", "failed"].includes(don.status)) {
+    return false;
+  }
   const order = await paypal
     .get_order(answer.client.token)
-    // a 404 is an order paypal no longer has: it expired unapproved
-    .catch((err) =>
-      err instanceof PayPalApiError && err.http_status === 404 ? "gone" : null
-    );
+    // paypal no longer has the order, so it can't be paid
+    .catch((err) => (is_gone(err) ? "gone" : null));
   if (order === "gone") return true;
-  // an order still `CREATED` may yet be approved, whatever its age: only
-  // paypal's own word that it is void releases the gift id
+  // an order still `CREATED` may yet be approved, whatever its age: only one
+  // paypal says is void or gone releases the gift id
   return order !== null && order.status === "VOIDED";
 }
 
@@ -727,9 +738,10 @@ async function create_gift(
   // has passed so a refusal leaves the old payment as it was
   if (voided) {
     // the close happens only if the donation is still unpaid: one paid
-    // meanwhile keeps its answer. one already expired — by a racing repeat,
-    // or by the webhook finding the approved order dead — was told to the
-    // site when it closed, and only its gift id is released here
+    // meanwhile keeps its answer. one already closed — by a racing repeat, or
+    // by the webhook finding the approved order dead or its capture refused —
+    // was told to the site when it closed, and only its gift id is released
+    // here
     let expired_msgs: IMsg[] = [];
     const closed = await db.transaction(async (tx) => {
       const [expired] = await tx
@@ -747,7 +759,7 @@ async function create_gift(
           .select({ status: donations.status })
           .from(donations)
           .where(eq(donations.id, voided.id));
-        if (now?.status !== "expired") return false;
+        if (now?.status !== "expired" && now?.status !== "failed") return false;
       }
       // the row stays, under a gift id of its own, so the old payment id still
       // reads (as cancelled) and a failure after this loses nothing. a racing
@@ -1167,4 +1179,91 @@ export async function read_payment(
   const body = await payment_of(db, npo_id, id);
   if (!body) return problem("not_found");
   return resp.json(body, 200, { "cache-control": "no-store" });
+}
+
+/** paypal's statuses for an order the donor hasn't approved or a void order */
+const UNAPPROVED_ORDER = new Set<string | undefined>([
+  "CREATED",
+  "PAYER_ACTION_REQUIRED",
+  "VOIDED",
+]);
+
+/** paypal's statuses for a subscription paypal hasn't started yet: under
+ * `SUBSCRIBE_NOW`, one left in `APPROVED` refuses `/activate` (422) and
+ * bills nothing until paypal moves it to `ACTIVE` */
+const UNAPPROVED_SUBSCRIPTION = new Set<string | undefined>([
+  "APPROVAL_PENDING",
+  "APPROVED",
+]);
+
+/** paypal's statuses for a capture that took nothing */
+const REFUSED_CAPTURE = new Set<string | undefined>(["DECLINED", "FAILED"]);
+
+/** `GET /paypal-approvals/{token}`: whether the donor approved the order, or
+ * paypal started the subscription, that `token` names, or paypal refused the
+ * approved order's capture. it captures nothing. the site offers its form again
+ * on `unapproved` and `declined`, so neither is said without paypal's own copy
+ * of the order: a lookup that fails is a 503 */
+export async function read_paypal_approval(
+  db: Db,
+  npo_id: number,
+  token: string
+): Promise<Response> {
+  // a recurring gift's later collections keep its token, a row each. no index
+  // serves the token: the primary key narrows the read to one nonprofit's rows
+  const rows = await db
+    .select({
+      recurring_id: partner_payments.recurring_id,
+      status: donations.status,
+      settled: ever_settled,
+    })
+    .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
+    .where(
+      and(
+        eq(partner_payments.npo_id, npo_id),
+        inArray(partner_payments.method, ["paypal", "venmo"]),
+        sql`${partner_payments.response} -> 'client' ->> 'token' = ${token}`
+      )
+    );
+  const [gift] = rows;
+  if (!gift) return problem("not_found");
+  const answer = (state: "approved" | "unapproved" | "declined") =>
+    resp.json({ state }, 200, { "cache-control": "no-store" });
+  if (rows.some((r) => is_paid(r.status, r.settled))) return answer("approved");
+
+  try {
+    if (gift.recurring_id) {
+      const { status } = await paypal.get_subscription(token);
+      return answer(
+        UNAPPROVED_SUBSCRIPTION.has(status) ? "unapproved" : "approved"
+      );
+    }
+    const { status, purchase_units } = await paypal.get_order(token);
+    if (gift.status === "failed") {
+      // a capture paypal took since, whose event hasn't settled the gift yet,
+      // makes the order `approved`
+      const captures = (purchase_units ?? []).flatMap(
+        (u) => u.payments?.captures ?? []
+      );
+      return answer(
+        captures.every((c) => REFUSED_CAPTURE.has(c.status))
+          ? "declined"
+          : "approved"
+      );
+    }
+    return answer(UNAPPROVED_ORDER.has(status) ? "unapproved" : "approved");
+  } catch (err) {
+    // `provider_failure` is called for its reporting: the response it builds is
+    // not used. null is an error it doesn't know and hasn't reported, such as
+    // the Worker runtime's plain `Error` for a dropped connection
+    if (!is_gone(err) && !provider_failure(err)) {
+      report_error(err, { where: "partner", provider: "PayPal" });
+    }
+    return provider_error(
+      503,
+      "PayPal gave no answer on whether the donor approved this gift. Retry the same request.",
+      SHORT_RETRY_AFTER_S
+    );
+  }
 }

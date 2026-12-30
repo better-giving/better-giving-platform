@@ -1,4 +1,5 @@
 import { PayPalApiError } from "@better-giving/paypal";
+import { PAYPAL_FUNDING_REFUSED } from "@/donations/paypal-capture";
 import { report_degraded } from "@/errors/report";
 import {
   type IPaypalOrderCapturePayload,
@@ -17,12 +18,6 @@ const issues_of = (e: PayPalApiError): string[] => {
     return [];
   }
 };
-
-/** a 422 saying paypal refused the payer's funding: nothing was taken */
-const FUNDING_REFUSED = new Set([
-  "INSTRUMENT_DECLINED",
-  "PAYER_ACTION_REQUIRED",
-]);
 
 /** the queue's first retry can follow within seconds, so it can pass for the
  * first; every retry after it is more than a minute past due */
@@ -100,7 +95,7 @@ export async function capture_if_approved({
     if (!(e instanceof PayPalApiError) || e.http_status !== 422) throw e;
     const issues = issues_of(e);
     if (issues.includes("ORDER_ALREADY_CAPTURED")) return;
-    const refused = issues.find((i) => FUNDING_REFUSED.has(i));
+    const refused = issues.find((i) => PAYPAL_FUNDING_REFUSED.has(i));
     if (!refused) throw e;
     // the donor left before capture, so this report is the only trace of it
     report_degraded(e, { order_id, don_id, issue: refused });
