@@ -51,9 +51,8 @@ interface ITransferRecord {
  * routed transfers paid to `npo_id`, newest transfer first, each with what
  * its reversal records took back. null when card gifts to the nonprofit do
  * not route, no account is linked and it has none: the payouts page stays as
- * it is. an empty list is a nonprofit on
- * stripe, or linked to an account card gifts don't route to, that nothing has
- * been sent to
+ * it is. an empty list is a nonprofit on stripe, or linked to an account card
+ * gifts don't route to, that nothing has been sent to
  */
 export async function npo_sent_transfers(
   npo_id: number
