@@ -81,13 +81,11 @@ function Fund({ loaderData }: Route.ComponentProps) {
   const status = fund_status(fund, now);
 
   return (
-    <main className="grid pb-10">
+    <main className="grid pt-8 pb-10">
       <div className="group relative page grid md:grid-cols-[3fr_2fr] gap-4">
-        <div
-          className={`self-start ${status.text ? "mt-14" : ""} z-10 grid gap-4 relative`}
-        >
+        <div className="self-start z-10 grid gap-4 relative">
           {status.text && (
-            <div className="absolute -top-8 flex items-center justify-end w-full">
+            <div className="flex items-center justify-end w-full">
               <FundStatus
                 status={status}
                 classes={{

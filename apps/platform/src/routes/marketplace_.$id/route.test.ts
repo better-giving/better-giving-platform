@@ -259,10 +259,11 @@ describe("old marketplace urls", () => {
       published: true,
     });
     const controller = new AbortController();
+    const reason = new DOMException("aborted", "AbortError");
     vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
       async () => {
-        controller.abort();
-        throw new DOMException("aborted", "AbortError");
+        controller.abort(reason);
+        throw reason;
       }
     );
     report_error.mockClear();
@@ -276,7 +277,7 @@ describe("old marketplace urls", () => {
           })
         ),
       } as any)
-    ).rejects.toThrow();
+    ).rejects.toBe(reason);
     expect(report_error).not.toHaveBeenCalled();
   });
 
