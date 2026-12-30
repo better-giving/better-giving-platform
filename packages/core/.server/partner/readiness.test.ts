@@ -696,7 +696,6 @@ describe("rails on the connected stripe account", () => {
 });
 
 describe("coins' memo flag", () => {
-  // a code can sit on several networks; code and network name the one token
   const coin_of = (
     r: Awaited<ReturnType<typeof read>>,
     code: string,
