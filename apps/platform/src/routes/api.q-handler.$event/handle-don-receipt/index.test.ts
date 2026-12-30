@@ -368,6 +368,83 @@ test.each([
   }
 );
 
+test("a hosted crypto gift that settles during submit sends a tribute email quoting its receipt", async () => {
+  const db = test_db.current!.db;
+  await db
+    .update(donations)
+    .set({
+      status: "intent",
+      currency: "BTC",
+      via: "crypto:btc",
+      source: "partner-api",
+      upusd: 0.0000202425,
+      amount_base: 0.0002,
+      amount_tip: 0.00003,
+      amount_fee_allowance: 0.0000024,
+    })
+    .where(eq(donations.id, DON_ID));
+  await seed_partner(db, {
+    npo_id,
+    donation_id: DON_ID,
+    method: "crypto",
+    amount: {
+      gift: 988,
+      gift_fee_cover: 10,
+      contribution: 148,
+      contribution_fee_cover: 2,
+    },
+  });
+  // half the quote arrives while the donor is submitting
+  const coin = 0.00011619;
+  const in_coin = (cents: number) => (cents * coin) / 574;
+  parse_cookie.mockImplementationOnce(async () => {
+    await db
+      .update(partner_payments)
+      .set({
+        arrival: {
+          coin: "BTC",
+          coin_amount: "0.00011619",
+          valued_by: "arrival_rate",
+          repeat_of: null,
+          amount: {
+            gift: 494,
+            gift_fee_cover: 5,
+            contribution: 74,
+            contribution_fee_cover: 1,
+          },
+        },
+      })
+      .where(eq(partner_payments.donation_id, DON_ID));
+    await db
+      .update(donations)
+      .set({
+        status: "settled",
+        upusd: coin / 5.74,
+        amount_base: in_coin(494),
+        amount_tip: in_coin(74),
+        amount_fee_allowance: in_coin(6),
+      })
+      .where(eq(donations.id, DON_ID));
+    return { [DON_ID]: Date.now() + 60_000 };
+  });
+
+  await add_recipient();
+  await handle_don_receipt((await donation_get(DON_ID))!);
+
+  expect(send_email_or_throw.mock.calls.map(([mail]) => mail.to)).toEqual([
+    ["mary@tribute.org"],
+    ["donor@test.com"],
+    ["donor@test.com"],
+  ]);
+  const [tribute, gift] = mailed();
+  expect(tribute!.amount).toEqual({
+    currency: "BTC",
+    value: 0.00009999,
+    value_usd: 4.94,
+  });
+  expect(gift!.lines[0]!.amount).toEqual(tribute!.amount);
+});
+
 describe("handle_don_receipt - queue redelivery", () => {
   test("a redelivered receipt message mails the donor once", async () => {
     await handle_don_receipt(don());
