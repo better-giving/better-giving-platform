@@ -148,6 +148,7 @@ async function gift(o: {
   email: string;
   status: string;
   name: string;
+  amount_base?: number;
   campaign_id?: string;
   with_donor?: boolean;
 }) {
@@ -156,7 +157,7 @@ async function gift(o: {
     id: o.id,
     upusd: 40,
     status: o.status,
-    amount_base: 40,
+    amount_base: o.amount_base ?? 40,
     amount_tip: 0,
     amount_fee_allowance: 0,
     currency: "USD",
@@ -241,7 +242,7 @@ async function follow_return(url: string, cookie?: string) {
   return { redirect, location: location!, res, data: res.data };
 }
 
-/** the document's cache-control, composed as react-router does. a route whose
+/** the document's headers, composed as react-router does. a route whose
  * loader threw records no loaderData, so its `loaderHeaders` is empty and the
  * thrown response's headers arrive only as `errorHeaders`; a successful load
  * carries its `data()` init headers as `loaderHeaders`. */
@@ -642,12 +643,18 @@ describe("public campaign page", () => {
       name: "Ada",
     });
 
-    const { location, res, data } = await follow_return(
-      "https://x/org/acme/winter?thanks=1",
+    const { redirect, location, res, data } = await follow_return(
+      "https://x/org/acme/winter?amount=50&ref=mail&thanks=1",
       await owned_cookie("usd-gift")
     );
 
-    expect(location).toBe("/org/acme/winter");
+    expect(location).toBe("/org/acme/winter?amount=50&ref=mail");
+    const set_cookie = redirect.headers.getSetCookie().join(";");
+    expect(set_cookie).toContain("bg-campaign-thanks=");
+    expect(set_cookie).toContain("Path=/org");
+    expect(set_cookie).toContain("HttpOnly");
+    expect(set_cookie).toContain("Secure");
+    expect(set_cookie).toContain("SameSite=Lax");
     expect(cache_control(res)).toBe("private, no-store");
     expect(data.thanks_amount).toBe("$100");
     expect(data.thanks_name).toBe("Ada");
@@ -813,6 +820,159 @@ describe("public campaign page", () => {
     expect(owned_by_session.data.thanks_receipt).toBe(
       "/donations/private-gift"
     );
+
+    // a different signed-in user cannot claim another donor's donation_id
+    get_session.mockResolvedValue({
+      user: { id: "user-other", email: "other@test.com", role: null },
+    });
+    const wrong_user = await follow_return(
+      "https://x/org/acme/winter?donation_id=private-gift"
+    );
+    expect(wrong_user.redirect.headers.getSetCookie()).toEqual([]);
+    expect(wrong_user.data.thanks_amount).toBeNull();
+    expect(wrong_user.data.thanks_receipt).toBeNull();
+
+    // the same donor cannot claim a donation belonging to a different campaign
+    await campaign(npo.id, { id: "camp-other", slug: "spring" });
+    await gift({
+      id: "other-camp-private",
+      email: "ada@test.com",
+      status: "intent",
+      name: "Ada Private",
+      campaign_id: "camp-other",
+    });
+    get_session.mockResolvedValue({
+      user: { id: USER, email: "ada@test.com", role: null },
+    });
+    const wrong_campaign = await follow_return(
+      "https://x/org/acme/winter?donation_id=other-camp-private"
+    );
+    expect(wrong_campaign.redirect.headers.getSetCookie()).toEqual([]);
+    expect(wrong_campaign.data.thanks_amount).toBeNull();
+    expect(wrong_campaign.data.thanks_receipt).toBeNull();
+  });
+
+  it("matches an explicit legacy donation_id against the donations cookie without falling back on mismatch", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    await gift({
+      id: "older-owned",
+      email: "ada@test.com",
+      status: "intent",
+      name: "Older Ada",
+      amount_base: 25,
+    });
+    await gift({
+      id: "newer-owned",
+      email: "ada@test.com",
+      status: "intent",
+      name: "Newer Ada",
+      amount_base: 90,
+    });
+    await gift({
+      id: "stranger-gift",
+      email: "stranger@test.com",
+      status: "intent",
+      name: "Stranger",
+      amount_base: 500,
+    });
+
+    const cookie = await owned_cookie("older-owned", "newer-owned");
+    const explicit = await follow_return(
+      "https://x/org/acme/winter?donation_id=older-owned",
+      cookie
+    );
+    expect(explicit.data.thanks_amount).toBe("$25");
+    expect(explicit.data.thanks_receipt).toBe("/donations/older-owned");
+
+    const mismatch = await follow_return(
+      "https://x/org/acme/winter?donation_id=stranger-gift",
+      cookie
+    );
+    expect(mismatch.redirect.headers.getSetCookie()).toEqual([]);
+    expect(mismatch.data.thanks_amount).toBeNull();
+    expect(mismatch.data.thanks_receipt).toBeNull();
+  });
+
+  it("prefers an active or settled gift over a newer failed attempt in the donations cookie", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    await gift({
+      id: "completed-gift",
+      email: "ada@test.com",
+      status: "settled",
+      name: "Ada",
+      amount_base: 45,
+    });
+    await gift({
+      id: "newer-failed",
+      email: "ada@test.com",
+      status: "failed",
+      name: "Ada",
+      amount_base: 100,
+    });
+
+    const { data } = await follow_return(
+      "https://x/org/acme/winter?thanks=1",
+      await owned_cookie("completed-gift", "newer-failed")
+    );
+    expect(data.thanks_amount).toBe("$45");
+    expect(data.thanks_receipt).toBe("/donations/completed-gift");
+  });
+
+  it("ignores an unsigned campaign thanks cookie and clears stale cookies for this campaign", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    await gift({
+      id: "prior-gift",
+      email: "ada@test.com",
+      status: "intent",
+      name: "Ada",
+    });
+
+    const forged_payload = btoa(
+      JSON.stringify({ campaign_id: "camp-public", donation_id: "prior-gift" })
+    );
+    const forged = await respond(
+      "https://x/org/acme/winter",
+      `bg-campaign-thanks=${forged_payload}`
+    );
+    expect(forged.data.thanks_amount).toBeNull();
+    expect(cache_control(forged)).toBeNull();
+
+    // cookie pointing to a deleted/missing donation clears on clean GET
+    const stale_missing = cookie_pair(
+      await campaign_thanks_cookie.serialize({
+        campaign_id: "camp-public",
+        donation_id: "deleted-gift",
+      })
+    );
+    const missing_res = await respond(
+      "https://x/org/acme/winter",
+      stale_missing
+    );
+    expect(missing_res.data.thanks_amount).toBeNull();
+    const missing_headers = composed_headers(missing_res);
+    expect(missing_headers.get("cache-control")).toBe("private, no-store");
+    expect(missing_headers.getSetCookie().join(";")).toContain("Max-Age=0");
+
+    // an unmatched return bounce clears a prior thanks cookie for this campaign
+    const prior_cookie = cookie_pair(
+      await campaign_thanks_cookie.serialize({
+        campaign_id: "camp-public",
+        donation_id: "prior-gift",
+      })
+    );
+    const bounce = await load(
+      "https://x/org/acme/winter?thanks=1",
+      prior_cookie
+    )
+      .then(() => {
+        expect.fail("expected 303 redirect");
+      })
+      .catch((e: unknown) => e as Response);
+    expect(bounce.status).toBe(303);
+    expect(bounce.headers.getSetCookie().join(";")).toContain("Max-Age=0");
   });
 
   it("ignores a campaign thanks cookie minted for a different campaign", async () => {
@@ -1263,35 +1423,11 @@ describe("public campaign page", () => {
     expect(out_headers.getSetCookie().join(";")).toContain("Max-Age=0");
   });
 
-  it("does not count a failed gift toward the raised line", async () => {
-    const npo = await org();
-    await campaign(npo.id);
-    await test_db.current!.db.insert(donations).values({
-      id: "failed-card",
-      upusd: 1,
-      status: "failed",
-      amount_base: 80,
-      amount_tip: 15,
-      amount_fee_allowance: 5,
-      currency: "USD",
-      frequency: "one-time",
-      source: "bg-marketplace",
-      via: "stripe",
-      campaign_id: "camp-public",
-    });
-    const { data } = await follow_return(
-      "https://x/org/acme/winter?thanks=1",
-      await owned_cookie("failed-card")
-    );
-    expect(data.thanks_amount).toBe("$100");
-    expect(data.thanks_usd).toBeNull();
-  });
-
-  it("does not count a cancelled or refunded gift toward the raised line", async () => {
+  it("does not count a failed, cancelled, or refunded gift toward the raised line", async () => {
     const npo = await org();
     await campaign(npo.id);
     const db = test_db.current!.db;
-    for (const status of ["cancelled", "refunded"] as const) {
+    for (const status of ["failed", "cancelled", "refunded"] as const) {
       await db.insert(donations).values({
         id: status,
         upusd: 1,

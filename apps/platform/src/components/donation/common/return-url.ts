@@ -3,9 +3,10 @@ import { href, matchPath } from "react-router";
 export interface IDonationDest {
   /** where the donor lands once the donation is through */
   url: string;
-  /** an external merchant `success_redirect` rather than one of our own pages.
-   * their origin, their framing rules, their conversion pixel — which is why
-   * everything downstream treats the two differently. */
+  /** a `success_redirect` destination rather than our own frameable
+   * `/donations/:id` receipt. non-receipt pages may send `X-Frame-Options` or
+   * `frame-ancestors`, so embedded forms ask the host page to navigate the top
+   * window and open fallback links in a new tab. */
   is_custom: boolean;
 }
 
@@ -43,7 +44,7 @@ export function donation_return_url(x: IDonationReturnUrl): IDonationDest {
     if (matchPath("/org/:org/:campaign", url.pathname) !== null) {
       url.searchParams.set("thanks", "1");
     }
-    return { url: url.toString(), is_custom: false };
+    return { url: url.toString(), is_custom: true };
   }
 
   // params are the merchant's contract for their own external thank-you page.

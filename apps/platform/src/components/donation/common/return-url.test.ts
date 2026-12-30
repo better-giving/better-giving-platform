@@ -61,13 +61,13 @@ describe("where a completed donation lands", () => {
   test("an internal campaign return keeps donor details and gift id out of the url", () => {
     const dest = donation_return_url({
       ...base,
-      success_redirect: "https://better.giving/org/acme/winter",
+      success_redirect: "https://better.giving/org/acme/winter?ref=mail",
       donor_name: ["Ada", "Lovelace"],
     });
 
     expect(dest).toEqual({
-      url: "https://better.giving/org/acme/winter?thanks=1",
-      is_custom: false,
+      url: "https://better.giving/org/acme/winter?ref=mail&thanks=1",
+      is_custom: true,
     });
   });
 
@@ -80,7 +80,7 @@ describe("where a completed donation lands", () => {
 
     expect(dest).toEqual({
       url: "https://better.giving/org/acme",
-      is_custom: false,
+      is_custom: true,
     });
   });
 });

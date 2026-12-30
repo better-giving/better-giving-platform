@@ -15,7 +15,7 @@ export interface IWorkerCache {
 }
 
 // cookies that alter a response or trigger Set-Cookie on public routes:
-// - bg-session / donations: legacy session & donor intent (src/.server/cookie.ts)
+// - bg-session / donations / bg-campaign-thanks: session, donor intent & campaign thanks (src/.server/cookie.ts)
 // - bg-draft: pre-verification registrant grant (src/.server/auth/draft-grant.ts)
 // - bg-toast: flash toast cleared by src/root-loader.ts on every page
 // analytics/consent cookies (cc_cookie, _ga*), dashboard_rail, and
@@ -25,6 +25,7 @@ const BYPASS_COOKIES = new Set([
   "bg-session",
   "bg-draft",
   "donations",
+  "bg-campaign-thanks",
   "bg-toast",
 ]);
 

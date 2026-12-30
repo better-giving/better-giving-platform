@@ -50,6 +50,7 @@ const RETURN_PARAMS = [
   "source_type",
 ] as const;
 
+// a return can land before the row leaves created
 const OPEN_STATUSES = new Set(["created", "intent", "confirmed"]);
 
 export const headers: Route.HeadersFunction = ({
@@ -112,6 +113,18 @@ function unsettled_base_usd(row: ICampaignThanksDonation): number | null {
   if (!Number.isFinite(row.amount_base) || row.amount_base <= 0) return null;
   const usd = row.amount_base / row.upusd;
   return Number.isFinite(usd) && usd > 0 ? usd : null;
+}
+
+async function read_thanks_cookie(
+  request: Request,
+  campaign_id: string
+): Promise<ICampaignThanksCookie | null> {
+  const raw = await campaign_thanks_cookie.parse(request.headers.get("cookie"));
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const candidate = raw as Partial<ICampaignThanksCookie>;
+  return candidate.campaign_id === campaign_id
+    ? (candidate as ICampaignThanksCookie)
+    : null;
 }
 
 async function unexpired_intent_ids(request: Request): Promise<string[]> {
@@ -210,21 +223,18 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
             donation_id: matched_id,
           } satisfies ICampaignThanksCookie)
         );
+      } else if (await read_thanks_cookie(request, campaign.id)) {
+        redirect_headers.append(
+          "set-cookie",
+          await campaign_thanks_cookie.serialize("", { maxAge: 0 })
+        );
       }
     }
 
     throw new Response(null, { status: 303, headers: redirect_headers });
   }
 
-  const raw_thanks = await campaign_thanks_cookie.parse(
-    request.headers.get("cookie")
-  );
-  const thanks_cookie: ICampaignThanksCookie | null =
-    raw_thanks &&
-    typeof raw_thanks === "object" &&
-    raw_thanks.campaign_id === campaign.id
-      ? raw_thanks
-      : null;
+  const thanks_cookie = await read_thanks_cookie(request, campaign.id);
   const gift_failed = thanks_cookie?.failed === true;
   const thanks_id =
     !gift_failed && typeof thanks_cookie?.donation_id === "string"
