@@ -46,7 +46,7 @@ export interface IPageInput extends Omit<
 /** message by form path, e.g. `goal.value` */
 export type TFieldErrors = Record<string, string>;
 
-export type TIntent = "save" | "send" | "move";
+export type TIntent = "save" | "send";
 
 /** what the server answers when it keeps the person on the form */
 export interface IRefusal {
@@ -55,8 +55,6 @@ export interface IRefusal {
   closed?: boolean;
   /** the person has sent as many requests as a day allows */
   limited?: boolean;
-  /** the draft that keeps the page of a first request that wasn't sent */
-  draft_id?: string;
   /** nothing on the form is wrong: the request itself failed */
   failed?: boolean;
 }
@@ -65,17 +63,6 @@ export interface IRefusal {
  * give */
 export const TEXT_REFUSED =
   "We couldn't accept this text. Edit it and send again.";
-
-export const BLANK: FV = {
-  name: "",
-  slug: "",
-  story: { value: "" },
-  videos: [],
-  banner: "",
-  goal: { type: "smart", value: "" },
-  ends_at: "",
-  increments: [],
-};
 
 export function to_form(page: ISupporterPage): FV {
   return {
@@ -179,14 +166,6 @@ export function check_page(
   }
   return { errors };
 }
-
-/** in `?draft=`, a new draft that can't be saved yet, such as one with no name:
- * its text waits in the browser while its nonprofit is changed */
-export const UNSAVED = "new";
-
-/** the chooser, picking another nonprofit for a draft */
-export const change_npo_href = (draft: string) =>
-  `${href("/campaigns/new")}?draft=${draft}`;
 
 export const edit_href = (id: string) =>
   href("/dashboard/funds/:id/edit", { id });

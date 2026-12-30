@@ -9,7 +9,7 @@ import type { INpoDonation } from "$/pg/queries/dist";
 
 export function origin_text(source: string): string {
   if (source === "bg-widget") return "Donation Form";
-  return "Marketplace";
+  return "Better Giving page";
 }
 
 export interface IFees {

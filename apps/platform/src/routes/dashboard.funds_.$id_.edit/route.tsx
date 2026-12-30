@@ -1,8 +1,8 @@
 import { href } from "react-router";
 import { NestedHeader } from "#/components/nested-header";
 import { richtext_styles } from "#/components/rich-text";
+import { keep_form, SupporterForm } from "#/components/supporter-campaign/form";
 import { metas } from "#/helpers/seo";
-import { keep_form, SupporterForm } from "#/routes/_app.campaigns.new/form";
 import type { Route } from "./+types/route";
 
 export { ErrorBoundary } from "#/components/error";

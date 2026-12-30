@@ -21,7 +21,6 @@ export function OrgPageFrame({ page, hero_donate, children }: IOrgPageFrame) {
         name={npo.name}
         logo={npo.logo}
         to={org_href(npo)}
-        bookmark={{ id: npo.id, name: npo.name, logo: npo.logo ?? undefined }}
         share={page.share}
         donate_to={page.donate_to}
         donate_after={hero_donate}

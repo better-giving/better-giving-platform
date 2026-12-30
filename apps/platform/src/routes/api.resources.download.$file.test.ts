@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe("resource catalogue", () => {
   it("resolves each download by its exact file name", () => {
-    expect(resources).toHaveLength(10);
+    expect(resources).toHaveLength(9);
     for (const resource of resources) {
       const file = resource_file(resource);
       expect(file).toMatch(/^[a-z0-9-]+\.pdf$/);

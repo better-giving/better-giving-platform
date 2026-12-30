@@ -1,5 +1,5 @@
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import {
@@ -19,10 +19,6 @@ import { type IOrgShape, STORY_SHORT_MAX } from "@/org-shape";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { Hub } from "./hub";
 import type { IOrgLayout } from "./types";
-
-vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: null, toggle_bookmark: vi.fn() }),
-}));
 
 afterEach(async () => {
   await cleanup();

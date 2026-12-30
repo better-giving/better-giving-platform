@@ -12,7 +12,7 @@ const fetcher = (url: string) =>
   fetch(url).then((r) => (r.ok ? r.json() : undefined));
 
 // slim session state for chrome consumers — signed-in, avatar and name.
-// no bookmark/org logic; use use_user for that (bookmark-btn, org switcher).
+// no org logic; use use_user for that (org switcher).
 export function use_session() {
   const {
     data: session,

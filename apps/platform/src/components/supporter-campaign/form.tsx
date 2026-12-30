@@ -22,15 +22,12 @@ import {
   useBeforeUnload,
   useBlocker,
   useFetcher,
-  useLocation,
-  useNavigate,
   useNavigation,
 } from "react-router";
 import { GoalSelector } from "#/components/goal-selector";
 import { ImgEditor, type ImgSpec } from "#/components/img-editor";
 import { MoneyField } from "#/components/money-field";
 import { RichText } from "#/components/rich-text";
-import { use_hydrated } from "#/hooks/use-hydrated";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { Videos } from "#/pages/funds/common/videos";
 import { SLUG_LOCK_NOTE } from "#/routes/admin.$id.campaigns/copy";
@@ -46,35 +43,22 @@ import { report_error } from "@/errors/report";
 import { increment_label_max_chars, MAX_NUM_INCREMENTS } from "@/schemas";
 import type { ISupporterNpo } from "$/pg/queries/supporter-campaign";
 import {
-  BLANK,
-  change_npo_href,
   check_page,
-  edit_href,
   type FV,
   type IRefusal,
   type TFieldErrors,
   type TIntent,
   to_form,
   to_page,
-  UNSAVED,
 } from "./schema";
-
-/** what a navigation brings to the form: text typed before the nonprofit was
- * changed, or the answer to the send that created the draft */
-export interface ICarried extends Partial<IRefusal> {
-  values?: FV;
-}
 
 export interface ISupporterForm {
   npo: ISupporterNpo;
   origin: string;
-  /** the stored campaign, once there is one */
-  stored?: {
+  stored: {
     id: string;
     page: ISupporterPage;
     live: boolean;
-    /** `npo` is newly picked, not the stored one */
-    moved: boolean;
   };
 }
 
@@ -94,21 +78,6 @@ export async function keep_form<T>(send: () => Promise<T>) {
     report_error(err);
     return { errors: {}, failed: true } satisfies IRefusal;
   }
-}
-
-export function SupporterForm(props: ISupporterForm) {
-  const { state } = useLocation();
-  // a save replaces the history entry and its state; the form keeps its own
-  const [arrived_with] = useState<ICarried | null>(state);
-  // the server renders the stored page: it can't see the browser's history
-  const carried = use_hydrated() ? arrived_with : null;
-  return (
-    <CampaignForm
-      key={carried ? "carried" : "stored"}
-      {...props}
-      carried={carried ?? undefined}
-    />
-  );
 }
 
 /** the page in the form as it would be stored, to tell two versions apart */
@@ -170,32 +139,21 @@ function focus_first_error(form: HTMLElement): (() => void) | undefined {
   return () => wait.disconnect();
 }
 
-function CampaignForm({
-  npo,
-  origin,
-  stored,
-  carried,
-}: ISupporterForm & { carried?: ICarried }) {
-  const live = !!stored?.live;
-  const here = useLocation();
-  const navigate = useNavigate();
+export function SupporterForm({ npo, origin, stored }: ISupporterForm) {
+  const { live } = stored;
   const navigation = useNavigation();
   const fetcher = useFetcher<IRefusal>();
   const form_ref = useRef<HTMLFormElement>(null);
   const notice_ref = useRef<HTMLDivElement>(null);
   const [intent, set_intent] = useState<TIntent>("save");
-  const [errors, set_errors] = useState<TFieldErrors>(carried?.errors ?? {});
+  const [errors, set_errors] = useState<TFieldErrors>({});
   /** the latest answer to move focus to */
-  const [refusal, set_refusal] = useState<Partial<IRefusal> | undefined>(
-    carried
-  );
+  const [refusal, set_refusal] = useState<Partial<IRefusal> | undefined>();
   /** fields edited while a request is out: its answer is about older text */
   const edited = useRef<string[]>([]);
-  /** the form itself is moving the person on, with what they typed */
-  const leaving = useRef(false);
 
-  const saved = stored ? to_form(stored.page) : BLANK;
-  const form = useForm<FV>({ defaultValues: carried?.values ?? saved });
+  const saved = to_form(stored.page);
+  const form = useForm<FV>({ defaultValues: saved });
   const { control, register, watch, getValues, setValue, subscribe } = form;
   const values = watch();
   const { field: story } = useController({ control, name: "story" });
@@ -207,12 +165,9 @@ function CampaignForm({
 
   const uploading = banner.value === "loading";
   const pending = fetcher.state !== "idle";
-  // a first draft is on its way to its own address: a second press here would
-  // create another
-  const busy =
-    pending || navigation.state !== "idle" || !!fetcher.data?.draft_id;
+  const busy = pending || navigation.state !== "idle";
   const held = busy || uploading;
-  const dirty = !!stored?.moved || as_stored(values) !== as_stored(saved);
+  const dirty = as_stored(values) !== as_stored(saved);
   const closed = !live && (!npo.open || !!refusal?.closed);
 
   const refuse = useCallback((answer: Partial<IRefusal>) => {
@@ -251,19 +206,8 @@ function CampaignForm({
         ([path]) => !edited.current.some((name) => answers(name, path))
       )
     );
-    if (answer.draft_id) {
-      leaving.current = true;
-      const carry: ICarried = {
-        values: settled(getValues()),
-        errors,
-        closed: answer.closed,
-        limited: answer.limited,
-      };
-      navigate(edit_href(answer.draft_id), { replace: true, state: carry });
-      return;
-    }
     if (!answer.failed) refuse({ ...answer, errors });
-  }, [answer, getValues, navigate, refuse]);
+  }, [answer, refuse]);
 
   useEffect(() => {
     if (refusal?.closed || refusal?.limited) {
@@ -273,15 +217,13 @@ function CampaignForm({
   }, [refusal]);
 
   useBeforeUnload((e) => {
-    if (dirty && !leaving.current) e.preventDefault();
+    if (dirty) e.preventDefault();
   });
   // a link inside the app unloads nothing, so the browser would not ask: it is
   // followed as a page load instead
   const blocker = useBlocker(
     ({ currentLocation: from, nextLocation: to }) =>
-      dirty &&
-      !leaving.current &&
-      from.pathname + from.search !== to.pathname + to.search
+      dirty && from.pathname + from.search !== to.pathname + to.search
   );
   useEffect(() => {
     if (blocker.state !== "blocked") return;
@@ -307,7 +249,7 @@ function CampaignForm({
         method: "POST",
         encType: "application/json",
         // a saved draft stays on this page, and the person where they were in it
-        preventScrollReset: next === "save" && !!stored,
+        preventScrollReset: next === "save",
       }
     );
   };
@@ -327,23 +269,6 @@ function CampaignForm({
     if (Object.keys(found).length > 0) return refuse({ errors: found });
     set_errors({});
     post(send ? "send" : "save", fv);
-  };
-
-  const change_npo = async () => {
-    if (held) return;
-    const fv = settled(getValues());
-    const read = check_page(to_page(fv, false), false);
-    if (read && "page" in read) return post("move", fv);
-    leaving.current = true;
-    const carry: ICarried = { values: fv };
-    // Back from the chooser opens this entry again, so it keeps the text too
-    await navigate(here, {
-      replace: true,
-      state: carry,
-      preventScrollReset: true,
-      defaultShouldRevalidate: false,
-    });
-    navigate(change_npo_href(stored?.id ?? UNSAVED), { state: carry });
   };
 
   const place = [npo.city, npo.state].filter(Boolean).join(", ");
@@ -366,21 +291,9 @@ function CampaignForm({
           name={npo.name}
           decorative
         />
-        <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="min-w-0">
-            <p className="font-semibold break-words">{npo.name}</p>
-            {place && <p className="text-sm text-gray-11">{place}</p>}
-          </div>
-          {!live && (
-            <button
-              type="button"
-              className="link justify-self-start text-sm font-semibold aria-disabled:text-gray-11 aria-disabled:cursor-not-allowed"
-              aria-disabled={held || undefined}
-              onClick={change_npo}
-            >
-              Change nonprofit
-            </button>
-          )}
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold break-words">{npo.name}</p>
+          {place && <p className="text-sm text-gray-11">{place}</p>}
         </div>
       </div>
       <Field
@@ -449,9 +362,9 @@ function CampaignForm({
           saved={saved.banner}
           clearable
           on_change={banner.onChange}
-          // a first save, a send or a move can leave this page, and an upload
-          // can't follow it. saving a stored draft stays here
-          disabled={busy && !(stored && intent === "save")}
+          // a send can leave this page, and an upload can't follow it. saving a
+          // draft stays here
+          disabled={busy && intent !== "save"}
           error={errors.banner}
           classes="max-w-104"
         />

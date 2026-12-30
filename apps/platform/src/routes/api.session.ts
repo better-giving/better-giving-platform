@@ -5,7 +5,7 @@ import { user_get } from "$/pg/queries/user";
 
 // slim session probe for chrome consumers (header avatar, name + signed-in
 // state).
-// keep separate from /api/me so nav doesn't pay for bookmark/org queries.
+// keep separate from /api/me so nav doesn't pay for org queries.
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { user } = await get_session(request);
 

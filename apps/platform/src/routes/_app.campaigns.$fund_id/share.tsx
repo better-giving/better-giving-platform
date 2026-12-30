@@ -5,8 +5,12 @@ import facebook from "#/assets/icons/social/facebook.webp";
 import linkedin from "#/assets/icons/social/linkedin.webp";
 import telegram from "#/assets/icons/social/telegram.webp";
 import x from "#/assets/icons/social/x.webp";
-import { BARE_INK } from "#/components/bookmark-btn";
 import { app_name } from "@/constants/env";
+
+/** the glyph in the brand primary, and its hover step. set on the svg, so the
+ * registry button's own gray inks don't fight it. a registry gap: the bare
+ * icon button has no brand-ink variant */
+const BARE_INK = "[&>svg]:text-primary hover:[&>svg]:text-(--primary-hover)";
 
 interface SocialMedia {
   id: "x" | "telegram" | "linkedin" | "fb";
