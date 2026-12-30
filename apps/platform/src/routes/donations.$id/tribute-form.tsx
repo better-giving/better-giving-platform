@@ -1,6 +1,6 @@
 import { Checkbox, Field } from "@better-giving/ui";
 import { useState } from "react";
-import { Form, useFetcher } from "react-router";
+import { type FetcherWithComponents, Form, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { from_msg_max_length, type ITribute } from "@/donations/schema";
 import type { TributeFv } from "./schema";
@@ -9,8 +9,34 @@ interface Props {
   init?: ITribute;
   classes?: string;
 }
-export function TributeForm({ classes = "", init }: Props) {
-  const fetcher = useFetcher();
+type TributeResult = { notification_error?: string };
+
+export function TributeForm({ init, classes }: Props) {
+  // Keep the email outcome visible when the saved tribute replaces the draft fields.
+  const fetcher = useFetcher<TributeResult>();
+  return (
+    <>
+      <TributeFields
+        key={`${init?.full_name ?? ""}:${!!init?.notif}`}
+        init={init}
+        classes={classes}
+        fetcher={fetcher}
+      />
+      <p
+        role="alert"
+        className="field-err text-destructive-subtle-fg mt-2 empty:hidden"
+      >
+        {fetcher.data?.notification_error}
+      </p>
+    </>
+  );
+}
+
+function TributeFields({
+  classes = "",
+  init,
+  fetcher,
+}: Props & { fetcher: FetcherWithComponents<TributeResult> }) {
   const {
     handleSubmit,
     register,

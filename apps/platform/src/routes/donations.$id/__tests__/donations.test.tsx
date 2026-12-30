@@ -1481,74 +1481,98 @@ describe("Integration — action", () => {
       .toBeDisabled();
   });
 
-  it("tribute without notif then add recipient later: persists and sends 1 email", async () => {
-    const npo = await seed_npo();
-    await seed_donation(npo.id, { status: "settled" });
-    cookie_parse_mock.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+  it.each(["accepted", "refused"])(
+    "adding a recipient later locks the saved details after one email attempt (%s)",
+    async (result) => {
+      if (result === "refused") {
+        send_email_mock.mockResolvedValueOnce({
+          data: null,
+          error: new Error("refused"),
+        });
+      }
+      const npo = await seed_npo();
+      await seed_donation(npo.id, { status: "settled" });
+      cookie_parse_mock.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
 
-    const Stub = createRoutesStub([
-      {
-        path: "/donations/:id",
-        Component: Page,
-        loader: loader as any,
-        action: action as any,
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={[`/donations/${DON_ID}`]} />
-    );
+      const Stub = createRoutesStub([
+        {
+          path: "/donations/:id",
+          Component: Page,
+          loader: loader as any,
+          action: action as any,
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={[`/donations/${DON_ID}`]} />
+      );
 
-    await screen.getByText(/dedicate your donation/i).click();
-    await screen.getByLabelText(/honoree/i).fill("Jane Doe");
-    await screen.getByRole("button", { name: /submit/i }).click();
+      await screen.getByText(/dedicate your donation/i).click();
+      await screen.getByLabelText(/honoree/i).fill("Jane Doe");
+      await screen.getByRole("button", { name: /submit/i }).click();
 
-    await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
-    expect(send_email_mock).not.toHaveBeenCalled();
+      await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
+      expect(send_email_mock).not.toHaveBeenCalled();
 
-    await screen.getByRole("checkbox", { name: /notify someone/i }).click();
-    await screen.getByLabelText(/recipient name/i).fill("Friend");
-    await screen.getByLabelText(/email address/i).fill("friend@test.com");
-    await screen.getByLabelText(/custom message/i).fill("In memory of");
-    await screen.getByRole("button", { name: /submit/i }).click();
+      await screen.getByRole("checkbox", { name: /notify someone/i }).click();
+      await screen.getByLabelText(/recipient name/i).fill("Friend");
+      await screen.getByLabelText(/email address/i).fill("friend@test.com");
+      await screen.getByLabelText(/custom message/i).fill("In memory of");
+      await screen.getByRole("button", { name: /submit/i }).click();
 
-    await expect
-      .element(screen.getByRole("checkbox", { name: /notify someone/i }))
-      .toBeDisabled();
-    await expect
-      .element(screen.getByRole("button", { name: /submit/i }))
-      .toBeDisabled();
-    await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
-    expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
+      await expect
+        .element(screen.getByRole("checkbox", { name: /notify someone/i }))
+        .toBeDisabled();
+      await expect
+        .element(screen.getByRole("button", { name: /submit/i }))
+        .toBeDisabled();
+      await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
+      expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
 
-    // a stale tab can still submit after this one disables the form
-    const repeat = await action(
-      action_args(
-        make_action_request({
-          type: "tribute",
-          full_name: "Jane Doe",
-          "notif.to_fullname": "Other",
-          "notif.to_email": "other@test.com",
-          "notif.from_msg": "Again",
-        })
-      )
-    );
-    expect(repeat).toMatchObject({
-      error:
-        "This tribute already has a recipient. Refresh the page to see the saved details.",
-    });
-    expect(send_email_mock).toHaveBeenCalledOnce();
-    const after = await loader(
-      action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
-    );
-    expect(after.tribute).toEqual({
-      full_name: "Jane Doe",
-      notif: {
-        to_fullname: "Friend",
-        to_email: "friend@test.com",
-        from_msg: "In memory of",
-      },
-    });
-  });
+      if (result === "refused") {
+        await expect
+          .element(
+            screen.getByRole("alert").filter({
+              hasText:
+                /saved the recipient.*couldn't send the tribute email.*contact support/i,
+            })
+          )
+          .toBeVisible();
+      } else {
+        await expect
+          .element(screen.getByText(/couldn't send the tribute email/i))
+          .not.toBeInTheDocument();
+      }
+
+      // a stale tab can still submit after this one disables the form
+      const repeat = await action(
+        action_args(
+          make_action_request({
+            type: "tribute",
+            full_name: "Jane Doe",
+            "notif.to_fullname": "Other",
+            "notif.to_email": "other@test.com",
+            "notif.from_msg": "Again",
+          })
+        )
+      );
+      expect(repeat).toMatchObject({
+        error:
+          "This tribute already has a recipient. Review the saved details.",
+      });
+      expect(send_email_mock).toHaveBeenCalledOnce();
+      const after = await loader(
+        action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
+      );
+      expect(after.tribute).toEqual({
+        full_name: "Jane Doe",
+        notif: {
+          to_fullname: "Friend",
+          to_email: "friend@test.com",
+          from_msg: "In memory of",
+        },
+      });
+    }
+  );
 
   it("adding a recipient after reloading a dedication checks the trimmed message limit and sends one email", async () => {
     const npo = await seed_npo();
@@ -1646,7 +1670,6 @@ describe("Integration — action", () => {
 
       await expect.element(honoree).toBeDisabled();
       await expect.element(honoree).toHaveValue("Jane Doe");
-      expect(send_email_mock).not.toHaveBeenCalled();
       if (with_recipient) {
         await expect.element(notify).toBeDisabled();
         await expect
@@ -1665,6 +1688,7 @@ describe("Integration — action", () => {
           .element(screen.getByLabelText(/email address/i))
           .toHaveValue("");
       }
+      expect(send_email_mock).not.toHaveBeenCalled();
     }
   );
 

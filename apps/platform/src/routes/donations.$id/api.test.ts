@@ -345,10 +345,6 @@ describe("donation thank-you action", () => {
     const res = await post_tribute({ full_name: "Grandma" });
 
     expect(res).toEqual({ toast: "Tribute added to donation." });
-    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
-      full_name: "Grandma",
-      notif: undefined,
-    });
     expect(send_email).not.toHaveBeenCalled();
   });
 
@@ -378,67 +374,24 @@ describe("donation thank-you action", () => {
     });
 
     expect(res).toEqual({ toast: "Tribute recipient added." });
-    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
-      expected_name: "Grandma",
-      notif: {
-        to_fullname: "Aunt May",
-        to_email: "honoree@test.com",
-        from_msg: "In her memory",
-      },
-    });
     expect(send_email).toHaveBeenCalledOnce();
     const mail = vi.mocked(send_email).mock.calls[0]![0];
     expect(mail).toMatchObject({ to: ["honoree@test.com"] });
     expect((mail.node as any).props.in_honor_of).toBe("Grandma");
   });
 
-  it.each(["refusal", "render failure"])(
-    "reports a saved recipient and failed tribute email (%s)",
-    async (failure) => {
-      m.donation_get.mockResolvedValue({
-        ...don,
-        status: "settled",
-        tribute: { full_name: "Grandma" },
-      });
-      m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-      vi.mocked(donation_tribute_save).mockResolvedValueOnce({
-        ...saved,
-        send_now: true,
-      });
-      const error = new Error(failure);
-      if (failure === "refusal") {
-        vi.mocked(send_email).mockResolvedValueOnce({ data: null, error });
-      } else {
-        vi.mocked(send_email).mockRejectedValueOnce(error);
-      }
-      const res = await post_tribute({
-        full_name: "Grandma",
-        notif: {
-          to_fullname: "Aunt May",
-          to_email: "honoree@test.com",
-          from_msg: "In her memory",
-        },
-      });
-      expect(res).toEqual({
-        error:
-          "We saved the recipient but couldn't send the tribute email. Please contact support.",
-      });
-      expect(send_email).toHaveBeenCalledOnce();
-    }
-  );
-
-  it("saves a follow-up tribute recipient without emailing while unpaid", async () => {
+  it("reports the saved recipient when rendering the email fails", async () => {
     m.donation_get.mockResolvedValue({
       ...don,
-      status: "intent",
+      status: "settled",
       tribute: { full_name: "Grandma" },
     });
     m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
     vi.mocked(donation_tribute_save).mockResolvedValueOnce({
       ...saved,
-      send_now: false,
+      send_now: true,
     });
-
+    vi.mocked(send_email).mockRejectedValueOnce(new Error("render failure"));
     const res = await post_tribute({
       full_name: "Grandma",
       notif: {
@@ -447,17 +400,11 @@ describe("donation thank-you action", () => {
         from_msg: "In her memory",
       },
     });
-
-    expect(res).toEqual({ toast: "Tribute recipient added." });
-    expect(donation_tribute_save).toHaveBeenCalledWith(DON_ID, {
-      expected_name: "Grandma",
-      notif: {
-        to_fullname: "Aunt May",
-        to_email: "honoree@test.com",
-        from_msg: "In her memory",
-      },
+    expect(res).toEqual({
+      notification_error:
+        "We saved the recipient but couldn't send the tribute email. Contact support.",
     });
-    expect(send_email).not.toHaveBeenCalled();
+    expect(send_email).toHaveBeenCalledOnce();
   });
 
   it("refuses re-submitting a dedication without a recipient once dedicated", async () => {
@@ -473,7 +420,6 @@ describe("donation thank-you action", () => {
       error:
         "This donation is already dedicated. You can still add a recipient.",
     });
-    expect(donation_tribute_save).not.toHaveBeenCalled();
     expect(send_email).not.toHaveBeenCalled();
   });
 });

@@ -52,10 +52,12 @@ const send_email_or_throw = vi.hoisted(() =>
 );
 vi.mock("$/email", () => ({
   send_email_or_throw,
-  send_email: async (mail: Parameters<typeof send_email_or_throw>[0]) => ({
-    data: await send_email_or_throw(mail),
-    error: null,
-  }),
+  send_email: vi.fn(
+    async (mail: Parameters<typeof send_email_or_throw>[0]) => ({
+      data: await send_email_or_throw(mail),
+      error: null,
+    })
+  ),
   sender: "test@test.com",
 }));
 vi.mock("#/.server/auth", async () =>
@@ -67,8 +69,8 @@ vi.mock("#/.server/cookie", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 vi.mock("#/.server/toast", () => ({
-  dataWithError: vi.fn(),
-  dataWithSuccess: vi.fn(),
+  dataWithError: (_: unknown, error: string) => ({ error }),
+  dataWithSuccess: (_: unknown, toast: string) => ({ toast }),
 }));
 
 // giving the lease back is a second db write on the way out of a failure, and
@@ -104,6 +106,7 @@ vi.mock("@/errors/report", () => ({ report_error }));
 
 import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
+import { send_email } from "$/email";
 import {
   claim_receipt_send,
   donation_get,
@@ -128,6 +131,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  parse_cookie.mockReset();
   fail_release.current = false;
   fail_stamp.times = 0;
   const db = test_db.current!.db;
@@ -197,7 +201,7 @@ const don = (): IDonation => ({
   updated_at: "2026-01-01T00:00:00.000Z",
 });
 
-async function add_recipient() {
+async function add_recipient(email = "mary@tribute.org") {
   const request = new Request(`https://app.test/donations/${DON_ID}`, {
     method: "POST",
     body: createFormData({
@@ -205,12 +209,12 @@ async function add_recipient() {
       full_name: "Rose Alvarez",
       notif: {
         to_fullname: "Mary Johnson",
-        to_email: "mary@tribute.org",
+        to_email: email,
         from_msg: "Thinking of Rose today",
       },
     }),
   });
-  await action({ ...doc_args(request), params: { id: DON_ID } } as any);
+  return action({ ...doc_args(request), params: { id: DON_ID } } as any);
 }
 
 test("a change of honoree during submission leaves the recipient slot open", async () => {
@@ -236,16 +240,58 @@ test("a change of honoree during submission leaves the recipient slot open", asy
   ]);
 });
 
-test.each(["intent", "confirmed", "settles during submit"] as const)(
+test("a refused immediate email keeps its recipient and is not retried at settlement", async () => {
+  const db = test_db.current!.db;
+  await db
+    .update(donations)
+    .set({ status: "confirmed" })
+    .where(eq(donations.id, DON_ID));
+  await db
+    .insert(donation_tributes)
+    .values({ donation_id: DON_ID, name: "Rose Alvarez" });
+  const cookie = { [DON_ID]: Date.now() + 60_000 };
+  parse_cookie.mockResolvedValueOnce(cookie).mockResolvedValueOnce(cookie);
+  vi.mocked(send_email).mockResolvedValueOnce({
+    data: null,
+    error: new Error("refused"),
+  });
+  expect(await add_recipient()).toMatchObject({
+    notification_error: expect.stringContaining("couldn't send"),
+  });
+  expect(await add_recipient("other@example.com")).toMatchObject({
+    error: expect.stringContaining("already has a recipient"),
+  });
+  expect(send_email).toHaveBeenCalledOnce();
+  await db
+    .update(donations)
+    .set({ status: "settled" })
+    .where(eq(donations.id, DON_ID));
+  const gift = (await donation_get(DON_ID))!;
+  expect(gift.tribute?.notif?.to_email).toBe("mary@tribute.org");
+  await handle_don_receipt(gift);
+  await handle_don_receipt(gift);
+  expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual([
+    "donor@test.com",
+  ]);
+});
+
+test.each([
+  "intent",
+  "confirmed",
+  "confirmed first submission",
+  "settles during submit",
+] as const)(
   "a tribute gets one email across the form and settlement (%s)",
   async (scenario) => {
-    const status = scenario === "confirmed" ? "confirmed" : "intent";
+    const status = scenario.startsWith("confirmed") ? "confirmed" : "intent";
     const db = test_db.current!.db;
     await db.update(donations).set({ status }).where(eq(donations.id, DON_ID));
-    await db.insert(donation_tributes).values({
-      donation_id: DON_ID,
-      name: "Rose Alvarez",
-    });
+    if (scenario !== "confirmed first submission") {
+      await db.insert(donation_tributes).values({
+        donation_id: DON_ID,
+        name: "Rose Alvarez",
+      });
+    }
     const before = await donation_get(DON_ID);
     // parsing the cookie lets settlement run between the donation read and the tribute write
     parse_cookie.mockImplementationOnce(async () => {
@@ -263,7 +309,13 @@ test.each(["intent", "confirmed", "settles during submit"] as const)(
       }
       return { [DON_ID]: Date.now() + 60_000 };
     });
-    await add_recipient();
+    const result = await add_recipient();
+    expect(result).toMatchObject({
+      toast:
+        scenario === "confirmed first submission"
+          ? "Tribute added to donation."
+          : "Tribute recipient added.",
+    });
 
     const recipients = () =>
       send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to);

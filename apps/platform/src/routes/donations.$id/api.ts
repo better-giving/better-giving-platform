@@ -181,7 +181,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     if (don.tribute?.notif) {
       return dataWithError(
         null,
-        "This tribute already has a recipient. Refresh the page to see the saved details."
+        "This tribute already has a recipient. Review the saved details."
       );
     }
     if (don.tribute && !p.notif) {
@@ -207,7 +207,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     if (!saved) {
       return dataWithError(
         null,
-        "This tribute changed. Please review the saved details."
+        "This tribute changed. Review the saved details."
       );
     }
 
@@ -241,10 +241,10 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
         return null;
       });
       if (!sent?.data) {
-        return dataWithError(
-          null,
-          "We saved the recipient but couldn't send the tribute email. Please contact support."
-        );
+        return {
+          notification_error:
+            "We saved the recipient but couldn't send the tribute email. Contact support.",
+        };
       }
     }
     return dataWithSuccess(
