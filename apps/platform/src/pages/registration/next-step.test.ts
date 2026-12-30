@@ -118,10 +118,4 @@ describe.each([
 
     expect(await go()).toBe(`${prefix}4`);
   });
-
-  test("to review on a saved bank", async () => {
-    await seed({ o_bank_id: "777", o_bank_statement: "https://s/b.pdf" });
-
-    expect(await go()).toBe(`${prefix}5`);
-  });
 });

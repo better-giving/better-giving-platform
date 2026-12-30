@@ -83,4 +83,12 @@ describe("identity loader", () => {
   test("hands back the current step, a stripe account answering banking", async () => {
     expect(await load()).toMatchObject({ step: 5 });
   });
+
+  test("hands back banking for an application with nothing to be paid to", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_stripe_account_id: null });
+
+    expect(await load()).toMatchObject({ step: 4 });
+  });
 });

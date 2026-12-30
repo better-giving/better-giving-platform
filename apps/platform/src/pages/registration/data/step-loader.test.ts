@@ -86,15 +86,19 @@ describe("step_loader", () => {
     expect(res).not.toBeInstanceOf(Response);
   });
 
-  // step 4 would send it straight back to the summary: a redirect loop
-  test("opens the summary to a submitted stripe-only application", async () => {
-    await test_db.current!.db.update(registrations).set({ status: "02" });
+  test("sends a draft with nothing to be paid to from the summary back to banking", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_stripe_account_id: null });
 
-    const res = await step_loader(5)(args("5"));
+    const res = (await step_loader(5)(args("5"))) as Response;
 
-    expect(res).not.toBeInstanceOf(Response);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("../4");
   });
 
+  // it reads as step 4 again, and step 4 would send it straight back to the
+  // summary: a redirect loop
   test("opens the summary to a submitted application whose stripe account was disconnected", async () => {
     await test_db
       .current!.db.update(registrations)
