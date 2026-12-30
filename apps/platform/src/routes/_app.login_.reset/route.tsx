@@ -1,4 +1,6 @@
+import { data } from "react-router";
 import { is_cf_challenge } from "#/helpers/cf-challenge";
+import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
 import type { IFormInvalid } from "#/types/action";
 import { app_name } from "@/constants/env";
 import type { Route } from "./+types/route";
@@ -14,15 +16,17 @@ import { Success } from "./success";
 export { ErrorBoundary } from "#/components/error";
 export { action, loader } from "./api";
 
-/** Cloudflare challenges a new password that appears in a known breach with
- * this email. only the set-password step sends a password, so the refusal
- * lands on that field instead of the error boundary. */
+/** Only the set-password step sends a password, so Cloudflare's challenge for
+ * a leaked email and password pair belongs on that field. A 429 from the
+ * Worker can affect any step and belongs on the form. */
 export const clientAction = async ({
   serverAction,
 }: Route.ClientActionArgs) => {
   try {
     return await serverAction();
   } catch (err) {
+    if (is_rate_limited(err))
+      return data(rate_limit_form_error(), { status: 429 });
     if (!is_cf_challenge(err)) throw err;
     return {
       errors: {
