@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { ADDRESS_LINES, EIN, LEGAL_NAME } from "@better-giving/brand";
-import { chains, is_custom, tokens_list } from "@better-giving/crypto";
+import {
+  chains,
+  type IToken,
+  is_custom,
+  tokens_list,
+} from "@better-giving/crypto";
 import { eq, sql } from "drizzle-orm";
 import { CHARIOT_CONNECT_SDK } from "@/constants/chariot";
 import {
@@ -224,17 +229,10 @@ function fee_rule({ fee, round_up_minor }: IRail): IFeeRule {
   };
 }
 
-/** the memo flags nowpayments reports per token. the committed token data
- * (packages/crypto `generated/tokens`) carries neither, so every coin reads
- * as not requiring one */
-export interface IMemoFlags {
-  extra_id_exists?: boolean;
-  extra_id_optional?: boolean;
-}
-
 /** a deposit memo is mandatory only where the coin has one and it isn't optional */
-export const memo_required_of = (t: IMemoFlags): boolean =>
-  t.extra_id_exists === true && t.extra_id_optional !== true;
+const memo_required_of = (
+  t: Pick<IToken, "extra_id_exists" | "extra_id_optional">
+): boolean => t.extra_id_exists === true && t.extra_id_optional !== true;
 
 /** how a gift can be made in the currency: the methods that take it, whether or
  * not the nonprofit offers them, which its rails say */
@@ -275,7 +273,7 @@ const coins = (is_open: IsOpen) =>
       name: x.name,
       network: x.network,
       network_name: chains[x.network].name,
-      memo_required: memo_required_of(x as IMemoFlags),
+      memo_required: memo_required_of(x),
       // a custom token's logo is a path on the site; the integrator renders it
       // on its own origin
       logo: is_custom(x.id) ? `${base_url}${x.logo}` : logo_url(x.logo),

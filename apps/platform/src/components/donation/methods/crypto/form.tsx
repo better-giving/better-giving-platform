@@ -89,7 +89,7 @@ export function Form(props: TMethodState<"crypto">) {
   };
 
   const combobox = (
-    <Combo
+    <Combo<IToken>
       classes={{
         container: "has-placeholder-shown:w-34 w-24",
         // the box is TokenField's: this is the left cell of the
