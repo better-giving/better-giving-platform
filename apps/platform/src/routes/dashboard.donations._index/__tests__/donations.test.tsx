@@ -21,6 +21,7 @@ import {
   donations,
 } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
+import { partner_payments } from "$/pg/schema/partner";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks ---
@@ -52,6 +53,7 @@ vi.mock("remix-client-cache", () => ({
 
 // --- imports after mocks ---
 
+import { confirmed_bitcoin } from "#/__tests__/fixtures/bitcoin-arrival";
 import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { user_ctx } from "$/auth/test-utils";
@@ -131,6 +133,7 @@ async function seed_donation(
     donation_id: id,
     email: TEST_EMAIL,
   });
+  return id;
 }
 
 let search = "";
@@ -168,6 +171,38 @@ async function render_donations(entry = "/dashboard/donations") {
 }
 
 // --- tests ---
+
+it("shows the confirmed Bitcoin deposit at its own rate before settlement", async () => {
+  const npo = await seed_npo();
+  const { currency, base, upusd, amount } = confirmed_bitcoin;
+  const donation_id = await seed_donation(npo.id, 1, {
+    source: "partner-api",
+    via: "crypto:btc",
+    status: "confirmed",
+    amount_base: base,
+    currency,
+    upusd,
+  });
+  await test_db.current!.db.insert(partner_payments).values({
+    donation_id,
+    npo_id: npo.id,
+    gift_id: "short",
+    fingerprint: "fp",
+    method: "crypto",
+    currency: "USD",
+    amount,
+    attribution: {
+      form: { id: "spring", name: "Spring" },
+      contribution_offered: false,
+      deployment_origin: "https://partner.example",
+    },
+  });
+
+  const screen = await render_donations();
+  await expect
+    .element(screen.getByRole("row", { name: /Confirmed/ }))
+    .toMatchTextContent("BTC0.001$50.00");
+});
 
 describe("my donations — pagination", () => {
   it("clicking 'View More' loads and appends page 2 items", async () => {

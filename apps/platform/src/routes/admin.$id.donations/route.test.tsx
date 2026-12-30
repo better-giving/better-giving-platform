@@ -36,17 +36,30 @@ vi.mock("remix-client-cache", () => ({
   createClientLoaderCache: () => undefined,
 }));
 
+import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
 import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { seed_npo } from "$/__tests__/fixtures/funds";
-import { admin_ctx } from "$/auth/test-utils";
+import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
-import { donation_donors, donations } from "$/pg/schema/donation";
+import {
+  donation_donors,
+  donation_recipients,
+  donations,
+} from "$/pg/schema/donation";
 import { forms } from "$/pg/schema/form";
 import { npos } from "$/pg/schema/npo";
+import { partner_payments } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader as export_loader } from "../admin.$id.donations_.export";
+import DonorDetail, {
+  loader as detail_loader,
+} from "../admin.$id.donors_.$email/route";
+import DonorDonations, {
+  loader as donor_loader,
+} from "../dashboard.donations._index/route";
+import { loader as staff_loader } from "../platform.donations/api";
 import DonationsPage, { loader } from "./route";
 
 beforeAll(async () => {
@@ -59,6 +72,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   const db = test_db.current!.db;
+  await db.delete(partner_payments);
+  await db.delete(donation_recipients);
   await db.delete(dists);
   await db.delete(donation_donors);
   await db.delete(donations);
@@ -305,3 +320,316 @@ test("paginates and exports donations sharing the same timestamp in matching ord
   await vi.waitFor(() => expect(files).toHaveLength(1));
   expect(csv_of(files[0]).ids).toEqual(table_ids);
 });
+
+test.each([
+  {
+    ...bitcoin_arrival,
+    printed: "BTC0.00019992$10.04",
+    printed_tip: "+$1.51",
+    printed_fee: "$0.12",
+    lifetime: "$10",
+  },
+  {
+    currency: "JPY",
+    base: 1000,
+    tip: 150,
+    fee: 35,
+    upusd: 1 / 0.00674,
+    amount: {
+      gift: 1000,
+      gift_fee_cover: 30,
+      contribution: 150,
+      contribution_fee_cover: 5,
+    },
+    // the gift takes the extra cent left after rounding the tip and both fees
+    printed: "JPY1000$6.75",
+    printed_tip: "+$1.01",
+    printed_fee: "$0.23",
+    lifetime: "$7",
+  },
+  {
+    currency: "JPY",
+    base: 10000,
+    tip: 150,
+    fee: 0,
+    upusd: 1 / 0.0065496,
+    amount: {
+      gift: 10000,
+      gift_fee_cover: 0,
+      contribution: 150,
+      contribution_fee_cover: 0,
+    },
+    // the lifetime total rounds $65.496 directly to whole dollars
+    printed: "JPY10000$65.50",
+    printed_tip: "+$0.98",
+    printed_fee: null,
+    lifetime: "$65",
+  },
+  {
+    currency: "BTC",
+    base: (0.00023238 * 10) / 11.5,
+    tip: (0.00023238 * 1.5) / 11.5,
+    fee: 0,
+    upusd: 0.00023238 / 11.5,
+    amount: {
+      gift: 1000,
+      gift_fee_cover: 0,
+      contribution: 150,
+      contribution_fee_cover: 0,
+    },
+    printed: "BTC0.00020206$10.00",
+    printed_tip: "+$1.50",
+    printed_fee: null,
+    lifetime: "$10",
+  },
+  {
+    currency: "BTC",
+    base: 0.00020012,
+    tip: 0.00003012,
+    fee: 0.00000232,
+    upusd: 0.00002,
+    amount: null,
+    // fee coverage is the $0.11 left on the $10.12 receipt after the $10.01 gift
+    printed: "BTC0.00020012$10.01",
+    printed_tip: "+$1.51",
+    printed_fee: "$0.11",
+    lifetime: "$10",
+  },
+])(
+  "the $currency gift of $base matches the receipt in donor and nonprofit lists",
+  async (payment) => {
+    const {
+      currency,
+      base,
+      tip,
+      fee,
+      upusd,
+      amount,
+      printed,
+      printed_tip,
+      printed_fee,
+      lifetime,
+    } = payment;
+    const db = test_db.current!.db;
+    const npo = (await seed_npo(db, { registration_number: "EIN-LIST" }))!;
+    const donation_id = amount ? "hosted" : "direct";
+    const email = "gift@example.org";
+    const crypto = currency === "BTC";
+    await db.insert(donations).values({
+      id: donation_id,
+      upusd,
+      status: "settled",
+      amount_base: base,
+      amount_tip: tip,
+      amount_fee_allowance: fee,
+      currency,
+      frequency: "one-time",
+      source: amount ? "partner-api" : "bg-marketplace",
+      via: crypto ? "crypto:btc" : "stripe:card",
+    });
+    await db.insert(donation_donors).values({ donation_id, email });
+    if (amount)
+      await db.insert(partner_payments).values({
+        npo_id: npo.id,
+        donation_id,
+        gift_id: "gift-list",
+        fingerprint: "fp",
+        method: crypto ? "crypto" : "card",
+        currency: crypto ? "USD" : currency,
+        amount: "quote" in payment ? payment.quote : amount,
+        arrival: crypto
+          ? {
+              coin: "BTC",
+              coin_amount: "0.00023238",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount,
+            }
+          : null,
+        attribution: {
+          form: { id: "spring", name: "Spring" },
+          contribution_offered: true,
+          deployment_origin: "https://partner.example",
+        },
+      });
+    await db.insert(donation_recipients).values({
+      donation_id,
+      npo_id: npo.id,
+      name: npo.name,
+      type: "npo",
+    });
+    const Dashboard = createRoutesStub([
+      {
+        path: "/dashboard/donations",
+        Component: DonorDonations,
+        loader: donor_loader,
+        middleware: [
+          async ({ context }, next) => {
+            context.set(user_ctx, { email });
+            return next();
+          },
+        ],
+      },
+    ]);
+    const dashboard = await render(
+      <Dashboard initialEntries={["/dashboard/donations"]} />
+    );
+    await expect
+      .element(dashboard.getByRole("row", { name: new RegExp(currency) }))
+      .toMatchTextContent(printed);
+    await cleanup();
+    await db.insert(dists).values({
+      id: `dist-${donation_id}`,
+      donation_id,
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-12-26T14:48:00.000Z",
+      amount: base,
+      amount_usd: base / upusd,
+      amount_denom: currency,
+      net: base / upusd - 0.32,
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/donations",
+        Component: DonationsPage,
+        loader: loader as any,
+        middleware: [
+          async ({ context }, next) => {
+            context.set(admin_ctx, npo.id);
+            return next();
+          },
+        ],
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
+    );
+    await expect
+      .element(screen.getByRole("row", { name: /gift@example\.org/ }))
+      .toMatchTextContent(printed);
+    await cleanup();
+    const Detail = createRoutesStub([
+      {
+        path: "/admin/:id/donors/:email",
+        Component: DonorDetail,
+        loader: (args) =>
+          detail_loader(args as Parameters<typeof detail_loader>[0]),
+        middleware: [
+          async ({ context }, next) => {
+            context.set(admin_ctx, npo.id);
+            return next();
+          },
+        ],
+      },
+    ]);
+    const detail = await render(
+      <Detail initialEntries={[`/admin/${npo.id}/donors/${email}`]} />
+    );
+    const gift = detail.getByRole("row", { name: new RegExp(currency) });
+    await expect.element(gift).toMatchTextContent(printed);
+    await expect.element(gift).toMatchTextContent(printed_tip);
+    await expect
+      .element(detail.getByText(lifetime, { exact: true }))
+      .toBeVisible();
+    if (printed_fee)
+      await expect
+        .element(gift.getByText(printed_fee, { exact: true }))
+        .toBeVisible();
+  }
+);
+
+test.each(["processor", "staff"])(
+  "the staff payments list matches the Bitcoin split at checkout after %s settlement",
+  async (settled_by) => {
+    const db = test_db.current!.db;
+    const npo = (await seed_npo(db, { registration_number: "EIN-BITCOIN" }))!;
+    const donation_id = "bitcoin";
+    await db.insert(donations).values({
+      id: donation_id,
+      upusd: 0.0000202425,
+      status: "settled",
+      amount_base: 0.000199992543554007,
+      amount_tip: 0.000029958397212544,
+      amount_fee_allowance: 0.000002429059233449,
+      currency: "BTC",
+      frequency: "one-time",
+      source: "partner-api",
+      via: "crypto:btc",
+    });
+    const amount = {
+      gift: 988,
+      gift_fee_cover: 10,
+      contribution: 148,
+      contribution_fee_cover: 2,
+    };
+    await db.insert(partner_payments).values({
+      npo_id: npo.id,
+      donation_id,
+      gift_id: "gift-bitcoin",
+      fingerprint: "fp",
+      method: "crypto",
+      currency: "USD",
+      amount,
+      arrival:
+        settled_by === "staff"
+          ? null
+          : {
+              coin: "BTC",
+              coin_amount: "0.00023238",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount,
+            },
+      attribution: {
+        form: { id: "spring", name: "Spring" },
+        contribution_offered: true,
+        deployment_origin: "https://partner.example",
+      },
+    });
+    const page = await staff_loader({
+      url: new URL("https://example.org/platform/donations"),
+    } as any);
+    expect(page.items).toMatchObject([
+      {
+        donation_id,
+        amount_base: 0.00019999,
+        amount_tip: 0.00002995,
+        amount_fee_allowance: 0.00000244,
+      },
+    ]);
+  }
+);
+
+test.each([
+  { tip: 0.000033335, fee: 0, printed_tip: 0.00003333, printed_fee: 0 },
+  { tip: 0, fee: 0.000033335, printed_tip: 0, printed_fee: 0.00003333 },
+])(
+  "the staff row keeps a direct Bitcoin payment at 20,001 satoshis with tip $tip and fee $fee",
+  async ({ tip, fee, printed_tip, printed_fee }) => {
+    const db = test_db.current!.db;
+    await db.insert(donations).values({
+      id: "direct",
+      upusd: 0.00002,
+      status: "settled",
+      amount_base: 0.000166675,
+      amount_tip: tip,
+      amount_fee_allowance: fee,
+      currency: "BTC",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "crypto:btc",
+    });
+    const page = await staff_loader({
+      url: new URL("https://example.org/platform/donations"),
+    } as Parameters<typeof staff_loader>[0]);
+    expect(page.items).toMatchObject([
+      {
+        donation_id: "direct",
+        amount_base: 0.00016668,
+        amount_tip: printed_tip,
+        amount_fee_allowance: printed_fee,
+      },
+    ]);
+  }
+);

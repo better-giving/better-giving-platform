@@ -1,7 +1,6 @@
 import { donation_match_refund_notif as dmr } from "emails";
 import { report_error } from "@/errors/report";
 import { humanize } from "@/helpers/decimal";
-import { to_amount } from "@/helpers/email";
 import { nav_log_date } from "@/nav";
 import { recovery_covers } from "@/terms";
 import { base_url, stage } from "../env";
@@ -32,6 +31,7 @@ import {
   owed_total,
 } from "../pg/queries/owed";
 import type { MatchEvent } from "../pg/schema/match";
+import { receipt_gift_amount } from "../receipt";
 import { to_staff } from "../staff-mail";
 import { apply_refund_plan, type OwedSource, StalePayoutError } from "./apply";
 import { donation_refund_status } from "./donation-status";
@@ -504,11 +504,7 @@ async function notify_filed_claim_refunded(
     employer_name: don.from_company_name || "their employer",
     donation: {
       id: don.id,
-      amount: to_amount(
-        don.amount.base,
-        don.amount.base / don.upusd,
-        don.currency
-      ),
+      amount: await receipt_gift_amount(don),
     },
     // both fallbacks satisfy nullable columns rather than paths that run: the
     // caller only gets here when `submitted_at` is set, and the row came back

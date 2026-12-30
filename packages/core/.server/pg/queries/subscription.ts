@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { IDonation } from "@/donations";
+import { rn2num } from "@/helpers/decimal";
 import {
   type ISub,
   monthly_amount,
@@ -275,6 +276,7 @@ export interface ISubDist {
   amount_tip_usd: number | null;
   /** donor-side fee allowance in usd (covers processor fee, not npo-credit) */
   amount_fee_allowance_usd: number | null;
+  receipt_fee_usd?: number | null;
   net: number | null;
   fee_base: number | null;
   fee_fsa: number | null;
@@ -725,7 +727,7 @@ export async function donor_detail(
   npo_id: number,
   email: string
 ): Promise<IDonorDetail | undefined> {
-  const [subs, dist_rows, donor_rows] = await Promise.all([
+  const [subs, gifts, donor_rows] = await Promise.all([
     db
       .select()
       .from(subscriptions)
@@ -748,6 +750,9 @@ export async function donor_detail(
         amount_tip: donations.amount_tip,
         amount_tip_usd: sql<number>`(${donations.amount_tip} / NULLIF(${donations.upusd}, 0))::float8`,
         amount_fee_allowance_usd: sql<number>`(${donations.amount_fee_allowance} / NULLIF(${donations.upusd}, 0))::float8`,
+        base: donations.amount_base,
+        cover: donations.amount_fee_allowance,
+        upusd: donations.upusd,
         net: dists.net,
         fee_base: dists.fee_base,
         fee_fsa: dists.fee_fsa,
@@ -772,7 +777,15 @@ export async function donor_detail(
       .where(eq(donation_donors.email, email)),
   ]);
 
-  if (subs.length === 0 && dist_rows.length === 0) return undefined;
+  if (subs.length === 0 && gifts.length === 0) return undefined;
+
+  // the receipt covers the whole gift, even when this nonprofit gets one share
+  const dist_rows = gifts.map(({ base, cover, upusd, ...dist }) => ({
+    ...dist,
+    receipt_fee_usd: upusd
+      ? rn2num(rn2num((base + cover) / upusd) - rn2num(base / upusd))
+      : null,
+  }));
 
   const name = donor_rows[0]?.name ?? null;
   // earliest activity: oldest sub or oldest dist

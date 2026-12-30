@@ -15,22 +15,30 @@ const cents = (xs: number[], scale = 100) =>
 describe("to_amount", () => {
   test.each([
     // a unit worth under 1 usd still prints its iso 4217 minor units
-    [25.99, 25.99 * 0.73, "CAD", 25.99],
-    [500.5, 500.5 * 0.05, "MXN", 500.5],
-    [5000, 5000 * 0.0068, "JPY", 5000],
-    [12.34, 12.34, "USD", 12.34],
-    [10.999, 10.999 / 0.9, "EUR", 10.99],
-    // a token worth over a cent prints past 2 decimals: $500 is 0.005 btc
-    [0.005, 500, "BTC", 0.005],
-    [0.00512345678, 512.345678, "BTC", 0.0051234],
-    // 4 doge per usd prints one decimal
-    [100.37, 25.0925, "DOGE", 100.3],
+    [25.99, 25.99 * 0.73, "CAD", 25.99, 18.97],
+    [500.5, 500.5 * 0.05, "MXN", 500.5, 25.03],
+    [5000, 30.886, "JPY", 5000, 30.89],
+    [12.34, 12.34, "USD", 12.34, 12.34],
+    [10.999, 10.999 / 0.9, "EUR", 10.99, 12.22],
+    // the usd rate doesn't determine how many token decimals to show
+    [12.345678901, 9.879, "REEF-1", 12.345678901, 9.88],
+    [0.005, 500, "BTC", 0.005, 500],
+    [0.00019999, 9.879999999999999, "BTC", 0.00019999, 9.88],
+    [0.00015, 14.836, "BTC", 0.00015, 14.84],
+    [0.00512345678, 512.345678, "BTC", 0.00512346, 512.35],
+    [100.37, 25.0925, "DOGE", 100.37, 25.09],
+    [12.345678, 12.345678, "USDC", 12.345678, 12.35],
+    [500, 1.005, "SNEK", 500, 1.01],
     // a summed amount's binary drift isn't truncated: 0.1 + 0.7 is 0.7999999999999999
-    [0.1 + 0.7, 2400, "ETH", 0.8],
+    [0.1 + 0.7, 2400, "ETH", 0.8, 2400],
   ] as const)(
-    "%s worth %s usd in %s prints %s",
-    (amount, usd, denom, expected) => {
-      expect(to_amount(amount, usd, denom).value).toBe(expected);
+    "%s worth %s usd in %s prints %s (%s usd)",
+    (amount, usd, denom, expected, expected_usd) => {
+      expect(to_amount(amount, usd, denom)).toEqual({
+        value: expected,
+        currency: denom,
+        value_usd: expected_usd,
+      });
     }
   );
 });
@@ -84,6 +92,7 @@ describe("to_amount_shares", () => {
     [100, 25, "DOGE", 7],
     [0.1, 300, "ETH", 3],
     [0.0015, 150, "BTC", 3],
+    [0.00019999, 9.88, "BTC", 3],
   ] as const)(
     "%s %s (%s usd) over %s prints what the whole prints",
     (amount, usd, denom, n) => {
@@ -254,5 +263,90 @@ describe("to_receipt", () => {
     expect(r.lines).toEqual([
       { kind: "beneficiary", name: "Better Giving", amount },
     ]);
+  });
+
+  test("the gift and tip receipts share a single last satoshi on a direct gift", () => {
+    const d = don({
+      to_id: "20",
+      to_name: "Freegan Food Foundation",
+      to_type: "npo",
+      currency: "BTC",
+      upusd: 0.000033335 / 1.665,
+      amount: { base: 0.000166675, tip: 0.000033335, fee_allowance: 0 },
+    });
+    const gift = to_receipt(d, [20], [npo(20, "Freegan Food Foundation")], ctx);
+    const tip = to_tip_receipt(d, { ...ctx, tax_receipt_id: "R-2" });
+    expect(gift.amount.value).toBe(0.00016668);
+    expect(tip.amount.value).toBe(0.00003333);
+    // the original tip is $1.665. converting the displayed satoshis gives $1.66
+    expect(tip.amount.value_usd).toBe(1.67);
+    expect(cents([gift.amount.value, tip.amount.value], 1e8)).toBe(20001);
+  });
+
+  test("a direct Bitcoin gift with fee coverage and a tip keeps eight coin decimals and nearest-cent USD", () => {
+    const coin_total = 0.00023238;
+    const usd_total = 11.48;
+    const upusd = coin_total / usd_total;
+    const in_coin = (usd: number) => (usd * coin_total) / usd_total;
+    const d = don({
+      to_id: "20",
+      to_name: "Freegan Food Foundation",
+      to_type: "npo",
+      currency: "BTC",
+      upusd,
+      amount: {
+        base: in_coin(9.88),
+        tip: in_coin(1.48),
+        fee_allowance: in_coin(0.12),
+      },
+    });
+
+    const gift = to_receipt(d, [20], [npo(20, "Freegan Food Foundation")], ctx);
+    const tip = to_tip_receipt(d, { ...ctx, tax_receipt_id: "R-2" });
+
+    expect(gift.lines.map((l) => [l.kind, l.amount])).toEqual([
+      ["beneficiary", { value: 0.00019999, currency: "BTC", value_usd: 9.88 }],
+      ["fee", { value: 0.00000243, currency: "BTC", value_usd: 0.12 }],
+    ]);
+    expect(gift.amount).toEqual({
+      value: 0.00020242,
+      currency: "BTC",
+      value_usd: 10,
+    });
+    expect(tip.amount).toEqual({
+      value: 0.00002996,
+      currency: "BTC",
+      value_usd: 1.48,
+    });
+    expect(cents([gift.amount.value, tip.amount.value], 1e8)).toBe(23238);
+    expect(cents([gift.amount.value_usd, tip.amount.value_usd])).toBe(1148);
+  });
+
+  test("usd_parts lets a hosted site's settled cents govern the receipt lines and total", () => {
+    // splitting $1 three ways leaves a cent. the partner assigns it to the
+    // gift, while the receipt would otherwise leave it in the fee
+    const d = don({
+      to_id: "20",
+      to_name: "Freegan Food Foundation",
+      to_type: "npo",
+      currency: "BTC",
+      upusd: 0.00003,
+      amount: { base: 0.00001, tip: 0.00001, fee_allowance: 0.00001 },
+    });
+    const usd_parts = { base: 0.34, fee_allowance: 0.33, tip: 0.33 };
+
+    const gift = to_receipt(d, [20], [npo(20, "Freegan Food Foundation")], {
+      ...ctx,
+      usd_parts,
+    });
+    const tip = to_tip_receipt(d, {
+      ...ctx,
+      tax_receipt_id: "R-2",
+      usd_parts,
+    });
+
+    expect(gift.lines.map((l) => l.amount.value_usd)).toEqual([0.34, 0.33]);
+    expect(gift.amount.value_usd).toBe(0.67);
+    expect(tip.amount.value_usd).toBe(0.33);
   });
 });

@@ -24,6 +24,7 @@ import {
 } from "$/pg/queries/dist";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_get } from "$/pg/queries/npo";
+import { partner_display_for_list } from "$/pg/queries/partner-payment";
 import { npo_admins } from "$/pg/queries/user";
 import { delete_webhook, query_webhooks } from "$/pg/queries/webhook";
 import { to_staff } from "$/staff-mail";
@@ -71,7 +72,7 @@ export async function handle_don_dist(db: DbOrTx, r: IDonDistPayload) {
   };
 
   if (!claim.mailed) {
-    await or_release(() => send_npo_notice(r));
+    await or_release(() => send_npo_notice(db, r));
     // the mail went: an unstamped run throws with the claim still held, so
     // its redeliveries answer busy until the lease runs out, then mail again
     await stamp_or_throw(r.id, "notice mailed", () =>
@@ -159,9 +160,13 @@ async function stamp_or_throw(
   }
 }
 
-async function send_npo_notice(r: IDonDistPayload) {
+async function send_npo_notice(db: DbOrTx, r: IDonDistPayload) {
   // a failed lookup throws: mailing ops alone would mark the npo's notice sent
   const admin_emails = (await npo_admins(r.to_id)).map((u) => u.email);
+  const display =
+    r.amount_denom === "USD"
+      ? undefined
+      : (await partner_display_for_list("dist", [r.id], db)).get(r.id);
 
   const is_recurring = r.frequency ? r.frequency !== "one-time" : false;
 
@@ -170,7 +175,11 @@ async function send_npo_notice(r: IDonDistPayload) {
     date: to_pretty_utc(r.sttl_date),
     to_id: r.to_id.toString(),
     to_name: r.to_name,
-    amount: to_amount(r.amount, r.amount_usd, r.amount_denom),
+    amount: to_amount(
+      display?.coin?.base ?? r.amount,
+      display?.usd.base ?? r.amount_usd,
+      r.amount_denom
+    ),
     program_name: r.program?.name,
     is_recurring,
     bank_transfer: bank_transfer_name(r.via),

@@ -1827,6 +1827,43 @@ describe("reverse_charge — the match event a reversal voids", () => {
     expect(data.void_reason).toBe("refunded");
   });
 
+  test("a refunded match claim quotes the receipt's yen gift and dollar share", async () => {
+    const { id, npo_id } = await seed("stripe:card");
+    const db = test_db.current!.db;
+    await db
+      .update(donations)
+      .set({
+        source: "partner-api",
+        currency: "JPY",
+        upusd: 1 / 0.00674,
+        amount_base: 1000,
+        amount_tip: 150,
+        amount_fee_allowance: 35,
+      })
+      .where(eq(donations.id, id));
+    await seed_partner(db, {
+      donation_id: id,
+      npo_id,
+      currency: "JPY",
+      amount: {
+        gift: 1000,
+        contribution: 150,
+        gift_fee_cover: 30,
+        contribution_fee_cover: 5,
+      },
+    });
+    await with_match_event(id, true);
+
+    await refund_whole(id);
+
+    expect(send_email).toHaveBeenCalledTimes(1);
+    expect(send_email.mock.calls[0]![0].node.props.donation.amount).toEqual({
+      currency: "JPY",
+      value: 1000,
+      value_usd: 6.75,
+    });
+  });
+
   test("says nothing when the claim was never filed", async () => {
     // the pack went out and the donor never came back — there is no claim
     // outstanding anywhere, so a refund is unremarkable

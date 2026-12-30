@@ -66,12 +66,23 @@ vi.mock("$/pg/queries/dist", async (actual) => {
 
 import { eq } from "drizzle-orm";
 import { render_text } from "emails/render-text";
+import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
+import { seed_npo } from "$/__tests__/fixtures/funds";
+import { seed_partner } from "$/__tests__/fixtures/partner";
 import { db as app_db } from "$/pg/db";
 import { claim_dist_notice } from "$/pg/queries/dist";
 import { dists } from "$/pg/schema/dist";
 import { donations } from "$/pg/schema/donation";
+import { npos } from "$/pg/schema/npo";
+import {
+  partner_keys,
+  partner_payments,
+  partner_tenants,
+} from "$/pg/schema/partner";
+import { rev_logs } from "$/pg/schema/revenue";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_don_dist } from "./handle-don-dist";
+import { handle_tip_received } from "./handle-rev-log";
 
 const db = () => test_db.current!.db;
 
@@ -85,8 +96,13 @@ afterAll(async () => {
 
 // the payload's `id` is its dist row's id
 beforeEach(async () => {
+  await db().delete(rev_logs);
+  await db().delete(partner_payments);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
   await db().delete(dists);
   await db().delete(donations);
+  await db().delete(npos);
   await db().insert(donations).values({
     id: "don-1",
     upusd: 1,
@@ -810,6 +826,243 @@ describe("handle_don_dist npo notification", () => {
       });
       const text = await render_text(mail.node);
       expect(text).toMatch(new RegExp(`^Full name: ${expected_full}$`, "m"));
+    }
+  );
+
+  test.each([
+    [0.000033335, "0.00003333 BTC", "1.67 USD"],
+    [0.0000166675, "0.00001667 BTC", "0.83 USD"],
+  ] as const)(
+    "a direct Bitcoin notice shows the contribution allocated to this distribution (%s)",
+    async (input, coin, usd) => {
+      const upusd = 0.000033335 / 1.665;
+      const date = eur_gift.date_created;
+      const npo = (await seed_npo(db(), {
+        registration_number: "EIN-DIRECT",
+      }))!;
+      await db()
+        .update(donations)
+        .set({
+          currency: "BTC",
+          via: "crypto:btc",
+          upusd,
+          amount_base: 0.000166675,
+          amount_tip: 0.000033335,
+        })
+        .where(eq(donations.id, "don-1"));
+      const type_tip = {
+        denom: "BTC",
+        input,
+        input_usd: input / upusd,
+        pf: 0,
+        fa_excess: 0,
+      };
+      await db()
+        .insert(rev_logs)
+        .values({
+          id: "rev-direct",
+          date,
+          donation_id: "don-1",
+          npo_id: npo.id,
+          npo_name: npo.name,
+          type: "tip",
+          gross: input / upusd,
+          commission: 0,
+          revenue: input / upusd,
+          status: "final",
+          type_tip,
+        });
+      await handle_tip_received({
+        id: "rev-direct",
+        date,
+        npo_id: npo.id,
+        npo_name: npo.name,
+        is_recurring: false,
+        type_tip,
+      });
+      const text = await render_text(
+        send_email_or_throw.mock.calls[0]![0].node
+      );
+      expect(text).toContain(coin);
+      expect(text).toContain(usd);
+    }
+  );
+
+  test.each([
+    {
+      ...bitcoin_arrival,
+      via: "crypto:btc",
+      gift_text: /Quantity: 0\.00019992 BTC\s+approx\. 10\.04 USD/,
+      tip_text: /Amount: 0\.00003006 BTC\s+approx\. 1\.51 USD/,
+    },
+    {
+      currency: "BTC",
+      via: "crypto:btc",
+      upusd: 0.00023238 / 11.5,
+      base: (0.00023238 * 10) / 11.5,
+      tip: (0.00023238 * 1.5) / 11.5,
+      fee: 0,
+      amount: {
+        gift: 1000,
+        gift_fee_cover: 0,
+        contribution: 150,
+        contribution_fee_cover: 0,
+      },
+      gift_text: /Quantity: 0\.00020206 BTC\s+approx\. 10\.00 USD/,
+      tip_text: /Amount: 0\.00003032 BTC\s+approx\. 1\.50 USD/,
+    },
+    {
+      currency: "BTC",
+      via: "crypto:btc",
+      upusd: 0.0000202425,
+      base: 0.000199992543554007,
+      tip: 0.000029958397212544,
+      fee: 0.000002429059233449,
+      amount: {
+        gift: 988,
+        gift_fee_cover: 10,
+        contribution: 148,
+        contribution_fee_cover: 2,
+      },
+      gift_text: /Quantity: 0\.00019999 BTC\s+approx\. 9\.88 USD/,
+      tip_text: /Amount: 0\.00002995 BTC\s+approx\. 1\.48 USD/,
+    },
+    {
+      currency: "JPY",
+      via: "stripe:card",
+      upusd: 1 / 0.00674,
+      base: 1000,
+      tip: 150,
+      fee: 35,
+      amount: {
+        gift: 1000,
+        gift_fee_cover: 30,
+        contribution: 150,
+        contribution_fee_cover: 5,
+      },
+      gift_text: /Quantity: 1000 JPY\s+approx\. 6\.75 USD/,
+      tip_text: /Amount: 150 JPY\s+approx\. 1\.01 USD/,
+    },
+  ])(
+    "hosted $currency notices for $base match checkout while the hook keeps the distribution amounts",
+    async (payment) => {
+      const {
+        currency,
+        via,
+        upusd,
+        base,
+        tip,
+        fee,
+        amount,
+        gift_text,
+        tip_text,
+      } = payment;
+      const npo = (await seed_npo(db(), {
+        registration_number: "EIN-DIST-HOSTED",
+      }))!;
+      query_webhooks.mockResolvedValue([
+        {
+          id: "hook-hosted",
+          npo_id: npo.id,
+          url: "https://hooks.zapier.com/hooks/1",
+        },
+      ]);
+      const fetch_spy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("ok"));
+      const date = "2026-12-26T14:48:00.000Z";
+      const type_tip = {
+        denom: currency,
+        input: tip,
+        input_usd: tip / upusd,
+        pf: 0,
+        fa_excess: 0,
+      };
+      const crypto = currency === "BTC";
+      await db().insert(donations).values({
+        id: "don-hosted",
+        upusd,
+        status: "settled",
+        amount_base: base,
+        amount_tip: tip,
+        amount_fee_allowance: fee,
+        currency,
+        frequency: "one-time",
+        source: "partner-api",
+        via,
+      });
+      await db()
+        .insert(dists)
+        .values({
+          id: "dist-hosted",
+          donation_id: "don-hosted",
+          to_id: npo.id,
+          status: "settled",
+          date_created: date,
+          amount: base,
+          amount_usd: base / upusd,
+          amount_denom: currency,
+        });
+      await db()
+        .insert(rev_logs)
+        .values({
+          id: "rev-hosted-tip",
+          date,
+          donation_id: "dist-hosted",
+          npo_id: npo.id,
+          npo_name: npo.name,
+          type: "tip",
+          gross: tip / upusd,
+          commission: 0,
+          revenue: tip / upusd,
+          status: "final",
+          type_tip,
+        });
+      await seed_partner(db(), {
+        npo_id: npo.id,
+        donation_id: "don-hosted",
+        method: crypto ? "crypto" : "card",
+        currency: crypto ? "USD" : currency,
+        amount: "quote" in payment ? payment.quote : amount,
+        arrival: crypto
+          ? {
+              coin: currency,
+              coin_amount: "0.00023238",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount,
+            }
+          : undefined,
+      });
+      await handle_don_dist(app_db, {
+        ...eur_gift,
+        id: "dist-hosted",
+        to_id: npo.id,
+        to_name: npo.name,
+        amount: base,
+        amount_usd: base / upusd,
+        amount_denom: currency,
+        via,
+        source: "partner-api",
+      });
+      await handle_tip_received({
+        id: "rev-hosted-tip",
+        date,
+        npo_id: npo.id,
+        npo_name: npo.name,
+        is_recurring: false,
+        type_tip,
+      });
+      expect(fetch_spy).toHaveBeenCalledOnce();
+      const body = JSON.parse(String(fetch_spy.mock.calls[0]![1]?.body));
+      expect(body).toMatchObject({
+        amount: base,
+        amount_usd: base / upusd,
+        currency,
+      });
+      const [notice, staff] = send_email_or_throw.mock.calls;
+      expect(await render_text(notice![0].node)).toMatch(gift_text);
+      expect(await render_text(staff![0].node)).toMatch(tip_text);
     }
   );
 });

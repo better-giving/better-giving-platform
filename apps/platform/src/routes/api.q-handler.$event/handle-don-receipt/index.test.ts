@@ -1126,4 +1126,313 @@ describe("handle_don_receipt - log hygiene", () => {
       ["sent tribute notification:", "mail-tribute", DON_ID],
     ]);
   });
+
+  test.each([
+    {
+      currency: "BTC",
+      via: "crypto:btc",
+      upusd: 0.0000202208,
+      base: 0.00030002,
+      quote: 1483,
+      expected: 14.84,
+    },
+    {
+      currency: "JPY",
+      via: "stripe:card",
+      upusd: 161.87489999,
+      base: 5000,
+      quote: 5000,
+      expected: 30.89,
+    },
+  ])(
+    "a hosted $currency receipt without a tip or cover prints the received value",
+    async ({ currency, via, upusd, base, quote, expected }) => {
+      const db = test_db.current!.db;
+      const crypto = currency === "BTC";
+      const amount = {
+        gift: quote,
+        gift_fee_cover: 0,
+        contribution: 0,
+        contribution_fee_cover: 0,
+      };
+      await seed_partner(db, {
+        npo_id,
+        donation_id: DON_ID,
+        method: crypto ? "crypto" : "card",
+        currency: crypto ? "USD" : currency,
+        amount,
+        arrival: crypto
+          ? {
+              coin: "BTC",
+              coin_amount: "0.00030002",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount: { ...amount, gift: 1484 },
+            }
+          : undefined,
+      });
+      await handle_don_receipt({
+        ...don(),
+        currency,
+        via,
+        upusd,
+        source: "partner-api",
+        amount: { base, tip: 0, fee_allowance: 0 },
+      });
+      expect(mailed().map((receipt) => receipt.amount)).toEqual([
+        { value: base, currency, value_usd: expected },
+      ]);
+    }
+  );
+
+  test("the last satoshis go to the contribution when the donor covers no fee", async () => {
+    const db = test_db.current!.db;
+    const amount = {
+      gift: 1000,
+      gift_fee_cover: 0,
+      contribution: 150,
+      contribution_fee_cover: 0,
+    };
+    await seed_partner(db, {
+      npo_id,
+      donation_id: DON_ID,
+      method: "crypto",
+      amount,
+      arrival: {
+        coin: "BTC",
+        coin_amount: "0.00023238",
+        valued_by: "arrival_rate",
+        repeat_of: null,
+        amount,
+      },
+    });
+    const upusd = 0.00023238 / 11.5;
+    await handle_don_receipt({
+      ...don(),
+      currency: "BTC",
+      via: "crypto:btc",
+      source: "partner-api",
+      upusd,
+      amount: { base: 10 * upusd, tip: 1.5 * upusd, fee_allowance: 0 },
+    });
+    const [gift, tip] = mailed();
+    expect(gift!.lines).toHaveLength(1);
+    expect(gift!.amount).toEqual({
+      currency: "BTC",
+      value: 0.00020206,
+      value_usd: 10,
+    });
+    expect(tip!.amount).toEqual({
+      currency: "BTC",
+      value: 0.00003032,
+      value_usd: 1.5,
+    });
+  });
+
+  test.each(["processor", "staff"])(
+    "hosted Bitcoin receipts match checkout after %s settlement",
+    async (settled_by) => {
+      const db = test_db.current!.db;
+      const amount = {
+        gift: 988,
+        gift_fee_cover: 10,
+        contribution: 148,
+        contribution_fee_cover: 2,
+      };
+      const base = 0.000199992543554007;
+      const tip_coin = 0.000029958397212544;
+      const fee_allowance = 0.000002429059233449;
+      await db
+        .update(donations)
+        .set({
+          currency: "BTC",
+          via: "crypto:btc",
+          source: "partner-api",
+          upusd: 0.0000202425,
+          amount_base: base,
+          amount_tip: tip_coin,
+          amount_fee_allowance: fee_allowance,
+        })
+        .where(eq(donations.id, DON_ID));
+      await seed_partner(db, {
+        npo_id,
+        donation_id: DON_ID,
+        method: "crypto",
+        amount,
+        arrival:
+          settled_by === "staff"
+            ? undefined
+            : {
+                coin: "BTC",
+                coin_amount: "0.00023238",
+                valued_by: "arrival_rate",
+                repeat_of: null,
+                amount,
+              },
+      });
+      await handle_don_receipt({
+        ...don(),
+        currency: "BTC",
+        via: "crypto:btc",
+        source: "partner-api",
+        upusd: 0.0000202425,
+        amount: {
+          base,
+          tip: tip_coin,
+          fee_allowance,
+        },
+      });
+      const [gift, tip] = mailed();
+      expect(gift!.lines.map((l) => [l.kind, l.amount])).toEqual([
+        [
+          "beneficiary",
+          { value: 0.00019999, currency: "BTC", value_usd: 9.88 },
+        ],
+        ["fee", { value: 0.00000244, currency: "BTC", value_usd: 0.12 }],
+      ]);
+      expect(gift!.amount).toEqual({
+        value: 0.00020243,
+        currency: "BTC",
+        value_usd: 10,
+      });
+      expect(tip!.amount).toEqual({
+        value: 0.00002995,
+        currency: "BTC",
+        value_usd: 1.48,
+      });
+    }
+  );
+
+  test.each([
+    [
+      "short",
+      {
+        gift: 988,
+        gift_fee_cover: 10,
+        contribution: 148,
+        contribution_fee_cover: 2,
+      },
+    ],
+    [
+      "over",
+      {
+        gift: 488,
+        gift_fee_cover: 5,
+        contribution: 73,
+        contribution_fee_cover: 1,
+      },
+    ],
+  ] as const)(
+    "a hosted crypto gift arriving %s uses the settled $5.74 on its receipts",
+    async (_, quoted) => {
+      const db = test_db.current!.db;
+      const arrived = {
+        gift: 494,
+        gift_fee_cover: 5,
+        contribution: 74,
+        contribution_fee_cover: 1,
+      };
+      await seed_partner(db, {
+        npo_id,
+        donation_id: DON_ID,
+        method: "crypto",
+        currency: "USD",
+        amount: quoted,
+        arrival: {
+          coin: "BTC",
+          coin_amount: "0.00011619",
+          valued_by: "arrival_rate",
+          repeat_of: null,
+          amount: arrived,
+        },
+      });
+
+      const coin = 0.00011619;
+      const in_coin = (cents: number) => (cents * coin) / 574;
+      await handle_don_receipt({
+        ...don(),
+        currency: "BTC",
+        via: "crypto:btc",
+        source: "partner-api",
+        upusd: coin / 5.74,
+        amount: {
+          base: in_coin(494),
+          tip: in_coin(74),
+          fee_allowance: in_coin(6),
+        },
+      });
+
+      const [gift, tip] = mailed();
+      expect(gift!.lines.map((l) => [l.kind, l.amount])).toEqual([
+        [
+          "beneficiary",
+          { value: 0.00009999, currency: "BTC", value_usd: 4.94 },
+        ],
+        ["fee", { value: 0.00000123, currency: "BTC", value_usd: 0.06 }],
+      ]);
+      expect(gift!.amount).toEqual({
+        value: 0.00010122,
+        currency: "BTC",
+        value_usd: 5,
+      });
+      expect(tip!.amount).toEqual({
+        value: 0.00001497,
+        currency: "BTC",
+        value_usd: 0.74,
+      });
+    }
+  );
+
+  test("a hosted site foreign-currency gift's receipt matches the usd cents in_usd sent the site", async () => {
+    const db = test_db.current!.db;
+    await seed_partner(db, {
+      npo_id,
+      donation_id: DON_ID,
+      method: "card",
+      currency: "JPY",
+      amount: {
+        gift: 1000,
+        gift_fee_cover: 30,
+        contribution: 150,
+        contribution_fee_cover: 5,
+      },
+    });
+
+    // checkout rounds the two fees separately ($0.20 and $0.03), leaving
+    // $6.75 for the gift after the $1.01 contribution comes off the $7.99 total
+    await handle_don_receipt({
+      ...don(),
+      currency: "JPY",
+      source: "partner-api",
+      upusd: 1 / 0.00674,
+      amount: { base: 1000, tip: 150, fee_allowance: 35 },
+      from_private_msg_to_npo: "For the shelter",
+      tribute: {
+        full_name: "Rose Alvarez",
+        notif: {
+          to_fullname: "Mary Johnson",
+          to_email: "mary@tribute.org",
+          from_msg: "For Rose",
+        },
+      },
+    });
+
+    const [gift, tip, message, tribute] = mailed();
+    expect(message!.amount).toEqual(gift!.lines[0]!.amount);
+    expect(tribute!.amount).toEqual(gift!.lines[0]!.amount);
+    expect(gift!.lines.map((l) => [l.kind, l.amount])).toEqual([
+      ["beneficiary", { value: 1000, currency: "JPY", value_usd: 6.75 }],
+      ["fee", { value: 35, currency: "JPY", value_usd: 0.23 }],
+    ]);
+    expect(gift!.amount).toEqual({
+      value: 1035,
+      currency: "JPY",
+      value_usd: 6.98,
+    });
+    expect(tip!.amount).toEqual({
+      value: 150,
+      currency: "JPY",
+      value_usd: 1.01,
+    });
+  });
 });

@@ -19,13 +19,42 @@ describe("Money", () => {
 
   test("keeps a crypto token's decimals", async () => {
     const screen = await render(
-      <Money amount={0.0050001} amount_usd={600} currency="BTC" />
+      <Money
+        amount={(9.88 * 0.00023238) / 11.48}
+        amount_usd={9.879999999999999}
+        currency="BTC"
+      />
     );
-    await expect.element(screen.getByText("0.0050001")).toBeVisible();
+    await expect
+      .element(screen.getByText("0.00019999", { exact: true }))
+      .toBeVisible();
+    await expect.element(screen.getByText("$9.88")).toBeVisible();
   });
 
-  test("without a usd value falls back to a plain two-decimal number", async () => {
+  test("a staff row keeps the coin amount without a dollar equivalent", async () => {
+    const screen = await render(<Money amount={0.00015} currency="BTC" />);
+    await expect
+      .element(screen.getByText("0.00015", { exact: true }))
+      .toBeVisible();
+  });
+
+  test("fiat without a USD value falls back to a plain two-decimal number", async () => {
     const screen = await render(<Money amount={500.501} currency="MXN" />);
-    await expect.element(screen.getByText("500.50")).toBeVisible();
+    await expect
+      .element(screen.getByText("500.50", { exact: true }))
+      .toBeVisible();
+  });
+
+  test("rounds the usd equivalent of foreign-currency and crypto gifts to the nearest cent", async () => {
+    const jpy = await render(
+      <Money amount={5000} amount_usd={30.886} currency="JPY" />
+    );
+    await expect.element(jpy.getByText("5000", { exact: true })).toBeVisible();
+    await expect.element(jpy.getByText("$30.89")).toBeVisible();
+
+    const btc = await render(
+      <Money amount={0.00015} amount_usd={14.836} currency="BTC" />
+    );
+    await expect.element(btc.getByText("$14.84")).toBeVisible();
   });
 });

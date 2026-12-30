@@ -5,7 +5,6 @@ import {
 import { type IDonation, is_reversed } from "@/donations";
 import { report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
-import { to_amount } from "@/helpers/email";
 import { from_full } from "@/helpers/name";
 import type { IDonFundReceiptPayload } from "@/queue";
 import { send_email_or_throw } from "$/email";
@@ -116,7 +115,7 @@ export async function handle_don_fund_receipt(p: IDonFundReceiptPayload) {
 }
 
 async function sends(don: IDonation) {
-  await send_receipts(don);
+  const amount = await send_receipts(don);
 
   // private message email
   if (don.from_private_msg_to_npo) {
@@ -126,11 +125,7 @@ async function sends(don: IDonation) {
 
     const data: dpm.IData = {
       id: don.id,
-      amount: to_amount(
-        don.amount.base,
-        don.amount.base / don.upusd,
-        don.currency
-      ),
+      amount,
       date: to_pretty_utc(don.created_at),
       to_name: don.to_name,
       from: {
@@ -156,11 +151,7 @@ async function sends(don: IDonation) {
         full_name: don.from_name ?? "Anonymous",
       },
       from_msg: don.tribute.notif.from_msg,
-      amount: to_amount(
-        don.amount.base,
-        don.amount.base / don.upusd,
-        don.currency
-      ),
+      amount,
     };
     const { node, subject } = dtn.template(data);
 

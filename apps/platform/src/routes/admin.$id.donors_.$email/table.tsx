@@ -7,14 +7,15 @@ import { Money } from "#/components/money";
 import { app_name } from "@/constants/env";
 import { is_cancelled_duplicate } from "@/donations";
 import { to_utc_day } from "@/helpers/date";
-import { humanize } from "@/helpers/decimal";
+import { humanize, humanize_round } from "@/helpers/decimal";
 import type { ISub } from "@/subscriptions";
+import type { IPartnerDisplay } from "$/pg/queries/partner-payment";
 import type { ISubDist } from "$/pg/queries/subscription";
 import { Fees } from "../admin.$id.donations/fees";
 import { sub_color } from "./helpers";
 
 interface IProps {
-  dists: ISubDist[];
+  dists: (ISubDist & { receipt?: IPartnerDisplay })[];
   subs: ISub[];
 }
 
@@ -96,6 +97,13 @@ export function GiftsTable({ dists, subs }: IProps) {
         )}
         {dists.map((d) => {
           const m = d.subscription_id ? meta[d.subscription_id] : undefined;
+          const amount = d.receipt?.coin?.base ?? d.amount;
+          const usd = d.receipt?.usd.base ?? d.amount_usd;
+          const tip = d.receipt?.usd.tip ?? d.amount_tip_usd;
+          const cover =
+            d.receipt?.usd.fee_allowance ??
+            d.receipt_fee_usd ??
+            d.amount_fee_allowance_usd;
           const total_fees =
             (d.fee_base ?? 0) + (d.fee_fsa ?? 0) + (d.fee_processing ?? 0);
           // the donor's own list marks a refunded gift the same way
@@ -129,14 +137,14 @@ export function GiftsTable({ dists, subs }: IProps) {
                 )}
               </td>
               <td>
-                {d.amount != null && d.amount_usd != null ? (
+                {amount != null && usd != null ? (
                   <Money
                     classes={strike}
-                    amount={+d.amount}
+                    amount={+amount}
                     currency={d.amount_denom}
-                    amount_usd={+d.amount_usd}
+                    amount_usd={+usd}
                     chips={[
-                      d.amount_tip_usd != null && d.amount_tip_usd > 0 && (
+                      tip != null && tip > 0 && (
                         <Tooltip
                           key="tip"
                           tip={
@@ -147,31 +155,30 @@ export function GiftsTable({ dists, subs }: IProps) {
                           }
                         >
                           <span className="cursor-help text-xs font-semibold text-primary figures">
-                            +${humanize(d.amount_tip_usd, 2)}
+                            +${humanize_round(tip, 2)}
                           </span>
                         </Tooltip>
                       ),
-                      d.amount_fee_allowance_usd != null &&
-                        d.amount_fee_allowance_usd > 0 && (
-                          <Tooltip
-                            key="fa"
-                            tip={
-                              <Content className="text-xs">
-                                <p>Processing fee covered by donor</p>
-                                <Arrow />
-                              </Content>
-                            }
-                          >
-                            <span className="inline-flex cursor-help items-center gap-0.5 text-xs font-semibold text-gray-11 figures">
-                              <SparklesIcon className="fill-success stroke-success icon-xs" />
-                              ${humanize(d.amount_fee_allowance_usd, 2)}
-                            </span>
-                          </Tooltip>
-                        ),
+                      cover != null && cover > 0 && (
+                        <Tooltip
+                          key="fa"
+                          tip={
+                            <Content className="text-xs">
+                              <p>Processing fee covered by donor</p>
+                              <Arrow />
+                            </Content>
+                          }
+                        >
+                          <span className="inline-flex cursor-help items-center gap-0.5 text-xs font-semibold text-gray-11 figures">
+                            <SparklesIcon className="fill-success stroke-success icon-xs" />
+                            ${humanize_round(cover, 2)}
+                          </span>
+                        </Tooltip>
+                      ),
                     ]}
                   />
-                ) : d.amount_usd != null ? (
-                  <span className={strike}>${humanize(d.amount_usd, 2)}</span>
+                ) : usd != null ? (
+                  <span className={strike}>${humanize_round(usd, 2)}</span>
                 ) : (
                   "—"
                 )}

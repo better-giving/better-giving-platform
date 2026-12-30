@@ -9,7 +9,25 @@ import type { IDonation } from "../donations/interfaces";
 import { stock_text } from "../donations/stock";
 import type { TFrequency } from "../schemas";
 import { to_pretty_utc, to_utc_day } from "./date";
-import { amount_decimals, rd_amount, rd2num } from "./decimal/utils";
+import {
+  amount_decimals,
+  gift_coin,
+  is_fiat,
+  rd_amount,
+  rn2num,
+} from "./decimal/utils";
+
+const PLAIN = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 20,
+});
+
+// a small fee can stringify as 3e-7, hiding the seven places we need to count
+const frac_digits = (n: number): number => {
+  const s = PLAIN.format(n);
+  const dot = s.indexOf(".");
+  return dot === -1 ? 0 : s.length - dot - 1;
+};
 
 export const to_amount = (
   amount: number,
@@ -17,9 +35,11 @@ export const to_amount = (
   denom: string
 ): IAmount => {
   return {
-    value: +rd_amount(amount, amount_usd, denom),
+    value: is_fiat(denom)
+      ? +rd_amount(amount, amount_usd, denom)
+      : +gift_coin(amount, denom),
     currency: denom,
-    value_usd: rd2num(amount_usd),
+    value_usd: rn2num(amount_usd, 2),
   };
 };
 
@@ -43,7 +63,12 @@ export const to_amount_shares = (
   n: number
 ): IAmount[] => {
   const whole = to_amount(amount, amount_usd, denom);
-  const scale = 10 ** amount_decimals(amount, amount_usd, denom);
+  if (n === 1) return [whole];
+  const d = Math.max(
+    amount_decimals(amount, amount_usd, denom),
+    frac_digits(whole.value)
+  );
+  const scale = 10 ** d;
   // rounded, not truncated: a printed value scaled to its units can land a
   // hair either side of the integer (1.1 * 100 is 110.00000000000001)
   const values = split_units(Math.round(whole.value * scale), n);
@@ -72,6 +97,13 @@ export interface IReceiptCtx {
   base_url: string;
   /** the donor's page for the gift on the nonprofit's own site, when it has one */
   gift_url?: string;
+  /** settled usd parts in dollars from a hosted site's payment record, so the
+   * receipt prints the exact cents the site was told */
+  usd_parts?: {
+    base: number;
+    fee_allowance: number;
+    tip: number;
+  };
 }
 
 type TReceiptDon = Pick<
@@ -99,24 +131,21 @@ const REPEATS: Record<TFrequency, donation_receipt.IData["repeats"]> = {
   annual: "yearly",
 };
 
+function coin_difference(whole: number, part: number): number {
+  return rn2num(whole - part, Math.max(frac_digits(whole), frac_digits(part)));
+}
+
 /**
- * `whole - part` in the units each figure prints in. printing truncates, so
- * the base and the fee coverage printed apart can sum a unit short of the total
- * printed whole; taking the coverage as a remainder keeps the rows adding up to
- * it.
+ * rounding each line separately can leave the sum one unit off. using the
+ * remainder for fee coverage keeps the lines equal to the printed total.
  */
-const to_remainder = (
-  whole: IAmount,
-  part: IAmount,
-  scale: number
-): IAmount => ({
-  value:
-    (Math.round(whole.value * scale) - Math.round(part.value * scale)) / scale,
-  currency: whole.currency,
-  value_usd:
-    (Math.round(whole.value_usd * 100) - Math.round(part.value_usd * 100)) /
-    100,
-});
+const to_remainder = (whole: IAmount, part: IAmount): IAmount => {
+  return {
+    value: coin_difference(whole.value, part.value),
+    currency: whole.currency,
+    value_usd: rn2num(whole.value_usd - part.value_usd, 2),
+  };
+};
 
 /** the fields a gift's receipt and its tip's both carry */
 const to_shared = (d: TReceiptDon, ctx: IReceiptCtx) => {
@@ -165,9 +194,14 @@ export const to_receipt = (
   const is_bg = d.to_type === "npo" && +d.to_id === ctx.bg_npo_id;
   const to_name = is_bg ? APP_NAME : d.to_name;
   const { base, fee_allowance } = d.amount;
+  const base_usd = ctx.usd_parts ? ctx.usd_parts.base : base / d.upusd;
+  const paid = base + fee_allowance;
+  const paid_usd = ctx.usd_parts
+    ? ctx.usd_parts.base + ctx.usd_parts.fee_allowance
+    : paid / d.upusd;
   const shares = to_amount_shares(
     base,
-    base / d.upusd,
+    base_usd,
     d.currency,
     recipients.length
   );
@@ -179,17 +213,12 @@ export const to_receipt = (
     msg: npo.receipt_msg ?? undefined,
     program: d.program?.name,
   }));
-  const paid = base + fee_allowance;
-  const total = to_amount(paid, paid / d.upusd, d.currency);
+  const total = to_amount(paid, paid_usd, d.currency);
   if (fee_allowance > 0) {
     lines.push({
       kind: "fee",
       name: APP_NAME,
-      amount: to_remainder(
-        total,
-        to_amount(base, base / d.upusd, d.currency),
-        10 ** amount_decimals(paid, paid / d.upusd, d.currency)
-      ),
+      amount: to_remainder(total, to_amount(base, base_usd, d.currency)),
     });
   }
 
@@ -205,6 +234,23 @@ export const to_receipt = (
   };
 };
 
+/** The covered fee closes the gift receipt. The contribution takes the
+ * remaining coin units so the two receipts add up to the deposit. */
+export function direct_coin_parts(
+  amount: IDonation["amount"],
+  currency: string
+): IDonation["amount"] {
+  const paid = amount.base + amount.fee_allowance;
+  const base = +gift_coin(amount.base, currency);
+  const gift = +gift_coin(paid, currency);
+  const whole = +gift_coin(paid + amount.tip, currency);
+  return {
+    base,
+    fee_allowance: coin_difference(gift, base),
+    tip: coin_difference(whole, gift),
+  };
+}
+
 /** the receipt for a gift's tip: a donation to better giving, without the
  * employer matching paragraph (`is_tip`) */
 export const to_tip_receipt = (
@@ -212,7 +258,12 @@ export const to_tip_receipt = (
   ctx: IReceiptCtx
 ): donation_receipt.IData => {
   const { tip } = d.amount;
-  const amount = to_amount(tip, tip / d.upusd, d.currency);
+  const tip_usd = ctx.usd_parts ? ctx.usd_parts.tip : tip / d.upusd;
+  const value =
+    ctx.usd_parts || is_fiat(d.currency)
+      ? tip
+      : direct_coin_parts(d.amount, d.currency).tip;
+  const amount = to_amount(value, tip_usd, d.currency);
   return {
     ...to_shared(d, ctx),
     amount,

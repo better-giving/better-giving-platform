@@ -103,6 +103,13 @@ const REFUNDED = new Set(["refunded", "refunded_loss"]);
  * a payment it returned before settling `refunded` with neither */
 export const ever_settled = sql<boolean>`(${partner_payments.arrival} is not null or exists (select 1 from ${donation_settlements} where ${donation_settlements.donation_id} = ${donations.id}))`;
 
+export const arrival_fields = {
+  status: donations.status,
+  settled: ever_settled,
+  coin: donations.currency,
+  coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
+};
+
 /** settled, or refunded after it settled */
 export const is_paid = (status: string, settled: boolean): boolean =>
   status === "settled" || (REFUNDED.has(status) && settled);
@@ -137,11 +144,8 @@ export async function payment_of(db: DbOrTx, npo_id: number, id: string) {
       amount: partner_payments.amount,
       arrival: partner_payments.arrival,
       recurring_id: partner_payments.recurring_id,
-      status: donations.status,
-      settled: ever_settled,
+      ...arrival_fields,
       upusd: donations.upusd,
-      coin: donations.currency,
-      coin_parts: sql<number>`${donations.amount_base} + ${donations.amount_tip} + ${donations.amount_fee_allowance}`,
       settled_on: donation_settlements.date,
       given_on: donations.created_at,
       updated_at: donations.updated_at,
@@ -288,7 +292,7 @@ function split_of(
 
 /** a paid crypto payment's `arrival`. one settled with no deposit on record
  * (staff settled it) is valued at the quote it was made with */
-function arrival_of(row: {
+export function arrival_of(row: {
   method: string;
   paid: boolean;
   arrival: IPartnerArrival | null;
