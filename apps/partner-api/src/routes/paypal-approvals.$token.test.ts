@@ -242,7 +242,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     ]);
   });
 
-  test("a gift already paid is approved, though paypal no longer has its order", async () => {
+  test("a gift already paid is approved without asking paypal", async () => {
     const { key } = await seed();
     const token = await give(key, "paypal");
     await db().update(donations).set({ status: "settled" });
@@ -284,7 +284,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
   });
 
   // the site offers the form again on `unapproved`: a donor who did approve
-  // would then pay twice
+  // could then pay twice
   test.each([
     ["no longer has the order", new PayPalApiError("get order", 404, "{}"), 0],
     [

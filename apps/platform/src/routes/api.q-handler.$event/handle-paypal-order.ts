@@ -87,8 +87,15 @@ export async function capture_if_approved({
   CaptureRefusal | undefined
 > {
   const order = await paypal.get_order(order_id).catch((e: unknown) => {
-    // expired or voided since: there is nothing left to capture
-    if (e instanceof PayPalApiError && e.http_status === 404) return null;
+    // expired or voided since: there is nothing left to capture. only the
+    // lookup's own 404 says so: a 404 from the access-token call before it
+    // is a misconfiguration, and throwing keeps the order retryable
+    if (
+      e instanceof PayPalApiError &&
+      e.http_status === 404 &&
+      e.op === "get order"
+    )
+      return null;
     throw e;
   });
   if (!order || order.status === "VOIDED") return { kind: "order_dead" };

@@ -489,6 +489,27 @@ describe("POST /api/partner/v1/payments", () => {
     expect(create_order).toHaveBeenCalledTimes(1);
   });
 
+  // only the lookup's own 404 releases the gift id: this one never reached
+  // the lookup, so the order may still be payable, and the failure is ours
+  test("a paypal order is replayed after an hour when the token call before asking paypal 404s, and the failure is reported", async () => {
+    const { key } = await seed();
+    const first = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    await db()
+      .update(partner_payments)
+      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    get_order.mockRejectedValue(
+      new PayPalApiError("get access token", 404, "{}")
+    );
+
+    expect(
+      await (await post(key.key, body({ method: "paypal" }))).json()
+    ).toEqual(first);
+    expect(create_order).toHaveBeenCalledTimes(1);
+    expect(report_error).toHaveBeenCalled();
+  });
+
   test("a paypal order paid while paypal is asked about it keeps its answer", async () => {
     const { key } = await seed();
     const first = await (

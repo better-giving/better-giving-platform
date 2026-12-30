@@ -210,10 +210,17 @@ async function order_closed(
   }
   // paypal is asked only about an order that could still be paid
   if (!don || !["created", "intent"].includes(don.status)) return false;
-  const order = await paypal
-    .get_order(answer.client.token)
+  const order = await paypal.get_order(answer.client.token).catch((err) => {
     // paypal no longer has the order, so it can't be paid
-    .catch((err) => (is_gone(err) ? "gone" : null));
+    if (is_gone(err)) return "gone" as const;
+    // a 404 from the token call before the lookup never releases the gift
+    // id either, but it is a misconfiguration: `provider_failure` reports
+    // it, and the response it builds is not used
+    if (err instanceof PayPalApiError && err.http_status === 404) {
+      provider_failure(err);
+    }
+    return null;
+  });
   if (order === "gone") return true;
   // an order still `CREATED` may yet be approved, whatever its age: only one
   // paypal says is void or gone releases the gift id
@@ -1258,9 +1265,11 @@ export async function read_paypal_approval(
     }
     return answer(UNAPPROVED_ORDER.has(status) ? "unapproved" : "approved");
   } catch (err) {
-    // `provider_failure` is called for its reporting: the response it builds is
-    // not used. null is an error it doesn't know and hasn't reported, such as
-    // the Worker runtime's plain `Error` for a dropped connection
+    // `provider_failure` reports a refusal, and a lost answer as a degradation;
+    // a 429, a 5xx or a timeout it leaves unreported, and the response it
+    // builds is not used. null is an error it doesn't know and hasn't
+    // reported, such as the Worker runtime's plain `Error` for a dropped
+    // connection
     if (!is_gone(err) && !provider_failure(err)) {
       report_error(err, { where: "partner", provider: "PayPal" });
     }
