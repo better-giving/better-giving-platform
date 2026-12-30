@@ -14,7 +14,6 @@ import { npos } from "../pg/schema/npo";
 import type { TestDb } from "../pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
-const flags = vi.hoisted(() => ({ routing: true }));
 const retrieve = vi.hoisted(() => vi.fn());
 
 vi.mock("../pg/db", () => ({
@@ -31,18 +30,6 @@ vi.mock("../pg/db", () => ({
 }));
 vi.mock("../kit/stripe", () => ({ stripe: { transfers: { retrieve } } }));
 vi.mock("@/errors/report", () => ({ report_degraded: vi.fn() }));
-vi.mock("../env", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../env")>();
-  return {
-    ...real,
-    stripe: {
-      ...real.stripe,
-      get connect_routing() {
-        return flags.routing;
-      },
-    },
-  };
-});
 
 import { user } from "../pg/schema/auth";
 import { dists } from "../pg/schema/dist";
@@ -111,7 +98,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  flags.routing = true;
   retrieve.mockReset();
   await db().delete(owed_amounts);
   await db().delete(user).where(eq(user.id, "admin-wo"));
@@ -178,12 +164,6 @@ describe("npo_sent_transfers — on stripe", () => {
     const sent = await npo_sent_transfers(id);
     expect(sent?.items.map((t) => t.id)).toEqual(["tr_past"]);
     expect(sent).toMatchObject({ on_stripe: false, connected: true });
-  });
-
-  test("with the routing switch off nothing is on stripe", async () => {
-    flags.routing = false;
-    const id = await seed();
-    expect(await npo_sent_transfers(id)).toBeNull();
   });
 
   test("an ineligible nonprofit keeps its past transfers, off stripe", async () => {

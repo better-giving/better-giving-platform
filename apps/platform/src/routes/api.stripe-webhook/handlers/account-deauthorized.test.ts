@@ -61,7 +61,7 @@ const event = (account: string, created: number) =>
 // the input settle_npo decides routing on, read the way it reads it
 const routes = async (id: number) => {
   const npo = (await npo_get(id))!;
-  return is_routable(routing_npo(npo), true);
+  return is_routable(routing_npo(npo));
 };
 
 const row = async (id: number) => {

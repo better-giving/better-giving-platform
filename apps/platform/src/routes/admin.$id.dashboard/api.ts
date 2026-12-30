@@ -5,7 +5,6 @@ import type { IComposition } from "@/nav/interfaces";
 import type { IPayout } from "@/payouts";
 import { payout_to, type TPayoutTo } from "@/payouts/payout-to";
 import type { IPageKeyed } from "@/types/api";
-import { stripe as stripe_env } from "$/env";
 import { next_payout_at, npo_balances } from "$/payouts/balances";
 import { hold_flags, type IHoldFlags } from "$/payouts/hold-flags";
 import { npo_return_hold } from "$/payouts/resend-returned";
@@ -86,7 +85,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     recent_settlements,
     next_payout: next.toISOString(),
     pm,
-    payout_to: payout_to(pm, npo, stripe_env.connect_routing),
+    payout_to: payout_to(pm, npo),
     bank_pending: !pm && in_review,
     bank_in_review: in_review,
     by_hand: npo?.payout_method === "manual_wire",

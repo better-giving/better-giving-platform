@@ -39,7 +39,6 @@ const render_step = async (
       id: "routes/_app.register.$reg_id",
       path: "/register/:reg_id",
       Component: Outlet,
-      loader: () => ({ connect_routing: true }),
       children: [
         {
           path: "1",

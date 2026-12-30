@@ -48,7 +48,6 @@ const render_wizard = (
               ...reg,
             },
             user: { id: "u1", email: "jane@test.com" },
-            connect_routing: true,
           }),
           children: [
             {

@@ -48,7 +48,6 @@ function Applications({ loaderData: page1 }: Route.ComponentProps) {
       <Table
         items={items}
         empty_msg={any_filter ? "No applications found" : "No applications yet"}
-        connect_routing={page1.connect_routing}
         {...props}
       />
     ),

@@ -253,8 +253,7 @@ const TEST_VARS = {
 };
 
 // production carries no sandbox host: a production deploy that fell back to
-// one would take real money against a sandbox. OWED_DEDUCTIONS and
-// STRIPE_CONNECT_ROUTING are on here only
+// one would take real money against a sandbox. OWED_DEDUCTIONS is on here only
 const PRODUCTION_VARS = {
   ...SHARED_VARS,
   ...plans(PRODUCTION_PLANS),
@@ -291,7 +290,6 @@ const PRODUCTION_VARS = {
   STAFF_GRANTS_EMAILS:
     "tim@better.giving,chauncey@better.giving,justin@better.giving",
   STAFF_INBOX_EMAILS: "hi@better.giving",
-  STRIPE_CONNECT_ROUTING: "on",
   STRIPE_SUBS_PRODUCT_ID: "prod_PW6kMSVO5VIITC",
   UPLOADS_PUBLIC_URL: "https://cdn.better.giving",
   WISE_API_URL: "https://api.wise.com",

@@ -48,20 +48,6 @@ vi.mock("#/.server/auth", async () =>
 const account_status_live = vi.hoisted(() => vi.fn());
 vi.mock("$/stripe-connect/sync", () => ({ account_status_live }));
 
-const routing = vi.hoisted(() => ({ on: true }));
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
-
 // the step hands `BankDetails` an `onSubmit` and owns no error surface of its
 // own — the wiring under test is what the step does with the result, so the
 // form itself stands in as a button that fires the callback.
@@ -113,7 +99,6 @@ beforeEach(async () => {
   await test_db.current!.db.delete(registrations);
   bank_statement.url = "r2://private/docs/test-user-id/bank.pdf";
   account_status_live.mockReset();
-  routing.on = true;
   mock_get_session.mockReset();
   mock_get_session.mockResolvedValue({
     user: {
@@ -788,50 +773,6 @@ describe("registration step 4: choose how you get paid", () => {
       expect(
         screen.getByText("Your Stripe account is connected.").query()
       ).toBeNull();
-      expect(account_status_live).not.toHaveBeenCalled();
-    }, 30_000);
-  });
-
-  describe("while routing is off", () => {
-    beforeEach(() => {
-      routing.on = false;
-    });
-
-    it("asks for the bank without a word of stripe, and hides a return notice", async () => {
-      const id = await seed_step_4();
-      const screen = await render_step_4(id, "?stripe_connect=connected");
-
-      const required = screen.getByRole("region", {
-        name: "Set up your bank payout",
-      });
-      await expect.element(required).toBeVisible();
-      // the badge is for a nonprofit Stripe can't serve; here it isn't offered
-      expect(
-        required.getByText("Required", { exact: true }).query()
-      ).toBeNull();
-      expect(required.element().textContent).not.toMatch(/stripe/i);
-      expect(radio(screen, "Stripe").query()).toBeNull();
-      expect(stripe_card(screen).query()).toBeNull();
-      expect(
-        screen.getByText("Your Stripe account is connected.").query()
-      ).toBeNull();
-      expect_no_wise(screen);
-
-      await submit_bank(screen).click();
-      await expect.element(saved_bank(screen)).toBeVisible();
-      await continue_link(screen).click();
-      await expect.element(screen.getByText(/summary/i)).toBeVisible();
-    }, 30_000);
-
-    it("holds a stripe-only registration on the bank form, and does not ask stripe", async () => {
-      account_status_live.mockResolvedValue("ready");
-      const id = await seed_step_4();
-      await link_stripe(id);
-      const screen = await render_step_4(id);
-
-      await expect.element(submit_bank(screen)).toBeVisible();
-      expect(continue_link(screen).query()).toBeNull();
-      expect(stripe_card(screen).query()).toBeNull();
       expect(account_status_live).not.toHaveBeenCalled();
     }, 30_000);
   });

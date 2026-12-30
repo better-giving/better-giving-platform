@@ -6,7 +6,6 @@ const pi_create_mock = vi.hoisted(() => vi.fn());
 const si_create_mock = vi.hoisted(() => vi.fn());
 const customer_mock = vi.hoisted(() => vi.fn(async () => "cus_1"));
 const npo_get_mock = vi.hoisted(() => vi.fn());
-const routing = vi.hoisted(() => ({ on: false }));
 
 vi.mock("$/kit/stripe", () => ({
   stripe: {
@@ -33,18 +32,6 @@ vi.mock("./customer-with-currency", () => ({
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("$/pg/queries/npo", () => ({ npo_get: npo_get_mock }));
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
 const donation_update_mock = vi.hoisted(() => vi.fn());
 const donation_put_mock = vi.hoisted(() => vi.fn());
 vi.mock("$/pg/queries/donation", () => ({
@@ -82,7 +69,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   donation_update_mock.mockResolvedValue({});
   donation_put_mock.mockImplementation(async (_db: unknown, r: unknown) => r);
-  routing.on = false;
 });
 
 // the row is what every later renewal clones, so it carries the charged
@@ -361,7 +347,6 @@ describe("one-time card: statement descriptor suffix", () => {
   };
 
   beforeEach(() => {
-    routing.on = true;
     npo_get_mock.mockResolvedValue(routable);
     pi_create_mock.mockResolvedValue({ client_secret: "pi_secret" });
   });
@@ -376,7 +361,6 @@ describe("one-time card: statement descriptor suffix", () => {
   });
 
   it.each([
-    ["routing is switched off", () => (routing.on = false)],
     [
       "the npo is fiscally sponsored",
       () =>

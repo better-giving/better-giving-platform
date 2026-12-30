@@ -130,7 +130,7 @@ describe("GET /dashboard/banking", () => {
     expect(r.cc).toBe("no-store");
     expect(r.body.has_bank).toBe(true);
     expect(r.body.bank_pending).toBe(false);
-    expect(r.body.stripe).toBeNull();
+    expect(r.body.stripe).toEqual({ status: "not_connected" });
     expect(r.body.held).toBeNull();
     expect(r.body.methods).toEqual(
       expect.arrayContaining([
