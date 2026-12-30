@@ -1,6 +1,7 @@
 import { donation_microdeposit_action as email } from "emails";
 import type Stripe from "stripe";
 import type { IDonation } from "@/donations";
+import { from_full } from "@/helpers/name";
 import { str_id } from "@/helpers/stripe";
 import { send_email } from "$/email";
 import { base_url } from "$/env";
@@ -57,7 +58,7 @@ export async function handle_intent_requires_action(intent: Intent) {
 
   const x: email.IData = {
     to_name: don.to_name,
-    from_name: don.from_name?.split(" ")[0] ?? "Donor",
+    from_name: from_full(don.from_name).fn ?? "Donor",
     verification_link: verification_link,
     base_url,
   };

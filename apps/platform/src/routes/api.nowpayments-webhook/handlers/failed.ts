@@ -1,6 +1,7 @@
 import { donation_error as email } from "emails";
 import type { IDonation } from "@/donations";
 import { report_error } from "@/errors/report";
+import { from_full } from "@/helpers/name";
 import type { NP } from "@/nowpayments/types";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
@@ -65,7 +66,7 @@ export async function handle_failed(
 
   const x: email.IData = {
     recipient_name: order.to_name,
-    donor_first_name: order.from_name?.split(" ")[0] ?? "Donor",
+    donor_first_name: from_full(order.from_name).fn ?? "Donor",
     ...failure,
   };
   const { node, subject } = email.template(x);

@@ -121,6 +121,28 @@ describe("stripe requires_action (microdeposits) → verification email", () => 
       });
       expect(send_email_mock).toHaveBeenCalledOnce();
       expect(send_email_mock.mock.calls[0]![0].to).toEqual(["ada@example.org"]);
+      expect(template_mock.mock.calls[0]![0].from_name).toBe("Ada");
+    }
+  );
+
+  it.each([
+    ["  Mary Ann Van Dyke", "Mary"],
+    ["", "Donor"],
+    ["   ", "Donor"],
+    [null, "Donor"],
+  ])(
+    "greets %j as %j in the verification email",
+    async (from_name, expected) => {
+      status_mock.mockResolvedValue("created");
+      donation_update_mock.mockResolvedValueOnce({
+        to_name: "ACME",
+        from_name,
+        from_email: "ada@example.org",
+      });
+
+      await handle_intent_requires_action(intent());
+
+      expect(template_mock.mock.calls[0]![0].from_name).toBe(expected);
     }
   );
 });

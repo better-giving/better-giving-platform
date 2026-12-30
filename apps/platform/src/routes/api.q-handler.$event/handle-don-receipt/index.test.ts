@@ -738,6 +738,50 @@ describe("send_receipts - the mail the donor reads", () => {
       expect(text).toContain(`Item: ${item_label}`);
     }
   );
+
+  test.each([
+    ["", "Donor", "Valued Donor"],
+    ["   ", "Donor", "Valued Donor"],
+    ["  Example Foundation  ", "Example Foundation", "Example Foundation"],
+  ])(
+    "normalizes %j on a bank transfer receipt to greeting %j and donor line %j",
+    async (from_name, greeting, donor_line) => {
+      await handle_don_receipt({
+        ...don(),
+        via: "wire",
+        from_name,
+      });
+
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
+      expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
+    }
+  );
+
+  test.each([
+    ["", "Donor", "Valued Donor"],
+    ["   ", "Donor", "Valued Donor"],
+    ["  Mary Ann Van Dyke", "Mary", "Mary Ann Van Dyke"],
+  ])(
+    "normalizes %j on a card receipt to greeting %j and donor line %j",
+    async (from_name, greeting, donor_line) => {
+      await handle_don_receipt({
+        ...don(),
+        via: "stripe:card",
+        from_name,
+      });
+
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
+      expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
+    }
+  );
 });
 
 describe("handle_don_receipt - log hygiene", () => {
