@@ -4,7 +4,6 @@ import { resp } from "@/helpers/https";
 import type { IReg } from "@/reg";
 import { reg_id } from "@/reg/schema";
 import type { V2RecipientAccount } from "@/wise";
-import { stripe as stripe_env } from "$/env";
 import { wise } from "$/kit/wise";
 import { reg_get } from "$/pg/queries/registration";
 import type { Route } from "./+types/route";
@@ -44,6 +43,6 @@ export const review_get = async (raw_id: string): Promise<LoaderData> => {
     reg,
     wacc,
     wacc_unavailable: !!reg.o_bank_id && !wacc,
-    approvable: is_approvable(reg, wacc, stripe_env.connect_routing),
+    approvable: is_approvable(reg, wacc),
   };
 };

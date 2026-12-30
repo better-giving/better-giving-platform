@@ -7,7 +7,6 @@ import {
   connect_start_href,
   type IConnectCardData,
 } from "@/stripe-connect/card-data";
-import { stripe as stripe_env } from "$/env";
 import { held_money_net } from "$/payouts/held-net";
 import { db } from "$/pg/db";
 import {
@@ -22,7 +21,6 @@ import type { Route } from "./+types/route";
 export interface LoaderData {
   methods: IBapp[];
   stripe: IConnectCardData;
-  connect_routing: boolean;
   /** a default bank is on file: everything not routed to stripe pays out */
   has_bank: boolean;
   /** no default bank, and one filed waits for review */
@@ -36,7 +34,6 @@ export interface LoaderData {
 
 export const loader = async (x: Route.LoaderArgs) => {
   const id = x.context.get(admin_ctx);
-  const connect_routing = stripe_env.connect_routing;
 
   const [page, npo, bank, in_review] = await Promise.all([
     npo_bapps(id),
@@ -45,15 +42,13 @@ export const loader = async (x: Route.LoaderArgs) => {
     npo_bapp_in_review(id),
   ]);
   const stripe: IConnectCardData = {
-    status: "not_connected",
     start_href: connect_start_href({ kind: "npo", npo_id: id }),
-    ...(connect_routing && (await stripe_of(npo, x.url))),
+    ...(await stripe_of(npo, x.url)),
   };
-  const held_for = !bank && stripe_standing(npo, connect_routing);
+  const held_for = !bank && stripe_standing(npo);
   return {
     methods: page.items,
     stripe,
-    connect_routing,
     has_bank: !!bank,
     bank_pending: !bank && in_review,
     by_hand: npo?.payout_method === "manual_wire",

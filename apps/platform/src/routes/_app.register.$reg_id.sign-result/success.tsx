@@ -20,10 +20,10 @@ export default function Success({
 }: SignerCompleteQueryParams) {
   const navigation = useNavigation();
   const { revalidate } = useRevalidator();
-  const { reg, connect_routing } = useRouteLoaderData(
+  const { reg } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
-  const step = new Progress(reg, connect_routing).step;
+  const step = new Progress(reg).step;
   // anvil can return the signer before its webhook saves the signature
   const is_saved = !!reg.o_fsa_signed_doc_url;
 

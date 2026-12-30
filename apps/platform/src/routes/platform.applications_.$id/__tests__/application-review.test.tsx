@@ -64,20 +64,6 @@ vi.mock("$/kit/wise", () => ({
   },
 }));
 
-const routing = vi.hoisted(() => ({ on: true }));
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
-
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: any) => Component,
   createClientLoaderCache: () => undefined,
@@ -148,7 +134,6 @@ beforeEach(async () => {
   await test_db.current!.db.delete(npos);
   await test_db.current!.db.delete(user);
   mock_get_session.mockReset();
-  routing.on = true;
 });
 
 // --- helpers ---
@@ -242,7 +227,7 @@ const test_loader: LoaderFunction = async ({ params }) => {
     reg,
     wacc: MOCK_WACC,
     wacc_unavailable: false,
-    approvable: is_approvable(reg, MOCK_WACC, routing.on),
+    approvable: is_approvable(reg, MOCK_WACC),
   };
 };
 
@@ -847,7 +832,7 @@ describe("stripe-only application", () => {
   });
 
   it.each(["03", "04"] as const)(
-    "keeps Approve off for a stripe-only application already decided (%s) while routing is on",
+    "keeps Approve off for a stripe-only application already decided (%s)",
     async (status) => {
       const id = await seed_reg({
         ...ALL_FIELDS,
@@ -865,26 +850,6 @@ describe("stripe-only application", () => {
         .toHaveAttribute("aria-disabled", "true");
     }
   );
-
-  it("disables Approve while routing is off, and still allows Reject", async () => {
-    routing.on = false;
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      o_bank_id: null,
-      o_bank_statement: null,
-      o_stripe_account_id: "acct_only123",
-    });
-
-    const screen = await render_review_live(id);
-
-    await expect.element(screen.getByText(/stripe only/i)).toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("link", { name: /approve/i }))
-      .toHaveAttribute("aria-disabled", "true");
-    await expect
-      .element(screen.getByRole("link", { name: /reject/i }))
-      .not.toHaveAttribute("aria-disabled", "true");
-  });
 });
 
 describe("u.s. fiscal sponsorship applications", () => {

@@ -65,20 +65,6 @@ vi.mock("$/stripe-connect/target", async (orig) => {
   };
 });
 
-const routing = vi.hoisted(() => ({ on: true }));
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
-
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
 );
@@ -122,7 +108,6 @@ afterAll(async () => {
 beforeEach(async () => {
   test_db.before_update = () => {};
   test_db.before_transaction = async () => {};
-  routing.on = true;
   held_check.advisory_locks = [];
   await test_db.current!.db.delete(registrations);
   vi.mocked(enqueue).mockClear();
@@ -281,8 +266,7 @@ describe("submit_action", () => {
   });
 
   test("refuses another user's submit of an unready application with a bare 403", async () => {
-    routing.on = false;
-    await seed("01", STRIPE_ONLY);
+    await seed("01", NO_BANK);
     vi.mocked(get_session).mockResolvedValue({
       user: { id: "u-2", email: "mallory@test.com", role: null } as any,
     });
@@ -376,20 +360,6 @@ describe("submit_action", () => {
       status: 400,
       message:
         "Stripe isn't available to this nonprofit, so it needs a bank account. Add one to submit.",
-    });
-    expect((await reg_get(RID))?.status).toBe("01");
-  });
-
-  test("refuses a stripe-only application while routing is off, asking for a bank", async () => {
-    routing.on = false;
-    await seed("01", STRIPE_ONLY);
-
-    const res = await submit();
-
-    expect(await refusal(res)).toEqual({
-      status: 400,
-      message:
-        "We aren't paying out through Stripe right now, so you need a bank account to get paid. Add one to submit.",
     });
     expect((await reg_get(RID))?.status).toBe("01");
   });

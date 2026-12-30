@@ -4,7 +4,6 @@ import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
 import { next_step, routes, steps } from "@/reg/routes";
 import { fs_details_type, needs_us_choice } from "@/reg/schema";
-import { stripe as stripe_env } from "$/env";
 import type { Route } from "./+types/route";
 import { DocumentsForm } from "./documents-form";
 
@@ -25,7 +24,7 @@ export const loader = async (args: Route.LoaderArgs) => {
   if (res instanceof Response) return res;
   if (needs_us_choice(res)) return redirect(`../${routes.identity}`);
   if (fs_details_type(res.o_type)) return redirect(`../${steps.fs_details}`);
-  const prog = new Progress(res, stripe_env.connect_routing);
+  const prog = new Progress(res);
   if (res.o_type === "501c3" && prog.step > 3) {
     return redirect(`../${steps.banking}`);
   }

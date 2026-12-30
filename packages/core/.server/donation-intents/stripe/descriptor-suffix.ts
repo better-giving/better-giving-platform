@@ -1,6 +1,5 @@
 import type { ITo } from "@/donations";
 import { descriptor_suffix } from "@/stripe-connect/descriptor";
-import { stripe as stripe_env } from "$/env";
 import { npo_get } from "$/pg/queries/npo";
 import { routed_account } from "$/stripe-connect/routing";
 
@@ -16,8 +15,7 @@ const PREFIX_MAX_LEN = 10;
 export async function npo_descriptor_suffix(
   to: ITo
 ): Promise<string | undefined> {
-  // the switch first: while it is off, no donation pays for the npo read
-  if (to.to_type !== "npo" || !stripe_env.connect_routing) return undefined;
+  if (to.to_type !== "npo") return undefined;
   const npo = await npo_get(+to.to_id);
   if (!npo) return undefined;
   // a suffix shows on card charges only
