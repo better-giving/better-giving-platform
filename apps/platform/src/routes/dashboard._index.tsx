@@ -1,12 +1,10 @@
 import { Avatar, Image } from "@better-giving/ui";
-import { PlusIcon, ShieldIcon, XIcon } from "lucide-react";
-import { href, Link, useFetcher } from "react-router";
-import { safeParse } from "valibot";
+import { PlusIcon, ShieldIcon } from "lucide-react";
+import { href, Link } from "react-router";
 import { user_ctx } from "#/.server/auth";
-import { user_bookmarks, user_npos } from "#/.server/user";
+import { user_npos } from "#/.server/user";
 import { metas } from "#/helpers/seo";
-import { $int_gte1 } from "@/schemas";
-import { user_bookmark_del, user_get } from "$/pg/queries/user";
+import { user_get } from "$/pg/queries/user";
 import type { Route } from "./+types/dashboard._index";
 
 export const meta: Route.MetaFunction = () => metas({ title: "My account" });
@@ -14,8 +12,7 @@ export const meta: Route.MetaFunction = () => metas({ title: "My account" });
 export const loader = async ({ context }: Route.LoaderArgs) => {
   const user = context.get(user_ctx);
 
-  const [bookmarks, orgs, db_user] = await Promise.all([
-    user_bookmarks(user.id),
+  const [orgs, db_user] = await Promise.all([
     user_npos(user.id),
     user_get(user.email),
   ]);
@@ -26,22 +23,9 @@ export const loader = async ({ context }: Route.LoaderArgs) => {
     avatar_url: db_user?.avatar_url ?? undefined,
     is_admin: user.role === "admin",
     orgs,
-    bookmarks,
+    // empty list kept for older browser tabs expecting an array
+    bookmarks: [] as never[],
   };
-};
-
-export const action = async ({ request, context }: Route.ActionArgs) => {
-  // auth enforced by parent dashboard/route middleware
-  const user = context.get(user_ctx);
-  const form = await request.formData();
-
-  if (form.get("intent") === "remove-bookmark") {
-    const p = safeParse($int_gte1, form.get("npo_id"));
-    if (p.issues) return { ok: false };
-    await user_bookmark_del(user.id, p.output);
-  }
-
-  return { ok: true };
 };
 
 export default function Page({ loaderData: d }: Route.ComponentProps) {
@@ -99,23 +83,6 @@ export default function Page({ loaderData: d }: Route.ComponentProps) {
           </Link>
         </div>
       </section>
-
-      {/* favorites — omitted when empty; divider separates it from orgs */}
-      {d.bookmarks.length > 0 && (
-        <section
-          aria-labelledby="hub-favorites"
-          className="mb-8 pt-8 border-t border-hairline"
-        >
-          <h2 id="hub-favorites" className="text-xl font-semibold mb-3">
-            My favorites
-          </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {d.bookmarks.map((b) => (
-              <FavoriteCard key={b.id} fav={b} />
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
@@ -137,43 +104,5 @@ function LogoTile({ src }: ILogoTile) {
         width={32}
       />
     </span>
-  );
-}
-
-interface IFavorite {
-  id: number;
-  name: string;
-  logo?: string;
-}
-
-function FavoriteCard({ fav }: { fav: IFavorite }) {
-  const fetcher = useFetcher();
-  // optimistically drop the card while its removal is in flight
-  if (fetcher.state !== "idle") return null;
-
-  return (
-    <div className="relative">
-      <Link
-        to={href("/org/:org", { org: fav.id.toString() })}
-        className="card pr-11 flex items-center gap-x-3 transition-colors hover:border-gray-8 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <LogoTile src={fav.logo} />
-        <span className="text-sm font-medium truncate">{fav.name}</span>
-      </Link>
-      <fetcher.Form
-        method="POST"
-        className="absolute inset-y-0 right-2 flex items-center"
-      >
-        <input type="hidden" name="intent" value="remove-bookmark" />
-        <input type="hidden" name="npo_id" value={fav.id} />
-        <button
-          type="submit"
-          aria-label={`Remove ${fav.name} from favorites`}
-          className="grid place-items-center size-7 rounded-full text-gray-11 transition-colors hover:bg-gray-4 hover:text-destructive-subtle-fg focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <XIcon className="icon-md" />
-        </button>
-      </fetcher.Form>
-    </div>
   );
 }

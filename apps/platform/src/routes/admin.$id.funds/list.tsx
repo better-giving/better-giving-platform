@@ -12,7 +12,7 @@ import {
 } from "#/components/supporter-campaign/campaign-table";
 import { MessageDialog } from "#/components/supporter-campaign/message-dialog";
 import { quiet_destructive } from "#/components/supporter-campaign/parts";
-import type { IRefusal } from "#/routes/_app.campaigns.new/schema";
+import type { IRefusal } from "#/components/supporter-campaign/schema";
 import type { IListedCampaign } from "#/routes/admin.$id.campaigns/api";
 import {
   fund_row_status,

@@ -3,9 +3,9 @@ import type { INpoDonation } from "$/pg/queries/dist";
 import { origin_text, to_csv_row } from "./helpers";
 
 describe("origin_text", () => {
-  test("names the widget and marketplace channels", () => {
+  test("names the widget and Better Giving page channels", () => {
     expect(origin_text("bg-widget")).toBe("Donation Form");
-    expect(origin_text("bg-marketplace")).toBe("Marketplace");
+    expect(origin_text("bg-marketplace")).toBe("Better Giving page");
   });
 });
 

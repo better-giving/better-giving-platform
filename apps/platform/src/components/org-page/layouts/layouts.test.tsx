@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import {
@@ -35,11 +35,6 @@ import { Cover } from "./cover";
 import { Hub } from "./hub";
 import { Intro } from "./intro";
 import type { IOrgLayout } from "./types";
-
-// the viewer the header's favorite button reads; null is signed out
-vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: null, toggle_bookmark: vi.fn() }),
-}));
 
 afterEach(async () => {
   await cleanup();

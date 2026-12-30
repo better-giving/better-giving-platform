@@ -167,7 +167,8 @@ const NPOS_SEARCH_DOCS: Record<keyof typeof npos_search.entries, string> = {
   sdgs: "Comma-separated UN Sustainable Development Goal numbers (1-17).",
   kyc_only: "Comma-separated `true`/`false`: donor KYC required.",
   fund_opt_in: "Comma-separated `true`/`false`: opted into fundraisers.",
-  published: "Comma-separated `true`/`false`: listed on the marketplace.",
+  published:
+    "Comma-separated `true`/`false`: public Better Giving page is published.",
   countries: "Comma-separated headquarters countries.",
   fields: "Comma-separated fields each item carries.",
 };

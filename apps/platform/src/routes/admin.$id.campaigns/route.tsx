@@ -8,7 +8,7 @@ import {
 } from "@better-giving/ui";
 import { useId } from "react";
 import { href, Link, useSearchParams } from "react-router";
-import { keep_form } from "#/routes/_app.campaigns.new/form";
+import { keep_form } from "#/components/supporter-campaign/form";
 import { SupporterCampaigns } from "#/routes/admin.$id.funds/list";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { Route } from "./+types/route";

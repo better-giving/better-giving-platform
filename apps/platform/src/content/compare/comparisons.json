@@ -3539,8 +3539,8 @@
         },
         {
           "feature": "Donor marketplace",
-          "better_giving": "Yes, the Better Giving marketplace",
-          "better_giving_sources": ["bg_mkt"],
+          "better_giving": "No. Nonprofits use embedded forms and their own Better Giving page",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, a large donor site with project pages",
           "competitor_sources": ["gg_fee"],
           "core": false
@@ -3725,14 +3725,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_mkt",
-          "url": "https://better.giving/marketplace",
-          "title": "Better Giving marketplace",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint); loads in a browser"
         }
       ],
       "last_verified": "2026-11-16"
@@ -5263,8 +5255,8 @@
         },
         {
           "feature": "Crypto donor marketplace",
-          "better_giving": "Yes, the Better Giving marketplace",
-          "better_giving_sources": ["bg_mkt"],
+          "better_giving": "No. Nonprofits use embedded forms and their own Better Giving page",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Yes, a profile on its crypto donor marketplace",
           "competitor_sources": ["tg_packages"],
           "core": false
@@ -5429,14 +5421,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_mkt",
-          "url": "https://better.giving/marketplace",
-          "title": "Better Giving marketplace",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint); loads in a browser"
         }
       ],
       "last_verified": "2026-11-16"
@@ -5971,8 +5955,8 @@
         },
         {
           "feature": "Reach",
-          "better_giving": "Your own site plus the Better Giving marketplace",
-          "better_giving_sources": ["bg_mkt", "bg_product"],
+          "better_giving": "Your own website and Better Giving page",
+          "better_giving_sources": ["bg_product"],
           "competitor": "Listed in PayPal, eBay, Meta, GoFundMe, Deed and Twitch",
           "competitor_sources": ["ppgf_enroll"],
           "core": false
@@ -6177,14 +6161,6 @@
           "checked": "2026-11-16",
           "http_status": null,
           "load_note": null
-        },
-        {
-          "id": "bg_mkt",
-          "url": "https://better.giving/marketplace",
-          "title": "Better Giving marketplace",
-          "checked": "2026-11-16",
-          "http_status": "200 (browser)",
-          "load_note": "curl 429 (Vercel checkpoint); loads in a browser"
         }
       ],
       "last_verified": "2026-11-16"

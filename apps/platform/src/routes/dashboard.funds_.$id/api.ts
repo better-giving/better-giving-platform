@@ -3,7 +3,7 @@ import { picklist, safeParse } from "valibot";
 import { user_ctx } from "#/.server/auth";
 import { replaceWithSuccess } from "#/.server/toast";
 import { change_rows } from "#/components/supporter-campaign/page";
-import { edit_href } from "#/routes/_app.campaigns.new/schema";
+import { edit_href } from "#/components/supporter-campaign/schema";
 import { goal_amount, website_link } from "#/routes/org.$org.$campaign/format";
 import type { ISupporterPage } from "@/campaign/supporter";
 import { resp } from "@/helpers/https";
