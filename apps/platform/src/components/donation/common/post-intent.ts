@@ -9,6 +9,6 @@ export async function post_intent(intent: IDonationIntent): Promise<Response> {
   // frames can be denied access to Web Locks.
   if (window.self !== window.top || !navigator.locks) return post();
 
-  // each POST replaces the donations cookie with its snapshot plus one grant.
+  // overlapping requests can overwrite each other's receipt grants.
   return navigator.locks.request("donation-intents", post);
 }
