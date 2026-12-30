@@ -30,7 +30,17 @@ export const send_receipts = async (d: IDonation) => {
       node,
       ...to_donor(d.from_email, subject),
     });
-    // ids only: the receipt can hold the donor's private gift link
-    console.info("sent receipt:", res.id, d.id);
+    // ids and amounts only: the receipt holds donor PII and can hold the donor's private gift link
+    console.info("sent receipt:", res.id, {
+      donation_id: d.id,
+      currency: x.amount.currency,
+      amount: x.amount,
+      lines: x.lines.map(({ kind, amount }) => ({
+        kind,
+        currency: amount.currency,
+        value: amount.value,
+        value_usd: amount.value_usd,
+      })),
+    });
   }
 };
