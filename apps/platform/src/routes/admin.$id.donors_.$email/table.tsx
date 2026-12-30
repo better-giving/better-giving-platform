@@ -96,6 +96,7 @@ export function GiftsTable({ dists, subs }: IProps) {
         )}
         {dists.map((d) => {
           const m = d.subscription_id ? meta[d.subscription_id] : undefined;
+          const cover = d.receipt_fee_usd ?? d.amount_fee_allowance_usd;
           const total_fees =
             (d.fee_base ?? 0) + (d.fee_fsa ?? 0) + (d.fee_processing ?? 0);
           // the donor's own list marks a refunded gift the same way
@@ -151,23 +152,22 @@ export function GiftsTable({ dists, subs }: IProps) {
                           </span>
                         </Tooltip>
                       ),
-                      d.amount_fee_allowance_usd != null &&
-                        d.amount_fee_allowance_usd > 0 && (
-                          <Tooltip
-                            key="fa"
-                            tip={
-                              <Content className="text-xs">
-                                <p>Processing fee covered by donor</p>
-                                <Arrow />
-                              </Content>
-                            }
-                          >
-                            <span className="inline-flex cursor-help items-center gap-0.5 text-xs font-semibold text-gray-11 figures">
-                              <SparklesIcon className="fill-success stroke-success icon-xs" />
-                              ${humanize_round(d.amount_fee_allowance_usd, 2)}
-                            </span>
-                          </Tooltip>
-                        ),
+                      cover != null && cover > 0 && (
+                        <Tooltip
+                          key="fa"
+                          tip={
+                            <Content className="text-xs">
+                              <p>Processing fee covered by donor</p>
+                              <Arrow />
+                            </Content>
+                          }
+                        >
+                          <span className="inline-flex cursor-help items-center gap-0.5 text-xs font-semibold text-gray-11 figures">
+                            <SparklesIcon className="fill-success stroke-success icon-xs" />
+                            ${humanize_round(cover, 2)}
+                          </span>
+                        </Tooltip>
+                      ),
                     ]}
                   />
                 ) : d.amount_usd != null ? (

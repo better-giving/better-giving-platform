@@ -25,13 +25,17 @@ describe("Money", () => {
         currency="BTC"
       />
     );
-    await expect.element(screen.getByText("0.00019999")).toBeVisible();
+    await expect
+      .element(screen.getByText("0.00019999", { exact: true }))
+      .toBeVisible();
     await expect.element(screen.getByText("$9.88")).toBeVisible();
   });
 
   test("a staff row keeps the coin amount without a dollar equivalent", async () => {
     const screen = await render(<Money amount={0.00015} currency="BTC" />);
-    await expect.element(screen.getByText("0.00015")).toBeVisible();
+    await expect
+      .element(screen.getByText("0.00015", { exact: true }))
+      .toBeVisible();
   });
 
   test("fiat without a USD value falls back to a plain two-decimal number", async () => {
@@ -43,7 +47,7 @@ describe("Money", () => {
     const jpy = await render(
       <Money amount={5000} amount_usd={30.886} currency="JPY" />
     );
-    await expect.element(jpy.getByText("5000")).toBeVisible();
+    await expect.element(jpy.getByText("5000", { exact: true })).toBeVisible();
     await expect.element(jpy.getByText("$30.89")).toBeVisible();
 
     const btc = await render(

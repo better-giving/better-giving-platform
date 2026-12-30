@@ -320,125 +320,190 @@ test("paginates and exports donations sharing the same timestamp in matching ord
   expect(csv_of(files[0]).ids).toEqual(table_ids);
 });
 
-test("a hosted yen gift shows the same cents as the receipt after fees and contribution round", async () => {
-  const db = test_db.current!.db;
-  const npo = (await seed_npo(db, { registration_number: "EIN-YEN" }))!;
-  const donation_id = "yen";
-  await db.insert(donations).values({
-    id: donation_id,
+test.each([
+  {
+    currency: "JPY",
+    base: 1000,
+    tip: 150,
+    fee: 35,
     upusd: 1 / 0.00674,
-    status: "settled",
-    amount_base: 1000,
-    amount_tip: 150,
-    amount_fee_allowance: 35,
-    currency: "JPY",
-    frequency: "one-time",
-    source: "partner-api",
-    via: "stripe:card",
-  });
-  await db
-    .insert(donation_donors)
-    .values({ donation_id, email: "yen@example.org" });
-  await db.insert(partner_payments).values({
-    npo_id: npo.id,
-    donation_id,
-    gift_id: "gift-yen",
-    fingerprint: "fp",
-    method: "card",
-    currency: "JPY",
     amount: {
       gift: 1000,
       gift_fee_cover: 30,
       contribution: 150,
       contribution_fee_cover: 5,
     },
-    attribution: {
-      form: { id: "spring", name: "Spring" },
-      contribution_offered: true,
-      deployment_origin: "https://partner.example",
+    // $7.99 less $1.01 and $0.23 leaves $6.75.
+    printed: "JPY1000$6.75",
+    printed_tip: "+$1.01",
+    printed_fee: "$0.23",
+  },
+  {
+    currency: "BTC",
+    base: (0.00023238 * 10) / 11.5,
+    tip: (0.00023238 * 1.5) / 11.5,
+    fee: 0,
+    upusd: 0.00023238 / 11.5,
+    amount: {
+      gift: 1000,
+      gift_fee_cover: 0,
+      contribution: 150,
+      contribution_fee_cover: 0,
     },
-  });
-  const email = "yen@example.org";
-  await db.insert(donation_recipients).values({
-    donation_id,
-    npo_id: npo.id,
-    name: npo.name,
-    type: "npo",
-  });
-  const Dashboard = createRoutesStub([
-    {
-      path: "/dashboard/donations",
-      Component: DonorDonations,
-      loader: donor_loader,
-      middleware: [
-        async ({ context }, next) => {
-          context.set(user_ctx, { email });
-          return next();
+    printed: "BTC0.00020206$10.00",
+    printed_tip: "+$1.50",
+    printed_fee: null,
+  },
+  {
+    currency: "BTC",
+    base: 0.00020012,
+    tip: 0.00003,
+    fee: 0.00000232,
+    upusd: 0.00002,
+    amount: null,
+    // The $10.12 receipt includes a $10.01 gift and $0.11 of fee coverage.
+    printed: "BTC0.00020012$10.01",
+    printed_tip: "+$1.50",
+    printed_fee: "$0.11",
+  },
+])(
+  "the $currency gift of $base matches the receipt in donor and nonprofit lists",
+  async ({
+    currency,
+    base,
+    tip,
+    fee,
+    upusd,
+    amount,
+    printed,
+    printed_tip,
+    printed_fee,
+  }) => {
+    const db = test_db.current!.db;
+    const npo = (await seed_npo(db, { registration_number: "EIN-LIST" }))!;
+    const donation_id = amount ? "hosted" : "direct";
+    const email = "gift@example.org";
+    const crypto = currency === "BTC";
+    await db.insert(donations).values({
+      id: donation_id,
+      upusd,
+      status: "settled",
+      amount_base: base,
+      amount_tip: tip,
+      amount_fee_allowance: fee,
+      currency,
+      frequency: "one-time",
+      source: amount ? "partner-api" : "bg-marketplace",
+      via: crypto ? "crypto:btc" : "stripe:card",
+    });
+    await db.insert(donation_donors).values({ donation_id, email });
+    if (amount)
+      await db.insert(partner_payments).values({
+        npo_id: npo.id,
+        donation_id,
+        gift_id: "gift-list",
+        fingerprint: "fp",
+        method: crypto ? "crypto" : "card",
+        currency: crypto ? "USD" : currency,
+        amount,
+        arrival: crypto
+          ? {
+              coin: "BTC",
+              coin_amount: "0.00023238",
+              valued_by: "arrival_rate",
+              repeat_of: null,
+              amount,
+            }
+          : null,
+        attribution: {
+          form: { id: "spring", name: "Spring" },
+          contribution_offered: true,
+          deployment_origin: "https://partner.example",
         },
-      ],
-    },
-  ]);
-  const dashboard = await render(
-    <Dashboard initialEntries={["/dashboard/donations"]} />
-  );
-  await expect
-    .element(dashboard.getByRole("row", { name: /JPY/ }))
-    .toMatchTextContent("JPY1000$6.75");
-  await cleanup();
-  await db.insert(dists).values({
-    id: "dist-yen",
-    donation_id,
-    to_id: npo.id,
-    status: "settled",
-    date_created: "2026-12-26T14:48:00.000Z",
-    amount: 1000,
-    amount_usd: 6.74,
-    amount_denom: "JPY",
-    net: 6.42,
-  });
-  const Stub = createRoutesStub([
-    {
-      path: "/admin/:id/donations",
-      Component: DonationsPage,
-      loader: loader as any,
-      middleware: [
-        async ({ context }, next) => {
-          context.set(admin_ctx, npo.id);
-          return next();
-        },
-      ],
-    },
-  ]);
-  const screen = await render(
-    <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
-  );
-  // $7.99 total less $1.01 contribution and $0.23 fee cover leaves $6.75.
-  await expect
-    .element(screen.getByRole("row", { name: /yen@example.org/ }))
-    .toMatchTextContent("JPY1000$6.75");
-  await cleanup();
-  const Detail = createRoutesStub([
-    {
-      path: "/admin/:id/donors/:email",
-      Component: DonorDetail,
-      loader: (args) =>
-        detail_loader(args as Parameters<typeof detail_loader>[0]),
-      middleware: [
-        async ({ context }, next) => {
-          context.set(admin_ctx, npo.id);
-          return next();
-        },
-      ],
-    },
-  ]);
-  const detail = await render(
-    <Detail initialEntries={[`/admin/${npo.id}/donors/${email}`]} />
-  );
-  const gift = detail.getByRole("row", { name: /JPY/ });
-  await expect.element(gift).toMatchTextContent("JPY1000$6.75");
-  await expect.element(gift).toMatchTextContent("+$1.01");
-  await expect.element(gift).toMatchTextContent("$0.23");
-});
+      });
+    await db.insert(donation_recipients).values({
+      donation_id,
+      npo_id: npo.id,
+      name: npo.name,
+      type: "npo",
+    });
+    const Dashboard = createRoutesStub([
+      {
+        path: "/dashboard/donations",
+        Component: DonorDonations,
+        loader: donor_loader,
+        middleware: [
+          async ({ context }, next) => {
+            context.set(user_ctx, { email });
+            return next();
+          },
+        ],
+      },
+    ]);
+    const dashboard = await render(
+      <Dashboard initialEntries={["/dashboard/donations"]} />
+    );
+    await expect
+      .element(dashboard.getByRole("row", { name: new RegExp(currency) }))
+      .toMatchTextContent(printed);
+    await cleanup();
+    await db.insert(dists).values({
+      id: `dist-${donation_id}`,
+      donation_id,
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-12-26T14:48:00.000Z",
+      amount: base,
+      amount_usd: base / upusd,
+      amount_denom: currency,
+      net: base / upusd - 0.32,
+    });
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/donations",
+        Component: DonationsPage,
+        loader: loader as any,
+        middleware: [
+          async ({ context }, next) => {
+            context.set(admin_ctx, npo.id);
+            return next();
+          },
+        ],
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
+    );
+    await expect
+      .element(screen.getByRole("row", { name: /gift@example\.org/ }))
+      .toMatchTextContent(printed);
+    await cleanup();
+    const Detail = createRoutesStub([
+      {
+        path: "/admin/:id/donors/:email",
+        Component: DonorDetail,
+        loader: (args) =>
+          detail_loader(args as Parameters<typeof detail_loader>[0]),
+        middleware: [
+          async ({ context }, next) => {
+            context.set(admin_ctx, npo.id);
+            return next();
+          },
+        ],
+      },
+    ]);
+    const detail = await render(
+      <Detail initialEntries={[`/admin/${npo.id}/donors/${email}`]} />
+    );
+    const gift = detail.getByRole("row", { name: new RegExp(currency) });
+    await expect.element(gift).toMatchTextContent(printed);
+    await expect.element(gift).toMatchTextContent(printed_tip);
+    if (printed_fee)
+      await expect
+        .element(gift.getByText(printed_fee, { exact: true }))
+        .toBeVisible();
+  }
+);
 
 test("the staff payments list splits the Bitcoin deposit into the same three lines as checkout", async () => {
   const db = test_db.current!.db;
@@ -495,3 +560,36 @@ test("the staff payments list splits the Bitcoin deposit into the same three lin
     },
   ]);
 });
+
+test.each([
+  { tip: 0.000033335, fee: 0, printed_tip: 0.00003333, printed_fee: 0 },
+  { tip: 0, fee: 0.000033335, printed_tip: 0, printed_fee: 0.00003333 },
+])(
+  "the staff row keeps a direct Bitcoin payment at 20,001 satoshis with tip $tip and fee $fee",
+  async ({ tip, fee, printed_tip, printed_fee }) => {
+    const db = test_db.current!.db;
+    await db.insert(donations).values({
+      id: "direct",
+      upusd: 0.00002,
+      status: "settled",
+      amount_base: 0.000166675,
+      amount_tip: tip,
+      amount_fee_allowance: fee,
+      currency: "BTC",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "crypto:btc",
+    });
+    const page = await staff_loader({
+      url: new URL("https://example.org/platform/donations"),
+    } as Parameters<typeof staff_loader>[0]);
+    expect(page.items).toMatchObject([
+      {
+        donation_id: "direct",
+        amount_base: 0.00016668,
+        amount_tip: printed_tip,
+        amount_fee_allowance: printed_fee,
+      },
+    ]);
+  }
+);

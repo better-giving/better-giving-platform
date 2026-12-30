@@ -1194,6 +1194,50 @@ describe("handle_don_receipt - log hygiene", () => {
     }
   );
 
+  test("the last satoshis go to the contribution when the donor covers no fee", async () => {
+    const db = test_db.current!.db;
+    const amount = {
+      gift: 1000,
+      gift_fee_cover: 0,
+      contribution: 150,
+      contribution_fee_cover: 0,
+    };
+    await seed_partner(db, {
+      npo_id,
+      donation_id: DON_ID,
+      method: "crypto",
+      amount,
+      arrival: {
+        coin: "BTC",
+        coin_amount: "0.00023238",
+        valued_by: "arrival_rate",
+        repeat_of: null,
+        amount,
+      },
+    });
+    const upusd = 0.00023238 / 11.5;
+    await handle_don_receipt({
+      ...don(),
+      currency: "BTC",
+      via: "crypto:btc",
+      source: "partner-api",
+      upusd,
+      amount: { base: 10 * upusd, tip: 1.5 * upusd, fee_allowance: 0 },
+    });
+    const [gift, tip] = mailed();
+    expect(gift!.lines).toHaveLength(1);
+    expect(gift!.amount).toEqual({
+      currency: "BTC",
+      value: 0.00020206,
+      value_usd: 10,
+    });
+    expect(tip!.amount).toEqual({
+      currency: "BTC",
+      value: 0.00003032,
+      value_usd: 1.5,
+    });
+  });
+
   test("hosted Bitcoin receipts split the received coin in checkout order", async () => {
     const db = test_db.current!.db;
     const amount = {

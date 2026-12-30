@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { IAmount } from "@/donations";
 import { is_fiat, snap } from "@/helpers/decimal";
-import { contribution_coin } from "@/helpers/email";
+import { direct_coin_parts } from "@/helpers/email";
 import { in_usd, usd_rate } from "../../partner/money";
 import { db } from "../db";
 import { dists } from "../schema/dist";
@@ -144,7 +144,7 @@ export async function contribution_by_rev_log(
   }
   if (is_fiat(row.currency) || snap(row.tip) !== snap(input)) return null;
   return {
-    value: contribution_coin(row, row.currency),
+    value: direct_coin_parts(row, row.currency).tip,
     usd: row.tip / row.upusd,
   };
 }

@@ -831,6 +831,65 @@ describe("handle_don_dist npo notification", () => {
   );
 
   test.each([
+    [0.000033335, "0.00003333 BTC", "1.67 USD"],
+    [0.0000166675, "0.00001667 BTC", "0.83 USD"],
+  ] as const)(
+    "a direct Bitcoin notice shows the contribution allocated to this distribution (%s)",
+    async (input, coin, usd) => {
+      const upusd = 0.00002;
+      const date = eur_gift.date_created;
+      const npo = (await seed_npo(db(), {
+        registration_number: "EIN-DIRECT",
+      }))!;
+      await db()
+        .update(donations)
+        .set({
+          currency: "BTC",
+          via: "crypto:btc",
+          upusd,
+          amount_base: 0.000166675,
+          amount_tip: 0.000033335,
+        })
+        .where(eq(donations.id, "don-1"));
+      const type_tip = {
+        denom: "BTC",
+        input,
+        input_usd: input / upusd,
+        pf: 0,
+        fa_excess: 0,
+      };
+      await db()
+        .insert(rev_logs)
+        .values({
+          id: "rev-direct",
+          date,
+          donation_id: "don-1",
+          npo_id: npo.id,
+          npo_name: npo.name,
+          type: "tip",
+          gross: input / upusd,
+          commission: 0,
+          revenue: input / upusd,
+          status: "final",
+          type_tip,
+        });
+      await handle_tip_received({
+        id: "rev-direct",
+        date,
+        npo_id: npo.id,
+        npo_name: npo.name,
+        is_recurring: false,
+        type_tip,
+      });
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toContain(coin);
+      expect(text).toContain(usd);
+    }
+  );
+
+  test.each([
     {
       currency: "BTC",
       via: "crypto:btc",

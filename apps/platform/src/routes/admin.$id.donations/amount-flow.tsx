@@ -13,7 +13,6 @@ import type { TStripePayout } from "./helpers";
 
 interface Props {
   total: number;
-  font_size?: number;
   allocation: IAllocation;
   /** set when the net went to the npo's stripe account, which then stands
    * in for the allocation */
@@ -22,7 +21,6 @@ interface Props {
 
 interface Desc {
   Icon: LucideIcon;
-  class: string;
   text: string;
 }
 
@@ -30,30 +28,22 @@ type Acc = keyof IAllocation;
 
 type DescMap = { [acc in Acc]: Desc };
 const desc_map: DescMap = {
-  cash: { Icon: HandCoins, class: "shrink-0", text: "Grant" },
+  cash: { Icon: HandCoins, text: "Grant" },
   liq: {
     Icon: PiggyBankIcon,
-    class: "shrink-0",
     text: "Savings",
   },
   lock: {
     Icon: SproutIcon,
-    class: "shrink-0",
     text: "Investments",
   },
 };
 
-export function AmountFlow({
-  total,
-  font_size = 14,
-  allocation,
-  stripe_payout,
-}: Props) {
+export function AmountFlow({ total, allocation, stripe_payout }: Props) {
   const branches = stripe_payout
     ? [
         {
           Icon: CreditCardIcon,
-          class: "shrink-0",
           text: routed_label(stripe_payout),
           amount: total,
         },
@@ -65,30 +55,17 @@ export function AmountFlow({
           amount: total * (allocation[k] / 100),
         }));
 
-  const icon_size = Math.min(12, font_size);
-
   return (
     <div className="flex items-center gap-2">
-      <MoveRight aria-hidden size={icon_size} className="shrink-0" />
+      <MoveRight aria-hidden className="icon-xs" />
 
       <div className="flex flex-col gap-1">
         {branches.map((item, index) => (
           <div key={index} className="flex items-center gap-x-1">
-            {/* icon */}
-            <item.Icon className={item.class} size={icon_size} />
-            {/* amount */}
-            <div
-              className="text-sm shrink-0"
-              style={{ fontSize: `${font_size}px` }}
-            >
-              ${humanize(item.amount)}
-            </div>
-            {/* optional text */}
+            <item.Icon aria-hidden className="icon-xs" />
+            <div className="text-sm shrink-0">${humanize(item.amount)}</div>
             {item.text && (
-              <div
-                className="text-gray-11 whitespace-nowrap"
-                style={{ fontSize: `${Math.max(12, font_size * 0.75)}px` }}
-              >
+              <div className="text-xs text-gray-11 whitespace-nowrap">
                 - {item.text}
               </div>
             )}

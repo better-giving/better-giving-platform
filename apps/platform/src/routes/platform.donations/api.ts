@@ -1,4 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
+import { direct_coin_parts } from "@/helpers/email";
 import { db } from "$/pg/db";
 import { date_id_keyset, encode_date_id_cursor } from "$/pg/queries/helpers";
 import { partner_display_for_list } from "$/pg/queries/partner-payment";
@@ -101,13 +102,22 @@ export const loader = async ({ url }: Route.LoaderArgs) => {
 
   const has_more = rows.length > limit;
   const items = rows.slice(0, limit);
+  const crypto_items = items.filter((x) => x.via.startsWith("crypto:"));
   const parts = await partner_display_for_list(
     "donation",
-    items.filter((x) => x.via.startsWith("crypto:")).map((x) => x.id)
+    crypto_items.map((x) => x.id)
   );
-  for (const item of items) {
-    const coin = parts.get(item.id)?.coin;
-    if (!coin) continue;
+  for (const item of crypto_items) {
+    const coin =
+      parts.get(item.id)?.coin ??
+      direct_coin_parts(
+        {
+          base: item.amount_base,
+          tip: item.amount_tip,
+          fee_allowance: item.amount_fee_allowance,
+        },
+        item.currency
+      );
     item.amount_base = coin.base;
     item.amount_tip = coin.tip;
     item.amount_fee_allowance = coin.fee_allowance;

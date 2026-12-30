@@ -131,14 +131,17 @@ const REPEATS: Record<TFrequency, donation_receipt.IData["repeats"]> = {
   annual: "yearly",
 };
 
+function coin_difference(whole: number, part: number): number {
+  return rn2num(whole - part, Math.max(frac_digits(whole), frac_digits(part)));
+}
+
 /**
  * rounding each line separately can leave the sum one unit off. using the
  * remainder for fee coverage keeps the lines equal to the printed total.
  */
 const to_remainder = (whole: IAmount, part: IAmount): IAmount => {
-  const d = Math.max(frac_digits(whole.value), frac_digits(part.value));
   return {
-    value: rn2num(whole.value - part.value, d),
+    value: coin_difference(whole.value, part.value),
     currency: whole.currency,
     value_usd: rn2num(whole.value_usd - part.value_usd, 2),
   };
@@ -231,16 +234,21 @@ export const to_receipt = (
   };
 };
 
-/** A direct coin gift and its contribution share the deposit. Assign the
- * contribution the coin left after printing the gift and its covered fee. */
-export function contribution_coin(
+/** The covered fee closes the gift receipt. The contribution takes the
+ * remaining coin units so the two receipts add up to the deposit. */
+export function direct_coin_parts(
   amount: IDonation["amount"],
   currency: string
-): number {
+): IDonation["amount"] {
   const paid = amount.base + amount.fee_allowance;
-  const whole = +gift_coin(paid + amount.tip, currency);
+  const base = +gift_coin(amount.base, currency);
   const gift = +gift_coin(paid, currency);
-  return rn2num(whole - gift, Math.max(frac_digits(whole), frac_digits(gift)));
+  const whole = +gift_coin(paid + amount.tip, currency);
+  return {
+    base,
+    fee_allowance: coin_difference(gift, base),
+    tip: coin_difference(whole, gift),
+  };
 }
 
 /** the receipt for a gift's tip: a donation to better giving, without the
@@ -254,7 +262,7 @@ export const to_tip_receipt = (
   const value =
     ctx.usd_parts || is_fiat(d.currency)
       ? tip
-      : contribution_coin(d.amount, d.currency);
+      : direct_coin_parts(d.amount, d.currency).tip;
   const amount = to_amount(value, tip_usd, d.currency);
   return {
     ...to_shared(d, ctx),

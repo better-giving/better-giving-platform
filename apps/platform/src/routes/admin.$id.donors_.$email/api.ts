@@ -25,6 +25,7 @@ export const loader = async (x: Route.LoaderArgs) => {
     row.amount_usd = usd.base;
     row.amount_tip_usd = usd.tip;
     row.amount_fee_allowance_usd = usd.fee_allowance;
+    row.receipt_fee_usd = usd.fee_allowance;
   }
 
   return detail;
