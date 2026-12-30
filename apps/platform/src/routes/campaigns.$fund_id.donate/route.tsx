@@ -16,6 +16,7 @@ import { FundCard } from "./fund-card";
 export { loader } from "./api";
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 export const meta: Route.MetaFunction = ({ loaderData: d, location: l }) => {
+  if (!d) return [];
   return metas({
     title: `Donate to ${d.fund.name} - ${app_name}`,
     url: `${base_url}${l.pathname}`,
