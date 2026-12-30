@@ -4,6 +4,7 @@ import type { DbOrTx } from "$/pg/queries/helpers";
 import { donations } from "$/pg/schema/donation";
 import {
   type IPartnerAmount,
+  type IPartnerArrival,
   partner_events,
   partner_payments,
   partner_recurring,
@@ -24,6 +25,7 @@ export async function seed_partner(
     method?: string;
     currency?: string;
     amount?: IPartnerAmount;
+    arrival?: IPartnerArrival;
   }
 ) {
   await mint_key(db as unknown as DbOrTx, {
@@ -36,6 +38,7 @@ export async function seed_partner(
     fingerprint: "fp",
     method: p.method ?? "card",
     currency: p.currency ?? "USD",
+    arrival: p.arrival,
     amount: p.amount ?? {
       gift: 9000,
       gift_fee_cover: 500,

@@ -132,9 +132,8 @@ const REPEATS: Record<TFrequency, donation_receipt.IData["repeats"]> = {
 };
 
 /**
- * `whole - part` in the units each figure prints in. rounding the total and
- * each line apart can differ by one printed unit; taking the fee coverage as a
- * remainder keeps the rows adding up to the printed total.
+ * rounding each line separately can leave the sum one unit off. using the
+ * remainder for fee coverage keeps the lines equal to the printed total.
  */
 const to_remainder = (whole: IAmount, part: IAmount): IAmount => {
   const d = Math.max(frac_digits(whole.value), frac_digits(part.value));
@@ -232,6 +231,18 @@ export const to_receipt = (
   };
 };
 
+/** A direct coin gift and its contribution share the deposit. Assign the
+ * contribution the coin left after printing the gift and its covered fee. */
+export function contribution_coin(
+  amount: IDonation["amount"],
+  currency: string
+): number {
+  const paid = amount.base + amount.fee_allowance;
+  const whole = +gift_coin(paid + amount.tip, currency);
+  const gift = +gift_coin(paid, currency);
+  return rn2num(whole - gift, Math.max(frac_digits(whole), frac_digits(gift)));
+}
+
 /** the receipt for a gift's tip: a donation to better giving, without the
  * employer matching paragraph (`is_tip`) */
 export const to_tip_receipt = (
@@ -240,7 +251,11 @@ export const to_tip_receipt = (
 ): donation_receipt.IData => {
   const { tip } = d.amount;
   const tip_usd = ctx.usd_parts ? ctx.usd_parts.tip : tip / d.upusd;
-  const amount = to_amount(tip, tip_usd, d.currency);
+  const value =
+    ctx.usd_parts || is_fiat(d.currency)
+      ? tip
+      : contribution_coin(d.amount, d.currency);
+  const amount = to_amount(value, tip_usd, d.currency);
   return {
     ...to_shared(d, ctx),
     amount,

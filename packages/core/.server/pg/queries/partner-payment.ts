@@ -1,5 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { IAmount } from "@/donations";
+import { is_fiat, snap } from "@/helpers/decimal";
+import { contribution_coin } from "@/helpers/email";
 import { in_usd, usd_rate } from "../../partner/money";
 import { db } from "../db";
 import { dists } from "../schema/dist";
@@ -8,13 +10,60 @@ import { type IPartnerAmount, partner_payments } from "../schema/partner";
 import { rev_logs } from "../schema/revenue";
 import type { DbOrTx } from "./helpers";
 
-export interface IPartnerGift {
+type Payment = Pick<
+  typeof partner_payments.$inferSelect,
+  "currency" | "amount" | "arrival"
+>;
+
+interface IDisplay {
+  usd: IAmount;
+  coin?: IAmount;
+}
+
+const payment_fields = {
+  currency: partner_payments.currency,
+  amount: partner_payments.amount,
+  arrival: partner_payments.arrival,
+};
+
+/** Split the received coin in checkout order. The last displayed line
+ * takes the remainder, including both fee covers when present. */
+function split_coin(total: string, parts: IPartnerAmount): IAmount {
+  const [whole, fraction = ""] = total.split(".");
+  const places = Math.max(8, fraction.length);
+  const units = BigInt(whole + fraction.padEnd(places, "0"));
+  const fee = parts.gift_fee_cover + parts.contribution_fee_cover;
+  const cents = BigInt(parts.gift + parts.contribution + fee);
+  if (!cents) return { base: Number(total), tip: 0, fee_allowance: 0 };
+  const share = (n: number) => (units * BigInt(n)) / cents;
+  const gift = share(parts.gift);
+  const tip = fee ? share(parts.contribution) : units - gift;
+  const coin = (n: bigint) => Number(`${n}e-${places}`);
+  return {
+    base: coin(gift),
+    tip: coin(tip),
+    fee_allowance: coin(units - gift - tip),
+  };
+}
+
+/** The hosted site receives settled cents and the coin quantity that arrived. */
+export function partner_display(payment: Payment, upusd: number): IDisplay {
+  const { currency, amount, arrival } = payment;
+  const parts = arrival?.amount ?? amount;
+  const usd = in_usd(parts, currency, usd_rate(currency, upusd));
+  return {
+    usd: {
+      base: usd.gift / 100,
+      tip: usd.contribution / 100,
+      fee_allowance: (usd.gift_fee_cover + usd.contribution_fee_cover) / 100,
+    },
+    coin: arrival ? split_coin(arrival.coin_amount, parts) : undefined,
+  };
+}
+
+export interface IPartnerGift extends Payment {
   gift_url: string | null;
   contribution_row: boolean | null;
-  currency: string;
-  /** settled parts in `currency`'s minor units (crypto carries `arrival.amount`
-   * in usd cents once settled, else `amount`) */
-  parts: IPartnerAmount;
 }
 
 /** the partner payment fields receipts read for `donation_id`; null for any
@@ -28,106 +77,76 @@ export async function partner_gift_get(
       gift_url: partner_payments.gift_url,
       row: partner_payments.contribution_row,
       offered: partner_payments.attribution,
-      currency: partner_payments.currency,
-      amount: partner_payments.amount,
-      arrival: partner_payments.arrival,
+      ...payment_fields,
     })
     .from(partner_payments)
     .where(eq(partner_payments.donation_id, donation_id));
   if (!row) return null;
   return {
     gift_url: row.gift_url ?? null,
+    // attribution records whether the form showed the row even when the column is null
     contribution_row: row.row ?? row.offered.contribution_offered ?? null,
     currency: row.currency,
-    parts: row.arrival?.amount ?? row.amount,
+    amount: row.amount,
+    arrival: row.arrival,
   };
 }
 
-/** the partner payment's settled parts in usd major units, matching what the
- * hosted site receives from the partner api */
-export function partner_usd_parts(
-  gift: Pick<IPartnerGift, "currency" | "parts">,
-  upusd: number
-): IAmount {
-  const usd = in_usd(gift.parts, gift.currency, usd_rate(gift.currency, upusd));
-  return {
-    base: usd.gift / 100,
-    tip: usd.contribution / 100,
-    fee_allowance: (usd.gift_fee_cover + usd.contribution_fee_cover) / 100,
-  };
-}
-
-/** the partner payment's settled usd parts for `dist_id`; null when the dist's
- * donation did not come from a partner site */
-export async function partner_usd_by_dist(
-  dist_id: string,
-  conn: DbOrTx = db
-): Promise<IAmount | null> {
-  const parts = await partner_usd_for_list("dist", [dist_id], conn);
-  return parts.get(dist_id) ?? null;
-}
-
-/** Fetch the settled cents for one page. A hosted gift can include a cent
- * left over after converting its fee cover and contribution separately. */
-export async function partner_usd_for_list(
+/** A donor can see a payment before its distribution has been recorded. */
+export async function partner_display_for_list(
   by: "dist" | "donation",
   ids: string[],
   conn: DbOrTx = db
-): Promise<Map<string, IAmount>> {
+): Promise<Map<string, IDisplay>> {
   if (!ids.length) return new Map();
-  const key = by === "dist" ? dists.id : dists.donation_id;
-  const rows = await conn
-    .select({
-      id: key,
-      currency: partner_payments.currency,
-      amount: partner_payments.amount,
-      arrival: partner_payments.arrival,
-      upusd: donations.upusd,
-    })
-    .from(dists)
-    .innerJoin(donations, eq(donations.id, dists.donation_id))
-    .innerJoin(
-      partner_payments,
-      eq(partner_payments.donation_id, dists.donation_id)
-    )
-    .where(inArray(key, ids));
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      partner_usd_parts(
-        { currency: row.currency, parts: row.arrival?.amount ?? row.amount },
-        row.upusd
-      ),
-    ])
-  );
+  const fields = { ...payment_fields, upusd: donations.upusd };
+  const payment = eq(partner_payments.donation_id, donations.id);
+  const rows =
+    by === "donation"
+      ? await conn
+          .select({ ...fields, id: donations.id })
+          .from(donations)
+          .innerJoin(partner_payments, payment)
+          .where(inArray(donations.id, ids))
+      : await conn
+          .select({ ...fields, id: dists.id })
+          .from(dists)
+          .innerJoin(donations, eq(donations.id, dists.donation_id))
+          .innerJoin(partner_payments, payment)
+          .where(inArray(dists.id, ids));
+  return new Map(rows.map((row) => [row.id, partner_display(row, row.upusd)]));
 }
 
-/** the partner payment's settled usd parts for tip revenue log `rev_log_id`;
- * null when the log's donation did not come from a partner site */
-export async function partner_usd_by_rev_log(
+/** Staff see the same contribution as the donor. A fund can record a
+ * separate tip share for each distribution. */
+export async function contribution_by_rev_log(
   rev_log_id: string,
-  conn: DbOrTx = db
-): Promise<IAmount | null> {
-  const [row] = await conn
+  input: number
+) {
+  const [row] = await db
     .select({
-      currency: partner_payments.currency,
-      amount: partner_payments.amount,
-      arrival: partner_payments.arrival,
+      payment: payment_fields,
       upusd: donations.upusd,
+      currency: donations.currency,
+      base: donations.amount_base,
+      tip: donations.amount_tip,
+      fee_allowance: donations.amount_fee_allowance,
     })
     .from(rev_logs)
     .innerJoin(dists, eq(dists.id, rev_logs.donation_id))
     .innerJoin(donations, eq(donations.id, dists.donation_id))
-    .innerJoin(
-      partner_payments,
-      eq(partner_payments.donation_id, dists.donation_id)
-    )
+    .leftJoin(partner_payments, eq(partner_payments.donation_id, donations.id))
     .where(eq(rev_logs.id, rev_log_id));
   if (!row) return null;
-  return partner_usd_parts(
-    { currency: row.currency, parts: row.arrival?.amount ?? row.amount },
-    row.upusd
-  );
+  if (row.payment) {
+    const { coin, usd } = partner_display(row.payment, row.upusd);
+    return { value: coin?.tip ?? input, usd: usd.tip };
+  }
+  if (is_fiat(row.currency) || snap(row.tip) !== snap(input)) return null;
+  return {
+    value: contribution_coin(row, row.currency),
+    usd: row.tip / row.upusd,
+  };
 }
 
 /** whether the contribution row was shown on the partner payment that made

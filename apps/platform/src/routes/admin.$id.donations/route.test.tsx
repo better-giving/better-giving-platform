@@ -40,14 +40,25 @@ import { type_digits } from "#/__tests__/fixtures/date-segments";
 import { catch_downloads, csv_of } from "#/__tests__/fixtures/download";
 import { mswWorker } from "#/setup-tests-browser";
 import { seed_npo } from "$/__tests__/fixtures/funds";
-import { admin_ctx } from "$/auth/test-utils";
+import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
-import { donation_donors, donations } from "$/pg/schema/donation";
+import {
+  donation_donors,
+  donation_recipients,
+  donations,
+} from "$/pg/schema/donation";
 import { forms } from "$/pg/schema/form";
 import { npos } from "$/pg/schema/npo";
 import { partner_payments } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader as export_loader } from "../admin.$id.donations_.export";
+import DonorDetail, {
+  loader as detail_loader,
+} from "../admin.$id.donors_.$email/route";
+import DonorDonations, {
+  loader as donor_loader,
+} from "../dashboard.donations._index/route";
+import { loader as staff_loader } from "../platform.donations/api";
 import DonationsPage, { loader } from "./route";
 
 beforeAll(async () => {
@@ -60,6 +71,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   const db = test_db.current!.db;
+  await db.delete(partner_payments);
+  await db.delete(donation_recipients);
   await db.delete(dists);
   await db.delete(donation_donors);
   await db.delete(donations);
@@ -326,17 +339,6 @@ test("a hosted yen gift shows the same cents as the receipt after fees and contr
   await db
     .insert(donation_donors)
     .values({ donation_id, email: "yen@example.org" });
-  await db.insert(dists).values({
-    id: "dist-yen",
-    donation_id,
-    to_id: npo.id,
-    status: "settled",
-    date_created: "2026-12-26T14:48:00.000Z",
-    amount: 1000,
-    amount_usd: 6.74,
-    amount_denom: "JPY",
-    net: 6.42,
-  });
   await db.insert(partner_payments).values({
     npo_id: npo.id,
     donation_id,
@@ -355,6 +357,44 @@ test("a hosted yen gift shows the same cents as the receipt after fees and contr
       contribution_offered: true,
       deployment_origin: "https://partner.example",
     },
+  });
+  const email = "yen@example.org";
+  await db.insert(donation_recipients).values({
+    donation_id,
+    npo_id: npo.id,
+    name: npo.name,
+    type: "npo",
+  });
+  const Dashboard = createRoutesStub([
+    {
+      path: "/dashboard/donations",
+      Component: DonorDonations,
+      loader: donor_loader,
+      middleware: [
+        async ({ context }, next) => {
+          context.set(user_ctx, { email });
+          return next();
+        },
+      ],
+    },
+  ]);
+  const dashboard = await render(
+    <Dashboard initialEntries={["/dashboard/donations"]} />
+  );
+  await expect
+    .element(dashboard.getByRole("row", { name: /JPY/ }))
+    .toMatchTextContent("JPY1000$6.75");
+  await cleanup();
+  await db.insert(dists).values({
+    id: "dist-yen",
+    donation_id,
+    to_id: npo.id,
+    status: "settled",
+    date_created: "2026-12-26T14:48:00.000Z",
+    amount: 1000,
+    amount_usd: 6.74,
+    amount_denom: "JPY",
+    net: 6.42,
   });
   const Stub = createRoutesStub([
     {
@@ -376,4 +416,82 @@ test("a hosted yen gift shows the same cents as the receipt after fees and contr
   await expect
     .element(screen.getByRole("row", { name: /yen@example.org/ }))
     .toMatchTextContent("JPY1000$6.75");
+  await cleanup();
+  const Detail = createRoutesStub([
+    {
+      path: "/admin/:id/donors/:email",
+      Component: DonorDetail,
+      loader: (args) =>
+        detail_loader(args as Parameters<typeof detail_loader>[0]),
+      middleware: [
+        async ({ context }, next) => {
+          context.set(admin_ctx, npo.id);
+          return next();
+        },
+      ],
+    },
+  ]);
+  const detail = await render(
+    <Detail initialEntries={[`/admin/${npo.id}/donors/${email}`]} />
+  );
+  const gift = detail.getByRole("row", { name: /JPY/ });
+  await expect.element(gift).toMatchTextContent("JPY1000$6.75");
+  await expect.element(gift).toMatchTextContent("+$1.01");
+  await expect.element(gift).toMatchTextContent("$0.23");
+});
+
+test("the staff payments list splits the Bitcoin deposit into the same three lines as checkout", async () => {
+  const db = test_db.current!.db;
+  const npo = (await seed_npo(db, { registration_number: "EIN-BITCOIN" }))!;
+  const donation_id = "bitcoin";
+  await db.insert(donations).values({
+    id: donation_id,
+    upusd: 0.0000202425,
+    status: "settled",
+    amount_base: 0.000199992543554007,
+    amount_tip: 0.000029958397212544,
+    amount_fee_allowance: 0.000002429059233449,
+    currency: "BTC",
+    frequency: "one-time",
+    source: "partner-api",
+    via: "crypto:btc",
+  });
+  const amount = {
+    gift: 988,
+    gift_fee_cover: 10,
+    contribution: 148,
+    contribution_fee_cover: 2,
+  };
+  await db.insert(partner_payments).values({
+    npo_id: npo.id,
+    donation_id,
+    gift_id: "gift-bitcoin",
+    fingerprint: "fp",
+    method: "crypto",
+    currency: "USD",
+    amount,
+    arrival: {
+      coin: "BTC",
+      coin_amount: "0.00023238",
+      valued_by: "arrival_rate",
+      repeat_of: null,
+      amount,
+    },
+    attribution: {
+      form: { id: "spring", name: "Spring" },
+      contribution_offered: true,
+      deployment_origin: "https://partner.example",
+    },
+  });
+  const page = await staff_loader({
+    url: new URL("https://example.org/platform/donations"),
+  } as any);
+  expect(page.items).toMatchObject([
+    {
+      donation_id,
+      amount_base: 0.00019999,
+      amount_tip: 0.00002995,
+      amount_fee_allowance: 0.00000244,
+    },
+  ]);
 });

@@ -73,8 +73,8 @@ export function rn2num(num: number | string, precision = 2): number {
   return +rn(num, precision);
 }
 
-/** A proportional gift split can carry fractions of a satoshi. Keep eight
- * decimals for bitcoin and more for tokens with finer precision. */
+/** A proportional gift split can carry fractions of a satoshi. Show up to
+ * eight decimals for bitcoin and more for tokens with finer precision. */
 export function gift_coin(amount: number, currency: string): string {
   const precision = tokens_map[currency.toUpperCase()]?.precision ?? 8;
   return new Intl.NumberFormat("en-US", {

@@ -20,7 +20,7 @@ describe("to_amount", () => {
     [5000, 30.886, "JPY", 5000, 30.89],
     [12.34, 12.34, "USD", 12.34, 12.34],
     [10.999, 10.999 / 0.9, "EUR", 10.99, 12.22],
-    // sent quantities use the token's precision, independent of the usd rate
+    // the usd rate doesn't determine how many token decimals to show
     [12.345678901, 9.879, "REEF-1", 12.345678901, 9.88],
     [0.005, 500, "BTC", 0.005, 500],
     [0.00019999, 9.879999999999999, "BTC", 0.00019999, 9.88],
@@ -264,7 +264,23 @@ describe("to_receipt", () => {
     ]);
   });
 
-  test("a bitcoin gift with fee coverage and a tip keeps 8-decimal coin amounts and nearest-cent usd", () => {
+  test("the gift and tip receipts share a single last satoshi on a direct gift", () => {
+    const d = don({
+      to_id: "20",
+      to_name: "Freegan Food Foundation",
+      to_type: "npo",
+      currency: "BTC",
+      upusd: 0.00002,
+      amount: { base: 0.000166675, tip: 0.000033335, fee_allowance: 0 },
+    });
+    const gift = to_receipt(d, [20], [npo(20, "Freegan Food Foundation")], ctx);
+    const tip = to_tip_receipt(d, { ...ctx, tax_receipt_id: "R-2" });
+    expect(gift.amount.value).toBe(0.00016668);
+    expect(tip.amount.value).toBe(0.00003333);
+    expect(cents([gift.amount.value, tip.amount.value], 1e8)).toBe(20001);
+  });
+
+  test("a direct Bitcoin gift with fee coverage and a tip keeps eight coin decimals and nearest-cent USD", () => {
     const coin_total = 0.00023238;
     const usd_total = 11.48;
     const upusd = coin_total / usd_total;
@@ -304,8 +320,8 @@ describe("to_receipt", () => {
   });
 
   test("usd_parts lets a hosted site's settled cents govern the receipt lines and total", () => {
-    // 1/3 each of $1.00: independent rounding would print $0.33 gift and $0.34 fee,
-    // while partner restatement puts the extra cent on the gift ($0.34 gift, $0.33 fee)
+    // splitting $1 three ways leaves a cent. the partner assigns it to the
+    // gift, while the receipt would otherwise leave it in the fee
     const d = don({
       to_id: "20",
       to_name: "Freegan Food Foundation",

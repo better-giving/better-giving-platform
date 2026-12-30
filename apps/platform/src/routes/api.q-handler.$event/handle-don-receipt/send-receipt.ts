@@ -26,7 +26,8 @@ export const send_receipts = async (d: IDonation) => {
       .filter(Boolean)
       .join(", "),
   };
-  for (const x of await build_receipts(d, donor)) {
+  const receipts = await build_receipts(d, donor);
+  for (const x of receipts) {
     const { node, subject } = donation_receipt.template(x);
     const res = await send_email_or_throw({
       node,
@@ -45,4 +46,5 @@ export const send_receipts = async (d: IDonation) => {
       })),
     });
   }
+  return receipts[0]!.lines[0]!.amount;
 };

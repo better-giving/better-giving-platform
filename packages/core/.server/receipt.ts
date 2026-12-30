@@ -5,7 +5,7 @@ import { app, base_url } from "./env";
 import { npo_get } from "./pg/queries/npo";
 import {
   partner_gift_get,
-  partner_usd_parts,
+  partner_display,
 } from "./pg/queries/partner-payment";
 
 export class NpoNotFoundError extends Error {
@@ -29,11 +29,17 @@ export async function build_receipts(
   // chariot receipts are issued by the daf, not by us
   const is_ours = !d.via.startsWith("chariot");
   const partner = await partner_gift_get(d.id);
-  const usd_parts =
+  const display =
     partner && d.currency !== "USD"
-      ? partner_usd_parts(partner, d.upusd)
+      ? partner_display(partner, d.upusd)
       : undefined;
-  const ctx = { from, bg_npo_id: +app.npo_id, base_url, usd_parts };
+  const gift = display?.coin ? { ...d, amount: display.coin } : d;
+  const ctx = {
+    from,
+    bg_npo_id: +app.npo_id,
+    base_url,
+    usd_parts: display?.usd,
+  };
   const gift_ctx = {
     ...ctx,
     // derived from the donation, so a resend carries the number the donor
@@ -46,14 +52,16 @@ export async function build_receipts(
   if (d.to_type === "npo") {
     const npo = await npo_get(+d.to_id);
     if (!npo) throw new NpoNotFoundError(d.to_id);
-    receipts.push(to_receipt(d, [npo.id], [npo], gift_ctx));
+    receipts.push(to_receipt(gift, [npo.id], [npo], gift_ctx));
   } else {
-    receipts.push(to_receipt(d, [0], [{ id: 0, name: d.to_name }], gift_ctx));
+    receipts.push(
+      to_receipt(gift, [0], [{ id: 0, name: d.to_name }], gift_ctx)
+    );
   }
 
-  if (d.amount.tip > 0) {
+  if (gift.amount.tip > 0 || (display?.usd.tip ?? 0) > 0) {
     receipts.push(
-      to_tip_receipt(d, {
+      to_tip_receipt(gift, {
         ...ctx,
         tax_receipt_id: is_ours ? await tip_receipt_id(d.id) : undefined,
       })

@@ -24,7 +24,7 @@ import {
 } from "$/pg/queries/dist";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { npo_get } from "$/pg/queries/npo";
-import { partner_usd_by_dist } from "$/pg/queries/partner-payment";
+import { partner_display_for_list } from "$/pg/queries/partner-payment";
 import { npo_admins } from "$/pg/queries/user";
 import { delete_webhook, query_webhooks } from "$/pg/queries/webhook";
 import { to_staff } from "$/staff-mail";
@@ -163,8 +163,10 @@ async function stamp_or_throw(
 async function send_npo_notice(db: DbOrTx, r: IDonDistPayload) {
   // a failed lookup throws: mailing ops alone would mark the npo's notice sent
   const admin_emails = (await npo_admins(r.to_id)).map((u) => u.email);
-  const partner_usd =
-    r.amount_denom !== "USD" ? await partner_usd_by_dist(r.id, db) : null;
+  const display =
+    r.amount_denom === "USD"
+      ? undefined
+      : (await partner_display_for_list("dist", [r.id], db)).get(r.id);
 
   const is_recurring = r.frequency ? r.frequency !== "one-time" : false;
 
@@ -174,8 +176,8 @@ async function send_npo_notice(db: DbOrTx, r: IDonDistPayload) {
     to_id: r.to_id.toString(),
     to_name: r.to_name,
     amount: to_amount(
-      r.amount,
-      partner_usd ? partner_usd.base : r.amount_usd,
+      display?.coin?.base ?? r.amount,
+      display?.usd.base ?? r.amount_usd,
       r.amount_denom
     ),
     program_name: r.program?.name,

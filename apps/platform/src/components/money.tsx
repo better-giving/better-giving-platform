@@ -16,7 +16,8 @@ interface IMoney {
   classes?: string;
 }
 
-/** Fiat uses its minor units. A coin keeps the quantity sent, even below one cent. */
+/** Coins keep their precision with or without a dollar equivalent. Fiat uses
+ * its minor units with an equivalent and two decimals otherwise. */
 export function Money({
   amount,
   currency,
@@ -28,11 +29,11 @@ export function Money({
   return (
     <Amount
       value={
-        !has_usd
-          ? humanize(amount)
-          : is_fiat(currency)
+        !is_fiat(currency)
+          ? gift_coin(amount, currency)
+          : has_usd
             ? ru_amount(amount, amount_usd, currency)
-            : gift_coin(amount, currency)
+            : humanize(amount)
       }
       currency={currency}
       usd={has_usd ? humanize_round(amount_usd, 2) : undefined}

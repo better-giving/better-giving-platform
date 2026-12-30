@@ -29,7 +29,12 @@ describe("Money", () => {
     await expect.element(screen.getByText("$9.88")).toBeVisible();
   });
 
-  test("without a usd value falls back to a plain two-decimal number", async () => {
+  test("a staff row keeps the coin amount without a dollar equivalent", async () => {
+    const screen = await render(<Money amount={0.00015} currency="BTC" />);
+    await expect.element(screen.getByText("0.00015")).toBeVisible();
+  });
+
+  test("fiat without a USD value falls back to a plain two-decimal number", async () => {
     const screen = await render(<Money amount={500.501} currency="MXN" />);
     await expect.element(screen.getByText("500.50")).toBeVisible();
   });

@@ -13,7 +13,7 @@ import type { TStripePayout } from "./helpers";
 
 interface Props {
   total: number;
-  font_size?: number; // font size in pixels, defaults to 18
+  font_size?: number;
   allocation: IAllocation;
   /** set when the net went to the npo's stripe account, which then stands
    * in for the allocation */
@@ -65,11 +65,11 @@ export function AmountFlow({
           amount: total * (allocation[k] / 100),
         }));
 
-  const icon_size = Math.max(16, font_size * 0.9); // icon size scales with font
+  const icon_size = Math.min(12, font_size);
 
   return (
     <div className="flex items-center gap-2">
-      <MoveRight aria-hidden className="icon-md shrink-0" />
+      <MoveRight aria-hidden size={icon_size} className="shrink-0" />
 
       <div className="flex flex-col gap-1">
         {branches.map((item, index) => (
