@@ -11,7 +11,7 @@ import {
   donations_cookie,
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
-import { dataWithSuccess } from "#/.server/toast";
+import { dataWithError, dataWithSuccess } from "#/.server/toast";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
 import { to_pretty_utc } from "@/helpers/date";
@@ -172,16 +172,29 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     throw resp.status(403, "not authorized");
   }
 
-  if (p.type === "tribute" && !don.tribute) {
-    await donation_update(db, don.id, { tribute: p });
+  if (p.type === "tribute") {
+    if (don.tribute?.notif) {
+      return dataWithError(null, "A tribute recipient has already been added.");
+    }
+    if (don.tribute && !p.notif) {
+      return dataWithError(
+        null,
+        "This donation is already dedicated. Add a recipient to send a tribute notification."
+      );
+    }
+
+    const full_name = don.tribute?.full_name ?? p.full_name;
+    await donation_update(db, don.id, {
+      tribute: { full_name, notif: p.notif },
+    });
 
     const amount_usd = don.amount.base / don.upusd;
 
-    //send only if paid
+    // send only if paid
     if (p.notif && is_paid(don.status)) {
       const data: dtn.IData = {
         to_name: don.to_name,
-        in_honor_of: p.full_name,
+        in_honor_of: full_name,
         notif_to_full_name: p.notif.to_fullname,
         from: {
           first_name: from_full(don.from_name).fn ?? "Anonymous",
@@ -194,7 +207,10 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
       await send_email({ node, to: [p.notif.to_email], subject });
     }
-    return dataWithSuccess(null, "Tribute added to donation.");
+    return dataWithSuccess(
+      null,
+      don.tribute ? "Tribute recipient added." : "Tribute added to donation."
+    );
   }
 
   if (p.type === "public_msg" && !don.from_public_msg_to_npo) {

@@ -79,7 +79,7 @@ export function TributeForm({ classes = "", init }: Props) {
             error={errors.notif?.from_msg?.message}
           />
           <p
-            data-exceed={errors.notif?.from_msg?.type === "max"}
+            data-exceed={(custom_msg?.length ?? 0) > from_msg_max_length}
             className="text-xs text-gray-11 -mt-2 data-[exceed='true']:text-destructive-subtle-fg"
           >
             {custom_msg?.length ?? 0}/{from_msg_max_length}
