@@ -134,6 +134,30 @@ describe("api.donation-intents action", () => {
     });
   });
 
+  it.each([
+    [
+      "four-word express donor",
+      { email: "a@b.co", first_name: "Mary", last_name: "Ann Van Dyke" },
+      "Mary Ann Van Dyke",
+    ],
+    ["one-word express donor", { email: "a@b.co", first_name: "Cher" }, "Cher"],
+    ["nameless express donor", { email: "a@b.co" }, "Anonymous"],
+  ])(
+    "accepts a %s and records from_name as %j",
+    async (_, donor, expected_name) => {
+      stripe_intent_mock.mockResolvedValue(
+        ok_result("don-name", { client_secret: "cs", order_id: "don-name" })
+      );
+      const res = await invoke(
+        post({ ...(valid_body("card") as object), donor })
+      );
+
+      expect(res.status).toBe(200);
+      const ctx: Ctx = stripe_intent_mock.mock.calls[0]![0];
+      expect(ctx.from.from_name).toBe(expected_name);
+    }
+  );
+
   it("routes via=bank to stripe_intent with ctx.via='bank'", async () => {
     stripe_intent_mock.mockResolvedValue(ok_result("don-2", { ok: true }));
     await invoke(post(valid_body("bank")));

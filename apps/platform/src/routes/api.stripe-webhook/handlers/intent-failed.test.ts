@@ -497,7 +497,22 @@ describe("stripe setup_intent.setup_failed → donor email", () => {
 
     const { node } = send_email_mock.mock.calls[0]![0];
     const text = await render(node, { plainText: true });
+    expect(text).toMatch(/^Hi Ada,$/m);
     expect(text).toContain("mandate refused");
     expect(text).toContain("Reference: seti_1");
+  });
+
+  it.each([
+    ["", "Donor"],
+    ["   ", "Donor"],
+    [null, "Donor"],
+    ["  Ada Lovelace", "Ada"],
+  ])("greets %j as %j", async (from_name, expected) => {
+    await reseed_donor(from_name);
+
+    await handle_setup_intent_failed(setup_failed());
+
+    const d = template_mock.mock.calls[0]![0] as any;
+    expect(d.donor_first_name).toBe(expected);
   });
 });

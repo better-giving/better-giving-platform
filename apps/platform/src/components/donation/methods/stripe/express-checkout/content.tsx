@@ -13,6 +13,7 @@ import type {
   IStripeIntentReturn,
 } from "@/donations";
 import { report_degraded, report_error } from "@/errors/report";
+import { from_full } from "@/helpers/name";
 import { apply_campaign } from "../../../apply-campaign";
 import { use_donation_redirect } from "../../../common/redirect";
 import {
@@ -118,7 +119,7 @@ export function Content({
       });
       return on_error("your email was not found in billing details.");
     }
-    const [fn, ln] = b.name.split(" ");
+    const { fn, ln } = from_full(b.name);
     const addr: IDonorAddressFv = {
       street: [b.address.line1, b.address.line2].filter(Boolean).join(" "),
       city: b.address.city,

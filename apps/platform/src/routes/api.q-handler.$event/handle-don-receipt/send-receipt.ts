@@ -1,6 +1,7 @@
 import { donation_receipt, type IDonor } from "emails";
 import type { IDonation } from "@/donations";
 import { bank_transfer_name } from "@/donations/helpers";
+import { from_full } from "@/helpers/name";
 import { send_email_or_throw } from "$/email";
 import { build_receipts } from "$/receipt";
 import { to_donor } from "$/staff-mail";
@@ -10,9 +11,10 @@ export const send_receipts = async (d: IDonation) => {
   const donor: IDonor = {
     // bank gifts often come from organizations, whose first word is no greeting
     first_name:
-      (bank_transfer_name(d.via) ? d.from_name : d.from_name?.split(" ")[0]) ??
-      "Donor",
-    full_name: d.from_name ?? "Valued Donor",
+      (bank_transfer_name(d.via)
+        ? d.from_name?.trim()
+        : from_full(d.from_name).fn) || "Donor",
+    full_name: d.from_name?.trim() || "Valued Donor",
     address: [
       d.from_addr_street,
       d.from_addr_city,
