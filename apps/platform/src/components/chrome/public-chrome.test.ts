@@ -8,7 +8,7 @@ import { CHROME_BY_SEGMENT, chrome_for } from "./public-chrome";
 const route_modules = import.meta.glob("/src/routes/**/*.{ts,tsx}");
 
 // flatRoutes route id -> first url path segment.
-//   "_app.marketplace.filter/route.tsx" -> "marketplace"
+//   "_app.campaigns.$id/route.tsx"      -> "campaigns"
 //   "_landing.pricing/route.tsx"        -> "pricing"
 //   "_app.blog_.$slug/route.tsx"        -> "blog" (trailing _ escapes nesting)
 //   "_app.nonprofit.ts"                 -> "nonprofit" (flat single-file route)
@@ -52,8 +52,8 @@ describe("chrome_for", () => {
   test("resolves each intent bucket by first path segment", () => {
     expect(chrome_for("/login")).toBe("bare");
     expect(chrome_for("/register/abc/step/1")).toBe("bare");
-    expect(chrome_for("/marketplace")).toBe("minimal");
-    expect(chrome_for("/marketplace/123/program/9")).toBe("minimal");
+    expect(chrome_for("/campaigns/123")).toBe("minimal");
+    expect(chrome_for("/forms/123")).toBe("minimal");
     expect(chrome_for("/product")).toBe("marketing");
     expect(chrome_for("/")).toBe("marketing");
   });

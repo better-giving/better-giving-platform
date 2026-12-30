@@ -695,7 +695,7 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
     expect(await landing(jane)).toBe(`/admin/${npo.id}/dashboard`);
   });
 
-  it("a person the list dropped goes to the marketplace, whatever row they hold", async () => {
+  it("a person the list dropped goes to the dashboard, whatever row they hold", async () => {
     const npo = await nonprofit(true);
     const jane = await person("jane@hope.test");
     await hold(jane.id, npo.id);
@@ -703,6 +703,6 @@ describe("where sign-in lands a person of a hosted nonprofit", () => {
       { email: "someone@hope.test", money: true },
     ]);
 
-    expect(await landing(jane)).toBe("/marketplace");
+    expect(await landing(jane)).toBe("/dashboard");
   });
 });

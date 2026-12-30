@@ -42,13 +42,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: base_url },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Marketplace",
-        item: `${base_url}/marketplace`,
-      },
-      { "@type": "ListItem", position: 3, name: d.npo.name, item: d.url },
+      { "@type": "ListItem", position: 2, name: d.npo.name, item: d.url },
     ],
   };
   const ngo = org_jsonld({

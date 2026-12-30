@@ -1,13 +1,10 @@
 import type { MetaDescriptor } from "react-router";
 import { describe, expect, test } from "vitest";
 import { meta as about } from "#/routes/_app.about-us/route";
-import { meta as campaigns_index } from "#/routes/_app.campaigns._index/route";
 import { meta as calculator } from "#/routes/_app.donation-calculator/route";
-import { meta as donor } from "#/routes/_app.donor/route";
 import { meta as form_edit } from "#/routes/_app.forms.$id.edit/route";
 import { meta as login } from "#/routes/_app.login/route";
 import { meta as reset } from "#/routes/_app.login_.reset/route";
-import { meta as marketplace } from "#/routes/_app.marketplace/route";
 import { meta as privacy } from "#/routes/_app.privacy-policy/route";
 import { meta as product } from "#/routes/_app.product/route";
 import { meta as register } from "#/routes/_app.register/route";
@@ -49,9 +46,6 @@ const pages = [
   ["/product", product],
   ["/pricing", pricing],
   ["/donation-calculator", calculator],
-  ["/donor", donor],
-  ["/campaigns", campaigns_index],
-  ["/marketplace", marketplace],
   ["/resources", resources],
   ["/wp-plugin", wp],
   ["/privacy-policy", privacy],

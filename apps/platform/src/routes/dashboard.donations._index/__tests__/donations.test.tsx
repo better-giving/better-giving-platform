@@ -282,7 +282,11 @@ describe("my donations — the empty table", () => {
       .element(screen.getByText("No donations yet"))
       .toBeInTheDocument();
     await expect
-      .element(screen.getByRole("link", { name: /browse nonprofits/i }))
+      .element(
+        screen.getByText(
+          "Donations made through a Better Giving form or nonprofit site show up here."
+        )
+      )
       .toBeInTheDocument();
   });
 
@@ -312,7 +316,11 @@ describe("my donations — the empty table", () => {
       .element(screen.getByText("No donations yet"))
       .not.toBeInTheDocument();
     await expect
-      .element(screen.getByRole("link", { name: /browse nonprofits/i }))
+      .element(
+        screen.getByText(
+          "Donations made through a Better Giving form or nonprofit site show up here."
+        )
+      )
       .not.toBeInTheDocument();
   });
 });

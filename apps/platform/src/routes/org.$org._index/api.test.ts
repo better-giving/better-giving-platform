@@ -221,18 +221,16 @@ const thrown = (p: ReturnType<typeof load>) =>
   );
 
 describe("public npo profile loader", () => {
-  it("carries the donate site only for a hosted nonprofit whose site is ready", async () => {
+  it("redirects a ready hosted nonprofit to its own site, published or not, uncached", async () => {
     const ready = await seed_npo({
       registration_number: "EIN-SITE-1",
       slug: "site-ready",
+      published: true,
     });
-    const pending = await seed_npo({
-      registration_number: "EIN-SITE-2",
-      slug: "site-pending",
-    });
-    await seed_npo({
-      registration_number: "EIN-SITE-3",
-      slug: "site-plain",
+    const ready_hidden = await seed_npo({
+      registration_number: "EIN-SITE-1B",
+      slug: "site-ready-hidden",
+      published: false,
     });
     await test_db.current!.db.insert(hosted_sites).values([
       {
@@ -242,14 +240,49 @@ describe("public npo profile loader", () => {
         ready_at: new Date().toISOString(),
         partner_key_id: await seed_site_key(test_db.current!.db, ready.id),
       },
-      { npo_id: pending.id, label: "site-pending", state: "live" },
+      {
+        npo_id: ready_hidden.id,
+        label: "site-ready-hidden",
+        state: "live",
+        ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(
+          test_db.current!.db,
+          ready_hidden.id
+        ),
+      },
     ]);
 
-    expect((await load("site-ready")).donate_url).toBe(
-      "https://site-ready.better.giving"
-    );
-    expect((await load("site-pending")).donate_url).toBeUndefined();
-    expect((await load("site-plain")).donate_url).toBeUndefined();
+    for (const slug of ["site-ready", "site-ready-hidden"]) {
+      get_session.mockClear();
+      const res = await respond(slug).catch((e: unknown) => e);
+      expect(res).toBeInstanceOf(Response);
+      expect((res as Response).status).toBe(302);
+      expect((res as Response).headers.get("location")).toBe(
+        `https://${slug}.better.giving`
+      );
+      expect(cache_control(res)).toBe("private, no-store");
+      expect(get_session).not.toHaveBeenCalled();
+    }
+  });
+
+  it("serves pending and plain nonprofits with no donate_url", async () => {
+    const pending = await seed_npo({
+      registration_number: "EIN-SITE-2",
+      slug: "site-pending",
+    });
+    await seed_npo({
+      registration_number: "EIN-SITE-3",
+      slug: "site-plain",
+    });
+    await test_db
+      .current!.db.insert(hosted_sites)
+      .values({ npo_id: pending.id, label: "site-pending", state: "live" });
+
+    for (const slug of ["site-pending", "site-plain"]) {
+      const d = await load(slug);
+      await Promise.all([d.funds, d.media, d.programs]);
+      expect(d.donate_url).toBeUndefined();
+    }
   });
 
   it("still serves the profile, and reports, when the site lookup fails", async () => {

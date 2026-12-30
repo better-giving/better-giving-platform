@@ -54,9 +54,6 @@ vi.mock("#/.server/funds", () => ({
   get_funds_npo_memberof: vi.fn(async () => []),
 }));
 
-import MarketplacePage, {
-  loader as marketplace_loader,
-} from "#/routes/_app.marketplace/route";
 import ProfilePage, {
   loader as profile_loader,
 } from "#/routes/org.$org._index/route";
@@ -149,19 +146,6 @@ async function render_profile(npo_id: number) {
   return await render(
     <Stub initialEntries={[`/org/${npo?.slug || npo_id}`]} />
   );
-}
-
-async function render_marketplace() {
-  const Stub = createRoutesStub([
-    {
-      path: "/marketplace",
-      Component: MarketplacePage,
-      HydrateFallback: () => null,
-      loader: marketplace_loader,
-    },
-  ]);
-
-  return await render(<Stub initialEntries={["/marketplace"]} />);
 }
 
 type Screen = Awaited<ReturnType<typeof render_org>>;
@@ -1116,9 +1100,7 @@ describe("organization — published toggle", () => {
     const screen = await render_org(npo.id);
 
     // initially unpublished
-    await expect
-      .element(screen.getByText("Hidden from the marketplace"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
 
     const tagline = screen.getByLabelText(/tagline/i);
     await tagline.fill("Unsaved tagline");
@@ -1139,15 +1121,15 @@ describe("organization — published toggle", () => {
       .element(screen.getByRole("button", { name: "Save Better Giving Page" }))
       .toBeEnabled();
     await expect
-      .element(screen.getByText("Visible in the marketplace"))
+      .element(screen.getByText("Page is public"))
       .toBeInTheDocument();
 
-    // verify NPO appears on marketplace (filters by published)
+    // verify NPO is viewable on its public profile once published
     await screen.unmount();
-    const marketplace = await render_marketplace();
+    const profile = await render_profile(npo.id);
 
     await expect
-      .element(marketplace.getByText("Test Charity"))
+      .element(profile.getByText("Test Charity").first())
       .toBeInTheDocument();
   });
 
@@ -1166,9 +1148,7 @@ describe("organization — published toggle", () => {
     await vi.waitFor(() => expect(calls).toBe(1));
     await expect.element(toggle).toBeEnabled();
     await expect.element(toggle).not.toBeChecked();
-    await expect
-      .element(screen.getByText("Hidden from the marketplace"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
 
     await tagline.fill("New tagline");
     await screen
@@ -1184,9 +1164,7 @@ describe("organization — published toggle", () => {
 
     expect((await npo_get(npo.id))?.published).toBe(false);
     await expect.element(toggle).not.toBeChecked();
-    await expect
-      .element(screen.getByText("Hidden from the marketplace"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Page is hidden")).toBeVisible();
   });
 });
 
@@ -1464,7 +1442,7 @@ describe("organization — back-to-back saves", () => {
     await expect.element(tagline).toBeEnabled();
     await expect.element(general).toBeDisabled();
     await expect
-      .element(screen.getByText("Visible in the marketplace"))
+      .element(screen.getByText("Page is public"))
       .toBeInTheDocument();
   });
 

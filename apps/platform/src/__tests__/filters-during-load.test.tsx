@@ -34,8 +34,6 @@ vi.mock("#/routes/dashboard.subscriptions/api", () => ({
 vi.mock("#/.server/npos", () => ({ get_npos: () => null }));
 
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
-import MarketplaceFilter from "#/routes/_app.marketplace.filter/route";
-import Marketplace from "#/routes/_app.marketplace/route";
 import DonorDonations from "#/routes/dashboard.donations._index/route";
 import DonorForms from "#/routes/dashboard.forms/route";
 import Subscriptions from "#/routes/dashboard.subscriptions/route";
@@ -298,75 +296,6 @@ test("Back from filtered donations leaves the page, whatever was ticked", async 
   await screen.getByRole("button", { name: "Back" }).click();
 
   await expect.element(screen.getByText("the other page")).toBeVisible();
-});
-
-describe("marketplace filters while the list is still loading", () => {
-  const in_dialog = () =>
-    open_page(Marketplace, "/marketplace/filter", {
-      path: "/marketplace",
-      child: MarketplaceFilter,
-    });
-
-  test("every tick in the dialog shows at the press, counts, and outlasts closing it", async () => {
-    const { screen, asked, answer } = await in_dialog();
-    const pill = (name: string) =>
-      screen.getByRole("button", { name, exact: true, pressed: true });
-
-    for (const name of ["Hospital", "University", "Required"]) {
-      await screen.getByRole("button", { name, exact: true }).first().click();
-      await expect.element(pill(name).first()).toBeInTheDocument();
-    }
-    // untick one of them, all inside the same load
-    await pill("Hospital").click();
-    await expect.element(pill("Hospital")).not.toBeInTheDocument();
-    await screen.getByRole("link", { name: "Close filters" }).click();
-    // still open under the held load, and still showing what was ticked
-    await expect.element(pill("University")).toBeInTheDocument();
-    expect(asked.at(-1)).toBe("?kyc_only=true&endow_designation=University");
-
-    answer();
-    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("button", { name: "University", exact: true }))
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "KYC", exact: true }))
-      .toBeVisible();
-  });
-
-  test("countries picked one after another all count", async () => {
-    const { screen, asked } = await in_dialog();
-    const combo = screen.getByRole("combobox");
-
-    for (const name of ["Italy", "Spain"]) {
-      await combo.fill(name);
-      await screen.getByRole("option", { name }).click();
-    }
-
-    await vi.waitFor(() => expect(asked.at(-1)).toBe("?countries=Italy,Spain"));
-  });
-
-  test("each chip goes at the press, and the Filters link leaves it out", async () => {
-    const { screen, asked } = await open_page(
-      Marketplace,
-      "/marketplace?countries=France,Italy,Spain&endow_designation=Hospital",
-      { path: "/marketplace" }
-    );
-    const chip = (name: string) =>
-      screen.getByRole("button", { name, exact: true });
-
-    for (const name of ["France", "Hospital"]) {
-      await chip(name).click();
-      await expect.element(chip(name)).not.toBeInTheDocument();
-    }
-    expect(asked.at(-1)).toBe("?countries=Italy,Spain");
-    await expect
-      .element(screen.getByRole("link", { name: "Filters" }))
-      .toHaveAttribute("href", "/marketplace/filter?countries=Italy%2CSpain");
-
-    await chip("Clear all").click();
-    await expect.element(chip("Italy")).not.toBeInTheDocument();
-  });
 });
 
 describe("a filter form while the list is still loading", () => {

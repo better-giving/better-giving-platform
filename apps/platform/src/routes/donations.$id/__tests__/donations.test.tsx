@@ -320,9 +320,6 @@ describe("Page — rendering", () => {
     await expect
       .element(screen.getByRole("link", { name: /my donations/i }))
       .toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: /browse nonprofits/i }))
-      .toBeVisible();
   });
 
   it("fund donation shows public msg but hides private msg and tribute", async () => {
@@ -352,9 +349,6 @@ describe("Page — rendering", () => {
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByRole("link", { name: /my donations/i }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("link", { name: /browse nonprofits/i }))
       .not.toBeInTheDocument();
   });
 

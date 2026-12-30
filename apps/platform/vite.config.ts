@@ -403,7 +403,6 @@ export default defineConfig((config) => {
           "src/routes/_app.about-us/volunteer.tsx",
           "src/routes/_app.about-us/underdog-letter.tsx",
           "src/routes/_app.nonprofit/**",
-          "src/routes/_app.donor/**",
           "src/routes/_app.blog/**",
           "src/routes/_app.blog_.$slug/**",
           "src/routes/_app.donation-calculator/**",

@@ -26,10 +26,9 @@ export const CHROME_BY_SEGMENT: Record<string, Chrome> = {
 
   // minimal — transactional / browse
   //
-  // note: `funds`, `profile` and `fundraisers` are redirect-only resource routes
-  // (route.ts, no component) — they never mount the layout, so they carry no
-  // chrome entry.
-  marketplace: "minimal",
+  // note: `marketplace`, `funds`, `profile` and `fundraisers` are redirect-only
+  // resource routes (route.ts, no component) — they never mount the layout, so
+  // they carry no chrome entry.
   campaigns: "minimal",
   forms: "minimal",
 
@@ -39,7 +38,6 @@ export const CHROME_BY_SEGMENT: Record<string, Chrome> = {
   compare: "marketing",
   blog: "marketing",
   product: "marketing",
-  donor: "marketing",
   resources: "marketing",
   "donation-calculator": "marketing",
   "wp-plugin": "marketing",

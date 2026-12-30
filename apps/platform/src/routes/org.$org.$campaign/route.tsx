@@ -5,6 +5,7 @@ import {
   isRouteErrorResponse,
   Link,
   type LinksFunction,
+  useParams,
   useRouteError,
 } from "react-router";
 import { Steps } from "#/components/donation";
@@ -87,6 +88,7 @@ export function ErrorBoundary() {
 }
 
 function NotFound() {
+  const params = useParams();
   return (
     <div className="min-h-screen text-gray-12">
       <div className="mx-auto w-full max-w-[80rem]">
@@ -104,12 +106,18 @@ function NotFound() {
             <p className="mx-auto mb-4 max-w-md text-gray-11">
               The link may be mistyped, or the campaign isn't public yet.
             </p>
-            <Link
-              to={href("/marketplace")}
-              className="btn btn-secondary mx-auto w-fit"
-            >
-              Browse nonprofits
-            </Link>
+            {params.org ? (
+              <Link
+                to={href("/org/:org", { org: params.org })}
+                className="btn btn-secondary mx-auto w-fit"
+              >
+                Go to nonprofit page
+              </Link>
+            ) : (
+              <Link to={href("/")} className="btn btn-secondary mx-auto w-fit">
+                Go home
+              </Link>
+            )}
           </div>
           <Footer />
         </div>

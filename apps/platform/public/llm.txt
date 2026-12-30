@@ -105,7 +105,6 @@ Errors from the public read endpoints, and from any `/api/` path that matches no
 
 - [Home](https://better.giving/): main landing page
 - [For Nonprofits](https://better.giving/product): features, pricing, FAQ for nonprofit organizations
-- [For Donors](https://better.giving/donor): donor benefits, giving methods, tax receipts
 - [Donation Forms](https://better.giving/donation-forms): customizable, embeddable donation form product page
 - [Fund Management](https://better.giving/fund-management): sustainability fund — savings and investment options
 - [Fiscal Sponsorship](https://better.giving/fiscal-sponsorship): how international NGOs access US tax-deductible donations
@@ -115,8 +114,6 @@ Errors from the public read endpoints, and from any `/api/` path that matches no
 
 ## Marketplace & Discovery
 
-- [Nonprofit Marketplace](https://better.giving/marketplace): search nonprofits by name, cause, or geography
-- [Campaigns](https://better.giving/campaigns): browse fundraising campaigns that support one or several nonprofits
 - [Start a Campaign](https://better.giving/campaigns/new): sign in and write a campaign page for a nonprofit that accepts them; it goes live once the nonprofit approves it
 
 ## Getting Started

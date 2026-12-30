@@ -38,14 +38,6 @@ const website = {
   "@type": "WebSite",
   name: app_name,
   url: base_url,
-  potentialAction: {
-    "@type": "SearchAction",
-    target: {
-      "@type": "EntryPoint",
-      urlTemplate: `${base_url}/marketplace?query={search_term_string}`,
-    },
-    "query-input": "required name=search_term_string",
-  },
 };
 
 const faq_page = {

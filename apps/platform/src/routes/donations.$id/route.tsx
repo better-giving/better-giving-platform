@@ -2,7 +2,7 @@ import { Collapsible } from "@ark-ui/react/collapsible";
 import { ExtLink, Image } from "@better-giving/ui";
 import { CheckCircle2Icon, ChevronDownIcon, StarIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { href, Link, NavLink } from "react-router";
+import { href, NavLink } from "react-router";
 import laira_celebrating from "#/assets/laira/laira-celebrating-hd.webp";
 import laira_gift from "#/assets/laira/laira-gift.webp";
 import { confetti } from "#/helpers/confetti";
@@ -249,14 +249,6 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
         >
           My donations
         </NavLink>
-      )}
-      {!widget_version && (
-        <Link
-          to={href("/marketplace")}
-          className="btn btn-secondary w-full mt-2"
-        >
-          Browse nonprofits
-        </Link>
       )}
     </Thanks>
   );

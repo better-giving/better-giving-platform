@@ -47,7 +47,7 @@ import { retry_form_action } from "./oauth-error";
 export const action = async ({ request, url }: Route.ActionArgs) => {
   try {
     const asked_to = safe_redirect(url.searchParams.get("redirect"), null);
-    const redirect_to = asked_to || href("/marketplace");
+    const redirect_to = asked_to || href("/dashboard");
     const { user } = await get_session(request);
     if (user) return redirect(redirect_to);
 
@@ -188,7 +188,7 @@ export const action = async ({ request, url }: Route.ActionArgs) => {
       .where(eq(userTable.email, email));
     const home = signed_in
       ? await post_auth_destination(signed_in)
-      : href("/marketplace");
+      : href("/dashboard");
     return redirect(asked_to ?? home, { headers });
   } catch (err) {
     report_error(err);
@@ -257,19 +257,19 @@ async function post_auth_destination(user: {
   id: string;
   role?: string | null;
 }): Promise<string> {
-  if (user.role === "admin") return href("/marketplace");
+  if (user.role === "admin") return href("/dashboard");
   const memberships = await user_npos(user.id);
   if (memberships.length === 1) {
     return href("/admin/:id/dashboard", { id: String(memberships[0].id) });
   }
-  return href("/marketplace");
+  return href("/dashboard");
 }
 
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const { user } = await get_session(request);
   const to = safe_redirect(search(url).redirect, null);
   if (user) return redirect(to ?? (await post_auth_destination(user)));
-  return { to: to || href("/marketplace") };
+  return { to: to || href("/dashboard") };
 };
 
 export const meta: Route.MetaFunction = () => [

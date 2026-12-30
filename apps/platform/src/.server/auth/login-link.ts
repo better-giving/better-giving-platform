@@ -56,7 +56,7 @@ export const verify_target = (base_url: string, path: string): string =>
  * this flow's own; reset mail is capped separately. */
 export async function request_login_link(a: LinkReq): Promise<void> {
   const email = a.email.trim().toLowerCase();
-  const redirect_to = safe_redirect(a.redirect_to, href("/marketplace"));
+  const redirect_to = safe_redirect(a.redirect_to, href("/dashboard"));
 
   const ip = a.headers && client_ip(a.headers);
   const source = ip ? reserve(`login-link:ip:${ip}`, LINK_PER_IP) : undefined;

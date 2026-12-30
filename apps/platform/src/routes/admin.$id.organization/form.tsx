@@ -208,11 +208,9 @@ export function Form({ init, profile, id, base_url, videos }: IProps) {
           <CopyLink url={`${base_url}${profile_url}`} label="Copy page link" />
           <div className="flex items-center justify-between gap-4 max-sm:w-full">
             {published ? (
-              <Confirmed>Visible in the marketplace</Confirmed>
+              <Confirmed>Page is public</Confirmed>
             ) : (
-              <Info classes="text-warning-subtle-fg">
-                Hidden from the marketplace
-              </Info>
+              <Info classes="text-warning-subtle-fg">Page is hidden</Info>
             )}
             <Switch
               checked={published}
