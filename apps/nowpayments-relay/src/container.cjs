@@ -7,6 +7,7 @@
 // unchanged. it logs nothing, so no key, query string or body is ever written.
 const http = require("node:http");
 const https = require("node:https");
+const { pipeline } = require("node:stream");
 
 // set on every answer the relay makes itself, never on one from nowpayments
 const RELAY_ERROR_HEADER = "x-nowpayments-relay-error";
@@ -71,8 +72,8 @@ function create(upstream) {
               up.statusCode ?? 502,
               type ? { "content-type": type } : {}
             );
-            up.on("end", () => clearTimeout(timer));
-            up.pipe(res);
+            // a reply cut short destroys res instead of leaving it open
+            pipeline(up, res, () => clearTimeout(timer));
           }
         );
         const timer = setTimeout(

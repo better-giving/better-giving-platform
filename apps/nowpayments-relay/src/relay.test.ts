@@ -219,6 +219,27 @@ describe("relay container", () => {
     expect(calls).toBe(3);
   });
 
+  it("ends a request whose reply is cut short instead of leaving it waiting", async () => {
+    const upstream = await listen(
+      createServer((_req, res) => {
+        res.writeHead(200, {
+          "content-type": "application/json",
+          "content-length": "100",
+        });
+        res.write('{"partial":');
+        // the connection drops before the promised body arrives
+        setTimeout(() => res.socket?.destroy(), 50);
+      })
+    );
+    const relay_url = await listen(create(new URL(upstream)));
+
+    const started = performance.now();
+    const res = await fetch(`${relay_url}/v1/currencies`);
+    await expect(res.text()).rejects.toThrow();
+    // well inside the relay's six-second limit for an answer
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
   it("spaces out requests that arrive together, so nowpayments' limit refuses none", async () => {
     const arrived: number[] = [];
     const upstream = await listen(
