@@ -194,4 +194,5 @@ export const donation_tributes = pgTable("donation_tributes", {
   notif_email: text("notif_email"),
   notif_fullname: text("notif_fullname"),
   notif_msg: text("notif_msg"),
+  notif_by_action: boolean("notif_by_action").notNull().default(false),
 });

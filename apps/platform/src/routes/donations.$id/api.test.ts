@@ -1,3 +1,4 @@
+import { createFormData } from "remix-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 
@@ -15,6 +16,7 @@ vi.mock("$/pg/db", () => ({
 }));
 vi.mock("$/pg/queries/donation", () => ({
   donation_get: m.donation_get,
+  donation_tribute_save: vi.fn(),
   donation_update: vi.fn(),
 }));
 vi.mock("$/pg/queries/match", () => ({
@@ -40,6 +42,8 @@ vi.mock("#/.server/auth", async () => ({
 // --- imports (after mocks hoisted) ---
 
 import { to_auth } from "#/.server/auth";
+import { send_email } from "$/email";
+import { donation_tribute_save } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import { action, loader } from "./api";
 
@@ -120,6 +124,8 @@ const call = (id = DON_ID) =>
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset();
   vi.mocked(to_auth).mockClear();
+  vi.mocked(send_email).mockReset();
+  vi.mocked(donation_tribute_save).mockReset();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
   m.cookie_parse.mockResolvedValue(null);
@@ -299,5 +305,63 @@ describe("donation thank-you action", () => {
       expect.anything(),
       expect.objectContaining({ amount: 250 })
     );
+  });
+
+  const post_tribute = (payload: Record<string, unknown>, id = DON_ID) =>
+    (action as any)({
+      ...doc_args(
+        new Request(`https://app.test/donations/${id}`, {
+          method: "POST",
+          body: createFormData({ type: "tribute", ...payload }),
+        })
+      ),
+      params: { id },
+      context: {},
+    });
+
+  it("reports the saved recipient when rendering the email fails", async () => {
+    m.donation_get.mockResolvedValue({
+      ...don,
+      status: "settled",
+      tribute: { full_name: "Grandma" },
+    });
+    m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
+      name: "Grandma",
+      amount_base: 100,
+      upusd: 1,
+      currency: "USD",
+      send_now: true,
+    });
+    vi.mocked(send_email).mockRejectedValueOnce(new Error("render failure"));
+    const res = await post_tribute({
+      full_name: "Grandma",
+      notif: {
+        to_fullname: "Aunt May",
+        to_email: "honoree@test.com",
+        from_msg: "In her memory",
+      },
+    });
+    expect(res).toEqual({
+      notification_error:
+        "We saved the recipient but couldn't send the tribute email.",
+    });
+    expect(send_email).toHaveBeenCalledOnce();
+  });
+
+  it("refuses re-submitting a dedication without a recipient once dedicated", async () => {
+    m.donation_get.mockResolvedValue({
+      ...don,
+      tribute: { full_name: "Grandma" },
+    });
+    m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+
+    const res = await post_tribute({ full_name: "Someone Else" });
+
+    expect(res).toEqual({
+      error:
+        "This donation is already dedicated. You can still add a recipient.",
+    });
+    expect(send_email).not.toHaveBeenCalled();
   });
 });

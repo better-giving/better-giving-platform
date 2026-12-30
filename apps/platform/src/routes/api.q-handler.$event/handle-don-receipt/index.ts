@@ -12,6 +12,7 @@ import { send_email_or_throw } from "$/email";
 import {
   claim_receipt_send,
   donation_get,
+  donation_tribute_get,
   mark_receipt_sent,
   release_receipt_send,
 } from "$/pg/queries/donation";
@@ -116,6 +117,9 @@ export async function handle_don_fund_receipt(p: IDonFundReceiptPayload) {
 }
 
 async function sends(don: IDonation) {
+  // the queued gift may lack the current recipient. read before sending so
+  // a failed lookup can retry without repeating a receipt.
+  const tribute = await donation_tribute_get(don.id);
   await send_receipts(don);
 
   // private message email
@@ -145,17 +149,16 @@ async function sends(don: IDonation) {
     console.info("sent private message to npo admins:", res.id, don.id);
   }
 
-  // tribute notification email
-  if (don.tribute?.notif) {
+  if (tribute?.notif_email && !tribute.notif_by_action) {
     const data: dtn.IData = {
       to_name: don.to_name,
-      in_honor_of: don.tribute.full_name,
-      notif_to_full_name: don.tribute.notif.to_fullname,
+      in_honor_of: tribute.name,
+      notif_to_full_name: tribute.notif_fullname ?? "",
       from: {
         first_name: from_full(don.from_name).fn ?? "Anonymous",
         full_name: don.from_name ?? "Anonymous",
       },
-      from_msg: don.tribute.notif.from_msg,
+      from_msg: tribute.notif_msg ?? "",
       amount: to_amount(
         don.amount.base,
         don.amount.base / don.upusd,
@@ -166,7 +169,7 @@ async function sends(don: IDonation) {
 
     const res = await send_email_or_throw({
       node,
-      to: [don.tribute.notif.to_email],
+      to: [tribute.notif_email],
       subject,
     });
     console.info("sent tribute notification:", res.id, don.id);

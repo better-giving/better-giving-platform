@@ -66,6 +66,20 @@ export const action = async ({
     );
   }
 
+  if (don.status !== "settled") {
+    return {
+      errors: {
+        root: {
+          server: {
+            type: "value",
+            message:
+              "We can't resend a tax receipt until this donation settles. Check its status in My donations.",
+          },
+        },
+      },
+    };
+  }
+
   // a partial stripe refund writes nothing to the donation or its dists, so
   // only the charge knows the full amount no longer stands
   if (don.via.startsWith("stripe") && don.settlement) {
