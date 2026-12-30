@@ -27,7 +27,12 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 // --- mocks ---
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
-const send_email_mock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const send_email_mock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    data: { id: "mail-1", response: "250 OK" },
+    error: null,
+  })
+);
 const get_session_mock = vi.hoisted(() => vi.fn());
 const to_auth_mock = vi.hoisted(() =>
   vi.fn(() => new Response(null, { status: 302 }))
@@ -1545,7 +1550,7 @@ describe("Integration — action", () => {
     });
   });
 
-  it("tribute saved earlier (fresh load): adding recipient later persists and sends 1 email", async () => {
+  it("adding a recipient after reloading a dedication checks the trimmed message limit and sends one email", async () => {
     const npo = await seed_npo();
     await seed_donation(npo.id, {
       status: "settled",
@@ -1570,15 +1575,98 @@ describe("Integration — action", () => {
     await screen.getByRole("checkbox", { name: /notify someone/i }).click();
     await screen.getByLabelText(/recipient name/i).fill("Friend");
     await screen.getByLabelText(/email address/i).fill("friend@test.com");
-    await screen.getByLabelText(/custom message/i).fill("In memory of");
+    const message = screen.getByLabelText(/custom message/i);
+    const limit = "a".repeat(250);
+    await message.fill(` ${limit}! `);
+    await expect.element(screen.getByText("251/250")).toBeVisible();
+    await screen.getByRole("button", { name: /submit/i }).click();
+    await expect.element(screen.getByText("max 250 characters")).toBeVisible();
+    expect(send_email_mock).not.toHaveBeenCalled();
+
+    await message.fill(` ${limit} `);
+    await expect.element(screen.getByText("250/250")).toBeVisible();
     await screen.getByRole("button", { name: /submit/i }).click();
 
     await expect
-      .element(screen.getByRole("button", { name: /submit/i }))
+      .element(screen.getByLabelText(/email address/i))
       .toBeDisabled();
+    await expect.element(message).toHaveValue(limit);
+    await expect
+      .element(screen.getByLabelText(/email address/i))
+      .toHaveValue("friend@test.com");
     await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
     expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
   });
+
+  it.each([false, true])(
+    "a stale form shows the saved tribute without sending its draft (saved recipient: %s)",
+    async (with_recipient) => {
+      const npo = await seed_npo();
+      await seed_donation(npo.id, {
+        status: "settled",
+        tribute: with_recipient ? { full_name: "Jane Doe" } : undefined,
+      });
+      cookie_parse_mock.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+      const Stub = createRoutesStub([
+        {
+          path: "/donations/:id",
+          Component: Page,
+          loader: loader as any,
+          action: action as any,
+        },
+      ]);
+      const screen = await render(
+        <Stub initialEntries={[`/donations/${DON_ID}`]} />
+      );
+      await screen.getByText(/dedicate your donation/i).click();
+      const honoree = screen.getByLabelText(/honoree/i);
+      if (!with_recipient) await honoree.fill("Pat Lee");
+      const notify = screen.getByRole("checkbox", { name: /notify someone/i });
+      await notify.click();
+      await screen.getByLabelText(/recipient name/i).fill("Draft");
+      await screen.getByLabelText(/email address/i).fill("draft@test.com");
+      await screen.getByLabelText(/custom message/i).fill("Draft message");
+
+      const db = test_db.current!.db;
+      if (with_recipient) {
+        await db
+          .update(donation_tributes)
+          .set({
+            notif_fullname: "Friend",
+            notif_email: "friend@test.com",
+            notif_msg: "For Jane",
+          })
+          .where(eq(donation_tributes.donation_id, DON_ID));
+      } else {
+        await db
+          .insert(donation_tributes)
+          .values({ donation_id: DON_ID, name: "Jane Doe" });
+      }
+      await screen.getByRole("button", { name: /submit/i }).click();
+
+      await expect.element(honoree).toBeDisabled();
+      await expect.element(honoree).toHaveValue("Jane Doe");
+      expect(send_email_mock).not.toHaveBeenCalled();
+      if (with_recipient) {
+        await expect.element(notify).toBeDisabled();
+        await expect
+          .element(screen.getByLabelText(/email address/i))
+          .toHaveValue("friend@test.com");
+        await expect
+          .element(screen.getByLabelText(/recipient name/i))
+          .toHaveValue("Friend");
+        await expect
+          .element(screen.getByLabelText(/custom message/i))
+          .toHaveValue("For Jane");
+      } else {
+        await expect.element(notify).not.toBeChecked();
+        await notify.click();
+        await expect
+          .element(screen.getByLabelText(/email address/i))
+          .toHaveValue("");
+      }
+    }
+  );
 
   it.each([false, true])(
     "concurrent submissions save and email one recipient (existing tribute: %s)",
@@ -1593,7 +1681,7 @@ describe("Integration — action", () => {
         .current!.db.update(donations)
         .set({ updated_at: previous })
         .where(eq(donations.id, DON_ID));
-      // Both actions must read the same initial tribute before either writes.
+      // both submissions need to see the same tribute before either writes
       const cookie = { [DON_ID]: Date.now() + 60_000 };
       let release!: (value: typeof cookie) => void;
       const first = new Promise<typeof cookie>((resolve) => {
@@ -1612,7 +1700,7 @@ describe("Integration — action", () => {
           action_args(
             make_action_request({
               type: "tribute",
-              full_name: `${name} Honoree`,
+              full_name: existing ? "Jane Doe" : `${name} Honoree`,
               "notif.to_fullname": name,
               "notif.to_email": `${name.toLowerCase()}@test.com`,
               "notif.from_msg": `${name} message`,

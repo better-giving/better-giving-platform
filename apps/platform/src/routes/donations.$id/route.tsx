@@ -133,7 +133,7 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
           </Collapsible.Trigger>
           <Collapsible.Content className="p-4 border-t border-hairline">
             <TributeForm
-              key={`${data.id}:${!!data.tribute?.notif}`}
+              key={`${data.id}:${data.tribute?.full_name ?? ""}:${!!data.tribute?.notif}`}
               init={data.tribute}
             />
           </Collapsible.Content>

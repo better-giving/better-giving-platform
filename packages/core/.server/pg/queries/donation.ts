@@ -373,7 +373,9 @@ export async function donation_tribute_upsert(
  * the winning form submission can take responsibility for the email. */
 export async function donation_tribute_save(
   donation_id: string,
-  tribute: ITribute | { notif: NonNullable<ITribute["notif"]> }
+  tribute:
+    | ITribute
+    | { expected_name: string; notif: NonNullable<ITribute["notif"]> }
 ) {
   return db.transaction(async (tx) => {
     const [gift] = await tx
@@ -409,6 +411,7 @@ export async function donation_tribute_save(
             .where(
               and(
                 eq(donation_tributes.donation_id, donation_id),
+                eq(donation_tributes.name, tribute.expected_name),
                 isNull(donation_tributes.notif_email)
               )
             )

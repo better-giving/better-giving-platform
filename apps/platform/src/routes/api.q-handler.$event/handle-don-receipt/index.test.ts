@@ -43,7 +43,7 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-// Both the tribute form and the receipt job deliver to this mailbox.
+// one mailbox catches duplicate sends across the form and the receipt job
 const send_email_or_throw = vi.hoisted(() =>
   vi.fn(async (_i: { node: any; to: string[]; subject: string }) => ({
     id: "email-1",
@@ -52,7 +52,10 @@ const send_email_or_throw = vi.hoisted(() =>
 );
 vi.mock("$/email", () => ({
   send_email_or_throw,
-  send_email: send_email_or_throw,
+  send_email: async (mail: Parameters<typeof send_email_or_throw>[0]) => ({
+    data: await send_email_or_throw(mail),
+    error: null,
+  }),
   sender: "test@test.com",
 }));
 vi.mock("#/.server/auth", async () =>
@@ -194,6 +197,45 @@ const don = (): IDonation => ({
   updated_at: "2026-01-01T00:00:00.000Z",
 });
 
+async function add_recipient() {
+  const request = new Request(`https://app.test/donations/${DON_ID}`, {
+    method: "POST",
+    body: createFormData({
+      type: "tribute",
+      full_name: "Rose Alvarez",
+      notif: {
+        to_fullname: "Mary Johnson",
+        to_email: "mary@tribute.org",
+        from_msg: "Thinking of Rose today",
+      },
+    }),
+  });
+  await action({ ...doc_args(request), params: { id: DON_ID } } as any);
+}
+
+test("a change of honoree during submission leaves the recipient slot open", async () => {
+  const db = test_db.current!.db;
+  await db.insert(donation_tributes).values({
+    donation_id: DON_ID,
+    name: "Rose Alvarez",
+  });
+  parse_cookie.mockImplementationOnce(async () => {
+    await db
+      .update(donation_tributes)
+      .set({ name: "Jo Lee" })
+      .where(eq(donation_tributes.donation_id, DON_ID));
+    return { [DON_ID]: Date.now() + 60_000 };
+  });
+  await add_recipient();
+  expect((await donation_get(DON_ID))!.tribute).toEqual({
+    full_name: "Jo Lee",
+  });
+  await handle_don_receipt(don());
+  expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual([
+    "donor@test.com",
+  ]);
+});
+
 test.each(["intent", "confirmed", "settles during submit"] as const)(
   "a tribute gets one email across the form and settlement (%s)",
   async (scenario) => {
@@ -205,41 +247,39 @@ test.each(["intent", "confirmed", "settles during submit"] as const)(
       name: "Rose Alvarez",
     });
     const before = await donation_get(DON_ID);
-    // Authentication follows the initial gift read and precedes the write.
+    // parsing the cookie lets settlement run between the donation read and the tribute write
     parse_cookie.mockImplementationOnce(async () => {
       if (scenario === "settles during submit") {
         await db
           .update(donations)
-          .set({ status: "settled" })
+          .set({
+            status: "settled",
+            amount_base: 160,
+            upusd: 2,
+            currency: "CAD",
+          })
           .where(eq(donations.id, DON_ID));
-        await handle_don_receipt(don());
+        await handle_don_receipt((await donation_get(DON_ID))!);
       }
       return { [DON_ID]: Date.now() + 60_000 };
     });
-    const request = new Request(`https://app.test/donations/${DON_ID}`, {
-      method: "POST",
-      body: createFormData({
-        type: "tribute",
-        full_name: "Rose Alvarez",
-        notif: {
-          to_fullname: "Mary Johnson",
-          to_email: "mary@tribute.org",
-          from_msg: "Thinking of Rose today",
-        },
-      }),
-    });
-    await action({ ...doc_args(request), params: { id: DON_ID } } as any);
+    await add_recipient();
 
     const recipients = () =>
       send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to);
     if (scenario === "settles during submit") {
       expect(recipients()).toEqual(["donor@test.com", "mary@tribute.org"]);
+      expect(send_email_or_throw.mock.calls[1]![0].node.props.amount).toEqual({
+        value: 160,
+        value_usd: 80,
+        currency: "CAD",
+      });
       return;
     }
     expect(recipients()).toEqual(
       status === "confirmed" ? ["mary@tribute.org"] : []
     );
-    // The settlement webhook can have read the gift before the form committed.
+    // the settlement webhook can read the gift before the form saves the recipient
     const snapshot = status === "intent" ? before : await donation_get(DON_ID);
     await db
       .update(donations)
@@ -249,6 +289,14 @@ test.each(["intent", "confirmed", "settles during submit"] as const)(
     await handle_don_receipt(settled);
     await handle_don_receipt(settled);
     expect(recipients().sort()).toEqual(["donor@test.com", "mary@tribute.org"]);
+    const notice = send_email_or_throw.mock.calls.find(([m]) =>
+      m.to.includes("mary@tribute.org")
+    );
+    expect(notice![0].node.props).toMatchObject({
+      in_honor_of: "Rose Alvarez",
+      notif_to_full_name: "Mary Johnson",
+      from_msg: "Thinking of Rose today",
+    });
   }
 );
 

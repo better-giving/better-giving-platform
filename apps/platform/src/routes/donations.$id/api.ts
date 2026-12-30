@@ -14,6 +14,7 @@ import {
 import { dataWithError, dataWithSuccess } from "#/.server/toast";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
+import { report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
 import { resp } from "@/helpers/https";
@@ -190,18 +191,23 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       );
     }
 
+    if (don.tribute && don.tribute.full_name.trim() !== p.full_name) {
+      return dataWithError(
+        null,
+        "The saved honoree's name is different. Review it before adding a recipient."
+      );
+    }
+
     const saved = await donation_tribute_save(
       don.id,
       don.tribute
-        ? { notif: p.notif! }
+        ? { expected_name: don.tribute.full_name, notif: p.notif! }
         : { full_name: p.full_name, notif: p.notif }
     );
     if (!saved) {
       return dataWithError(
         null,
-        don.tribute
-          ? "This tribute already has a recipient. Refresh the page to see the saved details."
-          : "This donation is already dedicated. Refresh the page to see the tribute."
+        "This tribute changed. Please review the saved details."
       );
     }
 
@@ -223,7 +229,23 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       };
       const { node, subject } = dtn.template(data);
 
-      await send_email({ node, to: [p.notif.to_email], subject });
+      const sent = await send_email({
+        node,
+        to: [p.notif.to_email],
+        subject,
+      }).catch((error) => {
+        report_error(error, {
+          donation_id: don.id,
+          during: "tribute notification",
+        });
+        return null;
+      });
+      if (!sent?.data) {
+        return dataWithError(
+          null,
+          "We saved the recipient but couldn't send the tribute email. Please contact support."
+        );
+      }
     }
     return dataWithSuccess(
       null,

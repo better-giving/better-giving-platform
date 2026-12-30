@@ -146,7 +146,7 @@ async function sends(don: IDonation) {
     console.info("sent private message to npo admins:", res.id, don.id);
   }
 
-  // The queue payload can predate the recipient or include one the form emails.
+  // the queued gift can omit a new recipient or include one the form already handles
   const tribute = await donation_tribute_get(don.id);
   if (tribute?.notif_email && !tribute.notif_by_action) {
     const data: dtn.IData = {

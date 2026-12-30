@@ -182,13 +182,16 @@ describe("resending an unsettled gift's receipts", () => {
         status,
         amount: { base: 100, tip: 5, fee_allowance: 0 },
       }),
-      settlement: {
-        id: "pi_1",
-        date: "2026-01-01",
-        currency: "USD",
-        net: 97,
-        fee: 3,
-      },
+      settlement:
+        status === "confirmed"
+          ? {
+              id: "pi_1",
+              date: "2026-01-01",
+              currency: "USD",
+              net: 97,
+              fee: 3,
+            }
+          : undefined,
     } as IDonation;
 
     const res = await resend();
