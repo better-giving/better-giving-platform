@@ -2,6 +2,7 @@ import { fromUnixTime } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
+import { from_full } from "@/helpers/name";
 import type { IMetadata } from "@/stripe";
 import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
@@ -157,8 +158,7 @@ export async function handle_intent_failed(
 
   const x: email.IData = {
     recipient_name: order.to_name,
-    // `??` would let a blank or space-led name through as an empty greeting
-    donor_first_name: order.from_name?.trim().split(/\s+/)[0] || "Donor",
+    donor_first_name: from_full(order.from_name).fn ?? "Donor",
     reason: err?.message ?? "Our payment processor gave no reason.",
     reference: data.object.id,
   };

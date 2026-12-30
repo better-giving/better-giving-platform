@@ -623,6 +623,7 @@ describe("missing_keys", () => {
       "SMTP_PASSWORD",
       "HUBSPOT_ACCESS_TOKEN",
       "EMAIL_OPTIONAL",
+      "EMAIL_SKIP_RESERVED",
       "HUBSPOT_OPTIONAL",
       "SLACK_OPTIONAL",
       "STAFF_SUBJECT_PREFIX",

@@ -5,10 +5,6 @@ import { decode_date_cursor } from "$/pg/queries/helpers";
 export const PAGE_DEFAULT = 20;
 export const PAGE_MAX = 50;
 
-/** the cursor the list's query hands out: a date, or a date then `|<id>`
- * where rows share a date (payouts) */
-export type CursorKind = "date" | "date_id";
-
 export interface IPageQuery {
   limit: number;
   /** the query's own cursor, checked well-formed */
@@ -16,7 +12,7 @@ export interface IPageQuery {
 }
 
 const ISO =
-  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-](0\d|1[0-5]):[0-5]\d)$/;
 
 /** a real calendar instant: the query compares it to a timestamp column, so a
  * malformed one would fail there instead of answering 400 */
@@ -32,7 +28,15 @@ function is_iso(s: string) {
   );
 }
 
-function cursor_ok(cursor: string, kind: CursorKind) {
+function has_control_char(s: string) {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function cursor_ok(cursor: string) {
   if (cursor.length > 200 || !/^[A-Za-z0-9_-]+$/.test(cursor)) return false;
   let raw: string | undefined;
   try {
@@ -42,19 +46,20 @@ function cursor_ok(cursor: string, kind: CursorKind) {
   }
   if (!raw) return false;
   const pipe = raw.indexOf("|");
+  // date-only cursor filters strictly older rows
   if (pipe < 0) return is_iso(raw);
-  // a date-only cursor still pages a `date_id` list, as the page's does
+  const id = raw.slice(pipe + 1);
   return (
-    kind === "date_id" && is_iso(raw.slice(0, pipe)) && pipe < raw.length - 1
+    is_iso(raw.slice(0, pipe)) && id.trim().length > 0 && !has_control_char(id)
   );
 }
 
 const invalid = (path: "limit" | "cursor", message: string) =>
   problem("invalid_request", { errors: [{ path, message }] });
 
-/** `limit` (1-50, default 20) and the opaque `cursor` a list answer's
- * `next_cursor` handed out */
-export function page_query(url: URL, kind: CursorKind): IPageQuery | Response {
+/** `limit` (1-50, default 20) and the opaque `cursor` from a list answer's
+ * `next_cursor` (also accepts base64url date-only `<iso>` cursors) */
+export function page_query(url: URL): IPageQuery | Response {
   const l = url.searchParams.get("limit");
   let limit = PAGE_DEFAULT;
   if (l !== null) {
@@ -65,7 +70,7 @@ export function page_query(url: URL, kind: CursorKind): IPageQuery | Response {
   }
   const cursor = url.searchParams.get("cursor");
   if (cursor === null) return { limit };
-  if (!cursor_ok(cursor, kind)) return invalid("cursor", "is not valid");
+  if (!cursor_ok(cursor)) return invalid("cursor", "is not valid");
   return { limit, next: cursor };
 }
 

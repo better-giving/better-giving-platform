@@ -14,7 +14,7 @@ export const loader = partner_route(
   async ({ request, context }: IPartnerArgs) => {
     const m = await open_member(db, request, "read", context);
     if (m instanceof Response) return m;
-    const q = page_query(new URL(request.url), "date");
+    const q = page_query(new URL(request.url));
     if (q instanceof Response) return q;
 
     const [page, owed] = await Promise.all([

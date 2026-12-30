@@ -142,7 +142,7 @@ async function sends(don: IDonation) {
     const { node, subject } = dpm.template(data);
 
     const res = await send_email_or_throw({ node, subject, to: adms });
-    console.info("sent private message to npo admins:", res.id, data);
+    console.info("sent private message to npo admins:", res.id, don.id);
   }
 
   // tribute notification email
@@ -169,6 +169,6 @@ async function sends(don: IDonation) {
       to: [don.tribute.notif.to_email],
       subject,
     });
-    console.info("sent tribute notification:", res.id, data);
+    console.info("sent tribute notification:", res.id, don.id);
   }
 }

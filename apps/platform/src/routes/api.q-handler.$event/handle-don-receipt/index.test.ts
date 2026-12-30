@@ -21,6 +21,7 @@ import {
 } from "$/pg/schema/donation";
 import { funds } from "$/pg/schema/fund";
 import { npos } from "$/pg/schema/npo";
+import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -109,6 +110,7 @@ beforeEach(async () => {
   await db.delete(donation_recipients);
   await db.delete(donations);
   await db.delete(funds);
+  await db.delete(user_npo_memberships);
   await db.delete(user);
   await db.delete(npos);
 
@@ -736,4 +738,132 @@ describe("send_receipts - the mail the donor reads", () => {
       expect(text).toContain(`Item: ${item_label}`);
     }
   );
+
+  test.each([
+    ["", "Donor", "Valued Donor"],
+    ["   ", "Donor", "Valued Donor"],
+    ["  Example Foundation  ", "Example Foundation", "Example Foundation"],
+  ])(
+    "normalizes %j on a bank transfer receipt to greeting %j and donor line %j",
+    async (from_name, greeting, donor_line) => {
+      await handle_don_receipt({
+        ...don(),
+        via: "wire",
+        from_name,
+      });
+
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
+      expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
+    }
+  );
+
+  test.each([
+    ["", "Donor", "Valued Donor"],
+    ["   ", "Donor", "Valued Donor"],
+    ["  Mary Ann Van Dyke", "Mary", "Mary Ann Van Dyke"],
+  ])(
+    "normalizes %j on a card receipt to greeting %j and donor line %j",
+    async (from_name, greeting, donor_line) => {
+      await handle_don_receipt({
+        ...don(),
+        via: "stripe:card",
+        from_name,
+      });
+
+      expect(send_email_or_throw).toHaveBeenCalledOnce();
+      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+        plainText: true,
+      });
+      expect(text).toMatch(new RegExp(`^Hi ${greeting}$`, "m"));
+      expect(text).toMatch(new RegExp(`^Donor: ${donor_line}$`, "m"));
+    }
+  );
+});
+
+describe("handle_don_receipt - log hygiene", () => {
+  test("logs receipt ids and amounts, and private/tribute ids, without donor PII", async () => {
+    const db = test_db.current!.db;
+    const admin = await seed_user(db, "admin@nonprofit.org");
+    await db
+      .insert(user_npo_memberships)
+      .values({ user_id: admin!.id, npo_id });
+
+    send_email_or_throw
+      .mockResolvedValueOnce({ id: "mail-receipt", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-tip", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-private", response: "250 ok" })
+      .mockResolvedValueOnce({ id: "mail-tribute", response: "250 ok" });
+
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await handle_don_receipt({
+      ...don(),
+      from_email: "ada@donor.org",
+      from_name: "Ada Lovelace",
+      from_addr_street: "742 Evergreen Terrace",
+      from_addr_city: "Springfield",
+      from_addr_state: "IL",
+      from_addr_zip_code: "62704",
+      from_addr_country: "United States",
+      amount: { base: 100, tip: 5, fee_allowance: 3 },
+      from_private_msg_to_npo: "Please put this toward winter coats",
+      tribute: {
+        full_name: "Rose Alvarez",
+        notif: {
+          to_fullname: "Mary Johnson",
+          to_email: "mary@tribute.org",
+          from_msg: "Thinking of Rose today",
+        },
+      },
+    });
+
+    expect(info.mock.calls).toEqual([
+      [
+        "sent receipt:",
+        "mail-receipt",
+        {
+          donation_id: DON_ID,
+          currency: "USD",
+          amount: { value: 103, currency: "USD", value_usd: 103 },
+          lines: [
+            {
+              kind: "beneficiary",
+              currency: "USD",
+              value: 100,
+              value_usd: 100,
+            },
+            {
+              kind: "fee",
+              currency: "USD",
+              value: 3,
+              value_usd: 3,
+            },
+          ],
+        },
+      ],
+      [
+        "sent receipt:",
+        "mail-tip",
+        {
+          donation_id: DON_ID,
+          currency: "USD",
+          amount: { value: 5, currency: "USD", value_usd: 5 },
+          lines: [
+            {
+              kind: "beneficiary",
+              currency: "USD",
+              value: 5,
+              value_usd: 5,
+            },
+          ],
+        },
+      ],
+      ["sent private message to npo admins:", "mail-private", DON_ID],
+      ["sent tribute notification:", "mail-tribute", DON_ID],
+    ]);
+  });
 });
