@@ -14,8 +14,10 @@ interface IStuckMsg {
 export function StuckMsg({ dest, classes = "" }: IStuckMsg) {
   return (
     <p className={classes}>
-      Your donation went through. Thank you. We couldn't open your receipt
-      automatically.{" "}
+      Your donation went through. Thank you.{" "}
+      {dest.is_custom
+        ? "We couldn't open the next page automatically."
+        : "We couldn't open your receipt automatically."}{" "}
       <a
         // `--form-primary` is set on #donation-container, which the prompt is
         // portaled out of: there it falls back to the :root brand color, and
@@ -28,7 +30,7 @@ export function StuckMsg({ dest, classes = "" }: IStuckMsg) {
           ? { target: "_blank", rel: "noopener" }
           : undefined)}
       >
-        View your receipt
+        {dest.is_custom ? "Continue" : "View your receipt"}
       </a>
     </p>
   );

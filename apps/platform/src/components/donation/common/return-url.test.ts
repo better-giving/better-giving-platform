@@ -86,7 +86,7 @@ describe("where a completed donation lands", () => {
       const dest = donation_return_url({
         ...base,
         base_url,
-        success_redirect: `${other}/org/acme/winter?ref=mail&thanks=1&donation_id=old&donation_amount=50&donation_currency=EUR&donor_name=Bob&payment_method=card&payment_intent=pi&payment_intent_client_secret=secret&setup_intent=si&setup_intent_client_secret=secret&source_type=card&redirect_status=succeeded#end`,
+        success_redirect: `${other}/org/acme/winter?ref=mail&thanks=1&notice=old&donation_id=old&donation_amount=50&donation_currency=EUR&donor_name=Bob&payment_method=card&payment_intent=pi&payment_intent_client_secret=secret&setup_intent=si&setup_intent_client_secret=secret&source_type=card&redirect_status=succeeded#end`,
         campaign_return: "7154201e-0d35-4c03-8d9f-67cbe375de40",
         donor_name: ["Ada", "Lovelace"],
       });

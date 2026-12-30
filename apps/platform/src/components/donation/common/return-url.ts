@@ -4,6 +4,7 @@ import { href, matchPath } from "react-router";
  * 303 also removes the return marker and any fields Stripe adds. */
 export const RETURN_PARAMS = [
   "thanks",
+  "notice",
   "donation_id",
   "donation_amount",
   "donation_currency",
@@ -65,7 +66,7 @@ export function donation_return_url(x: IDonationReturnUrl): IDonationDest {
     url.protocol === base.protocol &&
     url.host.replace(/^www\./, "") === base.host.replace(/^www\./, "")
   ) {
-    // The signed cookies belong to the host that created the intent.
+    // the signed cookies belong to the host that created the intent.
     url.host = base.host;
     for (const key of RETURN_PARAMS) url.searchParams.delete(key);
     if (matchPath("/org/:org/:campaign", url.pathname) !== null) {

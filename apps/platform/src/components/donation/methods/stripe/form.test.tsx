@@ -946,7 +946,10 @@ describe("Stripe form: an express rail that can't be offered", () => {
 
     await screen.getByTestId("express-stuck-custom").click();
 
-    const link = screen.getByRole("link", { name: /receipt/i });
+    await expect
+      .element(screen.getByRole("dialog"))
+      .toMatchTextContent(/couldn't open the next page automatically/i);
+    const link = screen.getByRole("link", { name: /^continue$/i });
     await expect
       .element(link)
       .toHaveAttribute("href", "https://npo.org/thanks");

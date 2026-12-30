@@ -275,17 +275,27 @@ async function return_redirect(url: string, cookie?: string) {
 async function follow_return(url: string, cookie?: string) {
   const { redirect, location } = await return_redirect(url, cookie);
   const next_cookies = apply_cookies(cookie ?? "", redirect.headers);
-  const res = await respond(
-    new URL(location, url).toString(),
-    next_cookies || undefined
-  );
+  const target = new URL(location, url).toString();
+  const res = await respond(target, next_cookies || undefined);
   return {
     redirect,
     location,
+    url: target,
     res,
     data: res.data,
     cookie: apply_cookies(next_cookies, composed_headers(res)),
   };
+}
+
+function expect_notice(location: string, path = "/org/acme/winter") {
+  const notice = new URL(location, "https://x").searchParams.get("notice");
+  expect(notice).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  );
+  expect(location).toBe(
+    `${path}${path.includes("?") ? "&" : "?"}notice=${notice}`
+  );
+  return notice!;
 }
 
 /** the document's headers, composed as react-router does. a route whose
@@ -691,20 +701,26 @@ describe("public campaign page", () => {
 
     const ticket = await checkout_ticket("usd-gift");
     const { redirect, location, res, data } = await follow_return(
-      ticket.url + "&amount=50&ref=mail",
+      ticket.url + "&amount=50&ref=mail&notice=stale",
       [ticket.cookie, await owned_cookie("usd-gift")].join("; ")
     );
 
-    expect(location).toBe("/org/acme/winter?amount=50&ref=mail");
+    const notice = expect_notice(
+      location,
+      "/org/acme/winter?amount=50&ref=mail"
+    );
+    expect(notice).not.toBe(ticket.marker);
     const set_cookie = redirect.headers
       .getSetCookie()
-      .find((c) => c.startsWith("bg-campaign-thanks="));
+      .find((c) => c.startsWith(`bg-campaign-thanks-${notice}=`));
     expect(set_cookie).toContain("Max-Age=900");
     expect(set_cookie).toContain("Path=/org");
     expect(set_cookie).toContain("HttpOnly");
     expect(set_cookie).toContain("Secure");
     expect(set_cookie).toContain("SameSite=Lax");
     expect(cache_control(res)).toBe("private, no-store");
+    expect(composed_headers(res).get("referrer-policy")).toBe("no-referrer");
+    expect(composed_headers(res).getSetCookie()).toEqual([]);
     expect(data.thanks_amount).toBe("$100");
     expect(data.gift_failed).toBe(false);
     expect(data.thanks_name).toBe("Ada");
@@ -740,7 +756,7 @@ describe("public campaign page", () => {
 
     const { location, data } = await return_for("eur-gift");
 
-    expect(location).toBe("/org/acme/winter");
+    expect_notice(location);
     expect(data.thanks_amount).toBe("40 EUR");
     expect(data.thanks_name).toBe("You");
     expect(data.thanks_usd).toBe(50);
@@ -809,12 +825,60 @@ describe("public campaign page", () => {
       `https://x/org/acme/winter?thanks=${first}`,
       cookie
     );
-    expect(result.location).toBe("/org/acme/winter");
+    expect_notice(result.location);
     expect(result.data.thanks_amount).toBe("$25");
     expect(result.data.thanks_name).toBe("You");
     expect(result.data.thanks_receipt).toBe("/donations/paid");
     expect(result.cookie).not.toContain(`bg-campaign-return-${first}=`);
     expect(result.cookie).toContain(`bg-campaign-return-${second}=`);
+  });
+
+  it("keeps each tab's receipt on reload after two completed checkouts in one browser", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    const donor = { email: "ada@test.com", name: "Ada", status: "settled" };
+    await gift({ ...donor, id: "first", amount_base: 25 });
+    await gift({ ...donor, id: "second", amount_base: 90 });
+    const first = await checkout_ticket("first");
+    const second = await checkout_ticket("second");
+    const jar = [
+      first.cookie,
+      second.cookie,
+      await owned_cookie("first", "second"),
+    ].join("; ");
+    const a = await follow_return(first.url, jar);
+    const b = await follow_return(second.url, a.cookie);
+    expect(await load(a.url, b.cookie)).toMatchObject({
+      thanks_amount: "$25",
+      thanks_receipt: "/donations/first",
+    });
+    expect(await load(b.url, b.cookie)).toMatchObject({
+      thanks_amount: "$90",
+      thanks_receipt: "/donations/second",
+    });
+    expect(
+      (await load("https://x/org/acme/winter", b.cookie)).thanks_receipt
+    ).toBeNull();
+  });
+
+  it("preserves a notice through a private alias redirect without granting access from the URL", async () => {
+    const npo = await org();
+    await campaign(npo.id);
+    await gift({
+      id: "paid",
+      email: "ada@test.com",
+      status: "settled",
+      name: "Ada",
+    });
+    const paid = await return_for("paid");
+    const alias = paid.url.replace("/acme/winter", `/${npo.id}/WINTER`);
+    const moved = await respond(alias, paid.cookie).catch((e: unknown) => e);
+    expect(moved).toBeInstanceOf(Response);
+    const redirect = moved as Response;
+    expect(redirect.status).toBe(301);
+    expect(redirect.headers.get("location")).toBe(paid.location);
+    expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+    expect((await load(paid.url)).thanks_receipt).toBeNull();
   });
 
   it("ignores expired entries in the donations cookie and shows no thanks without ownership", async () => {
@@ -833,7 +897,7 @@ describe("public campaign page", () => {
     const owned = await return_for("expired-gift");
     expect(owned.data.thanks_receipt).toBe("/donations/expired-gift");
     const guest = await respond(
-      "https://x/org/acme/winter",
+      owned.url,
       apply_cookies(owned.cookie, new Headers({ "set-cookie": expired }))
     );
     expect(guest.data.thanks_receipt).toBeNull();
@@ -868,7 +932,7 @@ describe("public campaign page", () => {
     for (const slug of ["gone", "WINTER"]) {
       const path = `/org/${npo.id}/${slug}`;
       const { location } = await return_redirect(
-        `https://x${path}?donor_name=Ada&donation_id=private&payment_intent_client_secret=pi_secret&ref=mail`
+        `https://x${path}?donor_name=Ada&donation_id=private&payment_intent_client_secret=pi_secret&notice=stale&ref=mail`
       );
       expect(location).toBe(path + "?ref=mail");
       const missing = await respond("https://x" + location).catch(
@@ -905,7 +969,7 @@ describe("public campaign page", () => {
     const owned_by_session = await follow_return(
       "https://x/org/acme/winter?donation_amount=100&donation_currency=USD&donor_name=Ada%20Private&donation_id=private-gift"
     );
-    expect(owned_by_session.location).toBe("/org/acme/winter");
+    expect_notice(owned_by_session.location);
     expect(owned_by_session.data.thanks_amount).toBe("$40");
     expect(owned_by_session.data.thanks_name).toBe("Ada Private");
     expect(owned_by_session.data.thanks_receipt).toBe(
@@ -985,7 +1049,7 @@ describe("public campaign page", () => {
     expect(mismatch.data.thanks_receipt).toBeNull();
   });
 
-  it("ignores an unsigned campaign thanks cookie and clears stale cookies for this campaign", async () => {
+  it("rejects unsigned and renamed notices and clears a stale notice for a missing gift", async () => {
     const npo = await org();
     await campaign(npo.id);
     await gift({
@@ -995,34 +1059,38 @@ describe("public campaign page", () => {
       name: "Ada",
     });
 
+    const notice = crypto.randomUUID();
     const forged_payload = btoa(
-      JSON.stringify({ campaign_id: "camp-public", donation_id: "prior-gift" })
-    );
-    const forged = await respond(
-      "https://x/org/acme/winter",
-      `bg-campaign-thanks=${forged_payload}; ${await owned_cookie("prior-gift")}`
-    );
-    expect(forged.data.thanks_amount).toBeNull();
-    expect(cache_control(forged)).toBeNull();
-
-    // cookie pointing to a deleted/missing donation clears on clean GET
-    const stale_missing = cookie_pair(
-      await campaign_thanks_cookie.serialize({
+      JSON.stringify({
+        notice,
         campaign_id: "camp-public",
-        donation_id: "deleted-gift",
+        donation_id: "prior-gift",
       })
     );
-    const missing_res = await respond(
-      "https://x/org/acme/winter",
-      [stale_missing, await owned_cookie("deleted-gift")].join("; ")
+    const forged = await respond(
+      `https://x/org/acme/winter?notice=${notice}`,
+      `bg-campaign-thanks-${notice}=${forged_payload}; ${await owned_cookie("prior-gift")}`
     );
+    expect(forged.data.thanks_amount).toBeNull();
+    expect(cache_control(forged)).toBe("private, no-store");
+
+    const prior = await return_for("prior-gift");
+    const original = expect_notice(prior.location);
+    const renamed = await load(
+      prior.url.replace(original, notice),
+      prior.cookie.replace(original, notice)
+    );
+    expect(renamed.thanks_receipt).toBeNull();
+
+    // cookie pointing to a deleted/missing donation clears on clean GET
+    const { res: missing_res } = await return_for("deleted-gift");
     expect(missing_res.data.thanks_amount).toBeNull();
     const missing_headers = composed_headers(missing_res);
     expect(missing_headers.get("cache-control")).toBe("private, no-store");
     expect(missing_headers.getSetCookie().join(";")).toContain("Max-Age=0");
   });
 
-  it("clears a prior receipt on an unattributed return despite a valid guest grant", async () => {
+  it("strips a stale notice on an unattributed return without clearing the original receipt", async () => {
     const npo = await org();
     await campaign(npo.id);
     await gift({
@@ -1033,13 +1101,13 @@ describe("public campaign page", () => {
     });
     const prior = await return_for("previous");
     expect(prior.data.thanks_receipt).toBe("/donations/previous");
-    const bounce = await follow_return(
-      "https://x/org/acme/winter?thanks=1",
-      prior.cookie
-    );
-    expect(bounce.cookie).not.toContain("bg-campaign-thanks=");
+    const bounce = await follow_return(prior.url + "&thanks=1", prior.cookie);
+    expect(bounce.location).toBe("/org/acme/winter");
     expect(bounce.data.thanks_amount).toBeNull();
     expect(bounce.data.thanks_receipt).toBeNull();
+    expect((await load(prior.url, bounce.cookie)).thanks_receipt).toBe(
+      "/donations/previous"
+    );
   });
 
   it("requires the signed selector to match the checkout and campaign and rejects unsigned grants", async () => {
@@ -1076,10 +1144,10 @@ describe("public campaign page", () => {
     expect(wrong_marker.data.thanks_receipt).toBeNull();
     const renamed_as_thanks = ticket.cookie.replace(
       `bg-campaign-return-${ticket.marker}`,
-      "bg-campaign-thanks"
+      `bg-campaign-thanks-${ticket.marker}`
     );
     const clean = await load(
-      "https://x/org/acme/winter",
+      `https://x/org/acme/winter?notice=${ticket.marker}`,
       grant + "; " + renamed_as_thanks
     );
     expect(clean.thanks_receipt).toBeNull();
@@ -1115,7 +1183,7 @@ describe("public campaign page", () => {
       ticket.url,
       [ticket.cookie, expired].join("; ")
     );
-    const url = "https://x/org/acme/winter";
+    const url = owned.url;
     expect(owned.data.thanks_receipt).toBe("/donations/late");
     expect((await load(url, owned.cookie)).thanks_name).toBe("Ada");
     for (const user of [
@@ -1151,17 +1219,22 @@ describe("public campaign page", () => {
       campaign_id: "camp-other",
     });
 
+    const notice = crypto.randomUUID();
     const cookie = cookie_pair(
-      await campaign_thanks_cookie.serialize({
+      await campaign_thanks_cookie(notice).serialize({
+        notice,
         campaign_id: "camp-other",
         donation_id: "other-camp-gift",
       })
     );
-    const res = await respond("https://x/org/acme/winter", cookie);
+    const res = await respond(
+      `https://x/org/acme/winter?notice=${notice}`,
+      cookie + "; " + (await owned_cookie("other-camp-gift"))
+    );
 
     expect(res.data.thanks_amount).toBeNull();
     expect(res.data.thanks_name).toBeNull();
-    expect(cache_control(res)).toBeNull();
+    expect(composed_headers(res).getSetCookie()).toEqual([]);
   });
 
   it("counts the same email once when an earlier gift on this campaign already settled", async () => {
@@ -1507,11 +1580,13 @@ describe("public campaign page", () => {
       via: "stripe",
       campaign_id: "camp-public",
     });
-    const { location, res, data } = await follow_return(
-      "https://x/org/acme/winter?thanks=1&payment_intent=pi_123&payment_intent_client_secret=pi_123_secret_abc&redirect_status=failed",
-      await owned_cookie("php-intent")
+    const ticket = await checkout_ticket("php-intent");
+    const { location, res, data, url, cookie } = await follow_return(
+      ticket.url +
+        "&payment_intent=pi_123&payment_intent_client_secret=pi_123_secret_abc&redirect_status=failed",
+      ticket.cookie + "; " + (await owned_cookie("php-intent"))
     );
-    expect(location).toBe("/org/acme/winter");
+    expect(expect_notice(location)).not.toBe(ticket.marker);
     expect(data.thanks_amount).toBeNull();
     expect(data.thanks_usd).toBeNull();
     expect(data.gift_failed).toBe(true);
@@ -1519,6 +1594,7 @@ describe("public campaign page", () => {
     const out_headers = composed_headers(res);
     expect(out_headers.get("cache-control")).toBe("private, no-store");
     expect(out_headers.getSetCookie().join(";")).toContain("Max-Age=0");
+    expect((await load(url, cookie)).gift_failed).toBe(false);
   });
 
   it.each(["failed", "cancelled", "expired", "refunded", "refunded_loss"])(
@@ -1547,7 +1623,7 @@ describe("public campaign page", () => {
         .current!.db.update(donations)
         .set({ status })
         .where(eq(donations.id, "current"));
-      const revisit = await respond("https://x/org/acme/winter", owned.cookie);
+      const revisit = await respond(owned.url, owned.cookie);
       expect(revisit.data).toMatchObject({
         thanks_amount: null,
         thanks_receipt: null,
@@ -1587,22 +1663,8 @@ describe("public campaign page", () => {
   it("handles padded redirect_status=failed and keeps the raised line unchanged", async () => {
     const npo = await org();
     await campaign(npo.id);
-    await test_db.current!.db.insert(donations).values({
-      id: "intent-redirect",
-      upusd: 1,
-      status: "intent",
-      amount_base: 80,
-      amount_tip: 15,
-      amount_fee_allowance: 5,
-      currency: "USD",
-      frequency: "one-time",
-      source: "bg-marketplace",
-      via: "stripe",
-      campaign_id: "camp-public",
-    });
     const { data: padded } = await follow_return(
-      `https://x/org/acme/winter?thanks=1&redirect_status=${encodeURIComponent(" failed ")}`,
-      await owned_cookie("intent-redirect")
+      `https://x/org/acme/winter?thanks=1&redirect_status=${encodeURIComponent(" failed ")}`
     );
     expect(padded.thanks_amount).toBeNull();
     expect(padded.thanks_usd).toBeNull();

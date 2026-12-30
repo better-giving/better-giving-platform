@@ -5,7 +5,6 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { useRef } from "react";
-import { href } from "react-router";
 import { GENERIC_ERROR_MESSAGE } from "@/constants/common";
 import type {
   IDonationIntent,
@@ -15,6 +14,7 @@ import type {
 import { report_degraded, report_error } from "@/errors/report";
 import { from_full } from "@/helpers/name";
 import { apply_campaign } from "../../../apply-campaign";
+import { post_intent } from "../../../common/post-intent";
 import { use_donation_redirect } from "../../../common/redirect";
 import {
   donation_return_url,
@@ -158,10 +158,7 @@ export function Content({
     // sheet, so no path out of it may be silent — a throw owes the sheet the
     // same answer an error return does.
     try {
-      const res = await fetch(href("/api/donation-intents"), {
-        method: "POST",
-        body: JSON.stringify(intent),
-      });
+      const res = await post_intent(intent);
 
       if (!res.ok) {
         // nothing the donor can fix in the sheet, but it still has to close on

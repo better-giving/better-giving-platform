@@ -1,6 +1,6 @@
 import { ContentLoader, ErrorStatus, use_ask_prompt } from "@better-giving/ui";
 import { useEffect } from "react";
-import { href, useNavigation } from "react-router";
+import { useNavigation } from "react-router";
 import use_swr from "swr/immutable";
 import type { IDonationIntent, IDonorFv } from "@/donations/schema";
 import { report_error } from "@/errors/report";
@@ -9,6 +9,7 @@ import { HttpError, json_ok } from "@/helpers/https";
 import type { Payment } from "@/types/crypto";
 import { apply_campaign } from "../../apply-campaign";
 import { ContinueBtn } from "../../common/continue-btn";
+import { post_intent } from "../../common/post-intent";
 import { use_donation_redirect } from "../../common/redirect";
 import {
   donation_return_url,
@@ -28,10 +29,7 @@ type Props = {
 };
 
 const fetcher = async (intent: IDonationIntent) => {
-  const res = await fetch(href("/api/donation-intents"), {
-    method: "POST",
-    body: JSON.stringify(intent),
-  });
+  const res = await post_intent(intent);
   // the 400 the intent route answers a below-minimum donation with is
   // deliberate — the client validates `base` against a cached minimum while
   // the server checks `base + tip + fee_allowance` against a freshly fetched

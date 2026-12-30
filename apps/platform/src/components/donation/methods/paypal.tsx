@@ -18,6 +18,7 @@ import { donor_fv_init, type IDonationIntent } from "@/donations/schema";
 import { report_degraded, report_error } from "@/errors/report";
 import { HttpError, json_ok } from "@/helpers/https";
 import { apply_campaign } from "../apply-campaign";
+import { post_intent } from "../common/post-intent";
 import { use_donation_redirect } from "../common/redirect";
 import { retry_once } from "../common/retry";
 import {
@@ -244,9 +245,8 @@ export function Paypal({
         if (d.config?.id) intent.form_id = d.config.id;
         apply_campaign(intent, d.config);
 
-        const { tx_id, don_id, amount, campaign_return } = await fetch(
-          href("/api/donation-intents"),
-          { method: "POST", body: JSON.stringify(intent) }
+        const { tx_id, don_id, amount, campaign_return } = await post_intent(
+          intent
         ).then((res) => json_ok<IPayPalIntentResponse>(res));
         return {
           tx_id,

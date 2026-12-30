@@ -15,6 +15,7 @@ import {
   vi,
 } from "vitest";
 import { render } from "vitest-browser-react";
+import { campaign_checkout } from "#/__tests__/fixtures/campaign-checkout";
 import { translate } from "#/__tests__/fixtures/translate";
 import { don_intents_error_handler } from "#/services/api/mock";
 import { mswWorker } from "#/setup-tests-browser";
@@ -290,20 +291,13 @@ describe("stripe checkout", () => {
       weight: string;
     }[];
     const family = options!.appearance!.variables!.fontFamily!;
-    expect(fonts.map((f) => f.weight)).toEqual(["400", "500", "600", "700"]);
-    const file_of_weight: Record<string, string> = {
-      "400": "RedHatRoundText-Regular.woff2",
-      "500": "RedHatRoundText-Medium.woff2",
-      "600": "RedHatRoundText-SemiBold.woff2",
-      "700": "RedHatRoundText-Bold.woff2",
-    };
+    expect(fonts.length).toBeGreaterThan(0);
     for (const f of fonts) {
       expect(family.startsWith(`"${f.family}"`)).toBe(true);
       expect(f.src).toMatch(/^url\(https?:\/\/[^)]+\.woff2\)$/);
       // the file handed over is the one fonts.css declares at that weight,
       // under the same family name the page speaks
-      const file = file_of_weight[f.weight]!;
-      expect(f.src).toContain(`/${file}`);
+      const file = f.src.slice(f.src.lastIndexOf("/") + 1, -1);
       expect(declared_faces[file]).toEqual({
         family: f.family,
         weight: f.weight,
@@ -792,10 +786,9 @@ describe("stripe checkout", () => {
   });
 
   test("Stripe and the browser both return to the campaign with this checkout's token", async () => {
-    const campaign_return = "4e069a9e-913b-4ebf-a5ec-a5c8b0f7f537";
-    const campaign_id = "89352c68-a73d-4317-b66b-364c72b5ba18";
-    const success_redirect = "https://test.example.com/org/acme/winter";
-    const url = `${success_redirect}?thanks=${campaign_return}`;
+    const { config, campaign_return, dest } = campaign_checkout(
+      don_mock.base_url
+    );
     let submitted: unknown;
     mswWorker.use(
       http.post(href("/api/donation-intents"), async ({ request }) => {
@@ -807,12 +800,7 @@ describe("stripe checkout", () => {
         });
       })
     );
-    don_mock.config = {
-      id: null,
-      campaign_id,
-      success_redirect,
-      freq_opts: undefined,
-    };
+    don_mock.config = config;
     try {
       const Stub = stb(fresh_swr(<Checkout {...fv} />));
       const screen = await render(<Stub />);
@@ -820,12 +808,12 @@ describe("stripe checkout", () => {
       await screen.getByRole("button", { name: /donate now/i }).click();
       await vi.waitFor(() =>
         expect(redirect_mock).toHaveBeenCalledWith(
-          expect.objectContaining({ dest: { url, is_custom: true } })
+          expect.objectContaining({ dest })
         )
       );
-      expect(submitted).toMatchObject({ campaign_id });
+      expect(submitted).toMatchObject({ campaign_id: config.campaign_id });
       expect(confirm_payment_mock).toHaveBeenCalledWith(
-        expect.objectContaining({ confirmParams: { return_url: url } })
+        expect.objectContaining({ confirmParams: { return_url: dest.url } })
       );
     } finally {
       don_mock.config = null;

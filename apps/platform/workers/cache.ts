@@ -15,7 +15,8 @@ export interface IWorkerCache {
 }
 
 // cookies that alter a response or trigger Set-Cookie on public routes:
-// - bg-session / donations / bg-campaign-thanks: session, donor intent & campaign thanks (src/.server/cookie.ts)
+// - bg-session / donations: session and donor intent (src/.server/cookie.ts)
+// - bg-campaign-return-* / bg-campaign-thanks-*: checkout and receipt selection (src/.server/cookie.ts)
 // - bg-draft: pre-verification registrant grant (src/.server/auth/draft-grant.ts)
 // - bg-toast: flash toast cleared by src/root-loader.ts on every page
 // analytics/consent cookies (cc_cookie, _ga*), dashboard_rail, and
@@ -25,12 +26,12 @@ const BYPASS_COOKIES = new Set([
   "bg-session",
   "bg-draft",
   "donations",
-  "bg-campaign-thanks",
   "bg-toast",
 ]);
 
 const BETTER_AUTH_PREFIX = "better-auth.";
 const CAMPAIGN_RETURN_PREFIX = "bg-campaign-return-";
+const CAMPAIGN_THANKS_PREFIX = "bg-campaign-thanks-";
 const CACHEABLE_STATUSES = new Set([200, 301, 308]);
 // `accept` is safe because markdown-preferring requests bypass before lookup,
 // leaving HTML/JSON/data callers on a single representation per url
@@ -44,6 +45,7 @@ function default_cache(): IWorkerCache | undefined {
 function is_bypass_cookie(raw_name: string): boolean {
   if (BYPASS_COOKIES.has(raw_name)) return true;
   if (raw_name.startsWith(CAMPAIGN_RETURN_PREFIX)) return true;
+  if (raw_name.startsWith(CAMPAIGN_THANKS_PREFIX)) return true;
   const unprefixed = raw_name.startsWith("__Secure-")
     ? raw_name.slice("__Secure-".length)
     : raw_name.startsWith("__Host-")

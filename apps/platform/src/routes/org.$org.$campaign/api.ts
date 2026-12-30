@@ -33,6 +33,7 @@ import type { Route } from "./+types/route";
 /** a preview of an unpublished owner or a donor-specific thank-you response
  * stays out of shared caches; the public page keeps whatever cache it has */
 const PRIVATE = { "cache-control": "private, no-store" };
+const PRIVATE_RETURN = { ...PRIVATE, "referrer-policy": "no-referrer" };
 
 // a return can land before the row leaves created
 const OPEN_STATUSES = new Set(["created", "intent", "confirmed"]);
@@ -43,8 +44,10 @@ export const headers: Route.HeadersFunction = ({
 }) => {
   const h = new Headers();
   const src = errorHeaders ?? loaderHeaders;
-  const cc = src.get("cache-control");
-  if (cc) h.set("cache-control", cc);
+  for (const name of ["cache-control", "referrer-policy"]) {
+    const value = src.get(name);
+    if (value) h.set(name, value);
+  }
   for (const cookie of src.getSetCookie()) {
     h.append("set-cookie", cookie);
   }
@@ -59,11 +62,16 @@ function prefill_amount(raw: string | null) {
 }
 
 const has_return_params = (url: URL) =>
-  RETURN_PARAMS.some((k) => url.searchParams.has(k));
+  RETURN_PARAMS.some((k) => k !== "notice" && url.searchParams.has(k));
 
-function clean_return_target(pathname: string, url: URL): string {
+function clean_return_target(
+  pathname: string,
+  url: URL,
+  notice?: string
+): string {
   const clean = new URLSearchParams(url.search);
   for (const k of RETURN_PARAMS) clean.delete(k);
+  if (notice) clean.set("notice", notice);
   const qs = clean.toString();
   return qs ? `${pathname}?${qs}` : pathname;
 }
@@ -99,16 +107,20 @@ function unsettled_base_usd(row: ICampaignThanksDonation): number | null {
   return Number.isFinite(usd) && usd > 0 ? usd : null;
 }
 
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 async function read_thanks_cookie(
   request: Request,
-  campaign_id: string
+  campaign_id: string,
+  notice: string | null
 ): Promise<ICampaignThanksCookie | null> {
-  const raw = await campaign_thanks_cookie.parse(request.headers.get("cookie"));
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || "marker" in raw)
-    return null;
-  const candidate = raw as Partial<ICampaignThanksCookie>;
-  return candidate.campaign_id === campaign_id
-    ? (candidate as ICampaignThanksCookie)
+  if (!notice || !UUID_V4.test(notice)) return null;
+  const value: ICampaignThanksCookie | null = await campaign_thanks_cookie(
+    notice
+  ).parse(request.headers.get("cookie"));
+  return value?.notice === notice && value.campaign_id === campaign_id
+    ? value
     : null;
 }
 
@@ -119,9 +131,6 @@ async function has_grant(request: Request, id: string) {
   const expiry = grants?.[id];
   return typeof expiry === "number" && expiry >= Date.now();
 }
-
-const CHECKOUT_MARKER =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 async function owns_gift(
   request: Request,
@@ -148,7 +157,7 @@ async function return_donation_id(
     if (!id || !(await owns_gift(request, campaign_id, id))) return;
     return (await campaign_thanks_donation(campaign_id, id))?.id;
   }
-  if (!CHECKOUT_MARKER.test(marker)) return;
+  if (!UUID_V4.test(marker)) return;
   const cookie = campaign_return_cookie(marker);
   const ticket: ICampaignReturnCookie | null = await cookie.parse(
     request.headers.get("cookie")
@@ -163,22 +172,37 @@ async function return_donation_id(
   }
 }
 
-async function return_redirect(url: URL, pathname: string, thanks?: string) {
-  const headers = new Headers(PRIVATE);
+async function return_redirect(
+  url: URL,
+  pathname: string,
+  thanks?: Omit<ICampaignThanksCookie, "notice">
+) {
+  const headers = new Headers(PRIVATE_RETURN);
   const marker = url.searchParams.get("thanks");
-  if (marker && CHECKOUT_MARKER.test(marker)) {
+  if (marker && UUID_V4.test(marker)) {
     headers.append(
       "set-cookie",
       await campaign_return_cookie(marker).serialize("", { maxAge: 0 })
     );
   }
-  if (thanks) headers.append("set-cookie", thanks);
-  return redirect(clean_return_target(pathname, url), { status: 303, headers });
+  let notice: string | undefined;
+  if (thanks) {
+    notice = crypto.randomUUID();
+    headers.append(
+      "set-cookie",
+      await campaign_thanks_cookie(notice).serialize({ ...thanks, notice })
+    );
+  }
+  return redirect(clean_return_target(pathname, url, notice), {
+    status: 303,
+    headers,
+  });
 }
 
 export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const campaign = await campaign_public(params.org, params.campaign);
   const returning = has_return_params(url);
+  const notice = url.searchParams.get("notice");
   // the campaign page follows its owner: an unpublished owner's pages show only
   // to its own admins and to platform admins, as `/org/:org` does
   const preview = campaign?.owner_published === false;
@@ -187,7 +211,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     campaign.owner_npo_id == null ||
     (preview && !(await can_preview(request, campaign.owner_npo_id)))
   ) {
-    if (returning)
+    if (returning || notice !== null)
       throw await return_redirect(url, url.pathname.replace(/^\/+/, "/"));
     if (preview) throw new Response(null, { status: 404, headers: PRIVATE });
     throw resp.status(404);
@@ -197,25 +221,28 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   // matches case-insensitively), are aliases. an unpublished owner's slug stays
   // out of this public, cached redirect
   const org_slug = campaign.owner_published ? campaign.owner_slug : null;
+  const canonical_path = href("/org/:org/:campaign", {
+    org: org_slug ?? params.org,
+    campaign: campaign.slug,
+  });
   if (
     !returning &&
     org_slug &&
     (params.org !== org_slug || params.campaign !== campaign.slug)
   ) {
+    const target = canonical_path + url.search;
+    if (notice !== null)
+      throw redirect(target, { status: 301, headers: PRIVATE_RETURN });
     // a slug edited to change only its case would turn a long-cached
     // redirect into a loop, so a case-only variant is cached for a minute
     const case_only =
       params.org.toLowerCase() === org_slug.toLowerCase() &&
       params.campaign.toLowerCase() === campaign.slug.toLowerCase();
     throw moved(
-      `${href("/org/:org/:campaign", { org: org_slug, campaign: campaign.slug })}${url.search}`,
+      target,
       case_only ? "public, max-age=60, s-maxage=60" : undefined
     );
   }
-  const canonical_path = href("/org/:org/:campaign", {
-    org: org_slug ?? params.org,
-    campaign: campaign.slug,
-  });
 
   if (returning) {
     const redirect_failed =
@@ -223,20 +250,20 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
     const donation_id = redirect_failed
       ? undefined
       : await return_donation_id(request, url, campaign.id);
-    let thanks: string | undefined;
-    if (redirect_failed || donation_id) {
-      thanks = await campaign_thanks_cookie.serialize({
-        campaign_id: campaign.id,
-        ...(redirect_failed ? { failed: true } : { donation_id }),
-      } satisfies ICampaignThanksCookie);
-    } else if (await read_thanks_cookie(request, campaign.id)) {
-      thanks = await campaign_thanks_cookie.serialize("", { maxAge: 0 });
-    }
-    throw await return_redirect(url, canonical_path, thanks);
+    throw await return_redirect(
+      url,
+      canonical_path,
+      redirect_failed || donation_id
+        ? {
+            campaign_id: campaign.id,
+            ...(redirect_failed ? { failed: true } : { donation_id }),
+          }
+        : undefined
+    );
   }
 
   const [thanks_cookie, session] = await Promise.all([
-    read_thanks_cookie(request, campaign.id),
+    read_thanks_cookie(request, campaign.id, notice),
     get_session(request),
   ]);
   const { user } = session;
@@ -289,14 +316,15 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       : undefined;
 
   const now = new Date();
-  const clear_thanks = gift_failed || (thanks_cookie != null && !thanks_row);
   let res_headers: Headers | undefined;
-  if (preview || thanks_cookie != null) {
-    res_headers = new Headers(PRIVATE);
-    if (clear_thanks) {
+  if (preview || notice !== null) {
+    res_headers = new Headers(notice !== null ? PRIVATE_RETURN : PRIVATE);
+    if (thanks_cookie && (gift_failed || !thanks_row)) {
       res_headers.append(
         "set-cookie",
-        await campaign_thanks_cookie.serialize("", { maxAge: 0 })
+        await campaign_thanks_cookie(thanks_cookie.notice).serialize("", {
+          maxAge: 0,
+        })
       );
     }
   }

@@ -37,16 +37,19 @@ export interface ICampaignReturnCookie {
 
 /** Short-lived handoff so an internal campaign page shows its thank-you or
  * failure banner from a clean URL with no donor details in the address. */
-export const campaign_thanks_cookie = createCookie("bg-campaign-thanks", {
-  path: "/org",
-  httpOnly: true,
-  sameSite: "lax",
-  secure: true,
-  maxAge: 15 * 60,
-  secrets: [session_secret],
-});
+export function campaign_thanks_cookie(notice: string) {
+  return createCookie(`bg-campaign-thanks-${notice}`, {
+    path: "/org",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: true,
+    maxAge: 15 * 60,
+    secrets: [session_secret],
+  });
+}
 
 export interface ICampaignThanksCookie {
+  notice: string;
   campaign_id: string;
   donation_id?: string;
   failed?: boolean;

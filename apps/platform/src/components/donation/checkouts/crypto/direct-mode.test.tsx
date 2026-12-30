@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createRoutesStub, href } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { campaign_checkout } from "#/__tests__/fixtures/campaign-checkout";
 import { translate } from "#/__tests__/fixtures/translate";
 import { mswWorker } from "#/setup-tests-browser";
 import { donor_fv_blank } from "@/donations/schema";
@@ -112,12 +113,18 @@ describe("crypto direct mode: the donor says they've paid", () => {
     expect(redirect_mock).not.toHaveBeenCalled();
   });
 
-  test("the amount to send is the one nowpayments will expect, not the form's own sum", async () => {
+  test("a campaign gift shows the processor amount and returns to the right checkout", async () => {
     // pay_amount is price_amount reconverted at nowpayments' rate, so it drifts
     // from base + tip + fee_allowance; sending the form's figure underpays
+    const { config, campaign_return, dest } = campaign_checkout(
+      init().base_url
+    );
+    let submitted: unknown;
     mswWorker.use(
-      http.post(href("/api/donation-intents"), () =>
-        HttpResponse.json({
+      http.post(href("/api/donation-intents"), async ({ request }) => {
+        submitted = await request.json();
+        return HttpResponse.json({
+          campaign_return,
           id: 123,
           order_id: "fake_order_id",
           address: "fake_address",
@@ -126,14 +133,14 @@ describe("crypto direct mode: the donor says they've paid", () => {
           usdpu: 600,
           currency: "BTC",
           description: "donation",
-        })
-      )
+        });
+      })
     );
 
     const Stub = stb(
       <DirectMode
         fv={{ ...fv, token: { ...fv.token, amount: "0.8" } }}
-        init={init()}
+        init={{ ...init(), config }}
         donor={donor}
         fee_allowance={0}
         tipv={0}
@@ -145,6 +152,14 @@ describe("crypto direct mode: the donor says they've paid", () => {
     // less than pay_amount
     await expect.element(screen.getByText(/send 0\.8124\s+BTC/)).toBeVisible();
     expect(screen.getByText(/send 0\.80+\s/).query()).toBeNull();
+
+    await screen
+      .getByRole("button", { name: /completed the payment/i })
+      .click();
+    expect(submitted).toMatchObject({ campaign_id: config.campaign_id });
+    expect(redirect_mock).toHaveBeenCalledWith(
+      expect.objectContaining({ dest })
+    );
   });
 
   test("on a translated page, the amount to send still becomes the one nowpayments will expect", async () => {
