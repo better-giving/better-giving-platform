@@ -32,7 +32,7 @@ export default function Loaded(
     bank: V2RecipientAccount | null;
     /** wise was unreachable; the account may still exist */
     bank_unavailable: boolean;
-    /** `is_approvable`, judged on the server where the routing switch is */
+    /** `is_approvable`, judged on the server */
     approvable: boolean;
   }
 ) {
@@ -286,8 +286,8 @@ export default function Loaded(
         {!draft && (
           <NavLink
             // approval reads a bank account on file, so wise unreachable
-            // disables it; so does having neither a bank nor stripe, or
-            // stripe alone while routing is off, or a document still unsigned
+            // disables it; so does having neither a bank nor stripe, or a
+            // document still unsigned
             aria-disabled={!props.approvable || !all_signed(props)}
             to={{ pathname: "approved", search }}
             className="min-w-24 btn btn-success"
@@ -367,7 +367,7 @@ function DocsToSign({ reg, approvable }: IDocsToSign) {
 function Agreement(props: IReg) {
   const a = agreement_of(props);
   const model_c = props.o_type === "us-model-c";
-  const attachment = new Progress(props, false).attachment_a;
+  const attachment = new Progress(props).attachment_a;
   return (
     <Container title="Agreement details">
       <dl className="grid sm:grid-cols-[auto_auto_1fr]">

@@ -14,8 +14,6 @@ import { signing_status, type TRegsSortKey } from "@/reg/schema";
 
 interface Props extends IPaginator<IReg> {
   empty_msg?: string;
-  /** the `STRIPE_CONNECT_ROUTING` switch, for each draft's step dots */
-  connect_routing: boolean;
 }
 
 const step_labels = ["Contact", "Org", "Documents", "Banking"];
@@ -27,7 +25,6 @@ export function Table({
   loading,
   load_next,
   empty_msg = "No applications found",
-  connect_routing,
 }: Props) {
   const [params, setParams] = useSearchParams();
   const navigating = useNavigation().state !== "idle";
@@ -116,11 +113,7 @@ export function Table({
                 <td className="whitespace-nowrap">{toPP(row.updated_at)}</td>
                 <td>{row.o_hq_country}</td>
                 <td>
-                  <Status
-                    status={row.status}
-                    reg={row}
-                    connect_routing={connect_routing}
-                  />
+                  <Status status={row.status} reg={row} />
                 </td>
                 <td>
                   <NavLink
@@ -178,11 +171,10 @@ const text: { [key in TStatus]: string } = {
 interface IStatusProps {
   status: TStatus;
   reg: IReg;
-  connect_routing: boolean;
 }
 
-function Status({ status, reg, connect_routing }: IStatusProps) {
-  const progress = status === "01" ? new Progress(reg, connect_routing) : null;
+function Status({ status, reg }: IStatusProps) {
+  const progress = status === "01" ? new Progress(reg) : null;
 
   return (
     <div className="inline-flex flex-col items-center gap-1.5">

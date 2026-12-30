@@ -30,20 +30,7 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-const routing = vi.hoisted(() => ({ on: true }));
 vi.mock("$/kit/stripe", () => ({ stripe }));
-vi.mock("$/env", async (importOriginal) => {
-  const real = await importOriginal<typeof import("$/env")>();
-  return {
-    ...real,
-    stripe: {
-      ...real.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
@@ -86,7 +73,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   records.clear();
-  routing.on = true;
   vi.clearAllMocks();
   stripe.transfers.retrieve.mockImplementation(async (id: string) => {
     const t = records.get(id);
@@ -609,14 +595,6 @@ describe("the payouts page", () => {
   });
 
   test.each([
-    [
-      "routing is off",
-      async () => {
-        routing.on = false;
-        await npo("acct_sent");
-        await bank();
-      },
-    ],
     [
       "the nonprofit is fiscally sponsored",
       async () => {

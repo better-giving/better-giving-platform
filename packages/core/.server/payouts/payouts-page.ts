@@ -1,7 +1,6 @@
 import type { IHeldMoney, IPayout } from "@/payouts";
 import { stripe_standing } from "@/payouts/payout-to";
 import type { INpoSent } from "@/stripe-connect/sent";
-import { stripe as stripe_env } from "../env";
 import { db } from "../pg/db";
 import { npo_bapp_in_review, npo_default_bapp } from "../pg/queries/banking";
 import { has_held_money } from "../pg/queries/held-money";
@@ -37,7 +36,7 @@ export async function payouts_standing(
     npo_default_bapp(npo_id),
     npo_bapp_in_review(npo_id),
   ]);
-  const stripe = stripe_standing(npo, stripe_env.connect_routing);
+  const stripe = stripe_standing(npo);
   return {
     has_bank: !!bank,
     bank_pending: !bank && in_review,

@@ -35,7 +35,6 @@ import type { DbOrTx } from "$/pg/queries/helpers";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const holder = vi.hoisted(() => ({ current: null as TestDb | null }));
-const flags = vi.hoisted(() => ({ routing: false }));
 /** what `enqueue` was handed since the last drain */
 const emitted = vi.hoisted(() => [] as { id: string; payload: any }[]);
 /** the destinations `don_dist` was handed since the last drain */
@@ -78,12 +77,6 @@ vi.mock("$/env", async (importOriginal) => {
     paypal: paypal_env,
     nowpayments: { simulate: false },
     chariot: { signing_key: "whsec-test" },
-    stripe: {
-      ...real.stripe,
-      get connect_routing() {
-        return flags.routing;
-      },
-    },
   };
 });
 vi.mock("$/env-site", async (importOriginal) => ({
@@ -194,7 +187,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  flags.routing = false;
   emitted.length = 0;
   queued_dists.length = 0;
   await db().execute(
@@ -717,7 +709,6 @@ describe("a dist routed to a connected account", () => {
   const ACCT = "acct_payout_row";
 
   it("has no payout until its refused transfer is rebooked, then has one", async () => {
-    flags.routing = true;
     await db()
       .update(npos)
       .set({

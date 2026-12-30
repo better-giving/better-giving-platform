@@ -4,8 +4,6 @@ import type { IReg } from "@/reg";
 export type Reg$IdData = {
   reg: IReg;
   user: AuthUser;
-  /** the `STRIPE_CONNECT_ROUTING` switch, for the `Progress` the chrome draws */
-  connect_routing: boolean;
 };
 
 /** a step save refused over one of its fields: the step shows each message

@@ -227,7 +227,6 @@ export default defineConfig((config) => {
           // hand the guard none of a shell's values for them.
           "STRIPE_CONNECT_CLIENT_ID",
           "STRIPE_CONNECT_WEBHOOK_SECRET",
-          "STRIPE_CONNECT_ROUTING",
           "ALCHEMY_SIGNING_KEY_ETH_MAINNET",
           "ALCHEMY_SIGNING_KEY_BNB_MAINNET",
           "OWED_DEDUCTIONS",

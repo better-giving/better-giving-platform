@@ -2338,8 +2338,8 @@ describe("dashboard bodies against the published schemas", () => {
     expect(bodies.PartnerDashboardEarnings.earnings).toHaveLength(1);
     expect(bodies.PartnerDashboardRefPayouts.payouts).toHaveLength(1);
 
-    // branches the loaders cannot reach while stripe routing is off in
-    // tests: the row builders against their published sub-schemas
+    // branches the seeded rows don't reach: the row builders against their
+    // published sub-schemas
     const held_schema = (
       doc.components.schemas.PartnerDashboardPayouts as {
         properties: Record<string, Json>;

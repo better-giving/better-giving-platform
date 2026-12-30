@@ -10,7 +10,6 @@ import { msg } from "@/queue";
 import { Progress } from "@/reg/progress";
 import { all_signed, type IReg, reg_id, sign_docs } from "@/reg/schema";
 import { $ } from "@/schemas";
-import { stripe as stripe_env } from "$/env";
 import { enqueue, in_dedupe_window } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
@@ -81,13 +80,12 @@ export const action: ActionFunction = async ({ request, params, context }) => {
   const reg = await reg_get(id);
   if (!reg) throw new Response("Registration not found", { status: 404 });
 
-  const routing_on = stripe_env.connect_routing;
   if (verdict.type === "send-w9" || verdict.type === "send-fsa") {
     // a second send mails the link again and keeps what the applicant answered
     const doc = doc_to_send(reg, verdict.type)?.doc;
     if (
       !doc ||
-      !new Progress(reg, routing_on).banking_with(routing_on) ||
+      !new Progress(reg).banking ||
       reg.updated_at !== verdict.updated_at
     ) {
       throw resp.status(
@@ -163,7 +161,7 @@ export const action: ActionFunction = async ({ request, params, context }) => {
       "The applicant's Stripe account was disconnected and no bank is on file. Reject the application so they can add one."
     );
   }
-  const r = new Progress(reg, routing_on).banking_with(routing_on);
+  const r = new Progress(reg).banking;
   if (!r) throw resp.status(400, "registration has incomplete steps");
   let actor: string | undefined;
   try {

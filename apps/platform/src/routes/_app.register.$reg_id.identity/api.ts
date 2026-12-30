@@ -8,7 +8,6 @@ import type { IRegStartFv } from "@/reg";
 import { Progress } from "@/reg/progress";
 import { routes, steps } from "@/reg/routes";
 import { EDITABLE, needs_us_choice, reg_id, US_COUNTRY } from "@/reg/schema";
-import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import type { Route } from "./+types/route";
 
@@ -49,9 +48,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
 
   return {
     /** where "Cancel" goes back to */
-    step: needs_us_choice(reg)
-      ? 1
-      : new Progress(reg, stripe_env.connect_routing).step,
+    step: needs_us_choice(reg) ? 1 : new Progress(reg).step,
     values: {
       o_type,
       o_ein: reg.o_ein ?? "",

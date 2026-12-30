@@ -658,6 +658,7 @@ describe("E2E: US path (501c3)", () => {
     await fill_contact_and_org(screen);
 
     // --- step 4: banking (step 3 is skipped — no documents for a 501c3) ---
+    await screen.getByText("Bank", { exact: true }).click();
     await expect
       .element(screen.getByText(/bank account currency/i))
       .toBeVisible();
@@ -1053,7 +1054,7 @@ describe("E2E: the documents step is closed to a 501(c)(3)", () => {
     const screen = await render_registration(id, "3");
 
     await expect
-      .element(screen.getByText(/bank account currency/i))
+      .element(screen.getByRole("radio", { name: "Bank", exact: true }))
       .toBeVisible();
     await expect
       .element(screen.getByLabelText(/registration number/i))
@@ -1165,7 +1166,7 @@ describe("E2E: changing the organization type", () => {
 
     // a 501(c)(3) has no documents to add — banking is the next open step
     await expect
-      .element(screen.getByText(/bank account currency/i))
+      .element(screen.getByRole("radio", { name: "Bank", exact: true }))
       .toBeVisible();
 
     const row = await get_reg(id);
@@ -1195,7 +1196,7 @@ describe("E2E: changing the organization type", () => {
     await screen.getByRole("button", { name: /save/i }).click();
 
     await expect
-      .element(screen.getByText(/bank account currency/i))
+      .element(screen.getByRole("radio", { name: "Bank", exact: true }))
       .toBeVisible();
 
     const row = await get_reg(id);
@@ -1602,7 +1603,7 @@ describe("new_application", () => {
       .where(eq(registrations.id, created.id));
 
     const row = await get_reg(created.id);
-    expect(new Progress(row as unknown as IReg, true).step).toBe(5);
+    expect(new Progress(row as unknown as IReg).step).toBe(5);
   });
 
   it("writes o_type together with country + registration number on the international branch", async () => {

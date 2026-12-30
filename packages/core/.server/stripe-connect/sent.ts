@@ -11,7 +11,6 @@ import {
   type TSentStanding,
   transfer_standing,
 } from "@/stripe-connect/sent";
-import { stripe as stripe_env } from "../env";
 import { stripe } from "../kit/stripe";
 import { payout_total } from "../payouts/amount";
 import { db } from "../pg/db";
@@ -51,10 +50,9 @@ interface ITransferRecord {
 /**
  * routed transfers paid to `npo_id`, newest transfer first, each with what
  * its reversal records took back. null when card gifts to the nonprofit do
- * not route, no account is linked (or routing is switched off) and it has
- * none: the payouts page stays as it is. an empty list is a nonprofit on
- * stripe, or linked to an account card gifts don't route to, that nothing has
- * been sent to
+ * not route, no account is linked and it has none: the payouts page stays as
+ * it is. an empty list is a nonprofit on stripe, or linked to an account card
+ * gifts don't route to, that nothing has been sent to
  */
 export async function npo_sent_transfers(
   npo_id: number
@@ -115,12 +113,10 @@ export async function npo_sent_transfers(
       }) as IUnsentTransfer["kind"],
     }));
 
-  const on_stripe =
-    !!npo && is_routable(routing_npo(npo), stripe_env.connect_routing);
+  const on_stripe = !!npo && is_routable(routing_npo(npo));
   const connected =
     !!npo?.stripe_account_id && npo.stripe_deauthorized_at === null;
-  const linked = connected && stripe_env.connect_routing;
-  if (!on_stripe && !linked && rows.length === 0 && unsent.length === 0) {
+  if (!on_stripe && !connected && rows.length === 0 && unsent.length === 0) {
     return null;
   }
 
