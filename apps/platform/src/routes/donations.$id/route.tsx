@@ -171,7 +171,7 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
             </span>
           </Collapsible.Trigger>
           <Collapsible.Content className="p-4 border-t border-hairline">
-            <TributeForm init={data.tribute} />
+            <TributeForm key={data.id} init={data.tribute} />
           </Collapsible.Content>
         </Collapsible.Root>
       )}

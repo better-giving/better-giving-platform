@@ -14,6 +14,7 @@ import {
 import { dataWithSuccess } from "#/.server/toast";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
+import { report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { resp } from "@/helpers/https";
 import { from_full } from "@/helpers/name";
@@ -23,7 +24,11 @@ import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
-import { donation_get, donation_update } from "$/pg/queries/donation";
+import {
+  donation_get,
+  donation_tribute_save,
+  donation_update,
+} from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import {
   claim_submitted,
@@ -187,26 +192,79 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     throw resp.status(403, "not authorized");
   }
 
-  if (p.type === "tribute" && !don.tribute) {
-    await donation_update(db, don.id, { tribute: p });
+  if (p.type === "tribute") {
+    if (don.tribute?.notif) {
+      return {
+        error:
+          "This tribute already has a recipient. Review the saved details.",
+      };
+    }
+    if (don.tribute && !p.notif) {
+      return {
+        error:
+          "This donation is already dedicated. You can still add a recipient.",
+      };
+    }
 
-    if (p.notif && is_paid(don.status)) {
+    if (don.tribute && don.tribute.full_name.trim() !== p.full_name) {
+      return {
+        error:
+          "The saved honoree's name is different. Review it before adding a recipient.",
+      };
+    }
+
+    const saved = await donation_tribute_save(
+      don.id,
+      don.tribute
+        ? { expected_name: don.tribute.full_name, notif: p.notif! }
+        : { full_name: p.full_name, notif: p.notif }
+    );
+    if (!saved) {
+      return { error: "This tribute changed. Review the saved details." };
+    }
+
+    if (p.notif && saved.send_now) {
       const data: dtn.IData = {
         to_name: don.to_name,
-        in_honor_of: p.full_name,
+        in_honor_of: saved.name,
         notif_to_full_name: p.notif.to_fullname,
         from: {
           first_name: from_full(don.from_name).fn ?? "Anonymous",
           full_name: don.from_name ?? "Anonymous",
         },
         from_msg: p.notif.from_msg,
-        amount: await receipt_gift_amount(don, partner),
+        // the gift can settle during the save, so its partner payment is read again
+        amount: await receipt_gift_amount({
+          ...don,
+          amount: { ...don.amount, base: saved.amount_base },
+          upusd: saved.upusd,
+          currency: saved.currency,
+        }),
       };
       const { node, subject } = dtn.template(data);
 
-      await send_email({ node, to: [p.notif.to_email], subject });
+      const sent = await send_email({
+        node,
+        to: [p.notif.to_email],
+        subject,
+      }).catch((error) => {
+        report_error(error, {
+          donation_id: don.id,
+          during: "tribute notification",
+        });
+        return null;
+      });
+      if (!sent?.data) {
+        return {
+          notification_error:
+            "We saved the recipient but couldn't send the tribute email.",
+        };
+      }
     }
-    return dataWithSuccess(null, "Tribute added to donation.");
+    return dataWithSuccess(
+      null,
+      don.tribute ? "Tribute recipient added." : "Tribute added to donation."
+    );
   }
 
   if (p.type === "public_msg" && !don.from_public_msg_to_npo) {

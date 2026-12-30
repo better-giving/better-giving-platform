@@ -1,4 +1,5 @@
 import { ExtLink, Field, Select } from "@better-giving/ui";
+import { useEffect, useId, useRef } from "react";
 import { useController } from "react-hook-form";
 import { type FetcherWithComponents, useParams } from "react-router";
 import { useRemixForm } from "remix-hook-form";
@@ -18,6 +19,7 @@ interface IForm {
 }
 export function Form({ classes = "", user, fetcher }: IForm) {
   const params = useParams();
+  const error_id = useId();
 
   const init: FV = {
     name: { first: user.first_name, last: user.last_name },
@@ -50,6 +52,11 @@ export function Form({ classes = "", user, fetcher }: IForm) {
   });
 
   const isUS = /united states/i.test(country.value);
+  const result = useRef<HTMLDivElement>(null);
+  const error = errors.root?.server?.message;
+  useEffect(() => {
+    if (error) result.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   return (
     <fetcher.Form
@@ -106,6 +113,7 @@ export function Form({ classes = "", user, fetcher }: IForm) {
         label="Country"
         required
         clearable
+        flags={false}
         ref={country.ref}
         value={country.value || undefined}
         on_change={(c) => country.onChange(c ?? "")}
@@ -152,13 +160,23 @@ export function Form({ classes = "", user, fetcher }: IForm) {
         .
       </p>
 
-      <button
-        className="col-span-full btn btn-primary"
-        disabled={fetcher.state !== "idle"}
-        type="submit"
-      >
-        {fetcher.state !== "idle" ? "Processing..." : "Submit"}
-      </button>
+      <div ref={result} className="col-span-full grid">
+        <button
+          className="btn btn-primary"
+          aria-describedby={error ? error_id : undefined}
+          disabled={fetcher.state !== "idle"}
+          type="submit"
+        >
+          {fetcher.state !== "idle" ? "Processing..." : "Submit"}
+        </button>
+        <p
+          id={error_id}
+          role="alert"
+          className="field-err text-destructive-subtle-fg not-empty:mt-2"
+        >
+          {error}
+        </p>
+      </div>
     </fetcher.Form>
   );
 }

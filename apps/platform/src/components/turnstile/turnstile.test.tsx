@@ -51,15 +51,17 @@ describe("Turnstile component", () => {
     expect(api_mock.render).not.toHaveBeenCalled();
   });
 
-  test("renders interaction-only offscreen until interactive, disables duplicate response-field, and updates token on callbacks", async () => {
+  test("keeps the widget inert until interactive, disables duplicate response-field, and updates token and status on callbacks", async () => {
     const on_token = vi.fn();
+    const on_status = vi.fn();
     const screen = await render(
       <TurnstileProvider site_key="0xSITEKEY">
-        <Turnstile action="signup" on_token={on_token} classes="mt-4" />
+        <Turnstile action="signup" on_token={on_token} on_status={on_status} />
       </TurnstileProvider>
     );
 
     await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    expect(on_status).toHaveBeenLastCalledWith("pending");
     expect(last_options).toMatchObject({
       sitekey: "0xSITEKEY",
       action: "signup",
@@ -72,13 +74,11 @@ describe("Turnstile component", () => {
     const box = screen.container.querySelector<HTMLDivElement>("div");
     expect(box?.getAttribute("aria-hidden")).toBe("true");
     expect(box?.inert).toBe(true);
-    expect(box?.className).toContain("size-0");
 
     last_options!["before-interactive-callback"]();
     await vi.waitFor(() => {
       expect(box?.getAttribute("aria-hidden")).toBeNull();
       expect(box?.inert).toBe(false);
-      expect(box?.className).toBe("mt-4");
     });
 
     last_options!.callback("tok_abc");
@@ -91,6 +91,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("tok_abc");
+    expect(on_status).toHaveBeenLastCalledWith("ready");
 
     last_options!["expired-callback"]();
     await vi.waitFor(() => {
@@ -100,6 +101,7 @@ describe("Turnstile component", () => {
       expect(input?.value).toBe("");
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("pending");
 
     last_options!.callback("tok_2");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_2"));
@@ -115,6 +117,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("error");
 
     last_options!.callback("tok_3");
     await vi.waitFor(() => expect(on_token).toHaveBeenLastCalledWith("tok_3"));
@@ -130,6 +133,7 @@ describe("Turnstile component", () => {
       expect(box?.inert).toBe(true);
     });
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("error");
 
     last_options!["before-interactive-callback"]();
     await vi.waitFor(() => expect(box?.getAttribute("aria-hidden")).toBeNull());
@@ -177,6 +181,7 @@ describe("Turnstile component", () => {
 
   test("defers rendering until active becomes true and removes widget when deactivated", async () => {
     const on_token = vi.fn();
+    const on_status = vi.fn();
     function Harness() {
       const [active, set_active] = useState(false);
       return (
@@ -186,6 +191,7 @@ describe("Turnstile component", () => {
             active={active}
             theme="dark"
             on_token={on_token}
+            on_status={on_status}
           />
           <button type="button" onClick={() => set_active((a) => !a)}>
             Toggle
@@ -196,6 +202,7 @@ describe("Turnstile component", () => {
 
     const screen = await render(<Harness />);
     expect(api_mock.render).not.toHaveBeenCalled();
+    expect(on_status).toHaveBeenLastCalledWith("idle");
 
     const toggle = screen.getByRole("button", { name: "Toggle", exact: true });
     await toggle.click();
@@ -215,6 +222,7 @@ describe("Turnstile component", () => {
       expect(api_mock.remove).toHaveBeenCalledWith("widget-1")
     );
     expect(on_token).toHaveBeenLastCalledWith("");
+    expect(on_status).toHaveBeenLastCalledWith("idle");
   });
 
   test("injects script tag, removes it from head on load error, and retries on reset_key change", async () => {
@@ -232,11 +240,16 @@ describe("Turnstile component", () => {
       })
     );
 
+    const on_status = vi.fn();
     function Harness() {
       const [reset_key, set_reset] = useState(0);
       return (
         <TurnstileProvider site_key="0xSITEKEY">
-          <Turnstile action="signup" reset_key={reset_key} />
+          <Turnstile
+            action="signup"
+            reset_key={reset_key}
+            on_status={on_status}
+          />
           <button type="button" onClick={() => set_reset((n) => n + 1)}>
             Retry
           </button>
@@ -248,12 +261,69 @@ describe("Turnstile component", () => {
     await vi.waitFor(() => {
       expect(attempts).toBe(1);
       expect(document.querySelector(script_selector)).toBeNull();
+      expect(on_status).toHaveBeenLastCalledWith("error");
     });
     expect(api_mock.render).not.toHaveBeenCalled();
 
     await screen.getByRole("button", { name: "Retry", exact: true }).click();
     await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    expect(on_status).toHaveBeenLastCalledWith("pending");
     expect(attempts).toBe(2);
     expect(document.querySelector(script_selector)).not.toBeNull();
+  });
+
+  test("reports error when render throws", async () => {
+    const on_status = vi.fn();
+    api_mock.render.mockImplementationOnce(() => {
+      throw new Error("render boom");
+    });
+
+    await render(
+      <TurnstileProvider site_key="0xSITEKEY">
+        <Turnstile action="signup" on_status={on_status} />
+      </TurnstileProvider>
+    );
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
+  });
+
+  test("reports error when reset throws", async () => {
+    const on_status = vi.fn();
+    api_mock.reset.mockImplementationOnce(() => {
+      throw new Error("reset boom");
+    });
+
+    function ResetHarness() {
+      const [key, set_key] = useState(0);
+      return (
+        <TurnstileProvider site_key="0xSITEKEY">
+          <Turnstile action="signup" reset_key={key} on_status={on_status} />
+          <button type="button" onClick={() => set_key((k) => k + 1)}>
+            Reset
+          </button>
+        </TurnstileProvider>
+      );
+    }
+    const screen = await render(<ResetHarness />);
+    await vi.waitFor(() => expect(api_mock.render).toHaveBeenCalledTimes(1));
+    await screen.getByRole("button", { name: "Reset", exact: true }).click();
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
+  });
+
+  test("reports error when script loads without window.turnstile", async () => {
+    const on_status = vi.fn();
+    window.turnstile = undefined;
+    mswWorker.use(
+      http.get(TURNSTILE_SCRIPT_SRC.split("?")[0]!, () =>
+        HttpResponse.text("// no window.turnstile assigned", {
+          headers: { "content-type": "application/javascript" },
+        })
+      )
+    );
+    await render(
+      <TurnstileProvider site_key="0xSITEKEY">
+        <Turnstile action="signup" on_status={on_status} />
+      </TurnstileProvider>
+    );
+    await vi.waitFor(() => expect(on_status).toHaveBeenLastCalledWith("error"));
   });
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "donation_tributes" ADD COLUMN "notif_by_action" boolean DEFAULT false NOT NULL;

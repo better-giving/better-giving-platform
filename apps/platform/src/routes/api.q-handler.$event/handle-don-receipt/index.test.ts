@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { donation_receipt } from "emails";
 import { render_text } from "emails/render-text";
 import { render } from "react-email";
+import { createFormData } from "remix-hook-form";
 import {
   afterAll,
   beforeAll,
@@ -25,6 +26,7 @@ import { dists } from "$/pg/schema/dist";
 import {
   donation_donors,
   donation_recipients,
+  donation_tributes,
   donations,
 } from "$/pg/schema/donation";
 import { funds } from "$/pg/schema/fund";
@@ -51,19 +53,37 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-// the only faked seam: whether a second delivery mails the donor again is the
-// whole question, and the claim it turns on is a real db gate.
+// one mailbox catches duplicate sends across the form and the receipt job
 const send_email_or_throw = vi.hoisted(() =>
   vi.fn(async (_i: { node: any; to: string[]; subject: string }) => ({
     id: "email-1",
     response: "250 ok",
   }))
 );
-vi.mock("$/email", () => ({ send_email_or_throw, sender: "test@test.com" }));
+vi.mock("$/email", () => ({
+  send_email_or_throw,
+  send_email: vi.fn(
+    async (mail: Parameters<typeof send_email_or_throw>[0]) => ({
+      data: await send_email_or_throw(mail),
+      error: null,
+    })
+  ),
+  sender: "test@test.com",
+}));
+vi.mock("#/.server/auth", async () =>
+  (await import("$/auth/test-utils")).make_auth_mock()
+);
+const parse_cookie = vi.hoisted(() => vi.fn());
+vi.mock("#/.server/cookie", () => ({
+  donations_cookie: { parse: parse_cookie },
+}));
+vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
+vi.mock("#/.server/toast", () => ({
+  dataWithSuccess: (_: unknown, toast: string) => ({ toast }),
+}));
 
 // giving the lease back is a second db write on the way out of a failure, and
-// it can fail too. everything else in the module stays real — the claim this
-// suite turns on is a live UPDATE.
+// it can fail too. the claim this suite turns on is a live UPDATE.
 const fail_release = vi.hoisted(() => ({ current: false }));
 // the write that records the mails as away is the one standing between the
 // donor and a second tax receipt, so how many times it fails is the variable
@@ -73,6 +93,7 @@ vi.mock("$/pg/queries/donation", async (orig) => {
   const real = await orig<typeof import("$/pg/queries/donation")>();
   return {
     ...real,
+    donation_tribute_get: vi.fn(real.donation_tribute_get),
     release_receipt_send: (
       ...args: Parameters<typeof real.release_receipt_send>
     ) => {
@@ -94,13 +115,17 @@ vi.mock("@/errors/report", () => ({ report_error }));
 
 import { seed_fund, seed_user } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
+import { doc_args } from "$/__tests__/fixtures/route-args";
+import { send_email } from "$/email";
 import {
   claim_receipt_send,
   donation_get,
   donation_put,
+  donation_tribute_get,
   RECEIPT_LEASE_MS,
 } from "$/pg/queries/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
+import { action } from "../../donations.$id/api";
 import { handle_don_fund_receipt, handle_don_receipt } from ".";
 
 // --- setup ---
@@ -118,6 +143,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  parse_cookie.mockReset();
   fail_release.current = false;
   fail_stamp.times = 0;
   const db = test_db.current!.db;
@@ -188,12 +214,275 @@ const don = (): IDonation => ({
   updated_at: "2026-01-01T00:00:00.000Z",
 });
 
+async function add_recipient(email = "mary@tribute.org") {
+  const request = new Request(`https://app.test/donations/${DON_ID}`, {
+    method: "POST",
+    body: createFormData({
+      type: "tribute",
+      full_name: "Rose Alvarez",
+      notif: {
+        to_fullname: "Mary Johnson",
+        to_email: email,
+        from_msg: "Thinking of Rose today",
+      },
+    }),
+  });
+  return action({ ...doc_args(request), params: { id: DON_ID } } as any);
+}
+
+test("a change of honoree during submission leaves the recipient slot open", async () => {
+  const db = test_db.current!.db;
+  await db.insert(donation_tributes).values({
+    donation_id: DON_ID,
+    name: "Rose Alvarez",
+  });
+  parse_cookie.mockImplementationOnce(async () => {
+    await db
+      .update(donation_tributes)
+      .set({ name: "Jo Lee" })
+      .where(eq(donation_tributes.donation_id, DON_ID));
+    return { [DON_ID]: Date.now() + 60_000 };
+  });
+  await add_recipient();
+  expect((await donation_get(DON_ID))!.tribute).toEqual({
+    full_name: "Jo Lee",
+  });
+  await handle_don_receipt(don());
+  expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual([
+    "donor@test.com",
+  ]);
+});
+
+test("a refused immediate email keeps its recipient and is not retried at settlement", async () => {
+  const db = test_db.current!.db;
+  await db
+    .update(donations)
+    .set({ status: "confirmed" })
+    .where(eq(donations.id, DON_ID));
+  await db
+    .insert(donation_tributes)
+    .values({ donation_id: DON_ID, name: "Rose Alvarez" });
+  const cookie = { [DON_ID]: Date.now() + 60_000 };
+  parse_cookie.mockResolvedValueOnce(cookie).mockResolvedValueOnce(cookie);
+  vi.mocked(send_email).mockResolvedValueOnce({
+    data: null,
+    error: new Error("refused"),
+  });
+  expect(await add_recipient()).toMatchObject({
+    notification_error: expect.stringContaining("couldn't send"),
+  });
+  expect(await add_recipient("other@example.com")).toMatchObject({
+    error: expect.stringContaining("already has a recipient"),
+  });
+  expect(send_email).toHaveBeenCalledOnce();
+  await db
+    .update(donations)
+    .set({ status: "settled" })
+    .where(eq(donations.id, DON_ID));
+  const gift = (await donation_get(DON_ID))!;
+  expect(gift.tribute?.notif?.to_email).toBe("mary@tribute.org");
+  await handle_don_receipt(gift);
+  await handle_don_receipt(gift);
+  expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual([
+    "donor@test.com",
+  ]);
+});
+
+test.each([
+  "intent",
+  "confirmed",
+  "confirmed first submission",
+  "settles during submit",
+] as const)(
+  "a tribute gets one email across the form and settlement (%s)",
+  async (scenario) => {
+    const status = scenario.startsWith("confirmed") ? "confirmed" : "intent";
+    const db = test_db.current!.db;
+    await db.update(donations).set({ status }).where(eq(donations.id, DON_ID));
+    // spaces distinguish the saved name from the trimmed form submission
+    const saved_name =
+      scenario === "confirmed" ? " Rose Alvarez " : "Rose Alvarez";
+    if (scenario !== "confirmed first submission") {
+      await db.insert(donation_tributes).values({
+        donation_id: DON_ID,
+        name: saved_name,
+      });
+    }
+    const before = await donation_get(DON_ID);
+    // parsing the cookie lets settlement run between the donation read and the tribute write
+    parse_cookie.mockImplementationOnce(async () => {
+      if (scenario === "settles during submit") {
+        await db
+          .update(donations)
+          .set({
+            status: "settled",
+            amount_base: 160,
+            upusd: 2,
+            currency: "CAD",
+          })
+          .where(eq(donations.id, DON_ID));
+        await handle_don_receipt((await donation_get(DON_ID))!);
+      }
+      return { [DON_ID]: Date.now() + 60_000 };
+    });
+    const result = await add_recipient();
+    expect(result).toMatchObject({
+      toast:
+        scenario === "confirmed first submission"
+          ? "Tribute added to donation."
+          : "Tribute recipient added.",
+    });
+
+    const recipients = () =>
+      send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to);
+    if (scenario === "settles during submit") {
+      expect(recipients()).toEqual(["donor@test.com", "mary@tribute.org"]);
+      expect(send_email_or_throw.mock.calls[1]![0].node.props.amount).toEqual({
+        value: 160,
+        value_usd: 80,
+        currency: "CAD",
+      });
+      return;
+    }
+    expect(recipients()).toEqual(
+      status === "confirmed" ? ["mary@tribute.org"] : []
+    );
+    // the settlement webhook can read the gift before the form saves the recipient
+    const snapshot = status === "intent" ? before : await donation_get(DON_ID);
+    await db
+      .update(donations)
+      .set({ status: "settled" })
+      .where(eq(donations.id, DON_ID));
+    const settled = { ...don(), tribute: snapshot!.tribute };
+    await handle_don_receipt(settled);
+    await handle_don_receipt(settled);
+    expect(recipients().sort()).toEqual(["donor@test.com", "mary@tribute.org"]);
+    const notice = send_email_or_throw.mock.calls.find(([m]) =>
+      m.to.includes("mary@tribute.org")
+    );
+    expect(notice![0].node.props).toMatchObject({
+      in_honor_of: saved_name,
+      notif_to_full_name: "Mary Johnson",
+      from_msg: "Thinking of Rose today",
+    });
+  }
+);
+
+test("a hosted crypto gift that settles during submit sends a tribute email quoting its receipt", async () => {
+  const db = test_db.current!.db;
+  await db
+    .update(donations)
+    .set({
+      status: "intent",
+      currency: "BTC",
+      via: "crypto:btc",
+      source: "partner-api",
+      upusd: 0.0000202425,
+      amount_base: 0.0002,
+      amount_tip: 0.00003,
+      amount_fee_allowance: 0.0000024,
+    })
+    .where(eq(donations.id, DON_ID));
+  await seed_partner(db, {
+    npo_id,
+    donation_id: DON_ID,
+    method: "crypto",
+    amount: {
+      gift: 988,
+      gift_fee_cover: 10,
+      contribution: 148,
+      contribution_fee_cover: 2,
+    },
+  });
+  // half the quote arrives while the donor is submitting
+  const coin = 0.00011619;
+  const in_coin = (cents: number) => (cents * coin) / 574;
+  parse_cookie.mockImplementationOnce(async () => {
+    await db
+      .update(partner_payments)
+      .set({
+        arrival: {
+          coin: "BTC",
+          coin_amount: "0.00011619",
+          valued_by: "arrival_rate",
+          repeat_of: null,
+          amount: {
+            gift: 494,
+            gift_fee_cover: 5,
+            contribution: 74,
+            contribution_fee_cover: 1,
+          },
+        },
+      })
+      .where(eq(partner_payments.donation_id, DON_ID));
+    await db
+      .update(donations)
+      .set({
+        status: "settled",
+        upusd: coin / 5.74,
+        amount_base: in_coin(494),
+        amount_tip: in_coin(74),
+        amount_fee_allowance: in_coin(6),
+      })
+      .where(eq(donations.id, DON_ID));
+    return { [DON_ID]: Date.now() + 60_000 };
+  });
+
+  await add_recipient();
+  await handle_don_receipt((await donation_get(DON_ID))!);
+
+  expect(send_email_or_throw.mock.calls.map(([mail]) => mail.to)).toEqual([
+    ["mary@tribute.org"],
+    ["donor@test.com"],
+    ["donor@test.com"],
+  ]);
+  const [tribute, gift] = mailed();
+  expect(tribute!.amount).toEqual({
+    currency: "BTC",
+    value: 0.00009999,
+    value_usd: 4.94,
+  });
+  expect(gift!.lines[0]!.amount).toEqual(tribute!.amount);
+});
+
 describe("handle_don_receipt - queue redelivery", () => {
   test("a redelivered receipt message mails the donor once", async () => {
     await handle_don_receipt(don());
     await handle_don_receipt(don());
 
     expect(send_email_or_throw).toHaveBeenCalledOnce();
+  });
+
+  test("a failed tribute lookup sends no receipt until the job retries", async () => {
+    vi.mocked(donation_tribute_get).mockRejectedValueOnce(
+      new Error("pg unavailable")
+    );
+    await expect(handle_don_receipt(don())).rejects.toThrow("pg unavailable");
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+
+    await handle_don_receipt(don());
+    expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual(
+      ["donor@test.com"]
+    );
+  });
+
+  test("a refused tribute email is retried with the receipt job", async () => {
+    await test_db.current!.db.insert(donation_tributes).values({
+      donation_id: DON_ID,
+      name: "Rose Alvarez",
+      notif_email: "mary@tribute.org",
+      notif_fullname: "Mary Johnson",
+    });
+    send_email_or_throw
+      .mockResolvedValueOnce({ id: "receipt", response: "250 ok" })
+      .mockRejectedValueOnce(new Error("tribute refused"));
+    await expect(handle_don_receipt(don())).rejects.toThrow("tribute refused");
+    send_email_or_throw.mockClear();
+    await handle_don_receipt(don());
+    await handle_don_receipt(don());
+    expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual(
+      ["donor@test.com", "mary@tribute.org"]
+    );
   });
 
   test("the donor never sees two receipt numbers for one donation", async () => {
@@ -1047,6 +1336,13 @@ describe("send_receipts - the mail the donor reads", () => {
 describe("handle_don_receipt - log hygiene", () => {
   test("logs receipt ids and amounts, and private/tribute ids, without donor PII", async () => {
     const db = test_db.current!.db;
+    await db.insert(donation_tributes).values({
+      donation_id: DON_ID,
+      name: "Rose Alvarez",
+      notif_fullname: "Mary Johnson",
+      notif_email: "mary@tribute.org",
+      notif_msg: "Thinking of Rose today",
+    });
     const admin = await seed_user(db, "admin@nonprofit.org");
     await db
       .insert(user_npo_memberships)
@@ -1071,14 +1367,6 @@ describe("handle_don_receipt - log hygiene", () => {
       from_addr_country: "United States",
       amount: { base: 100, tip: 5, fee_allowance: 3 },
       from_private_msg_to_npo: "Please put this toward winter coats",
-      tribute: {
-        full_name: "Rose Alvarez",
-        notif: {
-          to_fullname: "Mary Johnson",
-          to_email: "mary@tribute.org",
-          from_msg: "Thinking of Rose today",
-        },
-      },
     });
 
     expect(info.mock.calls).toEqual([
@@ -1398,6 +1686,14 @@ describe("handle_don_receipt - log hygiene", () => {
       },
     });
 
+    await db.insert(donation_tributes).values({
+      donation_id: DON_ID,
+      name: "Rose Alvarez",
+      notif_email: "mary@tribute.org",
+      notif_fullname: "Mary Johnson",
+      notif_msg: "For Rose",
+    });
+
     // checkout rounds the two fees separately ($0.20 and $0.03), leaving
     // $6.75 for the gift after the $1.01 contribution comes off the $7.99 total
     await handle_don_receipt({
@@ -1407,14 +1703,6 @@ describe("handle_don_receipt - log hygiene", () => {
       upusd: 1 / 0.00674,
       amount: { base: 1000, tip: 150, fee_allowance: 35 },
       from_private_msg_to_npo: "For the shelter",
-      tribute: {
-        full_name: "Rose Alvarez",
-        notif: {
-          to_fullname: "Mary Johnson",
-          to_email: "mary@tribute.org",
-          from_msg: "For Rose",
-        },
-      },
     });
 
     const [gift, tip, message, tribute] = mailed();

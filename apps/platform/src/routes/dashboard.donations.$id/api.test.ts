@@ -165,6 +165,58 @@ describe("resending a refunded gift's receipts", () => {
   );
 });
 
+describe("resending an unsettled gift's receipts", () => {
+  beforeEach(() => {
+    send_email_or_throw.mockClear();
+    retrieve_intent.mockClear();
+    store.refund_statuses = [];
+    store.receipt_sent = false;
+  });
+
+  test.each([
+    "created",
+    "intent",
+    "expired",
+    "confirmed",
+    "failed",
+    "cancelled",
+  ] as const)(
+    "sends no receipt and explains why (status: %s)",
+    async (status) => {
+      store.don = {
+        ...fund_don(["10", "12"], {
+          status,
+          amount: { base: 100, tip: 5, fee_allowance: 0 },
+        }),
+        settlement:
+          status === "confirmed"
+            ? {
+                id: "pi_1",
+                date: "2026-01-01",
+                currency: "USD",
+                net: 97,
+                fee: 3,
+              }
+            : undefined,
+      } as IDonation;
+
+      const res = await resend();
+
+      expect(send_email_or_throw).not.toHaveBeenCalled();
+      expect(retrieve_intent).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        errors: {
+          root: {
+            server: {
+              message: expect.stringContaining("until this donation settles"),
+            },
+          },
+        },
+      });
+    }
+  );
+});
+
 describe("resending a gift a refund has started on", () => {
   beforeEach(() => {
     send_email_or_throw.mockClear();
