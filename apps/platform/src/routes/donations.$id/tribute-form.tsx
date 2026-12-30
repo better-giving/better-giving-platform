@@ -1,6 +1,7 @@
 import { EMAILS } from "@better-giving/brand";
 import { Checkbox, Field } from "@better-giving/ui";
 import { useEffect, useId, useRef, useState } from "react";
+import type { FieldErrors } from "react-hook-form";
 import { type FetcherWithComponents, Form, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { from_msg_max_length, type ITribute } from "@/donations/schema";
@@ -10,14 +11,23 @@ interface Props {
   init?: ITribute;
   classes?: string;
 }
-type TributeResult = { error?: string; notification_error?: string };
+type TributeResult = {
+  error?: string;
+  notification_error?: string;
+  errors?: FieldErrors<TributeFv>;
+};
 
 export function TributeForm({ init, classes }: Props) {
   // the fetcher outlives the draft fields so the email error stays visible
   const fetcher = useFetcher<TributeResult>();
   const error_id = useId();
   const notification_error = fetcher.data?.notification_error;
-  const error = notification_error ?? fetcher.data?.error;
+  const error =
+    notification_error ??
+    fetcher.data?.error ??
+    (init?.notif && fetcher.data?.errors
+      ? "This tribute already has a recipient. Your changes weren't saved."
+      : undefined);
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error && fetcher.state === "idle") {

@@ -73,8 +73,7 @@ vi.mock("#/.server/toast", () => ({
 }));
 
 // giving the lease back is a second db write on the way out of a failure, and
-// it can fail too. everything else in the module stays real — the claim this
-// suite turns on is a live UPDATE.
+// it can fail too. the claim this suite turns on is a live UPDATE.
 const fail_release = vi.hoisted(() => ({ current: false }));
 // the write that records the mails as away is the one standing between the
 // donor and a second tax receipt, so how many times it fails is the variable
@@ -84,6 +83,7 @@ vi.mock("$/pg/queries/donation", async (orig) => {
   const real = await orig<typeof import("$/pg/queries/donation")>();
   return {
     ...real,
+    donation_tribute_get: vi.fn(real.donation_tribute_get),
     release_receipt_send: (
       ...args: Parameters<typeof real.release_receipt_send>
     ) => {
@@ -109,6 +109,7 @@ import { send_email } from "$/email";
 import {
   claim_receipt_send,
   donation_get,
+  donation_tribute_get,
   RECEIPT_LEASE_MS,
 } from "$/pg/queries/donation";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -357,6 +358,19 @@ describe("handle_don_receipt - queue redelivery", () => {
     await handle_don_receipt(don());
 
     expect(send_email_or_throw).toHaveBeenCalledOnce();
+  });
+
+  test("a failed tribute lookup sends no receipt until the job retries", async () => {
+    vi.mocked(donation_tribute_get).mockRejectedValueOnce(
+      new Error("pg unavailable")
+    );
+    await expect(handle_don_receipt(don())).rejects.toThrow("pg unavailable");
+    expect(send_email_or_throw).not.toHaveBeenCalled();
+
+    await handle_don_receipt(don());
+    expect(send_email_or_throw.mock.calls.flatMap(([mail]) => mail.to)).toEqual(
+      ["donor@test.com"]
+    );
   });
 
   test("a refused tribute email is retried with the receipt job", async () => {

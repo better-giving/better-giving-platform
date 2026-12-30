@@ -117,6 +117,9 @@ export async function handle_don_fund_receipt(p: IDonFundReceiptPayload) {
 }
 
 async function sends(don: IDonation) {
+  // The queued gift may lack the current recipient. Read before sending so
+  // a failed lookup can retry without repeating a receipt.
+  const tribute = await donation_tribute_get(don.id);
   await send_receipts(don);
 
   // private message email
@@ -146,8 +149,6 @@ async function sends(don: IDonation) {
     console.info("sent private message to npo admins:", res.id, don.id);
   }
 
-  // the queued gift can omit a new recipient or include one the form already handles
-  const tribute = await donation_tribute_get(don.id);
   if (tribute?.notif_email && !tribute.notif_by_action) {
     const data: dtn.IData = {
       to_name: don.to_name,

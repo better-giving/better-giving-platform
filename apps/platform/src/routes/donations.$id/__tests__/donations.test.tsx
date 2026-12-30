@@ -1683,20 +1683,18 @@ describe("Integration — action", () => {
 
       await expect.element(honoree).toBeDisabled();
       await expect.element(honoree).toHaveValue("Jane Doe");
-      if (!over_limit) {
-        await expect
-          .element(
-            screen.getByRole("alert").filter({
-              hasText: with_recipient
-                ? /already has a recipient/i
-                : /saved honoree's name is different/i,
-            })
-          )
-          .toBeVisible();
-        await expect
-          .element(screen.getByRole("link", { name: /email support/i }))
-          .not.toBeInTheDocument();
-      }
+      await expect
+        .element(
+          screen.getByRole("alert").filter({
+            hasText: with_recipient
+              ? /already has a recipient/i
+              : /saved honoree's name is different/i,
+          })
+        )
+        .toBeVisible();
+      await expect
+        .element(screen.getByRole("link", { name: /email support/i }))
+        .not.toBeInTheDocument();
       if (with_recipient) {
         await expect.element(notify).toBeDisabled();
         await expect
