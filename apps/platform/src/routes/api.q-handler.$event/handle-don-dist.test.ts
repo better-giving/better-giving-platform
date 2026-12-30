@@ -65,7 +65,7 @@ vi.mock("$/pg/queries/dist", async (actual) => {
 });
 
 import { eq } from "drizzle-orm";
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
@@ -771,9 +771,7 @@ describe("handle_don_dist npo notification", () => {
   const notice_text = async (via: string, source = eur_gift.source) => {
     query_webhooks.mockResolvedValue([]);
     await handle_don_dist(app_db, { ...eur_gift, via, source });
-    return render(send_email_or_throw.mock.calls[0]![0].node, {
-      plainText: true,
-    });
+    return render_text(send_email_or_throw.mock.calls[0]![0].node);
   };
 
   test.each([
@@ -826,7 +824,7 @@ describe("handle_don_dist npo notification", () => {
         first_name: expected_first,
         full_name: expected_full,
       });
-      const text = await render(mail.node, { plainText: true });
+      const text = await render_text(mail.node);
       expect(text).toMatch(new RegExp(`^Full name: ${expected_full}$`, "m"));
     }
   );
@@ -882,9 +880,9 @@ describe("handle_don_dist npo notification", () => {
         is_recurring: false,
         type_tip,
       });
-      const text = await render(send_email_or_throw.mock.calls[0]![0].node, {
-        plainText: true,
-      });
+      const text = await render_text(
+        send_email_or_throw.mock.calls[0]![0].node
+      );
       expect(text).toContain(coin);
       expect(text).toContain(usd);
     }
@@ -1063,12 +1061,8 @@ describe("handle_don_dist npo notification", () => {
         currency,
       });
       const [notice, staff] = send_email_or_throw.mock.calls;
-      expect(await render(notice![0].node, { plainText: true })).toMatch(
-        gift_text
-      );
-      expect(await render(staff![0].node, { plainText: true })).toMatch(
-        tip_text
-      );
+      expect(await render_text(notice![0].node)).toMatch(gift_text);
+      expect(await render_text(staff![0].node)).toMatch(tip_text);
     }
   );
 });

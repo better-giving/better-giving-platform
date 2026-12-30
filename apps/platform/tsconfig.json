@@ -23,6 +23,9 @@
     ".react-router/types/**/*",
     "./src/**/*.ts",
     "./src/**/*.tsx",
+    // vite skips .server in the globs above when resolving path aliases.
+    "./src/.server/**/*.ts",
+    "./src/.server/**/*.tsx",
     // the shared code compiles in this program too: these declare its env and
     // its asset imports
     "../../packages/core/lib/types/*.d.ts",

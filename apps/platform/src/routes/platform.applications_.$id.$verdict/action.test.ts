@@ -118,8 +118,8 @@ vi.mock("@/errors/report", () => ({ report_error }));
 const accounts = vi.hoisted(() => ({ retrieve: vi.fn() }));
 vi.mock("$/kit/stripe", () => ({ stripe: { accounts } }));
 
+import { render_text } from "emails/render-text";
 import type { ReactNode } from "react";
-import { render } from "react-email";
 import Stripe from "stripe";
 import { user_ctx } from "#/.server/auth";
 import { handle_reg_updated } from "#/routes/api.q-handler.$event/handle-reg";
@@ -1226,7 +1226,7 @@ describe("reject", () => {
     const { node } = send_email.mock.calls[0][0] as unknown as {
       node: ReactNode;
     };
-    return (await render(node, { plainText: true })).replace(/\s+/g, " ");
+    return (await render_text(node)).replace(/\s+/g, " ");
   };
 
   test("tells an applicant whose stripe account stays connected how to disconnect it", async () => {

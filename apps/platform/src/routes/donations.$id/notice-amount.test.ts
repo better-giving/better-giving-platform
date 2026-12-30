@@ -1,4 +1,4 @@
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import {
   bitcoin_arrival,
@@ -158,7 +158,7 @@ test.each([
 
     expect(send_email).toHaveBeenCalledTimes(5);
     for (const [mail] of send_email.mock.calls) {
-      const text = await render(mail.node, { plainText: true });
+      const text = await render_text(mail.node);
       expect.soft(text, mail.subject).toMatch(expected);
     }
   }

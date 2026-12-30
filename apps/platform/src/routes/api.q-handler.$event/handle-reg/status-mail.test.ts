@@ -1,5 +1,5 @@
 import { socials } from "@better-giving/brand";
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { IReg } from "@/reg/schema";
 
@@ -52,7 +52,7 @@ const reg = (o: Partial<IReg>) =>
 
 const sent = async () => {
   const { node, subject } = send_email.mock.calls[0]![0];
-  return { subject, text: await render(node, { plainText: true }) };
+  return { subject, text: await render_text(node) };
 };
 
 beforeEach(() => {

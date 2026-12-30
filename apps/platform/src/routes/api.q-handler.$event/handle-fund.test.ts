@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
-import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -103,7 +103,7 @@ describe("handle_fund_member_removed", () => {
     const [{ node, to, subject }] = send_email_or_throw.mock.calls[0];
     expect(to).toEqual(["ada@test.com"]);
     expect(subject).toBe("Left your campaign: Save the Whales");
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
     expect(text).toMatch(/Hello Ada,/);
     expect(text).toMatch(
       /Your campaign was left by Save the Whales\.\s+For further details,\s+please contact Save the Whales directly\./
@@ -142,7 +142,7 @@ describe("handle_fund_member_removed", () => {
     await handle_fund_member_removed(payload);
 
     const [{ node }] = send_email_or_throw.mock.calls[0];
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
     expect(text).toMatch(/Hello there,/);
   });
 

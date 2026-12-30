@@ -99,7 +99,7 @@ async function setup() {
     .values({ user_id: admin.id, npo_id: npo.id });
   const supporter = (n: number, vals: object = {}) =>
     seed_fund(db(), {
-      id: `ffffffff-000${n}-000${n}-000${n}-00000000000${n}`,
+      id: `ffffffff-000${n}-400${n}-800${n}-00000000000${n}`,
       name: `Drive ${n}`,
       npo_owner: other.id,
       creator_id: outsider.id,
@@ -364,7 +364,7 @@ describe("featuring a supporter campaign", () => {
   it("refuses a campaign the nonprofit is not part of", async () => {
     const { npo, other, admin, outsider } = await setup();
     const elsewhere = await seed_fund(db(), {
-      id: "ffffffff-0009-0009-0009-000000000009",
+      id: "ffffffff-0009-4009-8009-000000000009",
       name: "Elsewhere",
       npo_owner: other.id,
       creator_id: outsider.id,
@@ -384,7 +384,7 @@ describe("featuring a supporter campaign", () => {
   it("refuses a campaign the nonprofit runs itself", async () => {
     const { npo, admin, outsider } = await setup();
     const ours = await seed_fund(db(), {
-      id: "ffffffff-0008-0008-0008-000000000008",
+      id: "ffffffff-0008-4008-8008-000000000008",
       name: "Ours",
       npo_owner: npo.id,
       creator_id: outsider.id,

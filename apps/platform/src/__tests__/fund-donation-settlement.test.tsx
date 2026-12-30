@@ -131,7 +131,7 @@ import {
 
 // --- setup ---
 
-const FUND_ID = "a0a0a0a0-b1b1-c2c2-d3d3-e4e4e4e4e4e4";
+const FUND_ID = "a0a0a0a0-b1b1-42c2-93d3-e4e4e4e4e4e4";
 const DON_ID = "fund-don-001";
 const FORM_ID = "user-form-001";
 const FUTURE = new Date(Date.now() + 86400000 * 365).toISOString();

@@ -260,7 +260,7 @@ describe("funds — filter and display", () => {
     const other_user = await seed_user("other-user@test.com", "Other", "NPO");
 
     await seed_fund({
-      id: "aaaaaaaa-0001-0001-0001-000000000001",
+      id: "aaaaaaaa-0001-4001-8001-000000000001",
       name: "Our Gala Fund",
       npo_owner: npo.id,
       creator_id: npo_user.id,
@@ -268,7 +268,7 @@ describe("funds — filter and display", () => {
     });
 
     await seed_fund({
-      id: "aaaaaaaa-0002-0002-0002-000000000002",
+      id: "aaaaaaaa-0002-4002-8002-000000000002",
       name: "Supporter Drive",
       npo_owner: other_npo.id,
       creator_id: other_user.id,
@@ -322,7 +322,7 @@ describe("funds — filter and display", () => {
     const creator = await seed_user("creator@test.com", "Some", "Creator");
 
     await seed_fund({
-      id: "aaaaaaaa-0003-0003-0003-000000000003",
+      id: "aaaaaaaa-0003-4003-8003-000000000003",
       name: "Community Fund",
       npo_owner: null,
       creator_id: creator.id,
@@ -345,7 +345,7 @@ describe("funds — filter and display", () => {
     const creator = await seed_user("status@test.com", "Stat", "Us");
     const seed = (n: number, name: string, vals: object) =>
       seed_fund({
-        id: `dddddddd-000${n}-000${n}-000${n}-00000000000${n}`,
+        id: `dddddddd-000${n}-400${n}-800${n}-00000000000${n}`,
         name,
         npo_owner: other_npo.id,
         creator_id: creator.id,
@@ -411,7 +411,7 @@ describe("funds — opt out", () => {
     );
 
     await seed_fund({
-      id: "bbbbbbbb-0001-0001-0001-000000000001",
+      id: "bbbbbbbb-0001-4001-8001-000000000001",
       name: "Community Drive",
       npo_owner: other_npo.id,
       creator_id: creator_user.id,
@@ -495,12 +495,12 @@ describe("funds — opt out", () => {
     expect(vi.mocked(enqueue)).toHaveBeenCalledWith({
       id: "fund-member-removed",
       payload: {
-        fund_id: "bbbbbbbb-0001-0001-0001-000000000001",
+        fund_id: "bbbbbbbb-0001-4001-8001-000000000001",
         creator_id: creator_user.id,
         creator_name: "Community Drive",
         npo_id: npo.id,
       },
-      dedupe: `fund.removed_bbbbbbbb-0001-0001-0001-000000000001_${creator_user.id}_${npo.id}`,
+      dedupe: `fund.removed_bbbbbbbb-0001-4001-8001-000000000001_${creator_user.id}_${npo.id}`,
       retries: 3,
     });
     await cleanup();
@@ -524,7 +524,7 @@ describe("funds — opt out", () => {
       "Person"
     );
     await seed_fund({
-      id: "bbbbbbbb-0003-0003-0003-000000000003",
+      id: "bbbbbbbb-0003-4003-8003-000000000003",
       name: "Held Drive",
       npo_owner: other_npo.id,
       creator_id: creator_user.id,
@@ -595,7 +595,7 @@ describe("funds — opt out", () => {
 
     // fund where npo is the only member
     await seed_fund({
-      id: "bbbbbbbb-0002-0002-0002-000000000002",
+      id: "bbbbbbbb-0002-4002-8002-000000000002",
       name: "Solo Fund",
       npo_owner: other_npo.id,
       creator_id: solo_user.id,
@@ -645,7 +645,7 @@ describe("funds — edit visibility", () => {
     const own_user = await seed_user("own-npo@test.com", "Own", "NPO");
     const other_user = await seed_user("other-edit@test.com", "Other", "NPO");
 
-    const own_fund_id = "cccccccc-0001-0001-0001-000000000001";
+    const own_fund_id = "cccccccc-0001-4001-8001-000000000001";
     await seed_fund({
       id: own_fund_id,
       name: "Editable Fund",
@@ -654,7 +654,7 @@ describe("funds — edit visibility", () => {
       members: [npo.id],
     });
 
-    const supporter_fund_id = "cccccccc-0002-0002-0002-000000000002";
+    const supporter_fund_id = "cccccccc-0002-4002-8002-000000000002";
     await seed_fund({
       id: supporter_fund_id,
       name: "Supporter Fund",
@@ -714,7 +714,7 @@ describe("funds — published visibility on npo profile", () => {
 
     // published + active — visible
     await seed_fund({
-      id: "dddddddd-0001-0001-0001-000000000001",
+      id: "dddddddd-0001-4001-8001-000000000001",
       name: "Published Fund",
       npo_owner: npo.id,
       creator_id: creator.id,
@@ -724,7 +724,7 @@ describe("funds — published visibility on npo profile", () => {
 
     // unpublished (draft) — hidden from profile
     await seed_fund({
-      id: "dddddddd-0002-0002-0002-000000000002",
+      id: "dddddddd-0002-4002-8002-000000000002",
       name: "Draft Fund",
       npo_owner: npo.id,
       creator_id: creator.id,
@@ -734,7 +734,7 @@ describe("funds — published visibility on npo profile", () => {
 
     // published but inactive — hidden from profile
     await seed_fund({
-      id: "dddddddd-0003-0003-0003-000000000003",
+      id: "dddddddd-0003-4003-8003-000000000003",
       name: "Closed Fund",
       npo_owner: npo.id,
       creator_id: creator.id,
@@ -762,7 +762,7 @@ describe("funds — published visibility on npo profile", () => {
     // an org fund not yet folded (the backfill is gated) still lists here, so it
     // never vanishes from the admin's view
     await seed_fund({
-      id: "eeeeeeee-0001-0001-0001-000000000001",
+      id: "eeeeeeee-0001-4001-8001-000000000001",
       name: "Standalone Org Fund",
       npo_owner: npo.id,
       creator_id: creator.id,
@@ -773,7 +773,7 @@ describe("funds — published visibility on npo profile", () => {
     // an org fund already folded lives on as its campaign, so the fund row is
     // dropped and only the campaign shows
     await seed_fund({
-      id: "eeeeeeee-0002-0002-0002-000000000002",
+      id: "eeeeeeee-0002-4002-8002-000000000002",
       name: "Merged Legacy Fund",
       npo_owner: npo.id,
       creator_id: creator.id,
@@ -787,7 +787,7 @@ describe("funds — published visibility on npo profile", () => {
       name: "Merged Campaign",
       slug: "merged-campaign",
       status: "live",
-      legacy_fund_id: "eeeeeeee-0002-0002-0002-000000000002",
+      legacy_fund_id: "eeeeeeee-0002-4002-8002-000000000002",
     });
 
     const screen = await render_funds(npo.id, {
@@ -834,7 +834,7 @@ describe("funds — stale opt out", () => {
   it("a second press after the fund is gone answers in place", async () => {
     const npo = await seed_npo();
 
-    const res = await opt_out(npo.id, "ffffffff-0001-0001-0001-000000000001");
+    const res = await opt_out(npo.id, "ffffffff-0001-4001-8001-000000000001");
 
     expect(res).toEqual({ error: "Campaign not found" });
   });
@@ -846,7 +846,7 @@ describe("funds — stale opt out", () => {
       name: "Stale Creator NPO",
     });
     const creator = await seed_user("stale@test.com", "Stale", "Creator");
-    const fid = "ffffffff-0002-0002-0002-000000000002";
+    const fid = "ffffffff-0002-4002-8002-000000000002";
     await seed_fund({
       id: fid,
       name: "Already Left",
@@ -873,7 +873,7 @@ describe("funds: feature star", () => {
     const creator = await seed_user("star@test.com", "Star", "Maker");
     const seed = (n: number, name: string, vals: object = {}) =>
       seed_fund({
-        id: `eeeeeeee-000${n}-000${n}-000${n}-00000000000${n}`,
+        id: `eeeeeeee-000${n}-400${n}-800${n}-00000000000${n}`,
         name,
         npo_owner: other.id,
         creator_id: creator.id,
