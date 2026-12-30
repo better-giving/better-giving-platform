@@ -12,7 +12,8 @@ const https = require("node:https");
 const RELAY_ERROR_HEADER = "x-nowpayments-relay-error";
 // the request headers nowpayments reads; every other one stays behind
 const FORWARDED = ["x-api-key", "content-type"];
-// under the client's 10 s, after the worker's start-up wait
+// with the 3 s the worker allows for start-up (src/relay.ts), under the
+// client's 10 s
 const UPSTREAM_TIMEOUT_MS = 6000;
 
 function fail(res, status, message) {

@@ -52,8 +52,8 @@ export class NowpaymentsError extends Error {
 }
 
 /** the relay in front of nowpayments failed on its own (an unknown route, its
- * container down, nowpayments unreachable): nowpayments gave no answer, so it
- * says nothing about the coin or the key */
+ * container down, nowpayments unreachable or too slow). it says nothing about
+ * the coin or the key, and a POST may still have reached nowpayments */
 export class NowpaymentsRelayError extends Error {
   constructor(
     readonly http_status: number,

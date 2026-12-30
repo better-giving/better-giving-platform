@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+const bindings = vi.hoisted(() => ({
+  current: undefined as
+    | { NOWPAYMENTS_RELAY?: { fetch(req: Request): Promise<Response> } }
+    | undefined,
+}));
+vi.mock("../cloudflare", () => ({ worker_bindings: () => bindings.current }));
+vi.mock("../env", () => ({
+  nowpayments: { api_key: "key", api_url: "https://np.invalid" },
+}));
+
+import { np } from "./nowpayments";
+
+const codes = async (_req: Request) => new Response('{"currencies":["btc"]}');
+
+afterEach(() => {
+  bindings.current = undefined;
+});
+
+// nowpayments refuses requests sent from a Worker, so a deployed one that skips
+// its relay is told every coin is unavailable
+describe("where np sends a request", () => {
+  test("through the NOWPAYMENTS_RELAY binding, never the global fetch", async () => {
+    const global_fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("global fetch"));
+    const relay = vi.fn(codes);
+    bindings.current = { NOWPAYMENTS_RELAY: { fetch: relay } };
+
+    expect(await np.currencies()).toEqual(["btc"]);
+    expect(relay.mock.calls[0]?.[0].url).toBe(
+      "https://np.invalid/v1/currencies"
+    );
+    expect(global_fetch).not.toHaveBeenCalled();
+  });
+
+  test("through the global fetch where no worker binds a relay", async () => {
+    const global_fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input) => codes(input as Request));
+
+    expect(await np.currencies()).toEqual(["btc"]);
+    expect(global_fetch).toHaveBeenCalledTimes(1);
+  });
+});

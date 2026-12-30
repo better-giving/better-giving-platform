@@ -11,7 +11,13 @@ declare module "cloudflare:workers" {
       enableInternet: boolean;
       env: Record<string, string>;
       entrypoint: string[];
+      labels: Record<string, string>;
     }): void;
+    /** null when none is running; `image` is empty while one is starting */
+    inspect(): Promise<{
+      image: string;
+      labels: Record<string, string>;
+    } | null>;
     setInactivityTimeout(ms: number): Promise<void>;
     destroy(): Promise<void>;
     getTcpPort(port: number): {

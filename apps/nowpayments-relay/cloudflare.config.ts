@@ -9,17 +9,19 @@
 //
 // deployed on its own (`pnpm --filter nowpayments-relay deploy`), never by the
 // platform's deploy scripts: a worker that binds a relay fails to deploy until
-// the relay exists, and a platform release must not restart the container.
-// it holds no secret: the caller's NOWPAYMENTS_API_KEY passes through it.
+// the relay exists. the container runs on through a deploy; the first request
+// to the redeployed Durable Object replaces it if its script or UPSTREAM
+// changed (src/relay.ts).
+// the worker holds no secret: the caller's NOWPAYMENTS_API_KEY passes through.
 import { bindings, defineConfig, defineContainer, exports } from "cf/config";
 import { stage } from "../../packages/core/config/stages.ts";
 import * as entrypoint from "./src/relay.ts" with { type: "cf-worker" };
 
 const name = stage.nowpayments_relay;
 
-// the durable-object scheduling policy (public beta) lets the Durable Object
-// start the container from an image Cloudflare provides, so nothing is built
-// or pushed at deploy (src/relay.ts)
+// the durable-object scheduling policy lets the Durable Object start the
+// container from an image Cloudflare provides, so nothing is built or pushed
+// at deploy (src/relay.ts)
 const container = defineContainer({
   name,
   schedulingPolicy: "durable-object",
@@ -34,8 +36,9 @@ export default defineConfig({
     // no address: only a Service Binding reaches it
     workersDev: false,
     previewUrls: false,
-    // the worker logs one line per request with no query; redactQueryString
-    // keeps the request url's query out of the stored logs too
+    // the worker logs a line with no query for each request it forwards, once
+    // the answer is back, so one whose caller has gone may leave none.
+    // redactQueryString keeps the request url's query out of the stored logs
     observability: {
       enabled: true,
       redactQueryString: true,

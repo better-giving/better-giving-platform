@@ -48,55 +48,109 @@ const relay_error = (status: number, message: string) =>
 // the image Cloudflare provides with node 24, so no image is built or pushed
 const IMAGE = "cloudflare/debian-trixie";
 const PORT = 8080;
-// with the container's 6 s upstream wait, under the client's 10 s
+// everything before the request is sent on. with the container's 6 s upstream
+// wait (src/container.cjs), under the client's 10 s
 const START_TIMEOUT_MS = 3000;
+// the part of it a container that was already running gets to answer in
+const RUNNING_TIMEOUT_MS = 1000;
+
+/** `work`'s result, or an error once `deadline` passes */
+const within = async <T>(deadline: number, work: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("container not ready")),
+      Math.max(0, deadline - Date.now())
+    );
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** names what a container runs. sha-256 hex is 64 characters, the most a
+ * container label holds */
+const script_id = async (upstream: string) => {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${SERVER}\n${upstream}`)
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+};
 
 export class Relay extends DurableObject<IEnv> {
   private ready = false;
   private starting: Promise<void> | null = null;
+  private readonly script = script_id(this.env.UPSTREAM);
 
-  private start_container() {
+  private start_container(script: string) {
+    // `running` turns true before the new process listens
+    this.ready = false;
     this.ctx.container.start({
       image: IMAGE,
       instance: "lite",
       enableInternet: true,
       env: { UPSTREAM: this.env.UPSTREAM },
       entrypoint: ["node", "-e", SERVER],
+      labels: { script },
     });
   }
 
   /** true once the container process answers, false at the deadline */
-  private async probe(): Promise<boolean> {
-    const c = this.ctx.container;
-    const deadline = Date.now() + START_TIMEOUT_MS;
-    for (;;) {
+  private async probe(deadline: number): Promise<boolean> {
+    const left = () => deadline - Date.now();
+    while (left() > 0) {
       try {
-        const r = await c
+        const r = await this.ctx.container
           .getTcpPort(PORT)
-          .fetch("http://relay/_ready", { signal: AbortSignal.timeout(1000) });
+          .fetch("http://relay/_ready", {
+            signal: AbortSignal.timeout(Math.min(1000, left())),
+          });
         await r.text();
         if (r.ok) return true;
       } catch {
         // not listening yet
       }
-      if (Date.now() > deadline) return false;
-      await new Promise((done) => setTimeout(done, 100));
+      const pause = Math.min(100, left());
+      if (pause > 0) await new Promise((done) => setTimeout(done, pause));
     }
+    return false;
+  }
+
+  /** whether the running container was started with this script and upstream */
+  private async is_current(script: string, deadline: number) {
+    const info = await within(deadline, this.ctx.container.inspect());
+    if (!info) return false;
+    // an empty image means still starting: not known to differ, so kept
+    return info.image === "" || info.labels.script === script;
   }
 
   private async boot() {
     const c = this.ctx.container;
-    // a container already running when boot starts, whose process never
-    // answers, is wedged: starting it again is the only way back. this
-    // happens before any request reaches nowpayments, so no POST repeats
-    const wedged = c.running;
-    if (!c.running) this.start_container();
-    await c.setInactivityTimeout(Number(this.env.IDLE_MS));
-    if (!(await this.probe())) {
-      if (!wedged) throw new Error("container not ready");
-      await c.destroy();
-      this.start_container();
-      if (!(await this.probe())) throw new Error("container not ready");
+    const began = Date.now();
+    const deadline = began + START_TIMEOUT_MS;
+    const script = await within(deadline, this.script);
+
+    // a running container outlives a deploy and keeps the script it was
+    // started with. asked once it answers, since it has started by then
+    const keep =
+      c.running &&
+      (await this.probe(began + RUNNING_TIMEOUT_MS)) &&
+      (await this.is_current(script, deadline));
+    if (!keep) {
+      // silent (hung, or still starting) or running another script. the
+      // request that got here has not been sent on, so no POST repeats, but
+      // one the old container is still answering is cut off
+      if (c.running) await within(deadline, c.destroy());
+      this.start_container(script);
+    }
+    await within(deadline, c.setInactivityTimeout(Number(this.env.IDLE_MS)));
+    if (!keep && !(await this.probe(deadline))) {
+      throw new Error("container not ready");
     }
     this.ready = true;
   }

@@ -2,8 +2,12 @@ import { once } from "node:events";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
+import { format } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Nowpayments } from "../../../packages/core/lib/nowpayments/index.ts";
+import {
+  Nowpayments,
+  NowpaymentsRelayError,
+} from "../../../packages/core/lib/nowpayments/index.ts";
 import relay, { type IEnv, RELAY_ERROR_HEADER } from "./relay.ts";
 
 const { create } = createRequire(import.meta.url)("./container.cjs") as {
@@ -75,11 +79,10 @@ describe("relay worker", () => {
 
   it.each([
     ["GET", "https://relay/v1/status"],
-    ["GET", "https://relay/v1/payout"],
     ["GET", "https://relay/v1/payment/abc"],
-    ["GET", "https://relay/v1/invoice-payment/../payout"],
+    ["GET", "https://relay/v1/payment/"],
+    ["GET", "https://relay/v1/payment/1/x"],
     ["POST", "https://relay/v1/currencies"],
-    ["DELETE", "https://relay/v1/invoice"],
   ])(
     "answers %s %s itself, marked as its own, without forwarding it",
     async (method, url) => {
@@ -91,13 +94,45 @@ describe("relay worker", () => {
       expect(w.seen).toEqual([]);
     }
   );
+
+  it("marks its own refusal so the client doesn't read it as nowpayments'", async () => {
+    const client = new Nowpayments({
+      baseUrl: "https://relay/v1",
+      apiToken: "key",
+      fetch: worker().fetch,
+    });
+
+    // unmarked, this 404 would read as "no such payment" and resolve null
+    await expect(client.find_payment(-1)).rejects.toBeInstanceOf(
+      NowpaymentsRelayError
+    );
+  });
+
+  it("logs a forwarded request's method and path, never its key, query or body", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await worker().fetch(
+      new Request("https://relay/v1/invoice?note=query-secret", {
+        method: "POST",
+        headers: { "x-api-key": "key-secret" },
+        body: '{"order_description":"body-secret"}',
+      })
+    );
+
+    // formatted as console prints it, so a logged object's fields show
+    const logged = log.mock.calls.map((args) => format(...args)).join("\n");
+    expect(logged).toContain("POST");
+    expect(logged).toContain("/v1/invoice");
+    expect(logged).not.toContain("key-secret");
+    expect(logged).not.toContain("query-secret");
+    expect(logged).not.toContain("body-secret");
+  });
 });
 
 describe("relay container", () => {
   const servers: Server[] = [];
   afterEach(() => {
     for (const s of servers.splice(0)) s.close();
-    vi.restoreAllMocks();
   });
   const listen = async (s: Server) => {
     servers.push(s);
@@ -151,6 +186,8 @@ describe("relay container", () => {
         calls++;
         req.resume();
         req.on("end", () => {
+          // nowpayments may have acted on it, then the connection drops
+          if (req.url === "/v1/invoice-payment") return res.socket?.destroy();
           res.writeHead(req.method === "POST" ? 500 : 302, {
             location: "https://elsewhere.example/",
           });
@@ -172,6 +209,14 @@ describe("relay container", () => {
     });
     expect(get.status).toBe(302);
     expect(calls).toBe(2);
+
+    const dropped = await fetch(`${relay_url}/v1/invoice-payment`, {
+      method: "POST",
+      body: "{}",
+    });
+    expect(dropped.status).toBe(502);
+    expect(dropped.headers.get(RELAY_ERROR_HEADER)).toBe("1");
+    expect(calls).toBe(3);
   });
 
   it("answers an unreachable nowpayments itself, marked as its own", async () => {

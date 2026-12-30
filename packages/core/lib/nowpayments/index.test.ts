@@ -18,6 +18,10 @@ const client = new Nowpayments({
 });
 
 const fetch_mock = () => vi.spyOn(globalThis, "fetch");
+/** for a client given its own `fetch`: a fall back to the global one rejects
+ * instead of going out */
+const no_global_fetch = () =>
+  fetch_mock().mockRejectedValue(new Error("global fetch"));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,13 +29,13 @@ afterEach(() => {
 
 describe("nowpayments client", () => {
   it("sends through the fetch it is given instead of the global one", async () => {
-    const global_fetch = fetch_mock();
+    const global_fetch = no_global_fetch();
     const relay = vi.fn(
       async (_req: Request) =>
         new Response('{"currencies":["btc"]}', { status: 200 })
     );
     const via_relay = new Nowpayments({
-      baseUrl: "https://api-sandbox.nowpayments.io/v1",
+      baseUrl: "https://np.invalid/v1",
       apiToken: "key",
       fetch: relay,
     });
@@ -39,18 +43,19 @@ describe("nowpayments client", () => {
     expect(await via_relay.currencies()).toEqual(["btc"]);
     expect(global_fetch).not.toHaveBeenCalled();
     const req = relay.mock.calls[0][0];
-    expect(req.url).toBe("https://api-sandbox.nowpayments.io/v1/currencies");
+    expect(req.url).toBe("https://np.invalid/v1/currencies");
     expect(req.headers.get("x-api-key")).toBe("key");
   });
 
   it("a failure the relay answers itself is never a coin refusal", async () => {
+    no_global_fetch();
     const relay_404 = () =>
       new Response('{"message":"relay: no such route"}', {
         status: 404,
         headers: { "x-nowpayments-relay-error": "1" },
       });
     const via_relay = new Nowpayments({
-      baseUrl: "https://api.nowpayments.io/v1",
+      baseUrl: "https://np.invalid/v1",
       apiToken: "key",
       fetch: async () => relay_404(),
     });
@@ -66,8 +71,9 @@ describe("nowpayments client", () => {
   });
 
   it("nowpayments' own 404 through the relay still reads as a refusal", async () => {
+    no_global_fetch();
     const via_relay = new Nowpayments({
-      baseUrl: "https://api.nowpayments.io/v1",
+      baseUrl: "https://np.invalid/v1",
       apiToken: "key",
       fetch: async () =>
         new Response('{"message":"currency disabled"}', { status: 404 }),
