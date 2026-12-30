@@ -12,7 +12,6 @@ import { resp } from "@/helpers/https";
 import { Progress } from "@/reg/progress";
 import { GRANT_STEP, grant_open, routes, steps } from "@/reg/routes";
 import { open_docs, type IReg, reg_id, type TStatus } from "@/reg/schema";
-import { stripe as stripe_env } from "$/env";
 import { reg_get } from "$/pg/queries/registration";
 import { registrations } from "$/pg/schema/registration";
 
@@ -54,7 +53,6 @@ export const reg_loader: LoaderFunction = async ({ params, request, url }) => {
   return {
     user,
     reg,
-    connect_routing: stripe_env.connect_routing,
   } satisfies Reg$IdData;
 };
 
@@ -117,11 +115,11 @@ export const step_loader =
 
     // in review, only the summary gets this far, and it shows what was
     // submitted. payout details can stop meeting `Progress` after submission
-    // (routing turned off, or its only stripe account disconnected), and
-    // sending it back to a step would loop: `wizard_exit` returns it here.
+    // (its only stripe account disconnected), and sending it back to a step
+    // would loop: `wizard_exit` returns it here.
     if (reg.status === "02") return reg;
 
-    const r = new Progress(reg, stripe_env.connect_routing);
+    const r = new Progress(reg);
     if (this_step > r.step) {
       return redirect(`../${r.step}`);
     }

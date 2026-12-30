@@ -1,6 +1,5 @@
-import { redirect, useRouteLoaderData } from "react-router";
+import { redirect } from "react-router";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import type { Reg$IdData } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import { Progress } from "@/reg/progress";
 import { steps } from "@/reg/routes";
@@ -25,11 +24,8 @@ export const loader = async (args: Route.LoaderArgs) => {
 export const action = update_action(steps.banking);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
-  const { connect_routing } = useRouteLoaderData(
-    "routes/_app.register.$reg_id"
-  ) as Reg$IdData;
   const step = use_step_submit();
-  const done = !!new Progress(reg, connect_routing).fs_details;
+  const done = !!new Progress(reg).fs_details;
   return reg.o_type === "us-model-c" ? (
     <ProjectForm reg={reg} done={done} {...step} />
   ) : (

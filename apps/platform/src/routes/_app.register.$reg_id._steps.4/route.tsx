@@ -24,7 +24,6 @@ import {
   type IConnectCardData,
   reg_ineligibility,
 } from "@/stripe-connect/card-data";
-import { stripe as stripe_env } from "$/env";
 import { account_status_live } from "$/stripe-connect/sync";
 import type { Route } from "./+types/route";
 import { form_buttons } from "./form-buttons";
@@ -35,30 +34,21 @@ const reg_step = step_loader(4);
 export const loader = async (args: Route.LoaderArgs) => {
   const reg = await reg_step(args);
   if (reg instanceof Response) return reg;
-  const connect_routing = stripe_env.connect_routing;
   const acct = reg.o_stripe_account_id;
   // both are set by the steps before this one; unset reads as nothing to judge
   const ineligible =
-    (connect_routing &&
-      reg_ineligibility({
-        o_type: reg.o_type ?? "",
-        o_hq_country: reg.o_hq_country ?? "",
-      })) ||
-    undefined;
+    reg_ineligibility({
+      o_type: reg.o_type ?? "",
+      o_hq_country: reg.o_hq_country ?? "",
+    }) ?? undefined;
   const stripe: IConnectCardData = {
     // an org stripe can never pay is not offered stripe, so stripe isn't asked
     status:
-      connect_routing && acct && !ineligible
-        ? await account_status_live(acct)
-        : "not_connected",
+      acct && !ineligible ? await account_status_live(acct) : "not_connected",
     start_href: connect_start_href({ kind: "reg", reg_id: reg.id }),
-    ...(connect_routing &&
-      !ineligible && {
-        notice: connect_notice(args.url),
-      }),
-    ...(ineligible && { ineligible }),
+    ...(ineligible ? { ineligible } : { notice: connect_notice(args.url) }),
   };
-  return { ...reg, stripe, connect_routing };
+  return { ...reg, stripe };
 };
 // a saved bank comes back here, not on to the summary: the saved state is
 // where stripe is offered, and Continue moves on
@@ -83,8 +73,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   const back = before_banking(reg.o_type);
   // stable identity — BankDetails renders it as a component
   const FormButtons = useMemo(() => form_buttons(back), [back]);
-  use_strip_connect_params(reg.connect_routing && !!reg.stripe.notice);
-  const offers_stripe = reg.connect_routing && !reg.stripe.ineligible;
+  use_strip_connect_params(!!reg.stripe.notice);
 
   const submit: OnSubmit = async (recipient, bank_statement) => {
     const update: TRegUpdate = {
@@ -175,7 +164,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   const back_to = `../${back}`;
   const continue_to = `../${steps.summary}`;
 
-  if (!offers_stripe) {
+  if (reg.stripe.ineligible) {
     return (
       <BankRequired ineligible={reg.stripe.ineligible}>
         {bank}

@@ -57,8 +57,7 @@ const banking = {
 const reg = (...parts: Partial<IReg>[]): IReg =>
   Object.assign({}, base, ...parts);
 
-/** with `STRIPE_CONNECT_ROUTING` on unless a case turns it off */
-const progress = (r: IReg, routing_on = true) => new Progress(r, routing_on);
+const progress = (r: IReg) => new Progress(r);
 
 describe("Progress.step", () => {
   it("starts a fresh application on contact", () => {
@@ -407,23 +406,6 @@ describe("Progress.banking", () => {
       o_bank_id: null,
       o_stripe_account_id: "acct_123",
     });
-  });
-
-  it("holds a stripe-only applicant on banking while routing is off", () => {
-    const r = progress(reg(us_identity, contact, org, stripe), false);
-    expect(r.step).toBe(4);
-    expect(r.steps).toEqual([true, true, true, false]);
-  });
-
-  it("banking_with(false) refuses a stripe-only answer and keeps a bank", () => {
-    const stripe_only = progress(reg(us_identity, contact, org, stripe));
-    expect(stripe_only.banking_with(false)).toBeUndefined();
-    expect(stripe_only.banking_with(true)).toMatchObject({
-      o_stripe_account_id: "acct_123",
-    });
-
-    const banked = progress(reg(us_identity, contact, org, banking, stripe));
-    expect(banked.banking_with(false)).toMatchObject({ o_bank_id: "999" });
   });
 
   it("a 501(c)(3) skips to banking without a bank or Stripe", () => {

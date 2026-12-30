@@ -3,14 +3,9 @@ import { entity_types, type IReg, valid_payout_holder } from "./schema";
 
 export class Progress {
   r: IReg;
-  routing_on: boolean;
 
-  /** @param routing_on - the `STRIPE_CONNECT_ROUTING` switch, which only the
-   * server reads, so a client caller takes it from its loader; `step` and
-   * `steps` honour it */
-  constructor(reg: IReg, routing_on: boolean) {
+  constructor(reg: IReg) {
     this.r = reg;
-    this.routing_on = routing_on;
   }
 
   get init() {
@@ -212,7 +207,7 @@ export class Progress {
   }
 
   /** step 4: a saved bank, or a stripe account connected in any status from
-   * an org stripe can serve, whatever the `STRIPE_CONNECT_ROUTING` switch */
+   * an org stripe can serve */
   get banking() {
     const $3 = this.fs_docs || this.docs_ein;
     if (!$3) return undefined;
@@ -226,13 +221,6 @@ export class Progress {
     return { ...bank, o_stripe_account_id: acct, ...$3 };
   }
 
-  /** `banking`, less a stripe-only answer while routing is off
-   * @param routing_on - the `STRIPE_CONNECT_ROUTING` switch */
-  banking_with(routing_on: boolean) {
-    const b = this.banking;
-    return b && (b.o_bank_id || routing_on) ? b : undefined;
-  }
-
   /** 1 contact · 2 org · 3 documents · 4 banking · 5 review & submit —
    * a fiscal sponsorship type sits at 3 until its documents are in (path a and
    * b on their own page, `fs_details`). the agreement is no step: it is signed
@@ -240,7 +228,7 @@ export class Progress {
    * so a 501(c)(3) crosses 2 → 4; a stored one with no ein, or a row with no
    * `o_type`, stays at 3 */
   get step() {
-    if (this.banking_with(this.routing_on)) return 5;
+    if (this.banking) return 5;
     if (this.docs_ein || this.fs_docs) return 4;
     if (this.org) return 3;
     if (this.contact) return 2;
@@ -253,7 +241,7 @@ export class Progress {
       this.contact,
       this.org,
       this.docs_ein || this.fs_docs,
-      this.banking_with(this.routing_on),
+      this.banking,
     ].map((x) => !!x);
   }
 }

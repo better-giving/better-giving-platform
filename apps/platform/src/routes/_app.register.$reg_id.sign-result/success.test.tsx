@@ -42,7 +42,7 @@ const open = (read: () => IReg) => {
       id: "routes/_app.register.$reg_id",
       path: "/register/:reg_id",
       Component: Outlet,
-      loader: () => ({ reg: read(), connect_routing: false }),
+      loader: () => ({ reg: read() }),
       HydrateFallback: () => null,
       children: [
         {

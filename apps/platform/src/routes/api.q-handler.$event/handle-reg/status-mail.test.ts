@@ -10,7 +10,6 @@ const send_email = vi.hoisted(() =>
 );
 const report_error = vi.hoisted(() => vi.fn());
 const send_alert = vi.hoisted(() => vi.fn());
-const stripe_env = vi.hoisted(() => ({ connect_routing: true }));
 const v2_account = vi.hoisted(() => vi.fn());
 
 vi.mock("$/email", () => ({ send_email, send_email_or_throw: vi.fn() }));
@@ -18,7 +17,6 @@ vi.mock("@/errors/report", () => ({ report_error }));
 vi.mock("$/env", () => ({
   base_url: "http://x",
   hubspot: { owner_id: "1" },
-  stripe: stripe_env,
 }));
 vi.mock("$/kit/slack", () => ({ bg_sales: { send_alert } }));
 vi.mock("$/kit/wise", () => ({ wise: { v2_account } }));
@@ -52,7 +50,6 @@ const sent = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  stripe_env.connect_routing = true;
 });
 
 /** a 501(c)(3) through contact, org and identity, with no bank: only a stripe
@@ -227,19 +224,11 @@ describe("registration status mails", () => {
     expect(text).not.toMatch(/new application/i);
   });
 
-  test("a rejected stripe-only application links back to review while routing is on", async () => {
+  test("a rejected stripe-only application links back to review", async () => {
     await handle_reg_updated(stripe_only({ status: "04" }));
 
     const { text } = await sent();
     expect(text).toMatch(/http:\/\/x\/register\/reg-1\/5\b/);
-  });
-
-  test("a rejected stripe-only application links back to banking while routing is off", async () => {
-    stripe_env.connect_routing = false;
-    await handle_reg_updated(stripe_only({ status: "04" }));
-
-    const { text } = await sent();
-    expect(text).toMatch(/http:\/\/x\/register\/reg-1\/4\b/);
   });
 
   test("the footer's social links each keep their url whole in the text part", async () => {

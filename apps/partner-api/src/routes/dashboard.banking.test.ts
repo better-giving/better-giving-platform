@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import { seed_npo } from "$/__tests__/fixtures/funds";
+import { seed_held } from "$/__tests__/fixtures/owed";
 import type { TestDb } from "$/pg/test-utils/pglite";
 import {
   seed_hosted_member,
@@ -32,6 +33,8 @@ vi.mock("$/kit/wise", () => ({ wise: { v2_account: wise_account } }));
 
 const { create_test_db } = await import("$/pg/test-utils/pglite");
 const { banking_apps } = await import("$/pg/schema/banking");
+const { dists } = await import("$/pg/schema/dist");
+const { donations } = await import("$/pg/schema/donation");
 const { hosted_sites } = await import("$/pg/schema/hosted-sites");
 const { npos } = await import("$/pg/schema/npo");
 const { partner_members } = await import("$/pg/schema/partner");
@@ -58,6 +61,8 @@ beforeEach(async () => {
     hosted_sites,
     payouts,
     settlements,
+    dists,
+    donations,
     banking_apps,
     npos,
   ])
@@ -130,7 +135,7 @@ describe("GET /dashboard/banking", () => {
     expect(r.cc).toBe("no-store");
     expect(r.body.has_bank).toBe(true);
     expect(r.body.bank_pending).toBe(false);
-    expect(r.body.stripe).toBeNull();
+    expect(r.body.stripe).toEqual({ status: "not_connected" });
     expect(r.body.held).toBeNull();
     expect(r.body.methods).toEqual(
       expect.arrayContaining([
@@ -199,6 +204,32 @@ describe("GET /dashboard/banking", () => {
 
     expect(r.body.by_hand).toBe(by_hand);
   });
+
+  test.each([
+    ["ready", null, "stripe"],
+    ["disconnected", "2026-11-01T00:00:00.000Z", "none"],
+  ] as const)(
+    "a %s stripe account with no bank: the card and what waits",
+    async (status, deauthorized_at, rails) => {
+      const id = await hosted({
+        stripe_account_id: "acct_site",
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+        stripe_details_submitted: true,
+        // unsynced, the card would ask stripe
+        stripe_synced_at: "2026-11-01T00:00:00.000Z",
+        stripe_deauthorized_at: deauthorized_at,
+      });
+      await seed_held(db(), id, 100);
+
+      const r = await json(
+        await banking.loader(site_get(id, "/dashboard/banking"))
+      );
+
+      expect(r.body.stripe).toEqual({ status });
+      expect(r.body.held).toMatchObject({ total_minor: 10000, rails });
+    }
+  );
 
   test("a member without money access gets 403; a write is 404", async () => {
     const id = await no_money();

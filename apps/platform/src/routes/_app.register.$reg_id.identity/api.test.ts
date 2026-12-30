@@ -11,7 +11,6 @@ import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
-const routing = vi.hoisted(() => ({ on: true }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -25,19 +24,6 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
 
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
@@ -59,7 +45,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  routing.on = true;
   await test_db.current!.db.delete(registrations);
   // a 501(c)(3) through identity, holding a stripe account and no bank
   await test_db.current!.db.insert(registrations).values({
@@ -94,14 +79,16 @@ const load = async () => {
 };
 
 describe("identity loader", () => {
-  // "Cancel" goes back to the step the application is on, which depends on
-  // whether a stripe account answers banking
-  test.each([
-    [true, 5],
-    [false, 4],
-  ])("hands back the current step with routing %s", async (on, step) => {
-    routing.on = on;
+  // "Cancel" goes back to the step the application is on
+  test("hands back the current step, a stripe account answering banking", async () => {
+    expect(await load()).toMatchObject({ step: 5 });
+  });
 
-    expect(await load()).toMatchObject({ step });
+  test("hands back banking for an application with nothing to be paid to", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_stripe_account_id: null });
+
+    expect(await load()).toMatchObject({ step: 4 });
   });
 });

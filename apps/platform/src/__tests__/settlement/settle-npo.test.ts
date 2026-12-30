@@ -34,7 +34,6 @@ import { programs } from "$/pg/schema/program";
 import { rev_logs } from "$/pg/schema/revenue";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
 
-const flags = vi.hoisted(() => ({ routing: true }));
 const holder = vi.hoisted(() => ({ current: null as TestDb | null }));
 
 vi.mock("@/errors/report", () => ({ report_error: vi.fn() }));
@@ -56,18 +55,6 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-vi.mock("$/env", async (importOriginal) => {
-  const real = await importOriginal<typeof import("$/env")>();
-  return {
-    ...real,
-    stripe: {
-      ...real.stripe,
-      get connect_routing() {
-        return flags.routing;
-      },
-    },
-  };
-});
 
 const { settle_npo, settle_unrouted } = await import("$/settlement/settle-npo");
 const { preview_settlement } = await import("$/settlement/preview");
@@ -206,7 +193,6 @@ describe("settle_npo on a card donation to a connected npo", () => {
     vi.useRealTimers();
   });
   beforeEach(async () => {
-    flags.routing = true;
     await db().delete(payouts);
     await db().delete(bal_txs);
     await db().delete(rev_logs);
@@ -254,19 +240,23 @@ describe("settle_npo on a card donation to a connected npo", () => {
   });
 
   const SENT_AT = "2026-01-01T01:00:00.000Z";
-  test.each([
-    [true, { allocation: null, stripe_payout: "sending" }],
+  test.each<[string, Partial<typeof npos.$inferInsert>, object]>([
     [
-      false,
+      "to its ready account",
+      {},
+      { allocation: null, stripe_payout: "sending" },
+    ],
+    [
+      "to its balance, with no account",
+      { stripe_account_id: null },
       {
         allocation: { grants_pct: 70, savings_pct: 30, investments_pct: 0 },
         stripe_payout: null,
       },
     ],
   ])(
-    "a partner site's gift tells the site where its share went (routing %s)",
-    async (routing, share) => {
-      flags.routing = routing;
+    "a partner site's gift tells the site where its share went: %s",
+    async (_case, patch, share) => {
       // an hour after the gift settled: a routed share is still sending
       vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(SENT_AT) });
       const npo = await seed_npo(db(), {
@@ -274,6 +264,7 @@ describe("settle_npo on a card donation to a connected npo", () => {
         // no investment, which would need a fund price to book against
         allocation: { cash: 70, liq: 30, lock: 0 },
         registration_number: "EIN-PARTNER-1",
+        ...patch,
       });
       await seed_donation();
       await seed_partner(db(), { npo_id: npo!.id, donation_id: DON_ID });
@@ -288,20 +279,17 @@ describe("settle_npo on a card donation to a connected npo", () => {
     }
   );
 
-  test.each<[string, Partial<typeof npos.$inferInsert>, string, boolean]>([
+  test.each<[string, Partial<typeof npos.$inferInsert>, string]>([
     // a cheque or daf gift never reached our stripe balance to transfer from
-    ["a non-stripe rail", {}, "daf", true],
-    ["the switch off", {}, "stripe:card", false],
+    ["a non-stripe rail", {}, "daf"],
     // outside the transfer countries
-    ["an ineligible npo", { hq_country: "Philippines" }, "stripe:card", true],
+    ["an ineligible npo", { hq_country: "Philippines" }, "stripe:card"],
     [
       "an npo that disconnected us",
       { stripe_deauthorized_at: "2026-10-01T00:00:00.000Z" },
       "stripe:card",
-      true,
     ],
-  ])("settles pooled for %s", async (_case, patch, via, routing) => {
-    flags.routing = routing;
+  ])("settles pooled for %s", async (_case, patch, via) => {
     const npo = await seed_npo(db(), {
       ...ROUTABLE,
       allocation: { cash: 100, liq: 0, lock: 0 },
@@ -603,7 +591,6 @@ describe("settle_npo on a card donation to a connected npo", () => {
 
 describe("preview_settlement", () => {
   beforeEach(async () => {
-    flags.routing = true;
     await db().delete(payouts);
     await db().delete(bal_txs);
     await db().delete(rev_logs);

@@ -17,9 +17,9 @@
 // secret is declared by name; its value is set outside the config, with
 // `cf workers secrets update <NAME> --worker <worker>`. declare one on a stage
 // only when that stage's worker holds it. @/env.ts OPTIONAL_KEYS describes the
-// defaults for missing settings. No stage sets STRIPE_CONNECT_ROUTING,
-// CONNECTOR_ORIGINS or AGENT_DONATION_TOKEN; hosting uses the HOSTING_CONTROL
-// Service Binding instead of HOSTING_URL / HOSTING_TOKEN.
+// defaults for missing settings. No stage sets CONNECTOR_ORIGINS or
+// AGENT_DONATION_TOKEN; hosting uses the HOSTING_CONTROL Service Binding
+// instead of HOSTING_URL / HOSTING_TOKEN.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import {
   RELEASE,
