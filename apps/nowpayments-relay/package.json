@@ -1,0 +1,25 @@
+{
+  "name": "nowpayments-relay",
+  "private": true,
+  "description": "Sends the platform's NOWPayments requests from a Cloudflare Container, which NOWPayments answers",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "vp run task:build",
+    "deploy": "cf deploy",
+    "typecheck": "vp run task:typecheck",
+    "test": "vp run task:test"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@types/node": "catalog:",
+    "cf": "1.4.0",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

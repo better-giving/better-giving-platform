@@ -116,6 +116,9 @@ export default defineConfig({
             }),
           }
         : {}),
+      // the stage's nowpayments relay ($/kit/nowpayments.ts), as on
+      // apps/platform's worker
+      NOWPAYMENTS_RELAY: bindings.worker({ worker: stage.nowpayments_relay }),
       ...text_bindings,
       ...secret_bindings,
     },

@@ -5,9 +5,11 @@ import {
   with_decimal_strings,
 } from "./fixtures/examples";
 import {
+  is_coin_refusal,
   Nowpayments,
   NowpaymentsError,
   NowpaymentsNotPayableError,
+  NowpaymentsRelayError,
 } from "./index";
 
 const client = new Nowpayments({
@@ -22,6 +24,58 @@ afterEach(() => {
 });
 
 describe("nowpayments client", () => {
+  it("sends through the fetch it is given instead of the global one", async () => {
+    const global_fetch = fetch_mock();
+    const relay = vi.fn(
+      async (_req: Request) =>
+        new Response('{"currencies":["btc"]}', { status: 200 })
+    );
+    const via_relay = new Nowpayments({
+      baseUrl: "https://api-sandbox.nowpayments.io/v1",
+      apiToken: "key",
+      fetch: relay,
+    });
+
+    expect(await via_relay.currencies()).toEqual(["btc"]);
+    expect(global_fetch).not.toHaveBeenCalled();
+    const req = relay.mock.calls[0][0];
+    expect(req.url).toBe("https://api-sandbox.nowpayments.io/v1/currencies");
+    expect(req.headers.get("x-api-key")).toBe("key");
+  });
+
+  it("a failure the relay answers itself is never a coin refusal", async () => {
+    const relay_404 = () =>
+      new Response('{"message":"relay: no such route"}', {
+        status: 404,
+        headers: { "x-nowpayments-relay-error": "1" },
+      });
+    const via_relay = new Nowpayments({
+      baseUrl: "https://api.nowpayments.io/v1",
+      apiToken: "key",
+      fetch: async () => relay_404(),
+    });
+
+    const err = await via_relay.estimate("btc").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NowpaymentsRelayError);
+    expect((err as NowpaymentsRelayError).http_status).toBe(404);
+    expect(is_coin_refusal(err)).toBe(false);
+    // not "no such payment": the relay never asked nowpayments
+    await expect(via_relay.find_payment(777)).rejects.toBeInstanceOf(
+      NowpaymentsRelayError
+    );
+  });
+
+  it("nowpayments' own 404 through the relay still reads as a refusal", async () => {
+    const via_relay = new Nowpayments({
+      baseUrl: "https://api.nowpayments.io/v1",
+      apiToken: "key",
+      fetch: async () =>
+        new Response('{"message":"currency disabled"}', { status: 404 }),
+    });
+    const err = await via_relay.estimate("btc").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NowpaymentsError);
+    expect(is_coin_refusal(err)).toBe(true);
+  });
   it("a disabled currency is an error carrying the status and body", async () => {
     fetch_mock().mockResolvedValueOnce(
       new Response('{"message":"currency disabled"}', { status: 400 })

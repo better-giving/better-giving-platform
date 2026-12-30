@@ -279,6 +279,12 @@ export default defineConfig(({ isPreview }) => {
               }),
             }
           : {}),
+        // the stage's nowpayments relay ($/kit/nowpayments.ts), since
+        // nowpayments refuses requests sent from a Worker. the relay is
+        // deployed on its own and must exist before this worker deploys
+        // (apps/nowpayments-relay/cloudflare.config.ts). `cf dev` runs no
+        // local relay, so crypto requests fail there
+        NOWPAYMENTS_RELAY: bindings.worker({ worker: stage.nowpayments_relay }),
         ...rate_limit_bindings,
         // producers ($/kit/queue-cf.ts, workers/queue.ts)
         QUEUE: bindings.queue({ name: stage.queue }),

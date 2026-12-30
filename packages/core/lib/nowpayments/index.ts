@@ -3,6 +3,8 @@ import type { NP } from "./types";
 interface Config {
   baseUrl: string;
   apiToken: string;
+  /** sends each request; global `fetch` when unset */
+  fetch?: (req: Request) => Promise<Response>;
 }
 interface Init<T extends string> {
   method?: T extends "GET" ? never : T;
@@ -49,6 +51,24 @@ export class NowpaymentsError extends Error {
   }
 }
 
+/** the relay in front of nowpayments failed on its own (an unknown route, its
+ * container down, nowpayments unreachable): nowpayments gave no answer, so it
+ * says nothing about the coin or the key */
+export class NowpaymentsRelayError extends Error {
+  constructor(
+    readonly http_status: number,
+    readonly body: string,
+    path: string
+  ) {
+    super(`nowpayments relay ${path} ${http_status}: ${body}`);
+    this.name = "NowpaymentsRelayError";
+  }
+}
+
+/** set by the relay on the answers it makes itself; nowpayments' own answers
+ * pass through without it */
+export const RELAY_ERROR_HEADER = "x-nowpayments-relay-error";
+
 /** a 200 that quotes no usable minimum or rate: the pair isn't payable, not an outage */
 export class NowpaymentsNotPayableError extends Error {
   constructor(message: string) {
@@ -89,9 +109,12 @@ export class Nowpayments {
     req.headers.set("x-api-key", this.config.apiToken);
     req.headers.set("content-type", "application/json");
 
-    const res = await fetch(req);
+    const res = await (this.config.fetch ?? fetch)(req);
     if (!res.ok) {
       const body = await res.text().catch(() => "");
+      if (res.headers.has(RELAY_ERROR_HEADER)) {
+        throw new NowpaymentsRelayError(res.status, body, path);
+      }
       throw new NowpaymentsError(res.status, body, path);
     }
     return res.json();
