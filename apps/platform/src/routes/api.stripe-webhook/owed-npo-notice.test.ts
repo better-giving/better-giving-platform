@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
-import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -170,7 +170,7 @@ const deliver_due = async () => {
   }
 };
 
-const mail_text = (node: ReactElement) => render(node, { plainText: true });
+const mail_text = (node: ReactElement) => render_text(node);
 
 const sent = () =>
   Promise.all(

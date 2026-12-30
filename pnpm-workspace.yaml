@@ -11,13 +11,13 @@ packages:
   - packages/ui
 catalog:
   typescript: 5.9.3
-  '@types/node': 24.13.6
-  vite-plus: 1.10.0
+  '@types/node': 24.19.5
+  vite-plus: 1.12.0
   # vite-plus bundles Vite 8 (its own build of it) and Vitest. the three move
   # together: `npm view vite-plus@<version> dependencies.vite dependencies.vitest`
   # names the pair for a bump, and the overrides below keep every transitive
   # dependent (the react-router, cloudflare and tailwind plugins) on the same copy.
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest: 5.1.2
 overrides:
   vite: 'catalog:'
@@ -40,8 +40,3 @@ allowBuilds:
   workerd: true
 patchedDependencies:
   remix-client-cache@3.0.0: patches/remix-client-cache@3.0.0.patch
-minimumReleaseAgeExclude:
-  - '@react-router/fs-routes@8.5.4'
-  - react-router@8.5.4
-  - '@react-router/dev@8.5.4'
-  - '@react-router/node@8.5.4'

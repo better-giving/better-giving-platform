@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
-import { render } from "react-email";
 import {
   afterAll,
   beforeAll,
@@ -1105,7 +1105,7 @@ describe("nowpayments ipn settlement", () => {
     expect((await donation_get(ORDER_ID))!.status).toBe("failed");
     expect(send_email_mock).toHaveBeenCalledOnce();
     const [mail] = send_email_mock.mock.calls[0]!;
-    const text = await render(mail.node, { plainText: true });
+    const text = await render_text(mail.node);
     expect(text).toMatch(/^Hi Jane,$/m);
     expect(text).toContain("less than the minimum we can process.");
     expect(text).toContain("Paid: 0.0001 ETH");
@@ -1133,7 +1133,7 @@ describe("nowpayments ipn settlement", () => {
 
       expect(send_email_mock).toHaveBeenCalledOnce();
       const [mail] = send_email_mock.mock.calls[0]!;
-      const text = await render(mail.node, { plainText: true });
+      const text = await render_text(mail.node);
       expect(text).toMatch(new RegExp(`^Hi ${expected},$`, "m"));
     }
   );

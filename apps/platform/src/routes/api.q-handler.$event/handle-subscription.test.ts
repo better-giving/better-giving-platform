@@ -787,8 +787,8 @@ describe("handle_sub_cancel_failed_email", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     const mail = send_email_mock.mock.calls[0]![0];
     expect(mail.to).toEqual(["ada@test.com"]);
-    const { render } = await import("react-email");
-    const text = await render(mail.node, { plainText: true });
+    const { render_text } = await import("emails/render-text");
+    const text = await render_text(mail.node);
     expect(text).toContain("http://localhost:4200/dashboard/subscriptions");
     expect(text).toContain("25 EUR (approx. 28.50 USD)");
     expect(text).toContain("Save The Rainforest");

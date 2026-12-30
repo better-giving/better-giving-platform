@@ -15,15 +15,15 @@
   "dependencies": {
     "@sanity/vision": "6.1.0",
     "groq": "6.5.0",
-    "react": "19.2.7",
-    "react-dom": "19.2.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "sanity": "6.1.0",
     "styled-components": "6.4.2"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.1",
-    "@types/react": "19.2.18",
-    "cf": "1.0.0",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@types/react": "19.3.4",
+    "cf": "1.4.0",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   }

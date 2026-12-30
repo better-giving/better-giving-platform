@@ -1,5 +1,14 @@
 import type { Auth } from "#/.server/auth/auth";
 
+type Context = Awaited<Auth["$context"]>;
+interface PasswordContext {
+  internalAdapter: Pick<
+    Context["internalAdapter"],
+    "createUser" | "linkAccount"
+  >;
+  password: Pick<Context["password"], "hash">;
+}
+
 export interface PasswordUser {
   email: string;
   password: string;
@@ -13,7 +22,7 @@ export interface PasswordUser {
  * through the internal adapter, whose `createUser` still runs the
  * `user.create` hooks. */
 export async function seed_password_user(
-  auth: Pick<Auth, "$context">,
+  auth: { $context: Promise<PasswordContext> },
   { email, password, ...names }: PasswordUser
 ) {
   const ctx = await auth.$context;
