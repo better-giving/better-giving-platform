@@ -70,7 +70,8 @@ const within = async <T>(deadline: number, work: Promise<T>): Promise<T> => {
   }
 };
 
-/** names what a container runs. sha-256 hex is 64 characters, the most a
+/** names the script and host a container runs, not its image or size: changing
+ * only those replaces nothing. sha-256 hex is 64 characters, the most a
  * container label holds */
 const script_id = async (upstream: string) => {
   const digest = await crypto.subtle.digest(
@@ -181,7 +182,9 @@ export class Relay extends DurableObject<IEnv> {
           method: request.method,
           headers,
           body,
-          // the caller's own deadline: when it gives up, stop sending too
+          // the runtime drops an incoming request's signal here unless
+          // request_signal_passthrough is on; the container's 6 s limit ends
+          // the call
           signal: request.signal,
         });
     } catch {

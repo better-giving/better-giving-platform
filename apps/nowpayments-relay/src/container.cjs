@@ -12,9 +12,17 @@ const https = require("node:https");
 const RELAY_ERROR_HEADER = "x-nowpayments-relay-error";
 // the request headers nowpayments reads; every other one stays behind
 const FORWARDED = ["x-api-key", "content-type"];
-// with the 3 s the worker allows for start-up (src/relay.ts), under the
-// client's 10 s
+// waiting for its turn included. with the 3 s the worker allows for start-up
+// (src/relay.ts), under the client's 10 s
 const UPSTREAM_TIMEOUT_MS = 6000;
+// nowpayments answers 429 to a request that follows another from the same
+// address by less than about 150 ms. every request leaves from this one, and a
+// single price check sends two at once, so they go out one at a time. each
+// opens its own connection, so they can arrive closer together than they left:
+// at 250 ms some were still refused
+const GAP_MS = 350;
+// a longer wait would leave nowpayments too little of the 6 s to answer in
+const MAX_WAIT_MS = 3000;
 
 function fail(res, status, message) {
   res.writeHead(status, {
@@ -27,58 +35,69 @@ function fail(res, status, message) {
 /** @param {URL} upstream the one host every request goes to */
 function create(upstream) {
   const client = upstream.protocol === "http:" ? http : https;
+  // when the next request may go out
+  let next_at = 0;
   return http.createServer((req, res) => {
     if (req.url === "/_ready") return res.end("ok");
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
+      const wait = Math.max(0, next_at - Date.now());
+      if (wait > MAX_WAIT_MS) {
+        return fail(res, 503, "relay: too many requests at once");
+      }
+      next_at = Date.now() + wait + GAP_MS;
+
       const body = Buffer.concat(chunks);
       const headers = { "user-agent": "bg-nowpayments-relay/1.0" };
       for (const h of FORWARDED)
         if (req.headers[h]) headers[h] = req.headers[h];
       if (req.method === "POST") headers["content-length"] = body.length;
-      const out = client.request(
-        {
-          protocol: upstream.protocol,
-          hostname: upstream.hostname,
-          port: upstream.port || undefined,
-          path: req.url,
-          method: req.method,
-          headers,
-          agent: false,
-          timeout: UPSTREAM_TIMEOUT_MS,
-        },
-        (up) => {
-          const type = up.headers["content-type"];
-          res.writeHead(
-            up.statusCode ?? 502,
-            type ? { "content-type": type } : {}
-          );
-          up.on("end", () => clearTimeout(timer));
-          up.pipe(res);
-        }
-      );
-      // the timeout option is socket inactivity; this is the whole request
-      const timer = setTimeout(
-        () => out.destroy(new Error("timeout")),
-        UPSTREAM_TIMEOUT_MS
-      );
-      out.on("timeout", () => out.destroy(new Error("timeout")));
-      // the caller left (its own deadline passed): stop sending too
-      res.on("close", () => {
-        if (!res.writableEnded) out.destroy();
-      });
-      out.on("error", (e) => {
-        clearTimeout(timer);
-        if (res.destroyed) return;
-        if (res.headersSent) return res.destroy();
-        fail(
-          res,
-          e.message === "timeout" ? 504 : 502,
-          "relay: NOWPayments unreachable"
+
+      const send = () => {
+        const out = client.request(
+          {
+            protocol: upstream.protocol,
+            hostname: upstream.hostname,
+            port: upstream.port || undefined,
+            path: req.url,
+            method: req.method,
+            headers,
+            agent: false,
+          },
+          (up) => {
+            const type = up.headers["content-type"];
+            res.writeHead(
+              up.statusCode ?? 502,
+              type ? { "content-type": type } : {}
+            );
+            up.on("end", () => clearTimeout(timer));
+            up.pipe(res);
+          }
         );
-      });
-      out.end(body);
+        const timer = setTimeout(
+          () => out.destroy(new Error("timeout")),
+          UPSTREAM_TIMEOUT_MS - wait
+        );
+        // the caller left (its own deadline passed): stop sending too
+        res.on("close", () => {
+          if (!res.writableEnded) out.destroy();
+        });
+        out.on("error", (e) => {
+          clearTimeout(timer);
+          if (res.destroyed) return;
+          if (res.headersSent) return res.destroy();
+          fail(
+            res,
+            e.message === "timeout" ? 504 : 502,
+            "relay: NOWPayments unreachable"
+          );
+        });
+        out.end(body);
+      };
+      const turn = setTimeout(send, wait);
+      // the caller left before its turn: never send it
+      res.on("close", () => clearTimeout(turn));
     });
   });
 }

@@ -219,16 +219,58 @@ describe("relay container", () => {
     expect(calls).toBe(3);
   });
 
-  it("answers an unreachable nowpayments itself, marked as its own", async () => {
-    const closed = createServer();
-    const upstream = await listen(closed);
-    closed.close();
-    servers.splice(servers.indexOf(closed), 1);
+  it("spaces out requests that arrive together, so nowpayments' limit refuses none", async () => {
+    const arrived: number[] = [];
+    const upstream = await listen(
+      createServer((_req, res) => {
+        arrived.push(performance.now());
+        res.end("{}");
+      })
+    );
     const relay_url = await listen(create(new URL(upstream)));
 
-    const res = await fetch(`${relay_url}/v1/currencies`);
+    const all = await Promise.all(
+      ["min-amount", "estimate", "currencies"].map((p) =>
+        fetch(`${relay_url}/v1/${p}`)
+      )
+    );
 
-    expect(res.status).toBe(502);
-    expect(res.headers.get(RELAY_ERROR_HEADER)).toBe("1");
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200]);
+    // nowpayments took requests 200 ms apart and refused them at 100 ms
+    expect(arrived[1] - arrived[0]).toBeGreaterThan(180);
+    expect(arrived[2] - arrived[1]).toBeGreaterThan(180);
+  });
+
+  it("answers a request itself, marked and unsent, when too many wait ahead of it", async () => {
+    let sent = 0;
+    const upstream = await listen(
+      createServer((_req, res) => {
+        sent++;
+        res.end("{}");
+      })
+    );
+    const relay_url = await listen(create(new URL(upstream)));
+    const left = new AbortController();
+
+    const all = Array.from({ length: 20 }, () =>
+      fetch(`${relay_url}/v1/invoice`, {
+        method: "POST",
+        body: "{}",
+        signal: left.signal,
+      })
+    );
+    const refused = await Promise.any(
+      all.map(async (r) => {
+        const res = await r;
+        if (res.status === 200) throw new Error("sent on");
+        return res;
+      })
+    );
+    left.abort();
+    await Promise.allSettled(all);
+
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get(RELAY_ERROR_HEADER)).toBe("1");
+    expect(sent).toBeLessThan(5);
   });
 });

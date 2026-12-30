@@ -47,7 +47,7 @@ describe("nowpayments client", () => {
     expect(req.headers.get("x-api-key")).toBe("key");
   });
 
-  it("a failure the relay answers itself is never a coin refusal", async () => {
+  it("a failure the relay answers itself is neither a coin refusal nor an unknown payment", async () => {
     no_global_fetch();
     const relay_404 = () =>
       new Response('{"message":"relay: no such route"}', {
@@ -82,6 +82,7 @@ describe("nowpayments client", () => {
     expect(err).toBeInstanceOf(NowpaymentsError);
     expect(is_coin_refusal(err)).toBe(true);
   });
+
   it("a disabled currency is an error carrying the status and body", async () => {
     fetch_mock().mockResolvedValueOnce(
       new Response('{"message":"currency disabled"}', { status: 400 })

@@ -36,7 +36,13 @@ const fake_container = ({
   let up = !!running;
   let listens_at = running?.silent ? Number.POSITIVE_INFINITY : 0;
   let labels = running?.labels ?? {};
-  const seen = { starts: 0, calls: 0, sent: [] as ISent[] };
+  const seen = {
+    starts: 0,
+    calls: 0,
+    sent: [] as ISent[],
+    options: undefined as Parameters<IContainer["start"]>[0] | undefined,
+    ports: new Set<number>(),
+  };
 
   const container: IContainer = {
     get running() {
@@ -51,6 +57,7 @@ const fake_container = ({
       up = true;
       seen.starts++;
       labels = options.labels;
+      seen.options = options;
       listens_at = Date.now() + start_ms;
     },
     async inspect() {
@@ -62,9 +69,20 @@ const fake_container = ({
     async destroy() {
       up = false;
     },
-    getTcpPort: () => ({
+    getTcpPort: (port) => ({
       async fetch(url, init) {
         seen.calls++;
+        seen.ports.add(port);
+        const { pathname, search } = new URL(url);
+        if (pathname !== "/_ready") {
+          seen.sent.push({
+            by: seen.starts,
+            method: init?.method,
+            path: pathname + search,
+            headers: Object.fromEntries(new Headers(init?.headers)),
+            body: await new Response(init?.body).text(),
+          });
+        }
         if (up && listens_at === Number.POSITIVE_INFINITY) {
           return new Promise((_, reject) => {
             const signal = init?.signal;
@@ -74,15 +92,7 @@ const fake_container = ({
         if (!up || Date.now() < listens_at) {
           throw new Error("connection refused");
         }
-        const { pathname, search } = new URL(url);
         if (pathname === "/_ready") return new Response("ok");
-        seen.sent.push({
-          by: seen.starts,
-          method: init?.method,
-          path: pathname + search,
-          headers: Object.fromEntries(new Headers(init?.headers)),
-          body: await new Response(init?.body).text(),
-        });
         return answer(pathname);
       },
     }),
@@ -181,10 +191,32 @@ describe("relay durable object", () => {
     expect(res.headers.get("content-type")).toBe("text/plain");
     expect(res.headers.has(RELAY_ERROR_HEADER)).toBe(false);
     expect(await res.text()).toBe("Not found");
+    // what container.cjs needs to run at all: internet access, its upstream
+    // and the port it listens on
+    expect(fake.seen.options).toMatchObject({
+      enableInternet: true,
+      env: { UPSTREAM: env.UPSTREAM },
+    });
+    expect([...fake.seen.ports]).toEqual([8080]);
+  });
+
+  it("answers a marked 502 and sends a POST once when its connection drops", async () => {
+    const fake = fake_container({
+      answer: () => {
+        throw new Error("connection lost");
+      },
+    });
+
+    const { value: res } = await settle(fake, relay_on(fake).fetch(post()));
+
+    expect(res.status).toBe(502);
+    expect(res.headers.get(RELAY_ERROR_HEADER)).toBe("1");
+    expect(fake.seen.sent).toHaveLength(1);
   });
 
   it("starts a stopped container once for two requests at once", async () => {
-    const fake = fake_container({ start_ms: 700 });
+    // over the 1 s a running container gets, so a second boot can't keep it
+    const fake = fake_container({ start_ms: 1300 });
     const relay = relay_on(fake);
 
     const { value } = await settle(
