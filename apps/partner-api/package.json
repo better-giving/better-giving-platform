@@ -20,15 +20,15 @@
     "@better-giving/crypto": "workspace:*",
     "@better-giving/paypal": "workspace:*",
     "@sentry/cloudflare": "10.53.1",
-    "drizzle-orm": "0.45.2",
-    "hono": "5.0.5",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
     "stripe": "22.6.0",
-    "valibot": "1.5.0"
+    "valibot": "1.6.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.1",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@types/node": "catalog:",
-    "cf": "1.0.0",
+    "cf": "1.4.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
