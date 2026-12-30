@@ -20,46 +20,13 @@ type TributeResult = {
 export function TributeForm({ init, classes }: Props) {
   // the fetcher outlives the draft fields so the email error stays visible
   const fetcher = useFetcher<TributeResult>();
-  const error_id = useId();
-  const notification_error = fetcher.data?.notification_error;
-  const error =
-    notification_error ??
-    fetcher.data?.error ??
-    (init?.notif && fetcher.data?.errors
-      ? "This tribute already has a recipient. Your changes weren't saved."
-      : undefined);
-  const result = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (error && fetcher.state === "idle") {
-      result.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [error, fetcher.state]);
   return (
-    <>
-      <TributeFields
-        key={`${init?.full_name ?? ""}:${!!init?.notif}`}
-        init={init}
-        classes={classes}
-        fetcher={fetcher}
-        error_id={error ? error_id : undefined}
-      />
-      <div ref={result}>
-        <p
-          id={error_id}
-          role="alert"
-          className="field-err text-destructive-subtle-fg not-empty:mt-2"
-        >
-          {error}
-        </p>
-        {notification_error && (
-          <p className="field-help mt-1">
-            <a className="link" href={`mailto:${EMAILS.support}`}>
-              Email support
-            </a>
-          </p>
-        )}
-      </div>
-    </>
+    <TributeFields
+      key={`${init?.full_name ?? ""}:${!!init?.notif}`}
+      init={init}
+      classes={classes}
+      fetcher={fetcher}
+    />
   );
 }
 
@@ -67,21 +34,33 @@ function TributeFields({
   classes = "",
   init,
   fetcher,
-  error_id,
 }: Props & {
   fetcher: FetcherWithComponents<TributeResult>;
-  error_id?: string;
 }) {
   // validation from an earlier draft does not apply to the saved fields
   const [initial_result] = useState(fetcher.data);
+  const is_initial_result = fetcher.data === initial_result;
+  const error_id = useId();
+  const notification_error = fetcher.data?.notification_error;
+  let error = notification_error ?? fetcher.data?.error;
+  if (is_initial_result && initial_result?.errors && init) {
+    error = init.notif
+      ? "This tribute already has a recipient. Your changes weren't saved."
+      : "This donation is already dedicated. Your changes weren't saved.";
+  }
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error && fetcher.state === "idle") {
+      result.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [error, fetcher.state]);
   const {
     handleSubmit,
     register,
     watch,
     formState: { errors },
   } = useRemixForm<TributeFv>({
-    fetcher:
-      fetcher.data === initial_result ? { ...fetcher, data: {} } : fetcher,
+    fetcher: is_initial_result ? { ...fetcher, data: {} } : fetcher,
     defaultValues: { ...init, type: "tribute" },
   });
 
@@ -151,7 +130,7 @@ function TributeFields({
         </div>
       )}
       <button
-        aria-describedby={error_id}
+        aria-describedby={error ? error_id : undefined}
         disabled={
           fetcher.state !== "idle" || (!!init?.full_name && !!init.notif)
         }
@@ -160,6 +139,22 @@ function TributeFields({
       >
         Submit
       </button>
+      <div ref={result}>
+        <p
+          id={error_id}
+          role="alert"
+          className="field-err text-destructive-subtle-fg not-empty:mt-2"
+        >
+          {error}
+        </p>
+        {notification_error && (
+          <p className="field-help mt-1">
+            <a className="link" href={`mailto:${EMAILS.support}`}>
+              Email support
+            </a>
+          </p>
+        )}
+      </div>
     </Form>
   );
 }

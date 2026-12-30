@@ -898,20 +898,6 @@ describe("TributeForm", () => {
       .toBeVisible();
   });
 
-  it("all fields and submit disabled when init has full_name + notif", async () => {
-    const screen = await render_form({
-      full_name: "Jane",
-      notif: { to_email: "a@b.com", to_fullname: "Bob", from_msg: "hi" },
-    });
-    await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
-    await expect
-      .element(screen.getByRole("checkbox", { name: /notify someone/i }))
-      .toBeDisabled();
-    await expect
-      .element(screen.getByRole("button", { name: /submit/i }))
-      .toBeDisabled();
-  });
-
   it("submit enabled when init has full_name but no notif", async () => {
     const screen = await render_form({ full_name: "Jane" });
     await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
@@ -1457,7 +1443,28 @@ describe("Integration — action", () => {
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
-  it("tribute already exists: fields pre-disabled", async () => {
+  async function expect_locked_tribute(
+    screen: Awaited<ReturnType<typeof render>>
+  ) {
+    await expect
+      .element(screen.getByRole("checkbox", { name: /notify someone/i }))
+      .toBeDisabled();
+    await expect
+      .element(screen.getByRole("button", { name: /submit/i }))
+      .toBeDisabled();
+    await expect
+      .element(screen.getByLabelText(/recipient name/i))
+      .toBeDisabled();
+    await expect
+      .element(screen.getByLabelText(/email address/i))
+      .toBeDisabled();
+    await expect
+      .element(screen.getByLabelText(/custom message/i))
+      .toBeDisabled();
+    await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
+  }
+
+  it("a saved tribute with a recipient stays locked on reload", async () => {
     const npo = await seed_npo();
     await seed_donation(npo.id, {
       tribute: {
@@ -1480,10 +1487,7 @@ describe("Integration — action", () => {
     );
 
     await screen.getByText(/dedicate your donation/i).click();
-    await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
-    await expect
-      .element(screen.getByRole("button", { name: /submit/i }))
-      .toBeDisabled();
+    await expect_locked_tribute(screen);
   });
 
   it.each(["accepted", "refused"])(
@@ -1524,12 +1528,7 @@ describe("Integration — action", () => {
       await screen.getByLabelText(/custom message/i).fill("In memory of");
       await screen.getByRole("button", { name: /submit/i }).click();
 
-      await expect
-        .element(screen.getByRole("checkbox", { name: /notify someone/i }))
-        .toBeDisabled();
-      await expect
-        .element(screen.getByRole("button", { name: /submit/i }))
-        .toBeDisabled();
+      await expect_locked_tribute(screen);
       await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
       expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
 
@@ -1612,6 +1611,9 @@ describe("Integration — action", () => {
     await expect.element(screen.getByText("251/250")).toBeVisible();
     await screen.getByRole("button", { name: /submit/i }).click();
     await expect.element(screen.getByText("max 250 characters")).toBeVisible();
+    await expect
+      .element(screen.getByText(/already dedicated/i))
+      .not.toBeInTheDocument();
     expect(send_email_mock).not.toHaveBeenCalled();
 
     await message.fill(` ${limit} `);
@@ -1630,12 +1632,29 @@ describe("Integration — action", () => {
   });
 
   it.each([
-    { with_recipient: false, over_limit: false },
-    { with_recipient: true, over_limit: false },
-    { with_recipient: true, over_limit: true },
+    {
+      with_recipient: false,
+      over_limit: false,
+      notice: /saved honoree's name is different/i,
+    },
+    {
+      with_recipient: false,
+      over_limit: true,
+      notice: /already dedicated.*changes weren't saved/i,
+    },
+    {
+      with_recipient: true,
+      over_limit: false,
+      notice: /already has a recipient/i,
+    },
+    {
+      with_recipient: true,
+      over_limit: true,
+      notice: /already has a recipient/i,
+    },
   ])(
     "a stale form shows the saved tribute without sending its draft (saved recipient: $with_recipient, draft over limit: $over_limit)",
-    async ({ with_recipient, over_limit }) => {
+    async ({ with_recipient, over_limit, notice }) => {
       const npo = await seed_npo();
       await seed_donation(npo.id, {
         status: "settled",
@@ -1684,14 +1703,11 @@ describe("Integration — action", () => {
       await expect.element(honoree).toBeDisabled();
       await expect.element(honoree).toHaveValue("Jane Doe");
       await expect
-        .element(
-          screen.getByRole("alert").filter({
-            hasText: with_recipient
-              ? /already has a recipient/i
-              : /saved honoree's name is different/i,
-          })
-        )
+        .element(screen.getByRole("alert").filter({ hasText: notice }))
         .toBeVisible();
+      await expect
+        .element(screen.getByText("max 250 characters"))
+        .not.toBeInTheDocument();
       await expect
         .element(screen.getByRole("link", { name: /email support/i }))
         .not.toBeInTheDocument();
@@ -1706,9 +1722,6 @@ describe("Integration — action", () => {
         await expect
           .element(screen.getByLabelText(/custom message/i))
           .toHaveValue("For Jane");
-        await expect
-          .element(screen.getByText("max 250 characters"))
-          .not.toBeInTheDocument();
       } else {
         await expect.element(notify).not.toBeChecked();
         await notify.click();

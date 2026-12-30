@@ -286,10 +286,13 @@ test.each([
     const status = scenario.startsWith("confirmed") ? "confirmed" : "intent";
     const db = test_db.current!.db;
     await db.update(donations).set({ status }).where(eq(donations.id, DON_ID));
+    // spaces distinguish the saved name from the trimmed form submission
+    const saved_name =
+      scenario === "confirmed" ? " Rose Alvarez " : "Rose Alvarez";
     if (scenario !== "confirmed first submission") {
       await db.insert(donation_tributes).values({
         donation_id: DON_ID,
-        name: "Rose Alvarez",
+        name: saved_name,
       });
     }
     const before = await donation_get(DON_ID);
@@ -345,7 +348,7 @@ test.each([
       m.to.includes("mary@tribute.org")
     );
     expect(notice![0].node.props).toMatchObject({
-      in_honor_of: "Rose Alvarez",
+      in_honor_of: saved_name,
       notif_to_full_name: "Mary Johnson",
       from_msg: "Thinking of Rose today",
     });

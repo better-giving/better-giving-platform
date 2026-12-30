@@ -117,7 +117,7 @@ export async function handle_don_fund_receipt(p: IDonFundReceiptPayload) {
 }
 
 async function sends(don: IDonation) {
-  // The queued gift may lack the current recipient. Read before sending so
+  // the queued gift may lack the current recipient. read before sending so
   // a failed lookup can retry without repeating a receipt.
   const tribute = await donation_tribute_get(don.id);
   await send_receipts(don);

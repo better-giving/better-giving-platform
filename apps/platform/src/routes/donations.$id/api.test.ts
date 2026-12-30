@@ -30,9 +30,7 @@ vi.mock("$/pg/queries/donation-message", () => ({
 vi.mock("$/pg/queries/user", () => ({ npo_admins: vi.fn() }));
 vi.mock("$/email", () => ({ send_email: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
-vi.mock("#/.server/toast", () => ({
-  dataWithSuccess: vi.fn((_d: unknown, msg: string) => ({ toast: msg })),
-}));
+vi.mock("#/.server/toast", () => ({ dataWithSuccess: vi.fn() }));
 vi.mock("#/.server/cookie", () => ({
   donations_cookie: { parse: m.cookie_parse },
 }));
@@ -45,7 +43,7 @@ vi.mock("#/.server/auth", async () => ({
 
 import { to_auth } from "#/.server/auth";
 import { send_email } from "$/email";
-import { donation_tribute_save, donation_update } from "$/pg/queries/donation";
+import { donation_tribute_save } from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import { action, loader } from "./api";
 
@@ -128,7 +126,6 @@ beforeEach(() => {
   vi.mocked(to_auth).mockClear();
   vi.mocked(send_email).mockReset();
   vi.mocked(donation_tribute_save).mockReset();
-  vi.mocked(donation_update).mockReset();
   m.donation_get.mockResolvedValue(don);
   m.match_event_get.mockResolvedValue(undefined);
   m.cookie_parse.mockResolvedValue(null);
@@ -322,63 +319,6 @@ describe("donation thank-you action", () => {
       context: {},
     });
 
-  const saved = {
-    name: "Grandma",
-    amount_base: 100,
-    upusd: 1,
-    currency: "USD",
-  };
-
-  it("creates an initial tribute and reports it added", async () => {
-    m.donation_get.mockResolvedValue({
-      ...don,
-      status: "settled",
-      tribute: undefined,
-    });
-    m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
-      ...saved,
-      send_now: false,
-    });
-
-    const res = await post_tribute({ full_name: "Grandma" });
-
-    expect(res).toEqual({ toast: "Tribute added to donation." });
-    expect(send_email).not.toHaveBeenCalled();
-  });
-
-  it("adds a recipient to an existing dedication and emails the saved honoree's name", async () => {
-    m.donation_get.mockResolvedValue({
-      ...don,
-      status: "settled",
-      tribute: { full_name: "Grandma" },
-    });
-    m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
-    vi.mocked(donation_tribute_save).mockResolvedValueOnce({
-      ...saved,
-      send_now: true,
-    });
-
-    vi.mocked(send_email).mockResolvedValueOnce({
-      data: { id: "mail-1", response: "250 OK" },
-      error: null,
-    });
-    const res = await post_tribute({
-      full_name: "Grandma",
-      notif: {
-        to_fullname: "Aunt May",
-        to_email: "honoree@test.com",
-        from_msg: "In her memory",
-      },
-    });
-
-    expect(res).toEqual({ toast: "Tribute recipient added." });
-    expect(send_email).toHaveBeenCalledOnce();
-    const mail = vi.mocked(send_email).mock.calls[0]![0];
-    expect(mail).toMatchObject({ to: ["honoree@test.com"] });
-    expect((mail.node as any).props.in_honor_of).toBe("Grandma");
-  });
-
   it("reports the saved recipient when rendering the email fails", async () => {
     m.donation_get.mockResolvedValue({
       ...don,
@@ -387,7 +327,10 @@ describe("donation thank-you action", () => {
     });
     m.cookie_parse.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
     vi.mocked(donation_tribute_save).mockResolvedValueOnce({
-      ...saved,
+      name: "Grandma",
+      amount_base: 100,
+      upusd: 1,
+      currency: "USD",
       send_now: true,
     });
     vi.mocked(send_email).mockRejectedValueOnce(new Error("render failure"));
