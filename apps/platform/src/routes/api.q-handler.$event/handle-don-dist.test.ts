@@ -66,12 +66,22 @@ vi.mock("$/pg/queries/dist", async (actual) => {
 
 import { eq } from "drizzle-orm";
 import { render } from "react-email";
+import { seed_npo } from "$/__tests__/fixtures/funds";
+import { seed_partner } from "$/__tests__/fixtures/partner";
 import { db as app_db } from "$/pg/db";
 import { claim_dist_notice } from "$/pg/queries/dist";
 import { dists } from "$/pg/schema/dist";
 import { donations } from "$/pg/schema/donation";
+import { npos } from "$/pg/schema/npo";
+import {
+  partner_keys,
+  partner_payments,
+  partner_tenants,
+} from "$/pg/schema/partner";
+import { rev_logs } from "$/pg/schema/revenue";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { handle_don_dist } from "./handle-don-dist";
+import { handle_tip_received } from "./handle-rev-log";
 
 const db = () => test_db.current!.db;
 
@@ -85,8 +95,13 @@ afterAll(async () => {
 
 // the payload's `id` is its dist row's id
 beforeEach(async () => {
+  await db().delete(rev_logs);
+  await db().delete(partner_payments);
+  await db().delete(partner_keys);
+  await db().delete(partner_tenants);
   await db().delete(dists);
   await db().delete(donations);
+  await db().delete(npos);
   await db().insert(donations).values({
     id: "don-1",
     upusd: 1,
@@ -814,4 +829,120 @@ describe("handle_don_dist npo notification", () => {
       expect(text).toMatch(new RegExp(`^Full name: ${expected_full}$`, "m"));
     }
   );
+
+  test("a hosted site crypto gift's nonprofit and staff tip notices match the arrival's restated parts and full coin precision", async () => {
+    query_webhooks.mockResolvedValue([]);
+    const npo = (await seed_npo(db(), {
+      registration_number: "EIN-DIST-BTC",
+    }))!;
+    const in_coin = (cents: number) => (cents * 0.00023238) / 1148;
+    const base_coin = in_coin(988);
+    const tip_coin = in_coin(148);
+    const fee_coin = in_coin(12);
+    await db().insert(donations).values({
+      id: "don-btc",
+      upusd: 0.00003,
+      status: "settled",
+      amount_base: base_coin,
+      amount_tip: tip_coin,
+      amount_fee_allowance: fee_coin,
+      currency: "BTC",
+      frequency: "one-time",
+      source: "partner-api",
+      via: "crypto:btc",
+    });
+    await db().insert(dists).values({
+      id: "dist-btc",
+      donation_id: "don-btc",
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-12-26T14:48:00.000Z",
+      amount: base_coin,
+      amount_usd: 0.3333333333,
+      amount_denom: "BTC",
+    });
+    await db()
+      .insert(rev_logs)
+      .values({
+        id: "rev-btc-tip",
+        date: "2026-12-26T14:48:00.000Z",
+        donation_id: "dist-btc",
+        npo_id: npo.id,
+        npo_name: npo.name,
+        type: "tip",
+        gross: 0.33,
+        commission: 0,
+        revenue: 0.33,
+        status: "final",
+        type_tip: {
+          denom: "BTC",
+          input: tip_coin,
+          input_usd: 0.3333333333,
+          pf: 0,
+          fa_excess: 0,
+        },
+      });
+    await seed_partner(db(), {
+      npo_id: npo.id,
+      donation_id: "don-btc",
+      method: "crypto",
+      currency: "USD",
+      amount: {
+        gift: 988,
+        gift_fee_cover: 10,
+        contribution: 148,
+        contribution_fee_cover: 2,
+      },
+    });
+    await db()
+      .update(partner_payments)
+      .set({
+        arrival: {
+          coin: "BTC",
+          coin_amount: "0.00023238",
+          valued_by: "arrival_rate",
+          repeat_of: null,
+          amount: {
+            gift: 34,
+            gift_fee_cover: 33,
+            contribution: 34,
+            contribution_fee_cover: 0,
+          },
+        },
+      })
+      .where(eq(partner_payments.donation_id, "don-btc"));
+
+    await handle_don_dist(app_db, {
+      ...eur_gift,
+      id: "dist-btc",
+      to_id: npo.id,
+      to_name: npo.name,
+      amount: base_coin,
+      amount_usd: 0.3333333333,
+      amount_denom: "BTC",
+      via: "crypto:btc",
+      source: "partner-api",
+    });
+    const npo_text = await render(send_email_or_throw.mock.calls[0]![0].node, {
+      plainText: true,
+    });
+    expect(npo_text).toMatch(/Quantity: 0\.00019999 BTC\s+approx\. 0\.34 USD/);
+
+    await handle_tip_received({
+      id: "rev-btc-tip",
+      date: "2026-12-26T14:48:00.000Z",
+      npo_id: npo.id,
+      npo_name: npo.name,
+      is_recurring: false,
+      type_tip: {
+        denom: "BTC",
+        input: tip_coin,
+        input_usd: 0.3333333333,
+      },
+    });
+    const tip_text = await render(send_email_or_throw.mock.calls[1]![0].node, {
+      plainText: true,
+    });
+    expect(tip_text).toMatch(/Amount: 0\.00002996 BTC\s+approx\. 0\.34 USD/);
+  });
 });

@@ -282,4 +282,32 @@ describe("donation receipt mail", () => {
   ])("a %s gift's item reads '%s'", async (via, item) => {
     expect(await receipt_text(via)).toContain(`Item: ${item}`);
   });
+
+  test("small crypto fee amounts render in plain decimal notation, not scientific notation", async () => {
+    const text = await render(
+      dr.template({
+        ...data,
+        amount: { value: 0.00020029, currency: "BTC", value_usd: 9.91 },
+        lines: [
+          {
+            kind: "beneficiary",
+            name: "Freegan Food Foundation",
+            amount: { value: 0.00019999, currency: "BTC", value_usd: 9.88 },
+          },
+          {
+            kind: "fee",
+            name: "Better Giving",
+            amount: { value: 0.0000003, currency: "BTC", value_usd: 0.03 },
+          },
+        ],
+      }).node,
+      { plainText: true }
+    );
+
+    expect(text).toContain("Donation: 0.00019999 BTC (approx. 9.88 USD)");
+    expect(text).toContain(
+      "Covered processing fee: 0.0000003 BTC (approx. 0.03 USD)"
+    );
+    expect(text).not.toContain("3e-7");
+  });
 });

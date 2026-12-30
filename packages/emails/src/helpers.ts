@@ -1,9 +1,15 @@
 import type { IAmount, IMoney } from "./types";
 
+const PLAIN = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 20,
+});
+
 /** usd shown with fixed 2-decimal cents; non-usd denoms keep their pre-rounded
- * precision (crypto amounts must not be forced to 2 decimals) */
+ * precision in plain decimal notation (crypto amounts must not be forced to 2
+ * decimals or rendered in scientific notation) */
 export const format_value = ({ value, currency }: IMoney): string =>
-  currency === "USD" ? value.toFixed(2) : `${value}`;
+  currency === "USD" ? value.toFixed(2) : PLAIN.format(value);
 
 /** "approx. 52.31 USD": what a non-usd amount is worth */
 export const approx_usd = ({ value_usd }: IAmount): string =>

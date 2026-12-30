@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   humanize,
+  humanize_round,
   rd,
   rd2num,
+  rn,
+  rn2num,
   ru_amount,
   to_units,
   toPreciseLocaleString,
@@ -146,4 +149,24 @@ describe("ru_amount", () => {
       expect(ru_amount(amount, usd, cur)).toBe(expected);
     }
   );
+});
+
+describe("nearest-cent rounding", () => {
+  test("rn and rn2num round half away from zero and snap binary float drift", () => {
+    expect(rn(9.879999999999999, 2)).toBe("9.88");
+    expect(rn(14.836, 2)).toBe("14.84");
+    expect(rn(30.886, 2)).toBe("30.89");
+    expect(rn(1.005, 2)).toBe("1.01");
+    expect(rn(1.234, 2)).toBe("1.23");
+    expect(rn2num(0.00019999254355400697, 8)).toBe(0.00019999);
+    expect(rn(-0.001, 2)).toBe("0.00");
+    expect(Object.is(rn2num(-0.001, 2), 0)).toBe(true);
+  });
+
+  test("humanize_round formats to the nearest cent while humanize keeps truncating", () => {
+    expect(humanize_round(30.886, 2)).toBe(toPreciseLocaleString(30.89, 2));
+    expect(humanize_round(14.836, 2)).toBe(toPreciseLocaleString(14.84, 2));
+    expect(humanize_round(1234.567, 2)).toBe(toPreciseLocaleString(1234.57, 2));
+    expect(humanize(30.886, 2)).toBe(toPreciseLocaleString(30.88, 2));
+  });
 });

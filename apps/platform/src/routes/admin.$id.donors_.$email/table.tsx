@@ -7,7 +7,7 @@ import { Money } from "#/components/money";
 import { app_name } from "@/constants/env";
 import { is_cancelled_duplicate } from "@/donations";
 import { to_utc_day } from "@/helpers/date";
-import { humanize } from "@/helpers/decimal";
+import { humanize, humanize_round } from "@/helpers/decimal";
 import type { ISub } from "@/subscriptions";
 import type { ISubDist } from "$/pg/queries/subscription";
 import { Fees } from "../admin.$id.donations/fees";
@@ -147,7 +147,7 @@ export function GiftsTable({ dists, subs }: IProps) {
                           }
                         >
                           <span className="cursor-help text-xs font-semibold text-primary figures">
-                            +${humanize(d.amount_tip_usd, 2)}
+                            +${humanize_round(d.amount_tip_usd, 2)}
                           </span>
                         </Tooltip>
                       ),
@@ -164,14 +164,16 @@ export function GiftsTable({ dists, subs }: IProps) {
                           >
                             <span className="inline-flex cursor-help items-center gap-0.5 text-xs font-semibold text-gray-11 figures">
                               <SparklesIcon className="fill-success stroke-success icon-xs" />
-                              ${humanize(d.amount_fee_allowance_usd, 2)}
+                              ${humanize_round(d.amount_fee_allowance_usd, 2)}
                             </span>
                           </Tooltip>
                         ),
                     ]}
                   />
                 ) : d.amount_usd != null ? (
-                  <span className={strike}>${humanize(d.amount_usd, 2)}</span>
+                  <span className={strike}>
+                    ${humanize_round(d.amount_usd, 2)}
+                  </span>
                 ) : (
                   "—"
                 )}

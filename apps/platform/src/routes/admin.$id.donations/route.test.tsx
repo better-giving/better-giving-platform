@@ -45,6 +45,7 @@ import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
 import { forms } from "$/pg/schema/form";
 import { npos } from "$/pg/schema/npo";
+import { partner_payments } from "$/pg/schema/partner";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader as export_loader } from "../admin.$id.donations_.export";
 import DonationsPage, { loader } from "./route";
@@ -304,4 +305,75 @@ test("paginates and exports donations sharing the same timestamp in matching ord
   await screen.getByRole("button", { name: "Export", exact: true }).click();
   await vi.waitFor(() => expect(files).toHaveLength(1));
   expect(csv_of(files[0]).ids).toEqual(table_ids);
+});
+
+test("a hosted yen gift shows the same cents as the receipt after fees and contribution round", async () => {
+  const db = test_db.current!.db;
+  const npo = (await seed_npo(db, { registration_number: "EIN-YEN" }))!;
+  const donation_id = "yen";
+  await db.insert(donations).values({
+    id: donation_id,
+    upusd: 1 / 0.00674,
+    status: "settled",
+    amount_base: 1000,
+    amount_tip: 150,
+    amount_fee_allowance: 35,
+    currency: "JPY",
+    frequency: "one-time",
+    source: "partner-api",
+    via: "stripe:card",
+  });
+  await db
+    .insert(donation_donors)
+    .values({ donation_id, email: "yen@example.org" });
+  await db.insert(dists).values({
+    id: "dist-yen",
+    donation_id,
+    to_id: npo.id,
+    status: "settled",
+    date_created: "2026-12-26T14:48:00.000Z",
+    amount: 1000,
+    amount_usd: 6.74,
+    amount_denom: "JPY",
+    net: 6.42,
+  });
+  await db.insert(partner_payments).values({
+    npo_id: npo.id,
+    donation_id,
+    gift_id: "gift-yen",
+    fingerprint: "fp",
+    method: "card",
+    currency: "JPY",
+    amount: {
+      gift: 1000,
+      gift_fee_cover: 30,
+      contribution: 150,
+      contribution_fee_cover: 5,
+    },
+    attribution: {
+      form: { id: "spring", name: "Spring" },
+      contribution_offered: true,
+      deployment_origin: "https://partner.example",
+    },
+  });
+  const Stub = createRoutesStub([
+    {
+      path: "/admin/:id/donations",
+      Component: DonationsPage,
+      loader: loader as any,
+      middleware: [
+        async ({ context }, next) => {
+          context.set(admin_ctx, npo.id);
+          return next();
+        },
+      ],
+    },
+  ]);
+  const screen = await render(
+    <Stub initialEntries={[`/admin/${npo.id}/donations`]} />
+  );
+  // $7.99 total less $1.01 contribution and $0.23 fee cover leaves $6.75.
+  await expect
+    .element(screen.getByRole("row", { name: /yen@example.org/ }))
+    .toMatchTextContent("JPY1000$6.75");
 });

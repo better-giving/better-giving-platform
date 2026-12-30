@@ -3,7 +3,10 @@ import { type IDonation, tax_receipt_id, tip_receipt_id } from "@/donations";
 import { to_receipt, to_tip_receipt } from "@/helpers/email";
 import { app, base_url } from "./env";
 import { npo_get } from "./pg/queries/npo";
-import { partner_gift_url } from "./pg/queries/partner-payment";
+import {
+  partner_gift_get,
+  partner_usd_parts,
+} from "./pg/queries/partner-payment";
 
 export class NpoNotFoundError extends Error {
   constructor(npo_id: string) {
@@ -25,13 +28,18 @@ export async function build_receipts(
 ): Promise<donation_receipt.IData[]> {
   // chariot receipts are issued by the daf, not by us
   const is_ours = !d.via.startsWith("chariot");
-  const ctx = { from, bg_npo_id: +app.npo_id, base_url };
+  const partner = await partner_gift_get(d.id);
+  const usd_parts =
+    partner && d.currency !== "USD"
+      ? partner_usd_parts(partner, d.upusd)
+      : undefined;
+  const ctx = { from, bg_npo_id: +app.npo_id, base_url, usd_parts };
   const gift_ctx = {
     ...ctx,
     // derived from the donation, so a resend carries the number the donor
     // already has
     tax_receipt_id: is_ours ? await tax_receipt_id(d.id) : undefined,
-    gift_url: (await partner_gift_url(d.id)) ?? undefined,
+    gift_url: partner?.gift_url ?? undefined,
   };
 
   const receipts: donation_receipt.IData[] = [];

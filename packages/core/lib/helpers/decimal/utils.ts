@@ -1,3 +1,5 @@
+import { tokens_map } from "@better-giving/crypto";
+
 /** wrapper of toLocalString, to use in tests to defined fraction digits*/
 export function toPreciseLocaleString(num: number, precision: number) {
   return num.toLocaleString(undefined, {
@@ -9,7 +11,7 @@ export function toPreciseLocaleString(num: number, precision: number) {
 function fmt(
   num: number | string,
   precision: number,
-  roundingMode: "trunc" | "expand"
+  roundingMode: "trunc" | "expand" | "halfExpand"
 ): string {
   return new Intl.NumberFormat("en-US", {
     useGrouping: false,
@@ -60,6 +62,27 @@ export function rd2num(num: number | string, precision = 2): number {
   return +rd(num, precision);
 }
 
+/** round to nearest `precision` decimal places (half away from zero) */
+export function rn(num: number | string, precision = 2): string {
+  const res = fmt(snap(+num), precision, "halfExpand");
+  return +res === 0 ? fmt(0, precision, "halfExpand") : res;
+}
+
+/** round to nearest `precision` decimal places as a number */
+export function rn2num(num: number | string, precision = 2): number {
+  return +rn(num, precision);
+}
+
+/** A proportional gift split can carry fractions of a satoshi. Keep eight
+ * decimals for bitcoin and more for tokens with finer precision. */
+export function gift_coin(amount: number, currency: string): string {
+  const precision = tokens_map[currency.toUpperCase()]?.precision ?? 8;
+  return new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: Math.max(8, precision),
+  }).format(snap(amount));
+}
+
 /** convert numbers to user's number format with precision defined
  * @param precision - default: `2`
  * @param truncate - default: `false`, whether to shorten large numbers (e.g. 1,200 -> 1.2K)
@@ -75,6 +98,21 @@ export function humanize(
   //set local to undefined to use user's default format
   return (
     toPreciseLocaleString(rd2num(truncated, precision), precision) + suffix
+  );
+}
+
+/** convert numbers to user's number format, rounded to nearest `precision`
+ * decimal places. use for gift display figures; `humanize` truncates so
+ * balances and limits never overstate what exists */
+export function humanize_round(
+  num: number | string,
+  precision = 2,
+  truncate = false
+) {
+  const val = +num;
+  const [shortened, suffix] = truncate ? shorten(val) : [val, ""];
+  return (
+    toPreciseLocaleString(rn2num(shortened, precision), precision) + suffix
   );
 }
 
@@ -117,7 +155,7 @@ export function rd_vdec(
 /** iso 4217 codes; `Intl.NumberFormat` alone can't tell fiat from crypto, as
  * it formats any well-formed 3-letter code (BTC) at 2 decimals */
 let fiats: Set<string> | undefined;
-const is_fiat = (currency: string) => {
+export const is_fiat = (currency: string) => {
   fiats ??= new Set(Intl.supportedValuesOf("currency"));
   return fiats.has(currency.toUpperCase());
 };

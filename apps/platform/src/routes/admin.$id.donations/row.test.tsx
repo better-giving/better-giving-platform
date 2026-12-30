@@ -109,6 +109,33 @@ describe("a refunded donation row", () => {
     expect(net.firstElementChild?.textContent).toBe("$14.32");
     expect(allocation.textContent).toMatch(/^\$14\.32- Grant$/);
   });
+
+  test("rounds foreign-currency and crypto gift usd amounts to the nearest cent", async () => {
+    const jpy = await mount({
+      ...refunded,
+      status: "settled",
+      currency: "JPY",
+      amount: 5000,
+      amount_usd: 30.886,
+      net_usd: 29.886,
+    });
+    const jpy_cells = jpy.getByRole("cell");
+    await expect.element(jpy_cells.nth(4)).toMatchTextContent("JPY5000$30.89");
+    await expect.element(jpy_cells.nth(6)).toHaveTextContent("$29.88");
+    await jpy.unmount();
+
+    const btc = await mount({
+      ...refunded,
+      status: "settled",
+      currency: "BTC",
+      amount: 0.00015,
+      amount_usd: 14.836,
+      net_usd: 14.325,
+    });
+    await expect
+      .element(btc.getByRole("cell").nth(4))
+      .toMatchTextContent("$14.84");
+  });
 });
 
 describe("a reversed donation's net", () => {
