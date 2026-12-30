@@ -221,18 +221,16 @@ const thrown = (p: ReturnType<typeof load>) =>
   );
 
 describe("public npo profile loader", () => {
-  it("carries the donate site only for a hosted nonprofit whose site is ready", async () => {
+  it("redirects a ready hosted nonprofit to its own site, published or not, uncached", async () => {
     const ready = await seed_npo({
       registration_number: "EIN-SITE-1",
       slug: "site-ready",
+      published: true,
     });
-    const pending = await seed_npo({
-      registration_number: "EIN-SITE-2",
-      slug: "site-pending",
-    });
-    await seed_npo({
-      registration_number: "EIN-SITE-3",
-      slug: "site-plain",
+    const ready_hidden = await seed_npo({
+      registration_number: "EIN-SITE-1B",
+      slug: "site-ready-hidden",
+      published: false,
     });
     await test_db.current!.db.insert(hosted_sites).values([
       {
@@ -242,14 +240,54 @@ describe("public npo profile loader", () => {
         ready_at: new Date().toISOString(),
         partner_key_id: await seed_site_key(test_db.current!.db, ready.id),
       },
-      { npo_id: pending.id, label: "site-pending", state: "live" },
+      {
+        npo_id: ready_hidden.id,
+        label: "site-ready-hidden",
+        state: "live",
+        ready_at: new Date().toISOString(),
+        partner_key_id: await seed_site_key(
+          test_db.current!.db,
+          ready_hidden.id
+        ),
+      },
     ]);
 
-    expect((await load("site-ready")).donate_url).toBe(
-      "https://site-ready.better.giving"
-    );
-    expect((await load("site-pending")).donate_url).toBeUndefined();
-    expect((await load("site-plain")).donate_url).toBeUndefined();
+    for (const [param, label] of [
+      ["site-ready", "site-ready"],
+      [String(ready.id), "site-ready"],
+      ["site-ready-hidden", "site-ready-hidden"],
+      [String(ready_hidden.id), "site-ready-hidden"],
+    ] as const) {
+      get_session.mockClear();
+      const res = await respond(param).catch((e: unknown) => e);
+      expect(res).toBeInstanceOf(Response);
+      expect((res as Response).status).toBe(302);
+      expect((res as Response).headers.get("location")).toBe(
+        `https://${label}.better.giving`
+      );
+      expect(cache_control(res)).toBe("private, no-store");
+      expect(get_session).not.toHaveBeenCalled();
+    }
+  });
+
+  it("serves pending and plain nonprofits", async () => {
+    const pending = await seed_npo({
+      registration_number: "EIN-SITE-2",
+      slug: "site-pending",
+    });
+    await seed_npo({
+      registration_number: "EIN-SITE-3",
+      slug: "site-plain",
+    });
+    await test_db
+      .current!.db.insert(hosted_sites)
+      .values({ npo_id: pending.id, label: "site-pending", state: "live" });
+
+    for (const slug of ["site-pending", "site-plain"]) {
+      const d = await load(slug);
+      await Promise.all([d.funds, d.media, d.programs]);
+      expect(d.npo.slug).toBe(slug);
+    }
   });
 
   it("still serves the profile, and reports, when the site lookup fails", async () => {
@@ -268,7 +306,30 @@ describe("public npo profile loader", () => {
     await Promise.all([d.funds, d.media, d.programs]);
 
     expect(d.npo.id).toBe(npo.id);
-    expect(d.donate_url).toBeUndefined();
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
+  });
+
+  it("answers a private 404 and reports when the site lookup fails for an unpublished org", async () => {
+    const npo = await seed_npo({ published: false });
+    await db()
+      .insert(hosted_sites)
+      .values({
+        npo_id: npo.id,
+        label: `hidden-lookup-down-${npo.id}`,
+        state: "live",
+        ready_at: new Date().toISOString(),
+      });
+    const down = new Error("site lookup down");
+    vi.spyOn(hosting_queries, "hosted_site_of").mockRejectedValueOnce(down);
+    get_session.mockResolvedValueOnce({ user: undefined });
+    report_error.mockClear();
+
+    const res = await respond(npo.slug!).catch((e: unknown) => e);
+
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(404);
+    expect(cache_control(res)).toBe("private, no-store");
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
   });

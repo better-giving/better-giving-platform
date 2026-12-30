@@ -22,7 +22,7 @@ describe("/signup loader ?redirect=", () => {
     const res = (await loader({
       ...doc_args(req("https://evil.example")),
     } as any)) as Response;
-    expect(res.headers.get("location")).toBe("/marketplace");
+    expect(res.headers.get("location")).toBe("/dashboard");
   });
 
   it("hands the page a safe return path to post back with", async () => {

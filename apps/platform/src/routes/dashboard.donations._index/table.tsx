@@ -1,4 +1,4 @@
-import { Button, EmptyRow, ExtLink, LoadMoreRow } from "@better-giving/ui";
+import { EmptyRow, ExtLink, LoadMoreRow } from "@better-giving/ui";
 import { Arrow, Content, Tooltip } from "@better-giving/ui/tooltip";
 import { ArrowDownToLine, InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -53,16 +53,9 @@ export function Table({
             filtered ? (
               <EmptyRow col_span={6}>No donations match this filter</EmptyRow>
             ) : (
-              <EmptyRow
-                col_span={6}
-                heading="No donations yet"
-                action={
-                  <Button variant="primary" to={href("/marketplace")}>
-                    Browse nonprofits
-                  </Button>
-                }
-              >
-                Pick a nonprofit and your first donation shows up here.
+              <EmptyRow col_span={6} heading="No donations yet">
+                Donations made through a Better Giving form or nonprofit site
+                show up here.
               </EmptyRow>
             )
           ) : (

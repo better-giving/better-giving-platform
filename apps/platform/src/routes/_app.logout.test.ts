@@ -66,10 +66,10 @@ beforeEach(() => {
 });
 
 describe("logout", () => {
-  test("with no redirect, signs out to the marketplace", async () => {
+  test("with no redirect, signs out to home", async () => {
     const res = await logout();
     expect(res.status).toBe(302);
-    expect(res.headers.get("Location")).toBe("/marketplace");
+    expect(res.headers.get("Location")).toBe("/");
     expect(res.headers.get("set-cookie")).toContain("session=");
   });
 
@@ -99,7 +99,7 @@ describe("logout", () => {
     "an off-site redirect %j in the %s is ignored, still signing out",
     async (raw, via) => {
       const res = await logout(raw, via);
-      expect(res.headers.get("Location")).toBe("/marketplace");
+      expect(res.headers.get("Location")).toBe("/");
       expect(res.headers.get("set-cookie")).toContain("session=");
     }
   );
@@ -135,11 +135,11 @@ describe("logout", () => {
   test.each([
     ["no redirect", undefined],
     ["an off-site redirect", "//evil.com"],
-  ])("already signed out with %s, lands on the marketplace", async (_, raw) => {
+  ])("already signed out with %s, lands on home", async (_, raw) => {
     auth_state.signed_in = false;
     const res = await logout(raw);
     expect(res.status).toBe(302);
-    expect(res.headers.get("Location")).toBe("/marketplace");
+    expect(res.headers.get("Location")).toBe("/");
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(auth_state.sign_out).not.toHaveBeenCalled();
   });

@@ -1,4 +1,4 @@
-import { data, href } from "react-router";
+import { data, href, redirect } from "react-router";
 import { can_preview } from "#/.server/can-preview";
 import { get_funds_npo_memberof } from "#/.server/funds";
 import { to_excerpt, to_text } from "#/components/rich-text/helpers";
@@ -49,6 +49,18 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   const npo = await (typeof id === "number" ? npo_get(id) : npo_by_slug(id));
   if (!npo || npo.active === false) throw new Response(null, { status: 404 });
   request.signal.throwIfAborted();
+  // a ready hosted site owns this nonprofit's public address even while its
+  // platform profile is unpublished
+  let site = null;
+  try {
+    site = await hosted_site_of(db, npo.id);
+  } catch (err) {
+    if (!request.signal.aborted) report_error(err, { endow_id: npo.id });
+  }
+  request.signal.throwIfAborted();
+  if (site) {
+    throw redirect(site.url, { status: 302, headers: PRIVATE });
+  }
   // the session is read only here, so a published profile stays anonymous
   if (!npo.published && !(await can_preview(request, npo.id))) {
     throw new Response(null, { status: 404, headers: PRIVATE });
@@ -86,8 +98,6 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       return null;
     });
 
-  // started with the other reads; the page serves without it
-  const site = or_null(hosted_site_of(db, npo.id));
   const funds = reported(get_funds_npo_memberof(npo.id, { published: true }));
   const media = reported(
     npo_media_list(npo.id, {
@@ -165,7 +175,6 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   let funds_read: Awaited<typeof settled_lists>[0];
   let media_read: Awaited<typeof settled_lists>[1];
   let programs_read: Awaited<typeof settled_lists>[2];
-  let resolved_site: Awaited<typeof site>;
   try {
     [
       campaigns,
@@ -173,21 +182,18 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       registration,
       { messages, messages_next },
       [funds_read, media_read, programs_read],
-      resolved_site,
     ] = await Promise.all([
       campaigns_read,
       donors_read,
       reg_read,
       messages_read,
       settled_lists,
-      site,
     ]);
   } catch (err) {
     // on a non-aborted failure (e.g. campaign_live_for_npo), drain sibling reads
     // before with_db_scope ends the pool so queued queries are not stranded
     if (!request.signal.aborted) {
       await Promise.allSettled([
-        site,
         donors_read,
         reg_read,
         messages_read,
@@ -223,8 +229,8 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   return data(
     {
       npo: npo_public(npo),
-      /** the nonprofit's own site once hosted and ready; absent otherwise */
-      donate_url: resolved_site?.url,
+      /** absent: ready hosted nonprofits redirect above */
+      donate_url: undefined,
       url: new URL(org_href(npo), url).toString(),
       donors,
       /** an approved 501(c)(3) registration's ein */

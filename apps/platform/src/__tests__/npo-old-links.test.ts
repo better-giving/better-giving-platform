@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loader as donate } from "#/api/donate-loader";
+import { loader as profile } from "#/routes/_app.profile.$id/route";
 import { loader as api } from "#/routes/api.npos.$id";
 import { loader as marketplace } from "#/routes/marketplace_.$id/route";
 import { loader as legacy_program } from "#/routes/marketplace_.$id_.program.$program_id/route";
@@ -9,6 +10,7 @@ import { loader as program } from "#/routes/org.$org.program.$program_id/api";
 import { seed_npo, seed_user } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { campaigns } from "$/pg/schema/campaign";
+import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npo_slug_history } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import { create_test_db, type TestDb } from "$/pg/test-utils/pglite";
@@ -131,3 +133,42 @@ it.each(["RIVER", "river-trust"])(
     expect(await response.json()).toMatchObject(recipient);
   }
 );
+
+it("redirects a historical slug for an unpublished hosted nonprofit to its site", async () => {
+  const { db } = test_db.current!;
+  const hosted = await seed_npo(db, {
+    slug: "hosted-hidden",
+    registration_number: "EIN-HOSTED-HIDDEN",
+    published: false,
+  });
+  await db.insert(npo_slug_history).values({
+    slug: "hosted-legacy",
+    npo_id: hosted.id,
+  });
+  await db.insert(hosted_sites).values({
+    npo_id: hosted.id,
+    label: "hosted-hidden",
+    state: "live",
+    ready_at: new Date().toISOString(),
+  });
+
+  const expect_site = async (result: Promise<unknown>) => {
+    const res = await result.catch((err: unknown) => err);
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(302);
+    expect((res as Response).headers.get("location")).toBe(
+      "https://hosted-hidden.better.giving"
+    );
+    expect((res as Response).headers.get("cache-control")).toBe(
+      "private, no-store"
+    );
+  };
+
+  await expect_site(page(args("/org/hosted-legacy", { org: "hosted-legacy" })));
+  await expect_site(
+    marketplace(args("/marketplace/hosted-legacy", { id: "hosted-legacy" }))
+  );
+  await expect_site(
+    profile(args("/profile/hosted-legacy", { id: "hosted-legacy" }))
+  );
+});

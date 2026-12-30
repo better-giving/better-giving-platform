@@ -20,7 +20,7 @@ export const action: ActionFunction = async ({ request, url }) => {
   const fv = await request.formData();
   const redirect_to = safe_redirect(
     url.searchParams.get("redirect"),
-    href("/marketplace")
+    href("/dashboard")
   );
 
   const { user } = await get_session(request);

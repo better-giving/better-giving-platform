@@ -103,7 +103,6 @@ export const top_level_route_segments = [
   "donation-calculator-export",
   "donation-forms",
   "donations",
-  "donor",
   "error",
   "ethical-fundraising-platform-checklist",
   "fiscal-sponsorship",

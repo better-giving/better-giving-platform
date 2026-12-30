@@ -185,30 +185,28 @@ async function open_link(url: string) {
 }
 
 const PAGES = [
-  ["no query", "/marketplace"],
+  ["no query", "/dashboard"],
   ["a referral code", "/register/welcome?referrer=ABC123"],
   [
     "an assistant's request",
     "/admin/connector/allow?client=https%3A%2F%2Fclaude.ai%2Fcb%3Fa%3D1%26b%3D2&state=a~b%2Bc%3D",
   ],
-  ["a percent sign", "/marketplace?query=100%25"],
+  ["a percent sign", "/dashboard?query=100%25"],
 ] as const;
 
 describe("opening the mailed link", () => {
   it.each(["https://evil.example/phish", "//evil.example", "/%2Fevil.example"])(
-    "lands an off-site redirect_to (%s) on the marketplace, used or not",
+    "lands an off-site redirect_to (%s) on the dashboard, used or not",
     async (off_site) => {
       const email = "lead@example.org";
       await create_unverified_user({ email });
       await request_login_link({ email, redirect_to: off_site });
       const [link] = sent_links;
 
-      expect((await open_link(link!.url)).location).toBe(
-        `${ORIGIN}/marketplace`
-      );
+      expect((await open_link(link!.url)).location).toBe(`${ORIGIN}/dashboard`);
       const used = new URL((await open_link(link!.url)).location!);
       expect(used.origin).toBe(ORIGIN);
-      expect(used.searchParams.get("redirect")).toBe("/marketplace");
+      expect(used.searchParams.get("redirect")).toBe("/dashboard");
     }
   );
 

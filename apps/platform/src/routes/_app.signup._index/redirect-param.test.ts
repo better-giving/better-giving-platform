@@ -45,19 +45,17 @@ describe("/signup ?redirect=", () => {
   it("sends a signed-in submitter home, not off-site", async () => {
     session.user = { id: "u1" };
     const res = (await action({ ...doc_args(post(EVIL)) } as any)) as Response;
-    expect(res.headers.get("location")).toBe("/marketplace");
+    expect(res.headers.get("location")).toBe("/dashboard");
   });
 
   it("never gives google an off-site callback", async () => {
     await action({ ...doc_args(post(EVIL, oauth())) } as any);
-    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe(
-      "/marketplace"
-    );
+    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe("/dashboard");
   });
 
   it("gives google a same-origin callback as asked", async () => {
-    await action({ ...doc_args(post("/dashboard", oauth())) } as any);
-    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe("/dashboard");
+    await action({ ...doc_args(post("/donate/x", oauth())) } as any);
+    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe("/donate/x");
   });
 
   it("sends a failed google sign-in to /login, keeping the return path", async () => {

@@ -139,21 +139,21 @@ describe("/login ?redirect=", () => {
   it("sends a signed-in visitor home, not off-site", async () => {
     session.user = { id: "u1" };
     const res = await loader({ ...doc_args(req(EVIL)) } as any);
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 
   it("sends a signed-in visitor home rather than failing on an unsendable path", async () => {
     session.user = { id: "u1" };
     const res = await loader({ ...doc_args(req("/ ")) } as any);
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 
   it("hands the page a safe return path to forward to signup and reset", async () => {
     expect(await loader({ ...doc_args(req("//evil.example")) } as any)).toEqual(
-      { to: "/marketplace" }
+      { to: "/dashboard" }
     );
-    expect(await loader({ ...doc_args(req("/dashboard")) } as any)).toEqual({
-      to: "/dashboard",
+    expect(await loader({ ...doc_args(req("/donate/x")) } as any)).toEqual({
+      to: "/donate/x",
     });
   });
 
@@ -161,7 +161,7 @@ describe("/login ?redirect=", () => {
     const res = await loader({
       ...doc_args(new Request("https://app.test/login")),
     } as any);
-    expect(res).toEqual({ to: "/marketplace" });
+    expect(res).toEqual({ to: "/dashboard" });
   });
 
   it("sends a signed-in submitter home, not off-site", async () => {
@@ -169,7 +169,7 @@ describe("/login ?redirect=", () => {
     const res = await action({
       ...doc_args(req(EVIL, { method: "POST", body: new FormData() })),
     } as any);
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 
   it("sends a signed-in submitter home past a double-encoded authority", async () => {
@@ -182,7 +182,7 @@ describe("/login ?redirect=", () => {
         })
       ),
     } as any);
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 
   it("never gives google an off-site callback", async () => {
@@ -201,9 +201,9 @@ describe("/login ?redirect=", () => {
     const body = new FormData();
     body.set("intent", "oauth");
     await action({
-      ...doc_args(req("/dashboard", { method: "POST", body })),
+      ...doc_args(req("/donate/x", { method: "POST", body })),
     } as any);
-    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe("/dashboard");
+    expect(sign_in_social.mock.calls[0][0].body.callbackURL).toBe("/donate/x");
   });
 
   it("sends a failed google sign-in back here, keeping the return path", async () => {
@@ -268,20 +268,20 @@ describe("/login home", () => {
     expect((res as Response).headers.get("set-cookie")).toBe("bg=1");
   });
 
-  it("keeps a platform admin on the marketplace", async () => {
+  it("keeps a platform admin on the dashboard", async () => {
     await seed_user({ role: "admin", orgs: 1 });
     const res = await password_sign_in();
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 
-  it("keeps zero and several memberships on the marketplace", async () => {
+  it("keeps zero and several memberships on the dashboard", async () => {
     await seed_user({ orgs: 0 });
-    expect(location_of(await password_sign_in())).toBe("/marketplace");
+    expect(location_of(await password_sign_in())).toBe("/dashboard");
     await test_db.current!.db.delete(user_npo_memberships);
     await test_db.current!.db.delete(npos);
     await test_db.current!.db.delete(user_table);
     await seed_user({ orgs: 2 });
-    expect(location_of(await password_sign_in())).toBe("/marketplace");
+    expect(location_of(await password_sign_in())).toBe("/dashboard");
   });
 
   it("still honors an explicit redirect after a password sign-in", async () => {
@@ -306,13 +306,13 @@ describe("/login home", () => {
     expect(location_of(res)).toBe("/donate/x");
   });
 
-  it("keeps a signed-in platform admin on the marketplace", async () => {
+  it("keeps a signed-in platform admin on the dashboard", async () => {
     const { id } = await seed_user({ role: "admin", orgs: 1 });
     session.user = { id, role: "admin" };
     const res = await loader({
       ...doc_args(new Request("https://app.test/login")),
     } as any);
-    expect(location_of(res)).toBe("/marketplace");
+    expect(location_of(res)).toBe("/dashboard");
   });
 });
 

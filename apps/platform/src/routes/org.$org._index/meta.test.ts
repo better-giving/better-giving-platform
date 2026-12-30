@@ -4,7 +4,6 @@ import { createRoutesStub, Meta, type MetaDescriptor } from "react-router";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { base_url } from "@/constants/env";
 import { doc_args } from "$/__tests__/fixtures/route-args";
-import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npos } from "$/pg/schema/npo";
 import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -27,10 +26,6 @@ vi.mock("$/pg/db", () => ({
 }));
 // the unpublished case is a previewer's render; a published org never asks
 vi.mock("#/.server/can-preview", () => ({ can_preview: async () => true }));
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: unknown) => Component,
-  createClientLoaderCache: () => undefined,
-}));
 
 const { loader, meta } = await import("./route");
 const { create_test_db } = await import("$/pg/test-utils/pglite");
@@ -117,13 +112,7 @@ describe("org profile meta", () => {
     expect(ds[0]).toEqual({ title: "Meta slugged - Better Giving" });
     expect(trail_of(ds)).toEqual([
       { "@type": "ListItem", position: 1, name: "Home", item: base_url },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Marketplace",
-        item: `${base_url}/marketplace`,
-      },
-      { "@type": "ListItem", position: 3, name: "Meta slugged", item: url },
+      { "@type": "ListItem", position: 2, name: "Meta slugged", item: url },
     ]);
   });
 
@@ -210,22 +199,6 @@ describe("org profile meta", () => {
         href: `${base_url}/llms.txt`,
       },
     ]);
-  });
-
-  it("points a hosted nonprofit's DonateAction at its own site", async () => {
-    const npo = await seed("hosted", "meta-hosted");
-    await test_db.current!.db.insert(hosted_sites).values({
-      npo_id: npo.id,
-      label: "meta-hosted",
-      state: "live",
-      ready_at: new Date().toISOString(),
-    });
-
-    const ngo = ngo_of(await meta_of("meta-hosted"));
-
-    expect(ngo.potentialAction.target[0].urlTemplate).toBe(
-      "https://meta-hosted.better.giving"
-    );
   });
 
   it("keeps a name that closes the script tag inside its json-ld scripts", async () => {

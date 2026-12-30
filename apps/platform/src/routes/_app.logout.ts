@@ -13,7 +13,7 @@ const asked_return = async (request: Request, url: URL) => {
 
 export const action: ActionFunction = async ({ request, url }) => {
   const back = safe_redirect(await asked_return(request, url), null);
-  const to = back ? login_url(back) : href("/marketplace");
+  const to = back ? login_url(back) : href("/");
 
   const session = await auth.api.getSession({ headers: request.headers });
   // already signed out (another tab): same destination, no cookie to clear.

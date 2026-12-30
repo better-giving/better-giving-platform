@@ -44,13 +44,11 @@ function use_back_path(): string {
   if (pathname.startsWith("/admin/")) {
     // extract /admin/:id
     const segments = pathname.split("/");
-    return segments.length >= 3
-      ? `/admin/${segments[2]}`
-      : href("/marketplace");
+    return segments[2] ? `/admin/${segments[2]}` : href("/dashboard");
   }
   if (pathname.startsWith("/dashboard")) return href("/dashboard");
   if (pathname.startsWith("/platform")) return href("/platform");
-  return href("/marketplace");
+  return href("/");
 }
 
 export function ErrorElement() {

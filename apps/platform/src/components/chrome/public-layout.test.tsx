@@ -30,7 +30,7 @@ function layout_stub() {
         // marketing chrome, with the announcement bar above the header
         { path: "about-us", Component: TallPage },
         // minimal chrome: AppHeader, no bar
-        { path: "marketplace", Component: TallPage },
+        { path: "campaigns/123", Component: TallPage },
       ],
     },
   ]);
@@ -43,7 +43,7 @@ afterEach(() => {
 describe("PublicLayout header", () => {
   test.each([
     ["marketing", "/about-us"],
-    ["minimal", "/marketplace"],
+    ["minimal", "/campaigns/123"],
   ])(
     "stays pinned to the top of the viewport on a %s route",
     async (_, path) => {
@@ -77,7 +77,7 @@ describe("PublicLayout header", () => {
 
   test.each([
     ["marketing", "/about-us"],
-    ["minimal", "/marketplace"],
+    ["minimal", "/campaigns/123"],
   ])(
     "a hash jump lands the target below the pinned header on a %s route",
     async (_, path) => {
@@ -110,7 +110,7 @@ describe("PublicLayout header", () => {
 describe("PublicLayout ground", () => {
   test.each([
     ["marketing", "/about-us"],
-    ["minimal", "/marketplace"],
+    ["minimal", "/campaigns/123"],
   ])("a %s route (%s) sits on --background", async (_, path) => {
     const Stub = layout_stub();
     const screen = await render(<Stub initialEntries={[path]} />);

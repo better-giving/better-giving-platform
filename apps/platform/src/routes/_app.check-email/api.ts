@@ -11,7 +11,7 @@ import type { Route } from "./+types/route";
 
 export const loader = async ({ request, url }: Route.LoaderArgs) => {
   const { user } = await get_session(request);
-  if (user?.emailVerified) return redirect(href("/marketplace"));
+  if (user?.emailVerified) return redirect(href("/dashboard"));
 
   const { email, redirect: redirect_to, stale } = search(url);
   if (!email) return redirect(href("/signup"));

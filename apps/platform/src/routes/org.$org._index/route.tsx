@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import { href } from "react-router";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import flying_character from "#/assets/images/flying-character.webp";
 import { Article } from "#/components/org-page/layouts/article";
 import { Cover } from "#/components/org-page/layouts/cover";
@@ -22,7 +21,6 @@ import { use_donor_messages } from "./donor-messages";
 import { org_credential, org_details } from "./layout-data";
 
 export { headers, loader } from "./api";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>({});
 
 export const links: Route.LinksFunction = () => [...richtext_styles];
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
@@ -32,7 +30,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
     description: d.npo.tagline?.slice(0, 140),
     name: d.npo.name,
     image: d.npo.image || flying_character,
-    // canonical route is /org/:org (slug, else id); /marketplace/:id 301s here
+    // canonical route is /org/:org (slug, else id)
     url: d.url,
   };
   // a previewer's render of an unpublished org stays out of every index
@@ -42,13 +40,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: base_url },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Marketplace",
-        item: `${base_url}/marketplace`,
-      },
-      { "@type": "ListItem", position: 3, name: d.npo.name, item: d.url },
+      { "@type": "ListItem", position: 2, name: d.npo.name, item: d.url },
     ],
   };
   const ngo = org_jsonld({
@@ -83,8 +75,7 @@ const LAYOUTS: Record<TOrgLayout, ComponentType<IOrgLayout>> = {
 
 export const handle = { markdown: true };
 
-export default CacheRoute(Page);
-function Page({ loaderData }: Route.ComponentProps) {
+export default function Page({ loaderData }: Route.ComponentProps) {
   // keyed, so the messages paged in for one org never carry to the next
   return <OrgPage key={loaderData.npo.id} d={loaderData} />;
 }

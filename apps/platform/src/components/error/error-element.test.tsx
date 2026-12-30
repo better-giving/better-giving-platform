@@ -55,7 +55,7 @@ describe("ErrorElement for a route error response", () => {
       .toBeVisible();
     expect(
       href_of(screen.getByRole("link", { name: "Go back" }).element())
-    ).toBe("/marketplace");
+    ).toBe("/");
     expect(
       screen.getByRole("button", { name: "Try again" }).query()
     ).toBeNull();
@@ -64,6 +64,7 @@ describe("ErrorElement for a route error response", () => {
 
   test.each([
     ["/admin/42/campaigns", "/admin/42"],
+    ["/admin/", "/dashboard"],
     ["/dashboard/donations", "/dashboard"],
     ["/platform/banking", "/platform"],
   ])("Go back from %s leads to %s", async (entry, back) => {

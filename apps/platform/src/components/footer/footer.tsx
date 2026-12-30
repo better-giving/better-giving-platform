@@ -31,8 +31,6 @@ const platform = [
   { label: "Open source", to: href("/open-source") },
   { label: "Pricing", to: href("/pricing") },
   { label: "Compare platforms", to: href("/compare") },
-  { label: "Marketplace", to: href("/marketplace") },
-  { label: "Campaigns", to: href("/campaigns") },
   { label: "Claude, ChatGPT & Gemini", to: href("/ai-assistants") },
   { label: "Referral program", to: href("/referral-program") },
 ] as const;

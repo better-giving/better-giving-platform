@@ -1,10 +1,17 @@
 import { HttpResponse, http } from "msw";
 import { createRoutesStub } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { page as browser, userEvent } from "vitest/browser";
 import { mswWorker } from "#/setup-tests-browser";
 import { CampaignPage, type ICampaignPage } from "./page";
+
+vi.mock("./api", () => ({
+  loader: () => null,
+  headers: () => ({}),
+}));
+
+import { ErrorBoundary } from "./route";
 
 function mount(props: ICampaignPage) {
   const Stub = createRoutesStub([
@@ -847,5 +854,26 @@ describe("campaign page", () => {
       window.scrollTo(0, 0);
       await browser.viewport(width, height);
     }
+  });
+
+  test("404 links back home", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/org/:org/:campaign",
+        Component: () => null,
+        ErrorBoundary,
+        HydrateFallback: () => null,
+        loader: () => {
+          throw new Response(null, { status: 404 });
+        },
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/org/acme/missing"]} />
+    );
+    const home_link = screen.getByRole("link", { name: "Go home" });
+    await expect.element(home_link).toBeVisible();
+    await expect.element(home_link).toHaveAttribute("href", "/");
+    await cleanup();
   });
 });
