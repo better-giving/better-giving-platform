@@ -68,7 +68,6 @@ vi.mock("#/.server/cookie", () => ({
 }));
 
 vi.mock("#/.server/toast", () => ({
-  dataWithError: vi.fn((data, msg) => ({ data, error: msg })),
   dataWithSuccess: vi.fn((data, msg) => ({ data, toast: msg })),
 }));
 
@@ -1376,8 +1375,13 @@ describe("Integration — action", () => {
     await screen.getByLabelText(/honoree/i).fill("Jane Doe");
     await screen.getByRole("button", { name: /submit/i }).click();
 
-    // revalidation proof: honoree field disabled
     await expect.element(screen.getByLabelText(/honoree/i)).toBeDisabled();
+    await screen.getByRole("button", { name: /submit/i }).click();
+    await expect
+      .element(
+        screen.getByRole("alert").filter({ hasText: /already dedicated/i })
+      )
+      .toBeVisible();
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
@@ -1679,6 +1683,20 @@ describe("Integration — action", () => {
 
       await expect.element(honoree).toBeDisabled();
       await expect.element(honoree).toHaveValue("Jane Doe");
+      if (!over_limit) {
+        await expect
+          .element(
+            screen.getByRole("alert").filter({
+              hasText: with_recipient
+                ? /already has a recipient/i
+                : /saved honoree's name is different/i,
+            })
+          )
+          .toBeVisible();
+        await expect
+          .element(screen.getByRole("link", { name: /email support/i }))
+          .not.toBeInTheDocument();
+      }
       if (with_recipient) {
         await expect.element(notify).toBeDisabled();
         await expect

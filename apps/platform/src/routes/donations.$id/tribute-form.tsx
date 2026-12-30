@@ -1,6 +1,6 @@
 import { EMAILS } from "@better-giving/brand";
 import { Checkbox, Field } from "@better-giving/ui";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { type FetcherWithComponents, Form, useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
 import { from_msg_max_length, type ITribute } from "@/donations/schema";
@@ -10,13 +10,20 @@ interface Props {
   init?: ITribute;
   classes?: string;
 }
-type TributeResult = { notification_error?: string };
+type TributeResult = { error?: string; notification_error?: string };
 
 export function TributeForm({ init, classes }: Props) {
   // the fetcher outlives the draft fields so the email error stays visible
   const fetcher = useFetcher<TributeResult>();
   const error_id = useId();
   const notification_error = fetcher.data?.notification_error;
+  const error = notification_error ?? fetcher.data?.error;
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error && fetcher.state === "idle") {
+      result.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [error, fetcher.state]);
   return (
     <>
       <TributeFields
@@ -24,22 +31,24 @@ export function TributeForm({ init, classes }: Props) {
         init={init}
         classes={classes}
         fetcher={fetcher}
-        error_id={notification_error ? error_id : undefined}
+        error_id={error ? error_id : undefined}
       />
-      <p
-        id={error_id}
-        role="alert"
-        className="field-err text-destructive-subtle-fg not-empty:mt-2"
-      >
-        {notification_error}
-      </p>
-      {notification_error && (
-        <p className="field-help mt-1">
-          <a className="link" href={`mailto:${EMAILS.support}`}>
-            Email support
-          </a>
+      <div ref={result}>
+        <p
+          id={error_id}
+          role="alert"
+          className="field-err text-destructive-subtle-fg not-empty:mt-2"
+        >
+          {error}
         </p>
-      )}
+        {notification_error && (
+          <p className="field-help mt-1">
+            <a className="link" href={`mailto:${EMAILS.support}`}>
+              Email support
+            </a>
+          </p>
+        )}
+      </div>
     </>
   );
 }

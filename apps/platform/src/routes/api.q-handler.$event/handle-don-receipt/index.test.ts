@@ -69,7 +69,6 @@ vi.mock("#/.server/cookie", () => ({
 }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 vi.mock("#/.server/toast", () => ({
-  dataWithError: (_: unknown, error: string) => ({ error }),
   dataWithSuccess: (_: unknown, toast: string) => ({ toast }),
 }));
 

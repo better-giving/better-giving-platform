@@ -11,7 +11,7 @@ import {
   donations_cookie,
   type IDonationIntentExpiries,
 } from "#/.server/cookie";
-import { dataWithError, dataWithSuccess } from "#/.server/toast";
+import { dataWithSuccess } from "#/.server/toast";
 import { bank_transfer_name, is_paid } from "@/donations/helpers";
 import type { IDonation } from "@/donations/interfaces";
 import { report_error } from "@/errors/report";
@@ -179,23 +179,23 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
 
   if (p.type === "tribute") {
     if (don.tribute?.notif) {
-      return dataWithError(
-        null,
-        "This tribute already has a recipient. Review the saved details."
-      );
+      return {
+        error:
+          "This tribute already has a recipient. Review the saved details.",
+      };
     }
     if (don.tribute && !p.notif) {
-      return dataWithError(
-        null,
-        "This donation is already dedicated. You can still add a recipient."
-      );
+      return {
+        error:
+          "This donation is already dedicated. You can still add a recipient.",
+      };
     }
 
     if (don.tribute && don.tribute.full_name.trim() !== p.full_name) {
-      return dataWithError(
-        null,
-        "The saved honoree's name is different. Review it before adding a recipient."
-      );
+      return {
+        error:
+          "The saved honoree's name is different. Review it before adding a recipient.",
+      };
     }
 
     const saved = await donation_tribute_save(
@@ -205,10 +205,7 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
         : { full_name: p.full_name, notif: p.notif }
     );
     if (!saved) {
-      return dataWithError(
-        null,
-        "This tribute changed. Review the saved details."
-      );
+      return { error: "This tribute changed. Review the saved details." };
     }
 
     if (p.notif && saved.send_now) {

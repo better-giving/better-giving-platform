@@ -31,7 +31,6 @@ vi.mock("$/pg/queries/user", () => ({ npo_admins: vi.fn() }));
 vi.mock("$/email", () => ({ send_email: vi.fn() }));
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn() }));
 vi.mock("#/.server/toast", () => ({
-  dataWithError: vi.fn((_d: unknown, msg: string) => ({ error: msg })),
   dataWithSuccess: vi.fn((_d: unknown, msg: string) => ({ toast: msg })),
 }));
 vi.mock("#/.server/cookie", () => ({
