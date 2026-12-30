@@ -50,10 +50,6 @@ const send_email = vi.hoisted(() =>
   )
 );
 vi.mock("$/email", () => ({ send_email_or_throw: send_email }));
-vi.mock(
-  "#/routes/api.q-handler.$event/handle-don-receipt/send-receipt",
-  () => ({ send_receipts: async () => {} })
-);
 vi.mock("$/unit-per-usd", () => ({ unit_per_usd: async () => 1 }));
 vi.mock("$/donation-intents/stripe/customer-with-currency", () => ({
   customer_with_currency,
@@ -159,6 +155,14 @@ const get = (token: string, id: string) =>
   } as never);
 
 describe("a partner gift's receipt", () => {
+  const receipts = [["donor@example.org"], ["donor@example.org"]];
+  const recipients = () => send_email.mock.calls.map(([mail]) => mail.to);
+
+  function tribute_notice() {
+    expect(recipients()).toEqual([...receipts, ["mary@example.org"]]);
+    return send_email.mock.calls[2]![0];
+  }
+
   test("a partner gift with a tribute notification gets the tribute notice checkout gifts get", async () => {
     const { key } = await seed();
     const { id } = await (
@@ -188,12 +192,11 @@ describe("a partner gift's receipt", () => {
     });
     await handle_don_receipt((await donation_get(id))!);
 
-    expect(send_email.mock.calls.map((c) => c[0].to)).toContainEqual([
-      "mary@example.org",
-    ]);
-    const mail = send_email.mock.calls[0]![0];
+    const mail = tribute_notice();
     const html = (await render(mail.node)).replaceAll("<!-- -->", "");
     const text = await render(mail.node, { plainText: true });
+    expect(html).toContain("50.00 USD in honor of Rose Alvarez");
+    expect(text).toMatch(/50\.00 USD\s+in honor of Rose Alvarez/);
     expect(html).not.toContain("A message from");
     expect(text).not.toMatch(/A MESSAGE FROM/i);
   });
@@ -232,9 +235,7 @@ describe("a partner gift's receipt", () => {
     });
     await handle_don_receipt(don);
 
-    expect(send_email).toHaveBeenCalledTimes(1);
-    const mail = send_email.mock.calls[0]![0];
-    expect(mail.to).toEqual(["mary@example.org"]);
+    const mail = tribute_notice();
     const html = (await render(mail.node)).replaceAll("<!-- -->", "");
     const text = await render(mail.node, { plainText: true });
     expect(html).toContain("A message from Dee");
@@ -274,8 +275,7 @@ describe("a partner gift's receipt", () => {
     expect(don.tribute?.notif?.from_msg).toBe("");
     await handle_don_receipt(don);
 
-    expect(send_email).toHaveBeenCalledTimes(1);
-    const mail = send_email.mock.calls[0]![0];
+    const mail = tribute_notice();
     const html = (await render(mail.node)).replaceAll("<!-- -->", "");
     const text = await render(mail.node, { plainText: true });
     expect(html).not.toContain("A message from");
@@ -292,7 +292,7 @@ describe("a partner gift's receipt", () => {
 
     await handle_don_receipt((await donation_get(id))!);
 
-    expect(send_email).not.toHaveBeenCalled();
+    expect(recipients()).toEqual(receipts);
   });
 });
 
