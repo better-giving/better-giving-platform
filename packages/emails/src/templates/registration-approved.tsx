@@ -49,20 +49,12 @@ function Jsx({ org_name, registrant_first_name, endow_id, base_url }: IData) {
         </Text>
       )}
       <Text>
-        NOTE: your details will NOT be visible on the marketplace until you have
-        'published' your new page, with a nice banner, words about your
-        organization and such as social media links. That all helps potential
-        donors decide to donate!
-      </Text>
-      <Text>
         Details on all aspects of editing your page can be found{" "}
         <Link href={HELP.edit_overview}>here</Link>.
       </Text>
       <Text>
-        Along with a {APP_NAME} marketplace page to enable 'global browsers' to
-        see your nonprofit, the use of the embedded donation form on your own
-        website donation page is key to the success of increasing your
-        donations. Instruction on how to do that{" "}
+        Embedding the {APP_NAME} donation form on your own website's donation
+        page is key to increasing your donations. Instructions on how to do that{" "}
         <Link href={HELP.embed_form}>can be found here</Link>.
       </Text>
     </PublicLayout>

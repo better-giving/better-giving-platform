@@ -36,14 +36,6 @@ export const resources: Resource[] = [
   },
   {
     type: "templates",
-    name: "Marketplace Page Description Template",
-    description:
-      "Fill-in-the-blank template for writing a compelling nonprofit description on the Better Giving marketplace.",
-    url: `${RESOURCES}/marketplace-page-description-template.pdf`,
-    size: "133 KB",
-  },
-  {
-    type: "templates",
     name: "Partnership Email Template",
     description:
       "Email template for announcing your nonprofit's partnership with Better Giving to donors and stakeholders.",

@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 
+const get_session = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: undefined as { emailVerified?: boolean } | undefined,
+  }))
+);
 const request_login_link = vi.hoisted(() => vi.fn());
 const verify_turnstile = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ ok: true })
 );
 
-vi.mock("#/.server/auth", () => ({
-  get_session: vi.fn(async () => ({ user: undefined })),
-}));
+vi.mock("#/.server/auth", () => ({ get_session }));
 vi.mock("#/.server/auth/login-link", () => ({ request_login_link }));
 vi.mock("$/turnstile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$/turnstile")>()),
@@ -28,12 +31,27 @@ const post = (fields: Record<string, string>) => {
 };
 
 beforeEach(() => {
+  get_session.mockReset();
+  get_session.mockResolvedValue({ user: undefined });
   request_login_link.mockReset();
   verify_turnstile.mockReset();
   verify_turnstile.mockResolvedValue({ ok: true });
 });
 
 describe("/check-email loader", () => {
+  it("sends a verified user to /dashboard", async () => {
+    get_session.mockResolvedValueOnce({ user: { emailVerified: true } });
+    const request = new Request(
+      "https://better.giving/check-email?email=lead@example.org"
+    );
+
+    const res = (await loader({ ...doc_args(request) } as any)) as Response;
+
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("/dashboard");
+  });
+
   it("hands a dead link's address and return page to the resend form", async () => {
     const query = new URLSearchParams({
       email: "lead+giving@example.org",

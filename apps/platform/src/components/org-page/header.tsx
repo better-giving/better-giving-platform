@@ -1,8 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { BareBookmarkBtn } from "#/components/bookmark-btn";
 import { Share } from "#/routes/_app.campaigns.$fund_id/share";
-import type { INpoBookmark } from "#/types/user";
 import { DonateButton } from "./donate";
 import { OrgMark } from "./org-mark";
 
@@ -29,7 +27,6 @@ type IOrgHeader = (IDonateLink | IDonateDialog) & {
   logo?: string | null;
   /** the org's Better Giving page */
   to: string;
-  bookmark?: INpoBookmark;
   /** a Share icon button for this target, when given */
   share?: IShareTarget;
   /** Donate from lg only, for a page that carries its own below lg */
@@ -58,7 +55,6 @@ export function OrgHeader({
   name,
   logo,
   to,
-  bookmark,
   share,
   donate_to,
   on_donate,
@@ -102,15 +98,14 @@ export function OrgHeader({
             <span className="truncate">{name}</span>
           </Link>
         )}
-        {/* the glyphs are the registry bare-icon-button's 16px, the name's size
-            where the bar shows one; 28px apart, and padded so their 44px touch
-            targets (14px past a glyph) reach neither the logo or name before
-            them nor Donate. a page with neither icon draws no group, so Donate
-            keeps the bar's edge */}
-        {(share || bookmark) && (
-          <div className="flex shrink-0 items-center gap-7 max-sm:pl-3 pr-3 sm:pr-2">
-            {share && <Share trigger="icon" {...share} />}
-            {bookmark && <BareBookmarkBtn npo={bookmark} />}
+        {/* the glyph is the registry bare-icon-button's 16px, the name's size
+            where the bar shows one, padded so its 44px touch target (14px
+            past the glyph) reaches neither the logo or name before it nor
+            Donate. a page with no Share draws no group, so Donate keeps the
+            bar's edge */}
+        {share && (
+          <div className="flex shrink-0 items-center max-sm:pl-3 pr-3 sm:pr-2">
+            <Share trigger="icon" {...share} />
           </div>
         )}
         <div className="flex shrink-0 items-center">

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { href, Link, useFetcher, useParams } from "react-router";
 import { richtext_styles } from "#/components/rich-text";
 import { ChangeTable } from "#/components/supporter-campaign/change-table";
+import { keep_form } from "#/components/supporter-campaign/form";
 import { MessageDialog } from "#/components/supporter-campaign/message-dialog";
 import { Notice } from "#/components/supporter-campaign/notice";
 import { amount } from "#/components/supporter-campaign/page";
@@ -18,9 +19,8 @@ import {
   stacked_header,
 } from "#/components/supporter-campaign/parts";
 import { PagePreview } from "#/components/supporter-campaign/preview";
+import type { IRefusal } from "#/components/supporter-campaign/schema";
 import { focus_without_ring } from "#/hooks/use-route-focus";
-import { keep_form } from "#/routes/_app.campaigns.new/form";
-import type { IRefusal } from "#/routes/_app.campaigns.new/schema";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import { format_ended_date } from "#/routes/org.$org.$campaign/format";
 import { GENERIC_ERROR_MESSAGE } from "@/constants/common";

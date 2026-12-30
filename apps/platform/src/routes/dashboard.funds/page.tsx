@@ -1,4 +1,4 @@
-import { Badge, Button, EmptyState, PageHeader } from "@better-giving/ui";
+import { Badge, EmptyState, PageHeader } from "@better-giving/ui";
 import { href } from "react-router";
 import { status_fn } from "#/components/campaign";
 import {
@@ -9,7 +9,7 @@ import {
   RowAction,
 } from "#/components/supporter-campaign/campaign-table";
 import { status_badges } from "#/components/supporter-campaign/page";
-import { edit_href } from "#/routes/_app.campaigns.new/schema";
+import { edit_href } from "#/components/supporter-campaign/schema";
 import {
   format_ended_date,
   goal_amount,
@@ -158,19 +158,13 @@ function in_order({ campaigns, funds, now }: IMyCampaigns) {
 
 export function MyCampaigns(props: IMyCampaigns) {
   const rows = in_order(props);
-  const start = (
-    <Button to={href("/campaigns/new")} variant="primary">
-      Start a campaign
-    </Button>
-  );
   if (rows.length === 0) {
     return (
       <>
         <PageHeader title="My campaigns" />
         <div className="card">
-          <EmptyState heading="No campaigns yet" action={start}>
-            <span className="block">Pick a nonprofit and write your page.</span>
-            <span className="block">It goes live once they approve it.</span>
+          <EmptyState heading="No campaigns yet">
+            Campaigns you start on a nonprofit's site show up here.
           </EmptyState>
         </div>
       </>
@@ -178,7 +172,7 @@ export function MyCampaigns(props: IMyCampaigns) {
   }
   return (
     <>
-      <PageHeader title="My campaigns" primary={start} classes="mb-6" />
+      <PageHeader title="My campaigns" classes="mb-6" />
       <CampaignTable
         columns={COLUMNS}
         // a fundraiser's row can carry both View and Edit

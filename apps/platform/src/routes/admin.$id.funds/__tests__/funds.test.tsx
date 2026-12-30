@@ -181,10 +181,6 @@ async function render_funds(
       Component: () => <div data-testid="edit-page" />,
     },
     {
-      path: "/campaigns/new",
-      Component: () => <div data-testid="new-fund-page" />,
-    },
-    {
       path: "/campaigns/:fund_id",
       Component: () => <div data-testid="fund-page" />,
     },

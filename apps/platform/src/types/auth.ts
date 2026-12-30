@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { $req } from "@/schemas";
 import { person_name } from "@/schemas/person-name";
-import type { INpoBookmark, IUserNpo2 } from "./user";
+import type { IUserNpo2 } from "./user";
 
 export type { AuthUser } from "#/.server/auth";
 
@@ -17,7 +17,6 @@ export const is_error = (data: any): data is AuthError => {
 export type PublicUser = {
   avatar_url?: string;
   is_admin: boolean;
-  bookmarks: INpoBookmark[];
   orgs: IUserNpo2[];
 };
 

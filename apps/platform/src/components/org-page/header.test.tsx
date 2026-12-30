@@ -1,36 +1,15 @@
-import { clear_toasts, Toaster } from "@better-giving/ui";
 import { useState } from "react";
-import { MemoryRouter, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { DonateButton } from "./donate";
 import { OrgHeader } from "./header";
 
-const user_mock = vi.hoisted(() => ({ current: null as unknown }));
-const toggle_bookmark = vi.hoisted(() => vi.fn());
-vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: user_mock.current, toggle_bookmark }),
-}));
-
-function Where() {
-  const { pathname, search } = useLocation();
-  return <output data-testid="where">{pathname + search}</output>;
-}
-
-// the toaster's store is module-global: a toast raised by one test is still
-// queued when the next mounts a Toaster, and shows up there beside its own
-beforeEach(() => {
-  clear_toasts();
-});
-
 afterEach(async () => {
-  toggle_bookmark.mockReset();
   await cleanup();
-  clear_toasts();
   vi.unstubAllGlobals();
-  user_mock.current = null;
   window.scrollTo(0, 0);
   await reset_viewport();
 });
@@ -40,7 +19,6 @@ const header = (name = "Acme Relief") => (
     <OrgHeader
       name={name}
       to="/org/acme"
-      bookmark={{ id: 7, name }}
       share={{ recipientName: name, url: "https://x/org/acme" }}
       donate_to="/donate/7"
     />
@@ -48,120 +26,44 @@ const header = (name = "Acme Relief") => (
 );
 
 describe("org header", () => {
-  it("draws Share and Favorite as bare glyphs no taller than the name, in one ink, signed in or not", async () => {
+  it("draws Share as a bare glyph no taller than the name, in the primary ink", async () => {
     await page.viewport(1280, 900);
-    // signed out it takes the viewer to log in, signed in it toggles
-    for (const [user, name] of [
-      [{ bookmarks: [] }, "Favorite Acme Relief"],
-      [null, "Log in to save your favorites"],
-    ] as const) {
-      user_mock.current = user;
-      const screen = await render(header());
-      const fav = screen.getByRole("button", { name, exact: true });
-      await expect.element(fav).toBeVisible();
-      const share = screen.getByRole("button", { name: "Share", exact: true });
-      const glyph = (el: Element) => el.querySelector("svg") as SVGElement;
-      const name_size = Number.parseFloat(
-        getComputedStyle(
-          screen.getByText("Acme Relief", { exact: true }).element()
-        ).fontSize
-      );
-      for (const el of [share.element(), fav.element()]) {
-        const box = glyph(el).getBoundingClientRect();
-        expect(box.height).toBeLessThanOrEqual(name_size);
-        expect(box.width).toBeLessThanOrEqual(name_size);
-        // the bare glyph: no fill behind it
-        expect(getComputedStyle(el).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-      }
-      expect(getComputedStyle(glyph(fav.element())).color).toBe(
-        getComputedStyle(glyph(share.element())).color
-      );
-      // the brand primary, read off a token probe, and the share icon's three nodes
-      const probe = document.createElement("span");
-      probe.style.color = "var(--primary)";
-      document.body.append(probe);
-      const primary = getComputedStyle(probe).color;
-      probe.remove();
-      expect(getComputedStyle(glyph(share.element())).color).toBe(primary);
-      expect(glyph(share.element()).querySelectorAll("circle")).toHaveLength(3);
-      await cleanup();
-    }
-  });
-
-  it.each([1280, 375])(
-    "keeps Share and Favorite's 16px glyphs 28px apart, so their touch targets don't meet, at %i",
-    async (w) => {
-      await page.viewport(w, 800);
-      const screen = await render(header());
-      const share = screen.getByRole("button", { name: "Share", exact: true });
-      const fav = screen.getByRole("button", {
-        name: "Log in to save your favorites",
-      });
-      await expect.element(fav).toBeVisible();
-      const glyph = (el: Element) =>
-        (el.querySelector("svg") as SVGElement).getBoundingClientRect();
-      const gap = glyph(fav.element()).left - glyph(share.element()).right;
-      expect(gap).toBeCloseTo(28, 0);
-    }
-  );
-
-  it("sends a signed-out viewer to log in, then back to the page", async () => {
-    const screen = await render(
-      <MemoryRouter initialEntries={["/org/acme?x=1"]}>
-        <OrgHeader
-          name="Acme Relief"
-          to="/org/acme"
-          bookmark={{ id: 7, name: "Acme Relief" }}
-          donate_to="/donate/7"
-        />
-        <Where />
-      </MemoryRouter>
-    );
-
-    await screen
-      .getByRole("button", {
-        name: "Log in to save your favorites",
-        exact: true,
-      })
-      .click();
-
-    await expect
-      .element(screen.getByTestId("where"))
-      .toHaveTextContent("/login?redirect=%2Forg%2Facme%3Fx%3D1");
-    expect(toggle_bookmark).not.toHaveBeenCalled();
-  });
-
-  it("toggles the favorite for a signed-in viewer, naming the org in both states", async () => {
-    user_mock.current = { bookmarks: [] };
     const screen = await render(header());
-
-    await screen
-      .getByRole("button", { name: "Favorite Acme Relief", exact: true })
-      .click();
-
-    expect(toggle_bookmark).toHaveBeenCalledWith(
-      { id: 7, name: "Acme Relief" },
-      { bookmarks: [] }
+    const share = screen.getByRole("button", { name: "Share", exact: true });
+    await expect.element(share).toBeVisible();
+    const glyph = share.element().querySelector("svg") as SVGElement;
+    const name_size = Number.parseFloat(
+      getComputedStyle(
+        screen.getByText("Acme Relief", { exact: true }).element()
+      ).fontSize
     );
-    await cleanup();
-    user_mock.current = { bookmarks: [{ id: 7 }] };
-    const saved = await render(header());
-    await expect
-      .element(
-        saved.getByRole("button", { name: "Favorite Acme Relief", exact: true })
-      )
-      .toHaveAttribute("aria-pressed", "true");
+    const box = glyph.getBoundingClientRect();
+    expect(box.height).toBeLessThanOrEqual(name_size);
+    expect(box.width).toBeLessThanOrEqual(name_size);
+    // the bare glyph: no fill behind it
+    expect(getComputedStyle(share.element()).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)"
+    );
+    // the brand primary, read off a token probe, and the share icon's three nodes
+    const probe = document.createElement("span");
+    probe.style.color = "var(--primary)";
+    document.body.append(probe);
+    const primary = getComputedStyle(probe).color;
+    probe.remove();
+    expect(getComputedStyle(glyph).color).toBe(primary);
+    expect(glyph.querySelectorAll("circle")).toHaveLength(3);
   });
 
   it.each([1280, 375])(
-    "keeps the icons' 44px touch targets off the name and Donate at %i",
+    "keeps Share's 44px touch target off the name and Donate at %i",
     async (w) => {
       await page.viewport(w, 800);
       const screen = await render(header("Acme"));
       const share = screen.getByRole("button", { name: "Share", exact: true });
       await expect.element(share).toBeVisible();
-      const glyph = (el: Element) =>
-        (el.querySelector("svg") as SVGElement).getBoundingClientRect();
+      const glyph = (
+        share.element().querySelector("svg") as SVGElement
+      ).getBoundingClientRect();
       const reach = (44 - 16) / 2;
       const name = screen
         .getByRole("link", { name: "Acme", exact: true })
@@ -171,93 +73,13 @@ describe("org header", () => {
         .getByRole("link", { name: "Donate" })
         .element()
         .getBoundingClientRect();
-      const fav = screen
-        .getByRole("button", { name: "Log in to save your favorites" })
-        .element();
-      expect(glyph(share.element()).left - name.right).toBeGreaterThanOrEqual(
-        reach
-      );
+      expect(glyph.left - name.right).toBeGreaterThanOrEqual(reach);
       // Donate is later in the DOM, so a 2px meeting still gives it the tap
-      expect(donate.left - glyph(fav).right).toBeGreaterThanOrEqual(reach - 2);
+      expect(donate.left - glyph.right).toBeGreaterThanOrEqual(reach - 2);
     }
   );
 
-  it("holds the favorite while a save is in flight, and frees it after a failure", async () => {
-    user_mock.current = { bookmarks: [] };
-    let fail!: (e: Error) => void;
-    toggle_bookmark.mockImplementationOnce(
-      () => new Promise((_, reject) => (fail = reject))
-    );
-    const screen = await render(header());
-    const fav = screen.getByRole("button", {
-      name: "Favorite Acme Relief",
-      exact: true,
-    });
-
-    await fav.click();
-    await expect.element(fav).toHaveAttribute("aria-busy", "true");
-    // a second press while it waits asks for nothing more
-    await fav.click({ force: true });
-    expect(toggle_bookmark).toHaveBeenCalledOnce();
-
-    fail(new Error("offline"));
-    await expect.element(fav).not.toHaveAttribute("aria-busy", "true");
-  });
-
-  it("says a favorite didn't save when the server turns it down", async () => {
-    user_mock.current = { bookmarks: [] };
-    // an HTTP error resolves rather than throws: the hook answers false
-    toggle_bookmark.mockResolvedValueOnce(false);
-    const screen = await render(<Toaster>{header()}</Toaster>);
-    const fav = screen.getByRole("button", {
-      name: "Favorite Acme Relief",
-      exact: true,
-    });
-
-    await fav.click();
-    await expect
-      .element(
-        screen.getByText(
-          "Couldn't save Acme Relief to your favorites. Try again.",
-          { exact: true }
-        )
-      )
-      .toBeVisible();
-    await expect.element(fav).not.toHaveAttribute("aria-busy", "true");
-  });
-
-  it("says a favorite didn't come off when the request throws", async () => {
-    user_mock.current = { bookmarks: [{ id: 7, name: "Acme Relief" }] };
-    toggle_bookmark.mockRejectedValueOnce(new Error("offline"));
-    const screen = await render(<Toaster>{header()}</Toaster>);
-
-    await screen
-      .getByRole("button", { name: "Favorite Acme Relief", exact: true })
-      .click();
-    await expect
-      .element(
-        screen.getByText(
-          "Couldn't remove Acme Relief from your favorites. Try again.",
-          { exact: true }
-        )
-      )
-      .toBeVisible();
-  });
-
-  it("names the favorite while the viewer is still loading, and holds it", async () => {
-    user_mock.current = "loading";
-    const screen = await render(header());
-    const fav = screen.getByRole("button", {
-      name: "Favorite Acme Relief",
-      exact: true,
-    });
-    await expect.element(fav).toHaveAttribute("aria-disabled", "true");
-    // a press while the viewer loads saves nothing
-    await fav.click({ force: true });
-    expect(toggle_bookmark).not.toHaveBeenCalled();
-  });
-
-  it("draws no icon group when the page has neither Share nor Favorite", async () => {
+  it("draws no icon group when the page has no Share", async () => {
     await page.viewport(1280, 800);
     const screen = await render(
       <MemoryRouter>

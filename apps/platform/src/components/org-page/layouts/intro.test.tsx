@@ -1,5 +1,5 @@
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { donates } from "#/__tests__/fixtures/layout-dom";
@@ -13,10 +13,6 @@ import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { INpoPublic } from "$/pg/queries/npo";
 import { Intro } from "./intro";
 import type { IOrgLayout } from "./types";
-
-vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: null, toggle_bookmark: vi.fn() }),
-}));
 
 afterEach(async () => {
   await cleanup();

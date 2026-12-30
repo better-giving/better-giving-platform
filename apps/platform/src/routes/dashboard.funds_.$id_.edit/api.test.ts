@@ -50,7 +50,8 @@ vi.mock("$/clef", () => ({ clef_choices }));
 vi.mock("$/supporter-campaign-notices", () => ({ notify_requested }));
 
 const { action, loader } = await import("./api");
-const { to_form, to_page } = await import("#/routes/_app.campaigns.new/schema");
+const { to_form, to_page } =
+  await import("#/components/supporter-campaign/schema");
 const { user_ctx } = await import("#/.server/auth");
 const { sc_approve, sc_create, sc_decline, sc_get_for_supporter, sc_send } =
   await import("$/pg/queries/supporter-campaign");
@@ -122,18 +123,13 @@ const args = (request: Request, as: { id: string }) =>
     context: new Map([[user_ctx, as]]),
   }) as any;
 
-const url = (search = "") =>
-  `http://localhost/dashboard/funds/${id}/edit${search}`;
+const url = () => `http://localhost/dashboard/funds/${id}/edit`;
 
-const open = (search = "", as: { id: string } = me): Promise<any> =>
-  loader(args(new Request(url(search)), as));
+const open = (as: { id: string } = me): Promise<any> =>
+  loader(args(new Request(url()), as));
 
-const post = async (
-  body: Record<string, unknown>,
-  search = "",
-  as: { id: string } = me
-) => {
-  const request = new Request(url(search), {
+const post = async (body: Record<string, unknown>, as: { id: string } = me) => {
+  const request = new Request(url(), {
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -168,9 +164,9 @@ describe("editing a campaign", () => {
 
   it("neither shows nor writes another person's campaign", async () => {
     const other = await seed_user(db(), "bo@test.com");
-    await expect(open("", other)).rejects.toMatchObject({ status: 404 });
+    await expect(open(other)).rejects.toMatchObject({ status: 404 });
     await expect(
-      post({ intent: "save", page: { name: "Mine now" } }, "", other)
+      post({ intent: "save", page: { name: "Mine now" } }, other)
     ).rejects.toMatchObject({ status: 404 });
     expect((await stored())?.page.name).toBe("Winter meals");
   });
@@ -208,88 +204,6 @@ describe("editing a campaign", () => {
     expect(notify_requested.mock.calls).toEqual([
       [{ campaign_id: id, request_id: row?.request_id }],
     ]);
-  });
-
-  it("moves a draft to the nonprofit picked for it on the next save", async () => {
-    const next = await seed_npo(db(), {
-      registration_number: "EIN-NEXT",
-      name: "Next Pick",
-      published: true,
-      fund_opt_in: true,
-    });
-    const search = `?npo=${next.id}`;
-    expect(await open(search)).toMatchObject({
-      moved: true,
-      npo: { name: "Next Pick" },
-    });
-    expect((await stored())?.npo.id).toBe(npo.id);
-
-    await post({ intent: "save", page }, search);
-    expect((await stored())?.npo.id).toBe(next.id);
-  });
-
-  it.each([
-    ["the person administers", { published: true, fund_opt_in: true }, true],
-    ["takes no campaigns", { published: true, fund_opt_in: false }, false],
-  ])("does not move a draft to a nonprofit that %s", async (_, over, own) => {
-    const next = await seed_npo(db(), {
-      registration_number: "EIN-NEXT",
-      name: "Next Pick",
-      ...over,
-    });
-    if (own) {
-      await db()
-        .insert(user_npo_memberships)
-        .values({ user_id: me.id, npo_id: next.id });
-    }
-    await post({ intent: "save", page }, `?npo=${next.id}`);
-    expect((await stored())?.npo.id).toBe(npo.id);
-  });
-
-  describe("a send when the nonprofit picked for the draft can't take it", () => {
-    const edited = { ...page, name: "Edited" };
-    const kept = async () => {
-      expect(await stored()).toMatchObject({
-        status: "draft",
-        npo: { id: npo.id },
-        page: { name: "Edited" },
-      });
-      expect(notify_requested).not.toHaveBeenCalled();
-    };
-    const pick = (over: Partial<typeof npos.$inferInsert>) =>
-      seed_npo(db(), {
-        registration_number: "EIN-NEXT",
-        name: "Next Pick",
-        published: true,
-        fund_opt_in: true,
-        ...over,
-      });
-
-    it.each([{ fund_opt_in: false }, { published: false }])(
-      "says it closed and tells the stored one nothing: %o",
-      async (over) => {
-        const search = `?npo=${(await pick(over)).id}`;
-        const res = await post({ intent: "send", page: edited }, search);
-        expect(res.data).toEqual({ errors: {}, closed: true });
-        await kept();
-        // the form goes on naming the one that closed
-        expect(await open(search)).toMatchObject({
-          npo: { name: "Next Pick", open: false },
-          moved: false,
-        });
-      }
-    );
-
-    it("opens the form on the stored one when it became the person's own", async () => {
-      const next = await pick({});
-      await db()
-        .insert(user_npo_memberships)
-        .values({ user_id: me.id, npo_id: next.id });
-      const search = `?npo=${next.id}`;
-      const res = await post({ intent: "send", page: edited }, search);
-      expect(res.to).toBe(`/dashboard/funds/${id}/edit`);
-      await kept();
-    });
   });
 
   it("keeps the edits when the nonprofit stopped taking campaigns", async () => {

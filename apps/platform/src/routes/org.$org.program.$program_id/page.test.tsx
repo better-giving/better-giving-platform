@@ -11,12 +11,6 @@ vi.mock("remix-client-cache", () => ({
 }));
 vi.mock("./api", () => ({ loader: () => null, headers: () => ({}) }));
 
-// the viewer a favorite button would read; null is signed out
-const user_mock = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("#/hooks/use-user", () => ({
-  use_user: () => ({ user: user_mock.current, toggle_bookmark: vi.fn() }),
-}));
-
 import ProgramPage, { meta } from "./route";
 
 interface IData {
@@ -76,12 +70,10 @@ const head_of = (screen: Awaited<ReturnType<typeof mount>>) =>
 describe("program page", () => {
   afterEach(async () => {
     await cleanup();
-    user_mock.current = null;
     await reset_viewport();
   });
 
   it("donates to the program from the header and the aside, and leads back to the org", async () => {
-    user_mock.current = { bookmarks: [] };
     const screen = await mount();
     await expect
       .element(screen.getByRole("heading", { level: 1, name: "Wells" }))
@@ -91,8 +83,7 @@ describe("program page", () => {
     await expect
       .element(header.getByRole("link", { name: "Donate", exact: true }))
       .toHaveAttribute("href", DONATE_TO);
-    // no Share, no Favorite, even for a signed-in viewer: the header's only
-    // controls are links
+    // no Share button: the header's only controls are links
     expect(header.getByRole("button").query()).toBeNull();
     await expect
       .element(screen.getByRole("link", { name: "Donate to this program" }))
