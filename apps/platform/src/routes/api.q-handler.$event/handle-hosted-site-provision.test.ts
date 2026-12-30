@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { render_text } from "emails/render-text";
 import { render } from "react-email";
 import {
   afterAll,
@@ -421,7 +422,7 @@ describe("the welcome email", () => {
     expect(to).toEqual([APPLICANT]);
     expect(subject).toMatch(/your site is live/i);
     const site = (await get_site(db(), npo_id))!;
-    const text = await render(node as never, { plainText: true });
+    const text = await render_text(node as never);
     expect(text).toContain(host_of(site.label));
     expect(site.welcomed_at).not.toBeNull();
   });
@@ -573,7 +574,7 @@ describe("the welcome email", () => {
     );
 
     const { node } = send_email_or_throw.mock.calls[0]![0];
-    const text = await render(node as never, { plainText: true });
+    const text = await render_text(node as never);
     expect(text).toContain("Hi there,");
   });
 

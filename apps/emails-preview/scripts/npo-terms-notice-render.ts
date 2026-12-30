@@ -1,4 +1,5 @@
 import { npo_terms_notice } from "emails";
+import { render_text } from "emails/render-text";
 import { pretty, render } from "react-email";
 
 const with_newline = (value: string): string =>
@@ -21,7 +22,7 @@ export const render_notice = async (
   const { node, subject } = npo_terms_notice.template(fields);
   const [html, text] = await Promise.all([
     render(node).then((raw) => pretty(raw, { printWidth: print_width })),
-    render(node, { plainText: true }),
+    render_text(node),
   ]);
   return {
     subject,

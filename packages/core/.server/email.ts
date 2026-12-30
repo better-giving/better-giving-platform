@@ -1,4 +1,5 @@
 import { EMAILS } from "@better-giving/brand";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
 import { render } from "react-email";
 import { report_error } from "@/errors/report";
@@ -16,16 +17,6 @@ import { email as email_env } from "./env";
 // failure means, and reports it.
 
 export const sender = `${email_env.sender_name} <${EMAILS.hi}>`;
-
-// @react-email/render 2.1+ ships this selector; platform's react-email resolves
-// an older render without it, so a marked data table would flatten to one run
-const text_options = {
-  htmlToTextOptions: {
-    selectors: [
-      { selector: '[data-text-format="dataTable"]', format: "dataTable" },
-    ],
-  },
-};
 
 interface IInput {
   node: ReactElement;
@@ -88,10 +79,7 @@ export async function send_email(i: IInput) {
   if (email_env.optional && !can_send()) {
     return skipped(cannot_send_reason);
   }
-  const [html, text] = await Promise.all([
-    render(i.node),
-    render(i.node, { plainText: true, ...text_options }),
-  ]);
+  const [html, text] = await Promise.all([render(i.node), render_text(i.node)]);
 
   // nodemailer rejects on failure, but callers treat sending as best-effort and
   // don't catch — keep failures non-fatal so a bounced receipt can't fail the
