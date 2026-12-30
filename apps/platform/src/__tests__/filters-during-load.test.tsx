@@ -48,12 +48,6 @@ afterEach(async () => {
 
 type TScreen = Awaited<ReturnType<typeof render>>;
 
-interface IOptions {
-  path?: string;
-  /** a route rendered at `filter` under the page */
-  child?: ComponentType<any>;
-}
-
 /** what a test reads and presses beside the page */
 function Around() {
   const { state } = useNavigation();
@@ -74,11 +68,7 @@ const lands = (s: TScreen) =>
 /** the page over a server that answers the first load, then holds every later
  *  one until `answer`. `asked` lists the filters each load asked for. Back
  *  goes to the other page. */
-async function open_page(
-  Page: ComponentType<any>,
-  entry: string,
-  { path = "/list", child }: IOptions = {}
-) {
+async function open_page(Page: ComponentType<any>, entry: string) {
   await page.viewport(1440, 900);
   const asked: string[] = [];
   let answer = () => {};
@@ -87,7 +77,7 @@ async function open_page(
   });
   const Stub = createRoutesStub([
     {
-      path,
+      path: "/list",
       Component: (props: any) => (
         <>
           <Page {...props} />
@@ -109,7 +99,6 @@ async function open_page(
           dir: p.get("dir") ?? "desc",
         };
       },
-      children: child ? [{ path: "filter", Component: child }] : undefined,
     },
     {
       path: "/other",

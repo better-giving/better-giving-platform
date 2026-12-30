@@ -26,10 +26,6 @@ vi.mock("$/pg/db", () => ({
 }));
 // the unpublished case is a previewer's render; a published org never asks
 vi.mock("#/.server/can-preview", () => ({ can_preview: async () => true }));
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: unknown) => Component,
-  createClientLoaderCache: () => undefined,
-}));
 
 const { loader, meta } = await import("./route");
 const { create_test_db } = await import("$/pg/test-utils/pglite");

@@ -365,6 +365,10 @@ function login_stub() {
           path: "/dashboard",
           Component: () => <div data-testid="dashboard">dashboard</div>,
         },
+        {
+          path: "/dashboard/donations",
+          Component: () => <div data-testid="donations">donations</div>,
+        },
       ],
     },
   ]);
@@ -742,14 +746,14 @@ describe("login flow", () => {
 
     const Stub = login_stub();
     const screen = await render(
-      <Stub initialEntries={["/login?redirect=/dashboard"]} />
+      <Stub initialEntries={["/login?redirect=/dashboard/donations"]} />
     );
 
     await screen.getByPlaceholder(/email address/i).fill(TEST_EMAIL);
     await screen.getByPlaceholder(/password/i).fill(TEST_PW);
     await screen.getByRole("button", { name: /log in/i }).click();
 
-    await expect.element(screen.getByTestId("dashboard")).toBeVisible();
+    await expect.element(screen.getByTestId("donations")).toBeVisible();
   });
 
   it("forwards the Turnstile token on login, blocks on failure, resets, and succeeds on retry", async () => {

@@ -83,19 +83,23 @@ function Fund({ loaderData }: Route.ComponentProps) {
   return (
     <main className="grid pb-10">
       <div className="group relative page grid md:grid-cols-[3fr_2fr] gap-4">
-        <div className="self-start mt-14 z-10 grid gap-4 relative">
-          <div className="absolute -top-8 flex items-center justify-end w-full">
-            <FundStatus
-              status={status}
-              classes={{
-                container: "text-xs",
-                active: "",
-                inactive: "text-destructive-subtle-fg",
-                completed: "text-success-subtle-fg",
-                expired: "text-gray-11",
-              }}
-            />
-          </div>
+        <div
+          className={`self-start ${status.text ? "mt-14" : ""} z-10 grid gap-4 relative`}
+        >
+          {status.text && (
+            <div className="absolute -top-8 flex items-center justify-end w-full">
+              <FundStatus
+                status={status}
+                classes={{
+                  container: "text-xs",
+                  active: "",
+                  inactive: "text-destructive-subtle-fg",
+                  completed: "text-success-subtle-fg",
+                  expired: "text-gray-11",
+                }}
+              />
+            </div>
+          )}
 
           <div className="card">
             <div className="grid max-md:gap-y-4 items-center max-md:justify-items-center md:grid-cols-[auto_1fr]">

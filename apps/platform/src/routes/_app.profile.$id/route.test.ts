@@ -146,4 +146,28 @@ describe("old profile url", () => {
     const res = await call(args.request, args.url, "prof-inactive");
     expect(result(res)).toEqual([302, "/org/prof-inactive?r=1", PRIVATE]);
   });
+
+  it("rethrows without reporting when the request aborts during hosted site lookup", async () => {
+    const db = test_db.current!.db;
+    const npo = await seed_npo(db, {
+      registration_number: "EIN-PROF-ABORT",
+      slug: "prof-abort",
+      published: true,
+    });
+    const controller = new AbortController();
+    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+      async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      }
+    );
+    report_error.mockClear();
+
+    const args = doc_args(
+      new Request("https://x/profile/prof-abort", { signal: controller.signal })
+    );
+    await expect(call(args.request, args.url, "prof-abort")).rejects.toThrow();
+    expect(npo).toBeTruthy();
+    expect(report_error).not.toHaveBeenCalled();
+  });
 });

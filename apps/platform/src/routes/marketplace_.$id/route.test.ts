@@ -223,7 +223,7 @@ describe("old marketplace urls", () => {
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo!.id });
   });
 
-  it("404s an unpublished org uncached and reports when the hosted site lookup errors", async () => {
+  it("404 an unpublished org uncached and report when the hosted site lookup errors", async () => {
     const db = test_db.current!.db;
     const npo = await seed_npo(db, {
       registration_number: "EIN-MKT-PRIV-ERR",
@@ -249,6 +249,35 @@ describe("old marketplace urls", () => {
     expect((res as Response).headers.get("cache-control")).toBe(PRIVATE);
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo!.id });
+  });
+
+  it("rethrow without reporting when the request aborts during hosted site lookup", async () => {
+    const db = test_db.current!.db;
+    await seed_npo(db, {
+      registration_number: "EIN-MKT-ABORT",
+      slug: "mkt-abort",
+      published: true,
+    });
+    const controller = new AbortController();
+    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+      async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      }
+    );
+    report_error.mockClear();
+
+    await expect(
+      loader({
+        params: { id: "mkt-abort" },
+        ...doc_args(
+          new Request("https://x/marketplace/mkt-abort", {
+            signal: controller.signal,
+          })
+        ),
+      } as any)
+    ).rejects.toThrow();
+    expect(report_error).not.toHaveBeenCalled();
   });
 
   it("301 a program to /org/<slug|id>/program/<id>", async () => {

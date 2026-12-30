@@ -45,11 +45,6 @@ vi.mock("#/.server/toast", () => ({
   dataWithError: vi.fn((d: unknown) => d),
 }));
 
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
-}));
-
 vi.mock("#/.server/funds", () => ({
   get_funds_npo_memberof: vi.fn(async () => []),
 }));
@@ -1120,7 +1115,6 @@ describe("organization — published toggle", () => {
       .toBeEnabled();
     await expect.element(toggle).toBeChecked();
 
-    // verify NPO is viewable on its public profile once published
     await cleanup();
     const profile = await render_profile(npo.id);
 

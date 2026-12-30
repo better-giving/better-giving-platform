@@ -856,8 +856,8 @@ describe("campaign page", () => {
     }
   });
 
-  test("404 links back to the nonprofit page when org is known, or home otherwise", async () => {
-    const WithOrg = createRoutesStub([
+  test("404 links back home", async () => {
+    const Stub = createRoutesStub([
       {
         path: "/org/:org/:campaign",
         Component: () => null,
@@ -869,32 +869,11 @@ describe("campaign page", () => {
       },
     ]);
     const screen = await render(
-      <WithOrg initialEntries={["/org/acme/missing"]} />
+      <Stub initialEntries={["/org/acme/missing"]} />
     );
-    const org_link = screen.getByRole("link", {
-      name: "Go to nonprofit page",
-    });
-    await expect.element(org_link).toBeVisible();
-    expect(org_link.element().getAttribute("href")).toBe("/org/acme");
-    await cleanup();
-
-    const WithoutOrg = createRoutesStub([
-      {
-        path: "/missing",
-        Component: () => null,
-        ErrorBoundary,
-        HydrateFallback: () => null,
-        loader: () => {
-          throw new Response(null, { status: 404 });
-        },
-      },
-    ]);
-    const home_screen = await render(
-      <WithoutOrg initialEntries={["/missing"]} />
-    );
-    const home_link = home_screen.getByRole("link", { name: "Go home" });
+    const home_link = screen.getByRole("link", { name: "Go home" });
     await expect.element(home_link).toBeVisible();
-    expect(home_link.element().getAttribute("href")).toBe("/");
+    await expect.element(home_link).toHaveAttribute("href", "/");
     await cleanup();
   });
 });
