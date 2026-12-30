@@ -40,7 +40,9 @@ describe("Money", () => {
 
   test("fiat without a USD value falls back to a plain two-decimal number", async () => {
     const screen = await render(<Money amount={500.501} currency="MXN" />);
-    await expect.element(screen.getByText("500.50")).toBeVisible();
+    await expect
+      .element(screen.getByText("500.50", { exact: true }))
+      .toBeVisible();
   });
 
   test("rounds the usd equivalent of foreign-currency and crypto gifts to the nearest cent", async () => {

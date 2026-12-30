@@ -1,5 +1,6 @@
 import { render } from "react-email";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { bitcoin_arrival } from "#/__tests__/fixtures/bitcoin-arrival";
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { seed_partner } from "$/__tests__/fixtures/partner";
 import { doc_args } from "$/__tests__/fixtures/route-args";
@@ -40,53 +41,15 @@ vi.mock("#/.server/cookie", () => ({
 }));
 vi.mock("#/.server/toast", () => ({ dataWithSuccess: vi.fn() }));
 
-const id = "yen-gift";
 beforeAll(async () => {
   test_db.current = await create_test_db();
-  const { db } = test_db.current;
-  const npo = (await seed_npo(db))!;
-  await db.insert(donations).values({
-    id,
-    status: "settled",
-    currency: "JPY",
-    upusd: 1 / 0.00674,
-    amount_base: 1000,
-    amount_tip: 150,
-    amount_fee_allowance: 35,
-    frequency: "one-time",
-    source: "partner-api",
-    via: "stripe:card",
-  });
-  await db.insert(donation_recipients).values({
-    donation_id: id,
-    npo_id: npo.id,
-    name: npo.name,
-    type: "npo",
-  });
-  await db.insert(donation_donors).values({
-    donation_id: id,
-    email: "donor@example.org",
-    name: "Test Donor",
-    company_name: "Acme",
-  });
-  await seed_partner(db, {
-    donation_id: id,
-    npo_id: npo.id,
-    currency: "JPY",
-    amount: {
-      gift: 1000,
-      contribution: 150,
-      gift_fee_cover: 30,
-      contribution_fee_cover: 5,
-    },
-  });
 }, 30000);
 
 afterAll(async () => {
   await test_db.current?.client.close();
 });
 
-async function post(fields: Record<string, string>) {
+async function post(id: string, fields: Record<string, string>) {
   const body = new FormData();
   for (const [name, value] of Object.entries(fields)) body.set(name, value);
   const request = new Request(`https://app.test/donations/${id}`, {
@@ -98,22 +61,93 @@ async function post(fields: Record<string, string>) {
   >[0]);
 }
 
-test("notices added after payment show the yen gift and the receipt's share of the dollar total", async () => {
-  await post({ type: "private_msg", msg: "Thanks for your work" });
-  await post({
-    type: "tribute",
-    full_name: "Jane Doe",
-    "notif.to_email": "friend@example.org",
-    "notif.to_fullname": "A Friend",
-    "notif.from_msg": "For Jane",
-  });
-  await handle_don_match({ id, from_company_name: "Acme" });
-  await handle_don_match_chase({ id });
-  await post({ type: "filed" });
+test.each([
+  {
+    currency: "JPY",
+    upusd: 1 / 0.00674,
+    base: 1000,
+    tip: 150,
+    fee: 35,
+    amount: {
+      gift: 1000,
+      contribution: 150,
+      gift_fee_cover: 30,
+      contribution_fee_cover: 5,
+    },
+    expected: /1000 JPY\s+\(?approx\. 6\.75 USD/,
+  },
+  {
+    ...bitcoin_arrival,
+    expected: /0\.00019992 BTC\s+\(?approx\. 10\.04 USD/,
+  },
+])(
+  "notices added after payment show the receipt's $currency gift and dollar share",
+  async (payment) => {
+    send_email.mockClear();
+    const { currency, upusd, base, tip, fee, amount, expected } = payment;
+    const id = `gift-${currency}`;
+    const db = test_db.current!.db;
+    const npo = (await seed_npo(db, {
+      registration_number: `EIN-${currency}`,
+    }))!;
+    const crypto = currency === "BTC";
+    await db.insert(donations).values({
+      id,
+      status: "settled",
+      currency,
+      upusd,
+      amount_base: base,
+      amount_tip: tip,
+      amount_fee_allowance: fee,
+      frequency: "one-time",
+      source: "partner-api",
+      via: crypto ? "crypto:btc" : "stripe:card",
+    });
+    await db.insert(donation_recipients).values({
+      donation_id: id,
+      npo_id: npo.id,
+      name: npo.name,
+      type: "npo",
+    });
+    await db.insert(donation_donors).values({
+      donation_id: id,
+      email: "donor@example.org",
+      name: "Test Donor",
+      company_name: "Acme",
+    });
+    await seed_partner(db, {
+      donation_id: id,
+      npo_id: npo.id,
+      method: crypto ? "crypto" : "card",
+      currency: crypto ? "USD" : currency,
+      amount: "quote" in payment ? payment.quote : amount,
+      arrival: crypto
+        ? {
+            coin: currency,
+            coin_amount: "0.00023238",
+            valued_by: "arrival_rate",
+            repeat_of: null,
+            amount,
+          }
+        : undefined,
+    });
 
-  expect(send_email).toHaveBeenCalledTimes(5);
-  for (const [mail] of send_email.mock.calls) {
-    const text = await render(mail.node, { plainText: true });
-    expect.soft(text, mail.subject).toMatch(/1000 JPY\s+\(?approx\. 6\.75 USD/);
+    await post(id, { type: "private_msg", msg: "Thanks for your work" });
+    await post(id, {
+      type: "tribute",
+      full_name: "Jane Doe",
+      "notif.to_email": "friend@example.org",
+      "notif.to_fullname": "A Friend",
+      "notif.from_msg": "For Jane",
+    });
+    await handle_don_match({ id, from_company_name: "Acme" });
+    await handle_don_match_chase({ id });
+    await post(id, { type: "filed" });
+
+    expect(send_email).toHaveBeenCalledTimes(5);
+    for (const [mail] of send_email.mock.calls) {
+      const text = await render(mail.node, { plainText: true });
+      expect.soft(text, mail.subject).toMatch(expected);
+    }
   }
-});
+);
