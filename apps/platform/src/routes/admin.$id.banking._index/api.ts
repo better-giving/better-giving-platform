@@ -42,7 +42,6 @@ export const loader = async (x: Route.LoaderArgs) => {
     npo_bapp_in_review(id),
   ]);
   const stripe: IConnectCardData = {
-    status: "not_connected",
     start_href: connect_start_href({ kind: "npo", npo_id: id }),
     ...(await stripe_of(npo, x.url)),
   };
