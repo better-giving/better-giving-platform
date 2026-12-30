@@ -14,7 +14,6 @@ import type { IFsaDocs, IFsaSigner, IReg } from "@/reg";
 import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import { fsa_docs_or_signer, open_docs, reg_id } from "@/reg/schema";
-import { stripe as stripe_env } from "$/env";
 import { reg_fsa_packet, reg_get } from "$/pg/queries/registration";
 
 /** who signs, and over which answers: the row as it stands, with the
@@ -25,7 +24,7 @@ const signer_of = (
   docs: IFsaDocs | undefined
 ): IFsaSigner | undefined => {
   const merged: IReg = { ...reg, ...docs };
-  const prog = new Progress(merged, stripe_env.connect_routing);
+  const prog = new Progress(merged);
   const r = prog.docs_fsa;
   if (!r) return undefined;
   return {

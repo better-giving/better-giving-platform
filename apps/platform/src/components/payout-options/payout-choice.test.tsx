@@ -651,20 +651,6 @@ describe("BankRequired", () => {
       )
       .toBeVisible();
   });
-
-  test("routing off: no badge and no word about Stripe", async () => {
-    const screen = await render(
-      <BankRequired>
-        <p>form</p>
-      </BankRequired>
-    );
-
-    await expect
-      .element(screen.getByRole("heading", { name: "Set up your bank payout" }))
-      .toBeVisible();
-    expect(screen.getByText("Required", { exact: true }).query()).toBeNull();
-    expect(screen.container.textContent).not.toMatch(/stripe/i);
-  });
 });
 
 describe("SavedBank", () => {

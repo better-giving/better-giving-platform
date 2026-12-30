@@ -27,7 +27,6 @@ import {
   REG_DOC_FIELDS,
   reg_id_docs,
 } from "$/doc-access";
-import { stripe as stripe_env } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
 import { npo_slug_taken } from "$/pg/queries/npo";
@@ -171,7 +170,7 @@ export const update_action =
     if (foreign) return resp.fail(400, FOREIGN_DOC);
 
     //resets
-    const prog = new Progress(reg, stripe_env.connect_routing);
+    const prog = new Progress(reg);
     const state_changed =
       update_type === "fs-details" &&
       upd8.o_incorporation_state !== undefined &&

@@ -11,10 +11,10 @@ import { Progress } from "@/reg/progress";
 import { steps } from "@/reg/routes";
 
 export default function Layout() {
-  const { reg, user, connect_routing } = useRouteLoaderData(
+  const { reg, user } = useRouteLoaderData(
     "routes/_app.register.$reg_id"
   ) as Reg$IdData;
-  const prog = new Progress(reg, connect_routing);
+  const prog = new Progress(reg);
   const in_summary = !!useMatch(`/register/:reg_id/${steps.summary}`);
   const asks_number = !!useMatch(`/register/:reg_id/${steps.fs_docs}`);
   // read, not held: `useFetcher` here would keep a refusal alive across steps

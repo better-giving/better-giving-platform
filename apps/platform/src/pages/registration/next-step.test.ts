@@ -12,7 +12,6 @@ import { registrations } from "$/pg/schema/registration";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
-const routing = vi.hoisted(() => ({ on: true }));
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -26,19 +25,6 @@ vi.mock("$/pg/db", () => ({
     }
   ),
 }));
-
-vi.mock("$/env", async (orig) => {
-  const env = await orig<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
 
 vi.mock("$/kit/queue", () => ({ enqueue: vi.fn(async () => {}) }));
 
@@ -71,7 +57,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  routing.on = true;
   await test_db.current!.db.delete(registrations);
   vi.mocked(get_session).mockResolvedValue({
     user: { id: "u-1", email: EMAIL, role: null } as any,
@@ -122,29 +107,15 @@ describe.each([
     `/register/${RID}/`,
   ],
 ] as const)("%s sends an application on", (_, go, prefix) => {
-  test("to review with a stripe account only, routing on", async () => {
+  test("to review with a stripe account only", async () => {
     await seed({ o_stripe_account_id: "acct_1" });
 
     expect(await go()).toBe(`${prefix}5`);
   });
 
-  test("back to banking with a stripe account only, routing off", async () => {
-    routing.on = false;
-    await seed({ o_stripe_account_id: "acct_1" });
-
-    expect(await go()).toBe(`${prefix}4`);
-  });
-
-  test("to banking, routing on, when it has neither a bank nor an account", async () => {
+  test("to banking when it has neither a bank nor an account", async () => {
     await seed();
 
     expect(await go()).toBe(`${prefix}4`);
-  });
-
-  test("to review on a saved bank, whatever the switch says", async () => {
-    routing.on = false;
-    await seed({ o_bank_id: "777", o_bank_statement: "https://s/b.pdf" });
-
-    expect(await go()).toBe(`${prefix}5`);
   });
 });

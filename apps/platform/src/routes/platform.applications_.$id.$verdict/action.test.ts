@@ -82,18 +82,11 @@ const templates = vi.hoisted(() => ({
   fsa_template_id: "international",
   fsa_2026_template_id: "us" as string | undefined,
 }));
-const routing = vi.hoisted(() => ({ on: true }));
 vi.mock("$/env", async (importOriginal) => {
   const env = await importOriginal<typeof import("$/env")>();
   return {
     ...env,
     anvil: templates,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
   };
 });
 
@@ -170,7 +163,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   test_db.before_update = () => {};
-  routing.on = true;
   hosting.on = false;
   scheduled.length = 0;
   const db = test_db.current!.db;
@@ -737,40 +729,6 @@ describe("approve", () => {
         expect((await reg_get(RID))?.status).toBe("04");
         expect(reg_updates()).toHaveLength(1);
       });
-    });
-
-    test("is refused while routing is off", async () => {
-      routing.on = false;
-      await stripe_only();
-
-      const res = await verdict("approved");
-
-      expect(res.status).toBe(400);
-      expect((await reg_get(RID))?.status).toBe("02");
-      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
-    });
-
-    test("is rejected while routing is off", async () => {
-      routing.on = false;
-      await stripe_only();
-
-      const res = await verdict("rejected", "docs incomplete");
-
-      expect(res.status).toBe(302);
-      expect((await reg_get(RID))?.status).toBe("04");
-      expect(reg_updates()).toHaveLength(1);
-    });
-
-    test("approved, is announced again after routing goes off", async () => {
-      await stripe_only();
-      await verdict("approved");
-      enqueued.length = 0;
-      routing.on = false;
-
-      const res = await verdict("approved");
-
-      expect(res.status).toBe(302);
-      expect(reg_updates()).toHaveLength(1);
     });
   });
 
