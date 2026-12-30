@@ -8,7 +8,8 @@
     "node": "24.x"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./render-text": "./src/render-text.ts"
   },
   "scripts": {
     "typecheck": "vp run task:typecheck",

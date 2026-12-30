@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { render_text } from "emails/render-text";
 import type { ReactElement } from "react";
 import { render } from "react-email";
 import {
@@ -201,7 +202,7 @@ const mails = () => send_email_or_throw.mock.calls.map(([m]) => m);
 const envelopes = () => mails().map(({ to, subject }) => ({ to, subject }));
 const text_of = async (i: number) =>
   // wrapped lines would split what a test looks for
-  (await render(mails()[i]!.node, { plainText: true })).replace(/\s+/g, " ");
+  (await render_text(mails()[i]!.node)).replace(/\s+/g, " ");
 
 const add_admin = async (email: string, first: string, last: string) => {
   const row = await seed_user(db(), email, first, last);

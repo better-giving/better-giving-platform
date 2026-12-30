@@ -1,4 +1,4 @@
-import { render } from "react-email";
+import { render_text } from "emails/render-text";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { IReg } from "@/reg/schema";
 
@@ -46,7 +46,7 @@ test.each([
 
     const { node, subject, to } = send_email_or_throw.mock.calls[0]![0];
     expect({ subject, to }).toEqual({ subject: s, to: ["ada@test.com"] });
-    const text = await render(node, { plainText: true });
+    const text = await render_text(node);
     expect(text).toContain("http://x/register/reg-1/sign");
     expect(text).toContain(reason);
   }
