@@ -836,7 +836,7 @@ describe("handle_don_dist npo notification", () => {
   ] as const)(
     "a direct Bitcoin notice shows the contribution allocated to this distribution (%s)",
     async (input, coin, usd) => {
-      const upusd = 0.00002;
+      const upusd = 0.000033335 / 1.665;
       const date = eur_gift.date_created;
       const npo = (await seed_npo(db(), {
         registration_number: "EIN-DIRECT",
@@ -893,6 +893,22 @@ describe("handle_don_dist npo notification", () => {
     {
       currency: "BTC",
       via: "crypto:btc",
+      upusd: 0.00023238 / 11.5,
+      base: (0.00023238 * 10) / 11.5,
+      tip: (0.00023238 * 1.5) / 11.5,
+      fee: 0,
+      amount: {
+        gift: 1000,
+        gift_fee_cover: 0,
+        contribution: 150,
+        contribution_fee_cover: 0,
+      },
+      gift_text: /Quantity: 0\.00020206 BTC\s+approx\. 10\.00 USD/,
+      tip_text: /Amount: 0\.00003032 BTC\s+approx\. 1\.50 USD/,
+    },
+    {
+      currency: "BTC",
+      via: "crypto:btc",
       upusd: 0.0000202425,
       base: 0.000199992543554007,
       tip: 0.000029958397212544,
@@ -923,7 +939,7 @@ describe("handle_don_dist npo notification", () => {
       tip_text: /Amount: 150 JPY\s+approx\. 1\.01 USD/,
     },
   ])(
-    "hosted $currency notices match the gift and contribution shown by checkout",
+    "hosted $currency notices for $base match checkout while the hook keeps the distribution amounts",
     async ({
       currency,
       via,
@@ -935,10 +951,19 @@ describe("handle_don_dist npo notification", () => {
       gift_text,
       tip_text,
     }) => {
-      query_webhooks.mockResolvedValue([]);
       const npo = (await seed_npo(db(), {
         registration_number: "EIN-DIST-HOSTED",
       }))!;
+      query_webhooks.mockResolvedValue([
+        {
+          id: "hook-hosted",
+          npo_id: npo.id,
+          url: "https://hooks.zapier.com/hooks/1",
+        },
+      ]);
+      const fetch_spy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("ok"));
       const date = "2026-12-26T14:48:00.000Z";
       const type_tip = {
         denom: currency,
@@ -1021,6 +1046,13 @@ describe("handle_don_dist npo notification", () => {
         npo_name: npo.name,
         is_recurring: false,
         type_tip,
+      });
+      expect(fetch_spy).toHaveBeenCalledOnce();
+      const body = JSON.parse(String(fetch_spy.mock.calls[0]![1]?.body));
+      expect(body).toMatchObject({
+        amount: base,
+        amount_usd: base / upusd,
+        currency,
       });
       const [notice, staff] = send_email_or_throw.mock.calls;
       expect(await render(notice![0].node, { plainText: true })).toMatch(

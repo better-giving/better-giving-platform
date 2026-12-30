@@ -14,19 +14,8 @@ export const loader = async (x: Route.LoaderArgs) => {
     "dist",
     detail.dists.filter((x) => x.amount_denom !== "USD").map((x) => x.id)
   );
-  for (const row of detail.dists) {
-    const display = parts.get(row.id);
-    if (!display) continue;
-    const { usd, coin } = display;
-    if (coin) {
-      row.amount = coin.base;
-      row.amount_tip = coin.tip;
-    }
-    row.amount_usd = usd.base;
-    row.amount_tip_usd = usd.tip;
-    row.amount_fee_allowance_usd = usd.fee_allowance;
-    row.receipt_fee_usd = usd.fee_allowance;
-  }
-
-  return detail;
+  return {
+    ...detail,
+    dists: detail.dists.map((row) => ({ ...row, receipt: parts.get(row.id) })),
+  };
 };

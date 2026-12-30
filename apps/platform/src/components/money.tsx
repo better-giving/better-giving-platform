@@ -16,7 +16,8 @@ interface IMoney {
   classes?: string;
 }
 
-/** Coins keep their precision with or without a dollar equivalent. Fiat uses
+/** The app sets gift precision before passing text to the design system's
+ * `Amount`. Coin precision is independent of the dollar equivalent. Fiat uses
  * its minor units with an equivalent and two decimals otherwise. */
 export function Money({
   amount,

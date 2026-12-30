@@ -3,6 +3,11 @@ import type { IAmount } from "@/donations";
 import { is_fiat, snap } from "@/helpers/decimal";
 import { direct_coin_parts } from "@/helpers/email";
 import { in_usd, usd_rate } from "../../partner/money";
+import {
+  arrival_fields,
+  arrival_of,
+  is_paid,
+} from "../../partner/payment-read";
 import { db } from "../db";
 import { dists } from "../schema/dist";
 import { donations } from "../schema/donation";
@@ -12,22 +17,23 @@ import type { DbOrTx } from "./helpers";
 
 type Payment = Pick<
   typeof partner_payments.$inferSelect,
-  "currency" | "amount" | "arrival"
->;
+  "currency" | "amount" | "arrival" | "method"
+> & { status: string; settled: boolean; coin: string; coin_parts: number };
 
-interface IDisplay {
+export interface IPartnerDisplay {
   usd: IAmount;
   coin?: IAmount;
 }
 
 const payment_fields = {
+  method: partner_payments.method,
   currency: partner_payments.currency,
   amount: partner_payments.amount,
   arrival: partner_payments.arrival,
 };
 
-/** Split the received coin in checkout order. The last displayed line
- * takes the remainder, including both fee covers when present. */
+/** Match checkout's split of the deposit. The combined fee coverage takes
+ * the remaining coin units, or the contribution takes them if there's no fee. */
 function split_coin(total: string, parts: IPartnerAmount): IAmount {
   const [whole, fraction = ""] = total.split(".");
   const places = Math.max(8, fraction.length);
@@ -46,10 +52,18 @@ function split_coin(total: string, parts: IPartnerAmount): IAmount {
   };
 }
 
-/** The hosted site receives settled cents and the coin quantity that arrived. */
-export function partner_display(payment: Payment, upusd: number): IDisplay {
+/** Display amounts in dollars and, for a crypto deposit, in coins.
+ * The deposit can differ from the quote, so use its value on arrival. */
+export function partner_display(
+  payment: Payment,
+  upusd: number
+): IPartnerDisplay {
   const { currency, amount, arrival } = payment;
   const parts = arrival?.amount ?? amount;
+  const deposit = arrival_of({
+    ...payment,
+    paid: is_paid(payment.status, payment.settled),
+  });
   const usd = in_usd(parts, currency, usd_rate(currency, upusd));
   return {
     usd: {
@@ -57,13 +71,12 @@ export function partner_display(payment: Payment, upusd: number): IDisplay {
       tip: usd.contribution / 100,
       fee_allowance: (usd.gift_fee_cover + usd.contribution_fee_cover) / 100,
     },
-    coin: arrival ? split_coin(arrival.coin_amount, parts) : undefined,
+    coin: deposit ? split_coin(deposit.coin_amount, parts) : undefined,
   };
 }
 
 export interface IPartnerGift extends Payment {
   gift_url: string | null;
-  contribution_row: boolean | null;
 }
 
 /** the partner payment fields receipts read for `donation_id`; null for any
@@ -75,21 +88,13 @@ export async function partner_gift_get(
   const [row] = await conn
     .select({
       gift_url: partner_payments.gift_url,
-      row: partner_payments.contribution_row,
-      offered: partner_payments.attribution,
       ...payment_fields,
+      ...arrival_fields,
     })
     .from(partner_payments)
+    .innerJoin(donations, eq(donations.id, partner_payments.donation_id))
     .where(eq(partner_payments.donation_id, donation_id));
-  if (!row) return null;
-  return {
-    gift_url: row.gift_url ?? null,
-    // attribution records whether the form showed the row even when the column is null
-    contribution_row: row.row ?? row.offered.contribution_offered ?? null,
-    currency: row.currency,
-    amount: row.amount,
-    arrival: row.arrival,
-  };
+  return row ?? null;
 }
 
 /** A donor can see a payment before its distribution has been recorded. */
@@ -97,9 +102,13 @@ export async function partner_display_for_list(
   by: "dist" | "donation",
   ids: string[],
   conn: DbOrTx = db
-): Promise<Map<string, IDisplay>> {
+): Promise<Map<string, IPartnerDisplay>> {
   if (!ids.length) return new Map();
-  const fields = { ...payment_fields, upusd: donations.upusd };
+  const fields = {
+    ...payment_fields,
+    ...arrival_fields,
+    upusd: donations.upusd,
+  };
   const payment = eq(partner_payments.donation_id, donations.id);
   const rows =
     by === "donation"
@@ -117,8 +126,8 @@ export async function partner_display_for_list(
   return new Map(rows.map((row) => [row.id, partner_display(row, row.upusd)]));
 }
 
-/** Staff see the same contribution as the donor. A fund can record a
- * separate tip share for each distribution. */
+/** A staff notice uses the receipt amount for a whole contribution.
+ * For a partial share of a direct gift, null keeps the distribution's own tip. */
 export async function contribution_by_rev_log(
   rev_log_id: string,
   input: number
@@ -126,8 +135,8 @@ export async function contribution_by_rev_log(
   const [row] = await db
     .select({
       payment: payment_fields,
+      ...arrival_fields,
       upusd: donations.upusd,
-      currency: donations.currency,
       base: donations.amount_base,
       tip: donations.amount_tip,
       fee_allowance: donations.amount_fee_allowance,
@@ -139,22 +148,34 @@ export async function contribution_by_rev_log(
     .where(eq(rev_logs.id, rev_log_id));
   if (!row) return null;
   if (row.payment) {
-    const { coin, usd } = partner_display(row.payment, row.upusd);
+    const { coin, usd } = partner_display(
+      { ...row, ...row.payment },
+      row.upusd
+    );
     return { value: coin?.tip ?? input, usd: usd.tip };
   }
-  if (is_fiat(row.currency) || snap(row.tip) !== snap(input)) return null;
+  if (is_fiat(row.coin) || snap(row.tip) !== snap(input)) return null;
   return {
-    value: direct_coin_parts(row, row.currency).tip,
+    value: direct_coin_parts(row, row.coin).tip,
     usd: row.tip / row.upusd,
   };
 }
 
 /** whether the contribution row was shown on the partner payment that made
- * donation `donation_id`; null for any other donation */
+ * donation `donation_id`. The attribution records this choice when the
+ * column is null. Other donations return null. */
 export async function partner_contribution_row(
   donation_id: string
 ): Promise<boolean | null> {
-  return (await partner_gift_get(donation_id))?.contribution_row ?? null;
+  const [row] = await db
+    .select({
+      row: partner_payments.contribution_row,
+      offered: partner_payments.attribution,
+    })
+    .from(partner_payments)
+    .where(eq(partner_payments.donation_id, donation_id));
+  if (!row) return null;
+  return row.row ?? row.offered.contribution_offered ?? null;
 }
 
 /** the donor's private page for donation `donation_id` on the nonprofit's own

@@ -779,7 +779,7 @@ export async function donor_detail(
 
   if (subs.length === 0 && gifts.length === 0) return undefined;
 
-  // The receipt covers the whole gift, even when this nonprofit gets one share.
+  // the receipt covers the whole gift, even when this nonprofit gets one share
   const dist_rows = gifts.map(({ base, cover, upusd, ...dist }) => ({
     ...dist,
     receipt_fee_usd: upusd

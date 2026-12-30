@@ -270,13 +270,15 @@ describe("to_receipt", () => {
       to_name: "Freegan Food Foundation",
       to_type: "npo",
       currency: "BTC",
-      upusd: 0.00002,
+      upusd: 0.000033335 / 1.665,
       amount: { base: 0.000166675, tip: 0.000033335, fee_allowance: 0 },
     });
     const gift = to_receipt(d, [20], [npo(20, "Freegan Food Foundation")], ctx);
     const tip = to_tip_receipt(d, { ...ctx, tax_receipt_id: "R-2" });
     expect(gift.amount.value).toBe(0.00016668);
     expect(tip.amount.value).toBe(0.00003333);
+    // The original tip is $1.665. Converting the displayed satoshis gives $1.66.
+    expect(tip.amount.value_usd).toBe(1.67);
     expect(cents([gift.amount.value, tip.amount.value], 1e8)).toBe(20001);
   });
 

@@ -22,7 +22,7 @@ const PLAIN = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 20,
 });
 
-/** decimal places `n` carries in plain decimal notation */
+// a small fee can stringify as 3e-7, hiding the seven places we need to count
 const frac_digits = (n: number): number => {
   const s = PLAIN.format(n);
   const dot = s.indexOf(".");

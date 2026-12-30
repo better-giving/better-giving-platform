@@ -9,12 +9,13 @@ import { is_cancelled_duplicate } from "@/donations";
 import { to_utc_day } from "@/helpers/date";
 import { humanize, humanize_round } from "@/helpers/decimal";
 import type { ISub } from "@/subscriptions";
+import type { IPartnerDisplay } from "$/pg/queries/partner-payment";
 import type { ISubDist } from "$/pg/queries/subscription";
 import { Fees } from "../admin.$id.donations/fees";
 import { sub_color } from "./helpers";
 
 interface IProps {
-  dists: ISubDist[];
+  dists: (ISubDist & { receipt?: IPartnerDisplay })[];
   subs: ISub[];
 }
 
@@ -96,7 +97,13 @@ export function GiftsTable({ dists, subs }: IProps) {
         )}
         {dists.map((d) => {
           const m = d.subscription_id ? meta[d.subscription_id] : undefined;
-          const cover = d.receipt_fee_usd ?? d.amount_fee_allowance_usd;
+          const amount = d.receipt?.coin?.base ?? d.amount;
+          const usd = d.receipt?.usd.base ?? d.amount_usd;
+          const tip = d.receipt?.usd.tip ?? d.amount_tip_usd;
+          const cover =
+            d.receipt?.usd.fee_allowance ??
+            d.receipt_fee_usd ??
+            d.amount_fee_allowance_usd;
           const total_fees =
             (d.fee_base ?? 0) + (d.fee_fsa ?? 0) + (d.fee_processing ?? 0);
           // the donor's own list marks a refunded gift the same way
@@ -130,14 +137,14 @@ export function GiftsTable({ dists, subs }: IProps) {
                 )}
               </td>
               <td>
-                {d.amount != null && d.amount_usd != null ? (
+                {amount != null && usd != null ? (
                   <Money
                     classes={strike}
-                    amount={+d.amount}
+                    amount={+amount}
                     currency={d.amount_denom}
-                    amount_usd={+d.amount_usd}
+                    amount_usd={+usd}
                     chips={[
-                      d.amount_tip_usd != null && d.amount_tip_usd > 0 && (
+                      tip != null && tip > 0 && (
                         <Tooltip
                           key="tip"
                           tip={
@@ -148,7 +155,7 @@ export function GiftsTable({ dists, subs }: IProps) {
                           }
                         >
                           <span className="cursor-help text-xs font-semibold text-primary figures">
-                            +${humanize_round(d.amount_tip_usd, 2)}
+                            +${humanize_round(tip, 2)}
                           </span>
                         </Tooltip>
                       ),
@@ -170,10 +177,8 @@ export function GiftsTable({ dists, subs }: IProps) {
                       ),
                     ]}
                   />
-                ) : d.amount_usd != null ? (
-                  <span className={strike}>
-                    ${humanize_round(d.amount_usd, 2)}
-                  </span>
+                ) : usd != null ? (
+                  <span className={strike}>${humanize_round(usd, 2)}</span>
                 ) : (
                   "—"
                 )}
