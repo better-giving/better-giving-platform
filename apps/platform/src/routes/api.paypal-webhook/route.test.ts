@@ -1376,7 +1376,8 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
   });
 
   // a partner site's form approves in its own browser and never calls our
-  // capture, so nothing races this one and no check is held back for it
+  // capture, so only this event's own repeats race this one and no check is
+  // held back for it
   describe("a partner site's payment", () => {
     beforeEach(async () => {
       await seed_donation();
@@ -1633,26 +1634,50 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
     });
 
     it("captures once when two notices of a refused order arrive together", async () => {
-      paypal_refuses();
-      // pglite is one session, so its transactions queue by themselves: on a
-      // real server the second waits on this lock
-      const held: unknown[] = [];
-      before_lock.current = async (tx) => {
-        const { rows } = await tx.execute(
-          sql`select mode, granted from pg_locks where locktype = 'advisory'`
-        );
-        held.push(...rows);
-      };
+      const refused = paypal_refuses();
+      // pglite is one session, so its transactions queue by themselves and no
+      // outcome shows the lock. this pins what a real server relies on: the
+      // payment's lock is taken before its status is read and paypal is asked
+      const seen: string[] = [];
+      get_order_mock.mockImplementation(async () => {
+        seen.push("paypal get order");
+        return { id: "ORDER-1", status: "APPROVED" };
+      });
+      capture_order_mock.mockImplementation(async () => {
+        seen.push("paypal capture");
+        throw refused;
+      });
+      const client = test_db.current!.client;
+      const transaction = client.transaction.bind(client);
+      const spy = vi.spyOn(client, "transaction").mockImplementation((work) =>
+        transaction((tx) => {
+          const query = tx.query.bind(tx);
+          tx.query = ((text: string, params?: any[], options?: any) => {
+            if (/pg_advisory_xact_lock\(/.test(text))
+              seen.push(`lock ${params?.[0]}`);
+            else if (text.startsWith('select "status" from "donations"'))
+              seen.push("read status");
+            return query(text, params, options);
+          }) as typeof tx.query;
+          return work(tx);
+        })
+      );
 
       const res = await Promise.all([
         deliver(approved_ev()),
         deliver(approved_ev()),
       ]);
+      spy.mockRestore();
 
       expect(res.map((r) => r.status)).toEqual([200, 200]);
+      expect(seen.slice(0, 4)).toEqual([
+        `lock paypal_capture:${ORDER_ID}`,
+        "read status",
+        "paypal get order",
+        "paypal capture",
+      ]);
       expect(capture_order_mock).toHaveBeenCalledOnce();
       expect(partner_pushes()).toHaveLength(1);
-      expect(held).toEqual([{ mode: "ExclusiveLock", granted: true }]);
     });
 
     it("never captures an expired payment's order", async () => {
@@ -1682,12 +1707,13 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       ]);
     });
 
-    it("keeps a paid payment paid when a refusal for its order lands after", async () => {
+    it("never captures a paid payment's order when an approval notice for it arrives late", async () => {
       await deliver(capture_ev());
       paypal_refuses();
 
       await deliver(approved_ev());
 
+      expect(capture_order_mock).not.toHaveBeenCalled();
       expect((await payment())!.status).toBe("succeeded");
       expect(await events_of(db(), npo_id)).toEqual([
         expect.objectContaining({ type: "payment.settled" }),
@@ -1706,11 +1732,46 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect(await events_of(db(), npo_id)).toEqual([]);
     });
 
-    it("is told it settled once, from the capture the approval made", async () => {
-      get_order_mock.mockResolvedValueOnce({
-        id: "ORDER-1",
-        status: "APPROVED",
+    it("asks for redelivery, and alerts ops, while paypal's refusal can't be saved", async () => {
+      paypal_refuses();
+      before_lock.current = async () => {
+        throw new Error("connection lost");
+      };
+
+      const res = await deliver(sent_at(2 * 60 * 60 * 1000));
+
+      expect(res.status).toBe(500);
+      expect(send_alert_mock).toHaveBeenCalledOnce();
+      expect(send_alert_mock.mock.calls[0]![0].body).toContain(
+        "connection lost"
+      );
+      expect(await events_of(db(), npo_id)).toEqual([]);
+      expect(partner_pushes()).toEqual([]);
+    });
+
+    it("pushes a refusal's event only once it is committed", async () => {
+      paypal_refuses();
+      const order: string[] = [];
+      const transaction = db().transaction.bind(db());
+      const spy = vi
+        .spyOn(db(), "transaction")
+        .mockImplementation(async (work, config) => {
+          const out = await transaction(work, config);
+          order.push("committed");
+          return out;
+        });
+      schedule_mock.mockImplementation(async () => {
+        order.push("pushed");
       });
+
+      await deliver(approved_ev());
+      spy.mockRestore();
+
+      expect(order).toEqual(["committed", "pushed"]);
+    });
+
+    it("is told it settled once, from the capture the approval made", async () => {
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
       capture_order_mock.mockResolvedValue({
         id: "ORDER-1",
         status: "COMPLETED",
@@ -1718,7 +1779,6 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       await deliver(approved_ev());
 
       await deliver(capture_ev());
-      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "COMPLETED" });
       await deliver(approved_ev());
       await deliver(capture_ev());
 

@@ -492,7 +492,7 @@ const partner_idempotency_key = {
   in: "header",
   required: false,
   description:
-    "Optional, and kept for good, one gift per key per nonprofit. The same key and body replays the first answer; the same key with another body or another `gift_id` is a 409 `idempotency_conflict`. Without it, `gift_id` alone answers repeats.",
+    "Optional, and kept for good, one gift per key per nonprofit. The same key and body replays the first answer, except on `POST /payments` when the donor can no longer pay the PayPal or Venmo payment it made: that answers a new payment, as `POST /payments` describes; the same key with another body or another `gift_id` is a 409 `idempotency_conflict`. Without it, `gift_id` alone answers repeats.",
   schema: { type: "string", minLength: 1, maxLength: 255 },
 };
 
@@ -3639,7 +3639,7 @@ const partner_ops = (): IOperation[] => [
         ...partner_problems_as(
           {
             ...PARTNER_STATUS_TEXT,
-            503: "PayPal gave no answer, or no longer has the order or subscription (`provider_error`). Either way the donor may have approved. Retry the same request after `Retry-After` seconds. If the 503 lasts, PayPal may no longer have the order: for a one-time gift over an hour old, repeating `POST /payments` with the same `gift_id` then answers a new order.",
+            503: "PayPal gave no answer, or no longer has the order or subscription (`provider_error`). Either way the donor may have approved. Retry the same request after `Retry-After` seconds. If the 503 lasts, PayPal may no longer have the order: repeat `POST /payments` with the same `gift_id`. If that gift's current payment failed or expired, or is over an hour old and PayPal no longer has its order, it answers a new order.",
           },
           401,
           404,

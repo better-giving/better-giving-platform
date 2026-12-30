@@ -185,10 +185,10 @@ const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
 /** whether the donor can no longer pay a PayPal order: its donation is already
  * expired or failed (the webhook found the approved order dead, or its capture
- * was refused, and never captures it again), or the donor has had it for over
- * an hour and PayPal has since voided it or no longer has it. any other
- * answer, or a lookup that fails another way, leaves the order as is: an order
- * still open may yet be approved */
+ * was refused, or held and later denied, and never captures it again), or the
+ * donor has had it for over an hour and PayPal has since voided it or no longer
+ * has it. any other answer, or a lookup that fails another way, leaves the
+ * order as is: an order still open may yet be approved */
 async function order_closed(
   db: Db,
   answer: IPartnerPaymentAnswer,
@@ -731,15 +731,15 @@ async function create_gift(
   const credit = await credit_of(npo_id, req, recovering);
   if (credit instanceof Response) return credit;
 
-  // the donor can no longer approve the order the repeat names: the gift id
-  // gets a new one, and the old donation is closed, after every check above
-  // has passed so a refusal leaves the old payment as it was
+  // the order the repeat names can no longer be paid: the gift id gets a new
+  // one, and the old donation is closed, after every check above has passed so
+  // a refusal leaves the old payment as it was
   if (voided) {
     // the close happens only if the donation is still unpaid: one paid
     // meanwhile keeps its answer. one already closed — by a racing repeat, or
-    // by the webhook finding the approved order dead or its capture refused —
-    // was told to the site when it closed, and only its gift id is released
-    // here
+    // by the webhook finding the approved order dead or its capture refused or
+    // denied — was told to the site when it closed, and only its gift id is
+    // released here
     let expired_msgs: IMsg[] = [];
     const closed = await db.transaction(async (tx) => {
       const [expired] = await tx

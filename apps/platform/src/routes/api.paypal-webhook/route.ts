@@ -638,7 +638,7 @@ const is_redelivery = (create_time: string | undefined) =>
   !create_time || Date.now() - Date.parse(create_time) > 60 * 1000;
 
 /** once per order: paypal redelivers a failing approval for days, and each
- * redelivery fails the same capture. never throws: the capture's own error is
+ * redelivery can fail the same way. never throws: the failure's own error is
  * what asks paypal to redeliver */
 async function alert_partner_capture(
   p: { order_id: string; don_id: string },
@@ -663,10 +663,10 @@ async function alert_partner_capture(
     await fiat_monitor.send_alert({
       type: "ERROR",
       from: "paypal-webhook/partner-capture",
-      title: "PayPal capture of a partner site's payment failing",
+      title: "PayPal approval on a partner site not fully processed",
       body: [
         `order ${p.order_id}, donation ${p.don_id}: ${e instanceof Error ? e.message : String(e)}`,
-        "the donor approved on the partner site and left; only paypal's redelivery of CHECKOUT.ORDER.APPROVED captures it, and paypal stops redelivering after about three days.",
+        "check the order in the paypal dashboard: the money may or may not have been taken. if it was, there is nothing to capture: its completed event settles the payment. if not, paypal's redelivery of CHECKOUT.ORDER.APPROVED tries again, and paypal stops redelivering after about three days.",
       ].join("\n"),
     });
   } catch (alert_err) {

@@ -30,8 +30,9 @@ const is_retry = (scheduled_at: string | undefined) =>
  * tab, a dropped network. only an order paypal still shows APPROVED is
  * captured, under the browser's own request id, so a capture that went through
  * is never made twice. one paypal refused the browser is tried again: its order
- * still shows APPROVED, and the request id doesn't hold a refusal. the
- * capture's own webhook events settle or fail the donation.
+ * still shows APPROVED, and the request id doesn't hold a refusal. the webhook
+ * settles the donation when a capture completes and fails it when paypal denies
+ * a held one; a refusal here is only reported, and the donation stays open.
  *
  * a throw asks the queue for a retry. the donor has left, so once retrying,
  * each failure alerts ops: the consumer hands no retry count down to say which
@@ -74,7 +75,8 @@ export type CaptureRefusal =
 
 /** captures an order paypal still shows APPROVED, under the browser's request
  * id. a refused order still shows it, so a caller that must not try one again
- * checks its donation first. an order already captured returns nothing; one gone (expired or voided)
+ * checks its donation first. an order it captures, one already captured and one
+ * the donor hasn't approved return nothing; one gone (expired or voided)
  * returns `order_dead`, a refused funding source is reported and returns
  * paypal's issue, and any other failure throws */
 export async function capture_if_approved({
