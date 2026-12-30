@@ -4,4 +4,6 @@ export {
   type TurnstileApi,
   type TurnstileProps,
   TurnstileProvider,
+  type TurnstileStatus,
+  use_turnstile,
 } from "./turnstile";

@@ -1,13 +1,20 @@
 import {
   createContext,
   type PropsWithChildren,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { use_hydrated } from "#/hooks/use-hydrated";
 import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_SRC } from "@/turnstile";
+
+const use_isomorphic_layout_effect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+export type TurnstileStatus = "idle" | "pending" | "ready" | "error";
 
 interface TurnstileRenderOptions {
   sitekey: string;
@@ -132,11 +139,75 @@ function load_turnstile(): Promise<TurnstileApi | null> {
   return promise;
 }
 
+/** Tracks Turnstile readiness for a form and resets once per finished submit
+ * or explicit retry. Without a configured site key, `blocked` stays false. */
+export function use_turnstile(submitting: boolean, response_data: unknown) {
+  const site_key = useContext(TurnstileSiteKeyContext);
+  const hydrated = use_hydrated();
+  const [token, set_token] = useState("");
+  const [status, set_status] = useState<TurnstileStatus>(
+    site_key ? "pending" : "idle"
+  );
+  const [reset_key, set_reset_key] = useState(0);
+  const [dismissed, set_dismissed] = useState(false);
+  const was_submitting = useRef(false);
+  const prev_response = useRef(response_data);
+
+  use_isomorphic_layout_effect(() => {
+    const response_changed = !Object.is(prev_response.current, response_data);
+    if (submitting) {
+      was_submitting.current = true;
+      return;
+    }
+    if (response_changed || was_submitting.current) {
+      prev_response.current = response_data;
+      was_submitting.current = false;
+      set_dismissed(false);
+      if (site_key) {
+        set_token("");
+        set_status("pending");
+        set_reset_key((n) => n + 1);
+      }
+    }
+  }, [submitting, response_data, site_key]);
+
+  const handle_status = useCallback((next: TurnstileStatus) => {
+    set_status(next);
+    if (next === "error") set_dismissed(true);
+  }, []);
+
+  const retry = useCallback(() => {
+    set_token("");
+    set_status(site_key ? "pending" : "idle");
+    set_reset_key((n) => n + 1);
+  }, [site_key]);
+
+  const active = Boolean(site_key);
+  return {
+    token,
+    set_token,
+    status,
+    set_status: handle_status,
+    reset_key,
+    retry,
+    native_disabled: active && !hydrated,
+    blocked: active && status !== "ready",
+    pending: active && status === "pending",
+    failed: active && status === "error",
+    /** A widget failure replaces the server's Turnstile error. Keep it hidden
+     * through automatic and manual retries until the next submission finishes
+     * or the response changes. */
+    supersedes_error: active && dismissed,
+  };
+}
+
 export interface TurnstileProps {
   /** Action label reported to Turnstile analytics and verified server-side. */
   action: string;
   /** Called whenever a token is minted or cleared. */
   on_token?: (token: string) => void;
+  /** Called whenever the widget's verification status changes. */
+  on_status?: (status: TurnstileStatus) => void;
   /** Change this value after a non-redirect submission to mint a fresh single-use token. */
   reset_key?: unknown;
   /** Defer loading the widget until true. Defaults to true. */
@@ -162,6 +233,7 @@ const OFFSCREEN =
 export function Turnstile({
   action,
   on_token,
+  on_status,
   reset_key,
   active = true,
   site_key: site_key_prop,
@@ -174,9 +246,11 @@ export function Turnstile({
   const container_ref = useRef<HTMLDivElement>(null);
   const widget_id_ref = useRef<string | null>(null);
   const on_token_ref = useRef(on_token);
+  const on_status_ref = useRef(on_status);
 
-  useLayoutEffect(() => {
+  use_isomorphic_layout_effect(() => {
     on_token_ref.current = on_token;
+    on_status_ref.current = on_status;
   });
 
   const [token, set_token] = useState("");
@@ -189,16 +263,28 @@ export function Turnstile({
     on_token_ref.current?.(next);
   };
 
+  const publish_status = (next: TurnstileStatus) => {
+    on_status_ref.current?.(next);
+  };
+
   useEffect(() => {
     if (!active || !site_key) {
       publish("");
+      publish_status("idle");
       set_interactive(false);
       return;
     }
     let cancelled = false;
+    publish("");
+    publish_status("pending");
 
     void load_turnstile().then((api) => {
-      if (cancelled || !api || !container_ref.current) return;
+      if (cancelled) return;
+      if (!api || !container_ref.current) {
+        publish("");
+        publish_status("error");
+        return;
+      }
       try {
         const id = api.render(container_ref.current, {
           sitekey: site_key,
@@ -212,19 +298,24 @@ export function Turnstile({
             if (cancelled) return;
             set_interactive(false);
             publish(next);
+            publish_status("ready");
           },
           "expired-callback": () => {
-            if (!cancelled) publish("");
+            if (cancelled) return;
+            publish("");
+            publish_status("pending");
           },
           "error-callback": () => {
             if (cancelled) return;
             set_interactive(false);
             publish("");
+            publish_status("error");
           },
           "timeout-callback": () => {
             if (cancelled) return;
             set_interactive(false);
             publish("");
+            publish_status("error");
           },
           "before-interactive-callback": () => {
             if (!cancelled) set_interactive(true);
@@ -235,7 +326,8 @@ export function Turnstile({
         });
         widget_id_ref.current = id;
       } catch {
-        // leave token empty; server-side verify fails closed and user can retry
+        publish("");
+        publish_status("error");
       }
     });
 
@@ -244,7 +336,6 @@ export function Turnstile({
       const id = widget_id_ref.current;
       widget_id_ref.current = null;
       set_interactive(false);
-      publish("");
       if (id && window.turnstile) {
         try {
           window.turnstile.remove(id);
@@ -255,12 +346,13 @@ export function Turnstile({
     };
   }, [active, site_key, action, theme, load_attempt]);
 
-  useEffect(() => {
+  use_isomorphic_layout_effect(() => {
     if (Object.is(prev_reset_ref.current, reset_key)) return;
     prev_reset_ref.current = reset_key;
 
     set_interactive(false);
     publish("");
+    publish_status(active && site_key ? "pending" : "idle");
 
     const id = widget_id_ref.current;
     if (!id || !window.turnstile) {
@@ -271,7 +363,7 @@ export function Turnstile({
     try {
       window.turnstile.reset(id);
     } catch {
-      // ignore if widget is mid-unmount
+      publish_status("error");
     }
   }, [reset_key, active, site_key]);
 

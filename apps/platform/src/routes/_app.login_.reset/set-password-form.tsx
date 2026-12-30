@@ -1,6 +1,8 @@
 import { PasswordInput } from "@better-giving/ui";
+import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { useRemixForm } from "remix-hook-form";
+import { AuthFormMessage, FormNotice } from "#/pages/@sections/form-notice";
 import type { IPasswordSchema } from "./schema";
 
 type Props = {
@@ -10,10 +12,16 @@ type Props = {
 
 export function SetPasswordForm(props: Props) {
   const fetcher = useFetcher();
+  const notice_ref = useRef<HTMLDivElement>(null);
   const {
     register,
     formState: { errors },
   } = useRemixForm<IPasswordSchema>({ fetcher });
+
+  const root_error = fetcher.data?.errors?.root?.server?.message;
+  useEffect(() => {
+    if (root_error) notice_ref.current?.focus();
+  }, [root_error, fetcher.data]);
 
   return (
     <fetcher.Form method="POST" className="solo-card">
@@ -67,15 +75,22 @@ export function SetPasswordForm(props: Props) {
         </ul>
       </div>
 
-      <button
-        name="intent"
-        value="confirm"
-        disabled={fetcher.state !== "idle"}
-        type="submit"
-        className="mt-6 w-full btn btn-lg btn-primary"
-      >
-        Confirm
-      </button>
+      <div className="grid gap-2 mt-6">
+        {root_error && (
+          <FormNotice ref={notice_ref}>
+            <AuthFormMessage message={root_error} />
+          </FormNotice>
+        )}
+        <button
+          name="intent"
+          value="confirm"
+          disabled={fetcher.state !== "idle"}
+          type="submit"
+          className="w-full btn btn-lg btn-primary"
+        >
+          Confirm
+        </button>
+      </div>
     </fetcher.Form>
   );
 }

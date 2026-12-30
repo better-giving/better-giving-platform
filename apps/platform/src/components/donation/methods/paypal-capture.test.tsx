@@ -1,24 +1,22 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { campaign_checkout } from "#/__tests__/fixtures/campaign-checkout";
 import { donor_fv_blank } from "@/donations/schema";
 import { Context } from "../context";
 import { type Config, donation_recipient_init, type TDonation } from "../types";
 import { stb } from "./__tests__/test-data";
 import { Paypal } from "./paypal";
+import type { IPayPalExpress } from "./stripe/use-rhf";
 
-// a session that approves the moment it starts, so the click runs the whole
-// intent → approve → capture round trip. own file: paypal.tsx caches the sdk at
-// module scope, and vitest gives each file its own module registry.
+// the session approves as soon as the order or subscription arrives.
+// paypal.tsx caches the sdk at module scope, so this mock needs its own file.
 vi.mock("@paypal/paypal-js/sdk-v6", () => {
-  const approving_session = ({
+  const approving_session = <T,>({
     onApprove,
   }: {
-    onApprove: (d: { orderId: string }) => Promise<void>;
+    onApprove: (d: T) => Promise<void>;
   }) => ({
-    start: async (_: unknown, order: Promise<{ orderId: string }>) => {
-      const { orderId } = await order;
-      await onApprove({ orderId });
-    },
+    start: async (_: unknown, details: Promise<T>) => onApprove(await details),
   });
   return {
     loadCoreSdkScript: async () => ({
@@ -27,6 +25,7 @@ vi.mock("@paypal/paypal-js/sdk-v6", () => {
           isEligible: (m: string) => m === "paypal" || m === "venmo",
         }),
         createPayPalOneTimePaymentSession: approving_session,
+        createPayPalSubscriptionPaymentSession: approving_session,
         createVenmoOneTimePaymentSession: approving_session,
       }),
     }),
@@ -87,16 +86,23 @@ const approve_and_answer = async (
   capture: () => Promise<Response>,
   config: Config | null = null,
   button: "paypal-button" | "venmo-button" = "paypal-button",
-  intent: { tx_id: string; don_id?: string; amount?: string } = {
+  intent: {
+    tx_id: string;
+    don_id?: string;
+    amount?: string;
+    campaign_return?: string;
+  } = {
     tx_id: "order_1",
     don_id: "don_1",
     amount: "25.00",
   },
-  form: Partial<typeof express> = {}
+  form: Partial<IPayPalExpress> = {}
 ) => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) =>
-    init?.method === "PATCH" ? capture() : Response.json(intent)
-  );
+  const send = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_, init) =>
+      init?.method === "PATCH" ? capture() : Response.json(intent)
+    );
   const on_error = vi.fn();
   const on_paid = vi.fn();
   const on_unconfirmed = vi.fn();
@@ -119,7 +125,7 @@ const approve_and_answer = async (
     return el as HTMLElement;
   });
   btn.click();
-  return { on_error, on_paid, on_unconfirmed };
+  return { on_error, on_paid, on_unconfirmed, send };
 };
 
 const approve_and_capture = (
@@ -218,6 +224,35 @@ describe("paypal express: a capture paypal took", () => {
     }
   );
 });
+
+test.each(["one-time", "monthly"] as const)(
+  "a %s PayPal gift returns to the campaign with its checkout token",
+  async (frequency) => {
+    const { config, campaign_return, dest } = campaign_checkout(
+      init(null).base_url
+    );
+    const capture = vi.fn(async () => Response.json(captured("COMPLETED")));
+    const { send } = await approve_and_answer(
+      capture,
+      config,
+      "paypal-button",
+      {
+        tx_id: frequency === "monthly" ? "sub_1" : "order_1",
+        don_id: "don_1",
+        campaign_return,
+      },
+      { frequency }
+    );
+    await vi.waitFor(() =>
+      expect(redirect).toHaveBeenCalledWith(expect.objectContaining({ dest }))
+    );
+    expect(JSON.parse(String(send.mock.calls[0]![1]?.body))).toMatchObject({
+      campaign_id: config.campaign_id,
+      frequency,
+    });
+    expect(capture).toHaveBeenCalledTimes(frequency === "monthly" ? 0 : 1);
+  }
+);
 
 describe("paypal express: a merchant's own thank-you page", () => {
   test("is handed the payer's name paypal returned", async () => {

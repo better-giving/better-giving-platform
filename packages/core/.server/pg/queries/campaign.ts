@@ -221,54 +221,60 @@ export async function campaign_donor_counts(
   return counts;
 }
 
-/** usd preview for a gift that can still settle: `amount_base / upusd`, and only while status is created, intent, or confirmed. a return can land before the row leaves created. tip and the donor-covered fee are not part of it. a blank id, a missing row, any other status, a rate that is not a positive finite number, or a base that is not positive is unknown. */
-export async function campaign_donation_base_usd(
+export interface ICampaignThanksDonation {
+  id: string;
+  status: string;
+  amount_base: number;
+  amount_tip: number;
+  amount_fee_allowance: number;
+  currency: string;
+  upusd: number;
+  donor_name: string | null;
+}
+
+/** donation details for a campaign page's own thank-you view. */
+export async function campaign_thanks_donation(
   campaign_id: string,
   donation_id: string
-): Promise<number | null> {
+): Promise<ICampaignThanksDonation | null> {
   const id = donation_id.trim();
   if (id === "") return null;
   const [row] = await db
     .select({
+      id: donations.id,
+      status: donations.status,
       amount_base: donations.amount_base,
+      amount_tip: donations.amount_tip,
+      amount_fee_allowance: donations.amount_fee_allowance,
+      currency: donations.currency,
       upusd: donations.upusd,
+      donor_name: donation_donors.name,
     })
     .from(donations)
-    .where(
-      and(
-        eq(donations.id, id),
-        eq(donations.campaign_id, campaign_id),
-        or(
-          eq(donations.status, "created"),
-          eq(donations.status, "intent"),
-          eq(donations.status, "confirmed")
-        )
-      )
-    )
+    .leftJoin(donation_donors, eq(donations.id, donation_donors.donation_id))
+    .where(and(eq(donations.id, id), eq(donations.campaign_id, campaign_id)))
     .limit(1);
-  if (!row) return null;
-  if (!Number.isFinite(row.upusd) || row.upusd <= 0) return null;
-  if (!Number.isFinite(row.amount_base) || row.amount_base <= 0) return null;
-  const usd = row.amount_base / row.upusd;
-  if (!Number.isFinite(usd) || usd <= 0) return null;
-  return usd;
+  return row ?? null;
 }
 
-/** this donation is settled on this campaign. a card return is base plus tip plus fee, and settlement writes a donor name only when from_public is set, so neither identifies the row. a blank id is unknown. */
-export async function campaign_settled_donation(
+/** verifies a donation belongs to `campaign_id` and its donor email matches `email`. */
+export async function campaign_donation_owned_by_email(
   campaign_id: string,
-  donation_id: string
+  donation_id: string,
+  email: string
 ): Promise<boolean> {
   const id = donation_id.trim();
-  if (id === "") return false;
+  const normalized = email.trim();
+  if (id === "" || normalized === "") return false;
   const [row] = await db
     .select({ id: donations.id })
     .from(donations)
+    .innerJoin(donation_donors, eq(donations.id, donation_donors.donation_id))
     .where(
       and(
         eq(donations.id, id),
         eq(donations.campaign_id, campaign_id),
-        eq(donations.status, "settled")
+        sql`lower(btrim(${donation_donors.email})) = lower(${normalized})`
       )
     )
     .limit(1);

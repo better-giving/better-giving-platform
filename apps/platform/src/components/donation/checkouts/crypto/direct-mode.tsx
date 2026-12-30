@@ -1,6 +1,6 @@
 import { ContentLoader, ErrorStatus, use_ask_prompt } from "@better-giving/ui";
 import { useEffect } from "react";
-import { href, useNavigation } from "react-router";
+import { useNavigation } from "react-router";
 import use_swr from "swr/immutable";
 import type { IDonationIntent, IDonorFv } from "@/donations/schema";
 import { report_error } from "@/errors/report";
@@ -9,8 +9,12 @@ import { HttpError, json_ok } from "@/helpers/https";
 import type { Payment } from "@/types/crypto";
 import { apply_campaign } from "../../apply-campaign";
 import { ContinueBtn } from "../../common/continue-btn";
+import { post_intent } from "../../common/post-intent";
 import { use_donation_redirect } from "../../common/redirect";
-import { donation_return_url } from "../../common/return-url";
+import {
+  donation_return_url,
+  type ICampaignReturn,
+} from "../../common/return-url";
 import { stuck_prompt } from "../../common/stuck-prompt";
 import type { CryptoDonationDetails, Init } from "../../types";
 import { PayQr } from "./pay-qr";
@@ -24,11 +28,8 @@ type Props = {
   tipv: number;
 };
 
-const fetcher = async (intent: IDonationIntent): Promise<Payment> => {
-  const res = await fetch(href("/api/donation-intents"), {
-    method: "POST",
-    body: JSON.stringify(intent),
-  });
+const fetcher = async (intent: IDonationIntent) => {
+  const res = await post_intent(intent);
   // the 400 the intent route answers a below-minimum donation with is
   // deliberate — the client validates `base` against a cached minimum while
   // the server checks `base + tip + fee_allowance` against a freshly fetched
@@ -38,7 +39,7 @@ const fetcher = async (intent: IDonationIntent): Promise<Payment> => {
   // the route's refusals are donor-facing text — most usefully the token's
   // actual minimum. a 5xx asks the donor to try again later; anything else
   // (an edge block, a malformed body) keeps the generic message.
-  return json_ok<Payment>(res);
+  return json_ok<Payment & ICampaignReturn>(res);
 };
 
 // the intent route's `try_later` wording (routes/api.donation-intents/crypto);
@@ -81,6 +82,7 @@ export function DirectMode({
 
     const dest = donation_return_url({
       donation_id: id,
+      campaign_return: data.campaign_return,
       base_url: init.base_url,
       success_redirect: init.config?.success_redirect,
       amount: fv.token.amount,

@@ -20,7 +20,11 @@ describe("receipt dialog while its form submits", () => {
     });
     api.action.mockImplementation(async () => {
       await held;
-      return { error: "could not send" };
+      return {
+        errors: {
+          root: { server: { type: "value", message: "Awaiting settlement" } },
+        },
+      };
     });
     const Stub = createRoutesStub([
       {
@@ -64,6 +68,11 @@ describe("receipt dialog while its form submits", () => {
     await expect.element(title).toBeVisible();
 
     release();
+    await expect
+      .element(
+        screen.getByRole("alert").filter({ hasText: "Awaiting settlement" })
+      )
+      .toBeVisible();
     // the same press now closes it: proof the listener above was live
     await vi.waitFor(async () => {
       await userEvent.keyboard("{Escape}");

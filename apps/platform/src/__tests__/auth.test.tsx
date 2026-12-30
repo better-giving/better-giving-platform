@@ -829,7 +829,7 @@ describe("password reset flow", () => {
       .element(screen.getByText(/reset your password/i))
       .toBeVisible();
     await screen.getByPlaceholder(/email address/i).fill(TEST_EMAIL);
-    await screen.getByRole("button", { name: /send code/i }).click();
+    await screen.getByRole("button", { name: /send reset link/i }).click();
 
     // step 2: check email page
     await expect.element(screen.getByText(/check your email/i)).toBeVisible();
@@ -910,7 +910,7 @@ describe("password reset flow", () => {
     await vi.waitFor(() => expect(turnstile_seq).toBe(1));
 
     await screen.getByPlaceholder(/email address/i).fill(TEST_EMAIL);
-    await screen.getByRole("button", { name: /send code/i }).click();
+    await screen.getByRole("button", { name: /send reset link/i }).click();
 
     await expect
       .element(screen.getByText("Security check failed. Try again."))
@@ -920,7 +920,7 @@ describe("password reset flow", () => {
     );
 
     await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
-    await screen.getByRole("button", { name: /send code/i }).click();
+    await screen.getByRole("button", { name: /send reset link/i }).click();
     await expect.element(screen.getByText(/check your email/i)).toBeVisible();
     expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
       expect.objectContaining({ token: "tok_2", action: "password-reset" })

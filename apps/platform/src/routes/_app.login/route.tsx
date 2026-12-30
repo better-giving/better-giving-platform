@@ -9,8 +9,9 @@ import {
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { eq } from "drizzle-orm";
 import { Mail } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import {
+  data,
   href,
   Link,
   redirect,
@@ -23,24 +24,25 @@ import { check_email_url, request_login_link } from "#/.server/auth/login-link";
 import { is_sign_in_throttled } from "#/.server/auth/sign-in";
 import { dataWithError } from "#/.server/toast";
 import googleIcon from "#/assets/icons/google.svg";
-import { Turnstile } from "#/components/turnstile";
+import { Turnstile, use_turnstile } from "#/components/turnstile";
 import { is_cf_challenge } from "#/helpers/cf-challenge";
 import { login_url, reset_url, signup_url } from "#/helpers/login-url";
-import { FormNotice } from "#/pages/@sections/form-notice";
+import { is_rate_limited, rate_limit_form_error } from "#/helpers/rate-limit";
+import {
+  AuthFormMessage,
+  FormNotice,
+  TurnstileRetry,
+} from "#/pages/@sections/form-notice";
 import type { IFormInvalid } from "#/types/action";
 import { type ISignIn, sign_in } from "#/types/auth";
 import { report_error } from "@/errors/report";
 import { search } from "@/helpers/https";
 import { safe_redirect } from "@/helpers/safe-redirect";
-import { TURNSTILE_FIELD } from "@/turnstile";
+import { TURNSTILE_ERROR_MSG, TURNSTILE_FIELD } from "@/turnstile";
 import { db } from "$/pg/db";
 import { user_npos } from "$/pg/queries/user";
 import { account, user as userTable } from "$/pg/schema/auth";
-import {
-  read_turnstile_token,
-  TURNSTILE_ERROR_MSG,
-  verify_turnstile,
-} from "$/turnstile";
+import { read_turnstile_token, verify_turnstile } from "$/turnstile";
 import type { Route } from "./+types/route";
 import { retry_form_action } from "./oauth-error";
 
@@ -299,9 +301,9 @@ function OAuthError({ code, to }: IOAuthError) {
   );
 }
 
-/** Cloudflare challenges a submit whose email and password appear in a known
- * breach. the challenge cannot be solved from a fetch, so the form asks for a
- * password reset instead of falling to the error boundary. */
+/** A fetch can't complete Cloudflare's challenge for a leaked email and
+ * password pair, so the form offers a password reset. The Worker can also
+ * return 429 before the action runs. Both errors stay on the form. */
 export const clientAction = async ({
   serverAction,
 }: Route.ClientActionArgs) => {
@@ -309,6 +311,8 @@ export const clientAction = async ({
     return await serverAction();
   } catch (err) {
     if (is_cf_challenge(err)) return { leaked_password: true } as const;
+    if (is_rate_limited(err))
+      return data(rate_limit_form_error(), { status: 429 });
     throw err;
   }
 };
@@ -322,24 +326,20 @@ export default function Page({
   const [params] = useSearchParams();
   const oauth_error = params.get("error");
   const form_action = retry_form_action(params);
-  const [turnstile_token, set_turnstile_token] = useState("");
-  const [submit_gen, set_submit_gen] = useState(0);
-  const was_submitting = useRef(false);
   const notice_ref = useRef<HTMLDivElement>(null);
+  const submit_ref = useRef<HTMLButtonElement>(null);
+  const notice_id = useId();
+  const check_status_id = useId();
 
-  useEffect(() => {
-    if (nav.state === "submitting") {
-      was_submitting.current = true;
-    } else if (nav.state === "idle" && was_submitting.current) {
-      was_submitting.current = false;
-      set_submit_gen((n) => n + 1);
-    }
-  }, [nav.state]);
+  const form_id = "signin-form";
+  const is_submitting = nav.state !== "idle";
+  const is_posting = is_submitting && nav.formMethod != null;
+  const turnstile = use_turnstile(is_posting, actionData);
 
   const submit_data = useMemo(
     () =>
-      turnstile_token ? { [TURNSTILE_FIELD]: turnstile_token } : undefined,
-    [turnstile_token]
+      turnstile.token ? { [TURNSTILE_FIELD]: turnstile.token } : undefined,
+    [turnstile.token]
   );
 
   const {
@@ -354,12 +354,19 @@ export default function Page({
 
   const root_error = errors.root?.server?.message;
   const leaked_password = actionData != null && "leaked_password" in actionData;
+  const show_root_error = Boolean(
+    root_error &&
+    !(turnstile.supersedes_error && root_error === TURNSTILE_ERROR_MSG)
+  );
+  const notice_visible = leaked_password || show_root_error || turnstile.failed;
   useEffect(() => {
-    if (root_error || leaked_password) notice_ref.current?.focus();
-  }, [root_error, leaked_password, actionData]);
+    if (show_root_error || leaked_password) notice_ref.current?.focus();
+  }, [show_root_error, leaked_password, actionData]);
 
-  const form_id = "signin-form";
-  const is_submitting = nav.state !== "idle";
+  const retry_turnstile = () => {
+    turnstile.retry();
+    submit_ref.current?.focus();
+  };
 
   return (
     <div className="grid justify-items-center gap-3.5 px-4 py-14 text-gray-11">
@@ -400,7 +407,13 @@ export default function Page({
         </Separator>
         <RmxForm
           id={form_id}
-          onSubmit={handleSubmit}
+          onSubmit={(e) => {
+            if (is_submitting || turnstile.blocked) {
+              e.preventDefault();
+              return;
+            }
+            return handleSubmit(e);
+          }}
           method="POST"
           action={form_action}
           disabled={is_submitting}
@@ -433,35 +446,69 @@ export default function Page({
           </Link>
           <Turnstile
             action="login"
-            on_token={set_turnstile_token}
-            reset_key={actionData ?? submit_gen}
+            on_token={turnstile.set_token}
+            on_status={turnstile.set_status}
+            reset_key={turnstile.reset_key}
           />
-          {leaked_password ? (
-            <FormNotice ref={notice_ref}>
-              <p>
-                This email and password appeared in a known data breach, so we
-                stopped this login to keep your account safe.
-              </p>
-              <p>
-                <Link to={reset_url(to)} className="font-medium link">
-                  Reset your password
-                </Link>{" "}
-                to log in.
-              </p>
-            </FormNotice>
-          ) : (
-            root_error && <FormNotice ref={notice_ref}>{root_error}</FormNotice>
-          )}
         </RmxForm>
-        <button
-          disabled={is_submitting}
-          form={form_id}
-          type="submit"
-          className="btn btn-field btn-primary w-full mt-4"
-        >
-          Log in
-        </button>
-        <span className="flex-center gap-1 max-sm:text-sm mt-8">
+        <div className="grid gap-2 mt-5">
+          {notice_visible && (
+            <FormNotice id={notice_id} ref={notice_ref}>
+              {leaked_password ? (
+                <>
+                  <p>
+                    This email and password appeared in a known data breach, so
+                    we stopped this login to keep your account safe.
+                  </p>
+                  <p>
+                    <Link to={reset_url(to)} className="font-medium link">
+                      Reset your password
+                    </Link>{" "}
+                    to log in.
+                  </p>
+                </>
+              ) : (
+                show_root_error && <AuthFormMessage message={root_error} />
+              )}
+              {turnstile.failed && (
+                <TurnstileRetry on_retry={retry_turnstile} />
+              )}
+            </FormNotice>
+          )}
+          <div className="grid gap-1 mb-2">
+            <button
+              ref={submit_ref}
+              disabled={is_submitting || turnstile.native_disabled}
+              aria-disabled={turnstile.blocked || undefined}
+              aria-busy={is_submitting || undefined}
+              aria-describedby={
+                turnstile.pending
+                  ? check_status_id
+                  : notice_visible
+                    ? notice_id
+                    : undefined
+              }
+              onClick={(e) => {
+                if (is_submitting || turnstile.blocked) e.preventDefault();
+              }}
+              form={form_id}
+              type="submit"
+              className="btn btn-field btn-primary w-full"
+            >
+              Log in
+            </button>
+            <p
+              id={check_status_id}
+              role="status"
+              className="min-h-4 text-center text-xs text-gray-11"
+            >
+              {!is_submitting && turnstile.pending
+                ? "Checking your browser…"
+                : ""}
+            </p>
+          </div>
+        </div>
+        <span className="flex-center gap-1 max-sm:text-sm">
           Don't have an account?
           <Link
             to={signup_url(to)}
