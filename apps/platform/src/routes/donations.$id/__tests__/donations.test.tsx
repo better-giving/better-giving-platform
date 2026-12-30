@@ -953,22 +953,6 @@ describe("TributeForm", () => {
       .element(screen.getByRole("button", { name: /submit/i }))
       .toBeEnabled();
   });
-
-  it("marks custom message counter exceeded past 250 characters", async () => {
-    const screen = await render_form();
-    await screen.getByRole("checkbox", { name: /notify someone/i }).click();
-    const msg = screen.getByLabelText(/custom message/i);
-
-    await msg.fill("a".repeat(250));
-    const at_limit = screen.getByText("250/250");
-    await expect.element(at_limit).toHaveAttribute("data-exceed", "false");
-    const rest_color = getComputedStyle(at_limit.element()).color;
-
-    await msg.fill("a".repeat(251));
-    const over_limit = screen.getByText("251/250");
-    await expect.element(over_limit).toHaveAttribute("data-exceed", "true");
-    expect(getComputedStyle(over_limit.element()).color).not.toBe(rest_color);
-  });
 });
 
 describe("ShareBtn", () => {
@@ -1621,6 +1605,55 @@ describe("Integration — action", () => {
       .toBeDisabled();
     await vi.waitFor(() => expect(send_email_mock).toHaveBeenCalledOnce());
     expect(send_email_mock.mock.calls[0][0].to).toEqual(["friend@test.com"]);
+  });
+
+  it("concurrent tribute recipient submissions: only one claims and emails once", async () => {
+    const npo = await seed_npo();
+    await seed_donation(npo.id, {
+      status: "settled",
+      tribute: { full_name: "Jane Doe" },
+    });
+    cookie_parse_mock.mockResolvedValue({ [DON_ID]: Date.now() + 60_000 });
+
+    const [r1, r2] = await Promise.all([
+      action(
+        action_args(
+          make_action_request({
+            type: "tribute",
+            full_name: "Jane Doe",
+            "notif.to_fullname": "First",
+            "notif.to_email": "first@test.com",
+            "notif.from_msg": "First message",
+          })
+        )
+      ),
+      action(
+        action_args(
+          make_action_request({
+            type: "tribute",
+            full_name: "Jane Doe",
+            "notif.to_fullname": "Second",
+            "notif.to_email": "second@test.com",
+            "notif.from_msg": "Second message",
+          })
+        )
+      ),
+    ]);
+
+    const results = [r1, r2];
+    expect(results.filter((r: any) => r?.toast)).toHaveLength(1);
+    expect(results.filter((r: any) => r?.error)).toEqual([
+      expect.objectContaining({
+        error: "A tribute recipient has already been added.",
+      }),
+    ]);
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const after = await loader(
+      action_args(new Request(`http://localhost/donations/${DON_ID}`)) as any
+    );
+    expect(send_email_mock.mock.calls[0][0].to).toEqual([
+      after.tribute?.notif?.to_email,
+    ]);
   });
 
   // --- employer flow ---

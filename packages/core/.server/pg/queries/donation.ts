@@ -15,6 +15,7 @@ import {
   type IDonationSettled,
   type IDonationUpdate,
   type IDonsFromOpts,
+  type ITribute,
   reversed_statuses,
 } from "@/donations";
 import { db } from "../db";
@@ -365,6 +366,51 @@ export async function donation_tribute_upsert(
         notif_msg: data.notif_msg,
       },
     });
+}
+
+/** insert a donation's tribute once; returns false when one already exists */
+export async function donation_tribute_create(
+  donation_id: string,
+  tribute: ITribute,
+  conn: DbOrTx = db
+): Promise<boolean> {
+  const [row] = await conn
+    .insert(donation_tributes)
+    .values({
+      donation_id,
+      name: tribute.full_name,
+      notif_email: tribute.notif?.to_email ?? null,
+      notif_fullname: tribute.notif?.to_fullname ?? null,
+      notif_msg: tribute.notif?.from_msg ?? null,
+    })
+    .onConflictDoNothing({ target: donation_tributes.donation_id })
+    .returning({ donation_id: donation_tributes.donation_id });
+
+  return !!row;
+}
+
+/** attach a notification recipient once; returns the saved honoree name or null */
+export async function donation_tribute_add_notif(
+  donation_id: string,
+  notif: NonNullable<ITribute["notif"]>,
+  conn: DbOrTx = db
+): Promise<string | null> {
+  const [row] = await conn
+    .update(donation_tributes)
+    .set({
+      notif_email: notif.to_email,
+      notif_fullname: notif.to_fullname,
+      notif_msg: notif.from_msg,
+    })
+    .where(
+      and(
+        eq(donation_tributes.donation_id, donation_id),
+        isNull(donation_tributes.notif_email)
+      )
+    )
+    .returning({ name: donation_tributes.name });
+
+  return row?.name ?? null;
 }
 
 export async function donation_get(id: string): Promise<IDonation | undefined> {

@@ -24,7 +24,12 @@ import { send_email } from "$/email";
 import { base_url } from "$/env";
 import { enqueue } from "$/kit/queue";
 import { db } from "$/pg/db";
-import { donation_get, donation_update } from "$/pg/queries/donation";
+import {
+  donation_get,
+  donation_tribute_add_notif,
+  donation_tribute_create,
+  donation_update,
+} from "$/pg/queries/donation";
 import { donation_message_put } from "$/pg/queries/donation-message";
 import {
   claim_submitted,
@@ -183,10 +188,28 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
       );
     }
 
-    const full_name = don.tribute?.full_name ?? p.full_name;
-    await donation_update(db, don.id, {
-      tribute: { full_name, notif: p.notif },
-    });
+    let full_name: string;
+    let added_recipient = false;
+    if (!don.tribute) {
+      const created = await donation_tribute_create(don.id, {
+        full_name: p.full_name,
+        notif: p.notif,
+      });
+      if (!created) {
+        return dataWithError(null, "This donation is already dedicated.");
+      }
+      full_name = p.full_name;
+    } else {
+      const saved_name = await donation_tribute_add_notif(don.id, p.notif!);
+      if (!saved_name) {
+        return dataWithError(
+          null,
+          "A tribute recipient has already been added."
+        );
+      }
+      full_name = saved_name;
+      added_recipient = true;
+    }
 
     const amount_usd = don.amount.base / don.upusd;
 
@@ -209,7 +232,9 @@ export const action = async ({ request, params, url }: Route.ActionArgs) => {
     }
     return dataWithSuccess(
       null,
-      don.tribute ? "Tribute recipient added." : "Tribute added to donation."
+      added_recipient
+        ? "Tribute recipient added."
+        : "Tribute added to donation."
     );
   }
 
