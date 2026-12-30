@@ -1633,7 +1633,7 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect(partner_pushes()).toHaveLength(1);
     });
 
-    it("captures once when two notices of a refused order arrive together", async () => {
+    it("tries to capture once when two notices of a refused order arrive together", async () => {
       const refused = paypal_refuses();
       // pglite is one session, so its transactions queue by themselves and no
       // outcome shows the lock. this pins what a real server relies on: the

@@ -177,18 +177,23 @@ const answer_of = (
   }
 };
 
-/** paypal no longer has the order or subscription asked about */
+/** paypal no longer has the order or subscription asked about. only the
+ * lookup's own 404 says so: a 404 from the access-token call before it is a
+ * misconfiguration to report, not a missing order */
 const is_gone = (err: unknown): boolean =>
-  err instanceof PayPalApiError && err.http_status === 404;
+  err instanceof PayPalApiError &&
+  err.http_status === 404 &&
+  (err.op === "get order" || err.op === "get subscription");
 
 const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
 /** whether the donor can no longer pay a PayPal order: its donation is already
- * expired or failed (the webhook found the approved order dead, or its capture
- * was refused, or held and later denied, and never captures it again), or the
- * donor has had it for over an hour and PayPal has since voided it or no longer
- * has it. any other answer, or a lookup that fails another way, leaves the
- * order as is: an order still open may yet be approved */
+ * expired or failed (the webhook found the approved order dead, its capture
+ * was refused, or a held capture was later denied; the webhook never captures
+ * such an order again), or the donor has had it for over an hour and PayPal
+ * has since voided it or no longer has it. any other answer, or a lookup that
+ * fails another way, leaves the order as is: an order still open may yet be
+ * approved */
 async function order_closed(
   db: Db,
   answer: IPartnerPaymentAnswer,

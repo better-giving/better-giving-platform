@@ -211,6 +211,21 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     }
   );
 
+  test("a failed gift whose order has a capture with no status is approved", async () => {
+    const { key } = await seed();
+    const token = await give(key, "paypal");
+    await db().update(donations).set({ status: "failed" });
+    paypal.get_order.mockResolvedValue({
+      status: "COMPLETED",
+      purchase_units: [{ payments: { captures: [{}] } }],
+    });
+
+    const res = await ask(key, token);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ state: "approved" });
+  });
+
   test("a failed gift is a 503, never declined, when paypal no longer has the order", async () => {
     const { key } = await seed();
     const token = await give(key, "paypal");
@@ -219,7 +234,12 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
       new PayPalApiError("get order", 404, "{}")
     );
 
-    expect((await ask(key, token)).status).toBe(503);
+    const res = await ask(key, token);
+
+    expect([res.status, (await res.json()).code]).toEqual([
+      503,
+      "provider_error",
+    ]);
   });
 
   test("a gift already paid is approved, though paypal no longer has its order", async () => {
@@ -234,6 +254,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ state: "approved" });
+    expect(paypal.get_order).not.toHaveBeenCalled();
   });
 
   test("a token that is not one of the site's own paypal gifts is 404", async () => {
@@ -266,6 +287,11 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
   // would then pay twice
   test.each([
     ["no longer has the order", new PayPalApiError("get order", 404, "{}"), 0],
+    [
+      "no longer has our access-token address",
+      new PayPalApiError("get access token", 404, "{}"),
+      1,
+    ],
     [
       "refuses our credentials",
       new PayPalApiError("get access token", 401, ""),

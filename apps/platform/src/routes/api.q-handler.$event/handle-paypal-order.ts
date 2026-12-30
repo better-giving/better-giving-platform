@@ -75,8 +75,9 @@ export type CaptureRefusal =
 
 /** captures an order paypal still shows APPROVED, under the browser's request
  * id. a refused order still shows it, so a caller that must not try one again
- * checks its donation first. an order it captures, one already captured and one
- * the donor hasn't approved return nothing; one gone (expired or voided)
+ * checks its donation first. an order it captures, one already captured and
+ * one paypal shows neither APPROVED nor VOIDED return nothing; one gone
+ * (expired or voided)
  * returns `order_dead`, a refused funding source is reported and returns
  * paypal's issue, and any other failure throws */
 export async function capture_if_approved({
