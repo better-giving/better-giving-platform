@@ -3,33 +3,66 @@ import { data, href } from "react-router";
 import { safeParse } from "valibot";
 import { get_session } from "#/.server/auth";
 import { can_preview } from "#/.server/can-preview";
+import {
+  campaign_thanks_cookie,
+  donations_cookie,
+  type ICampaignThanksCookie,
+  type IDonationIntentExpiries,
+} from "#/.server/cookie";
 import { moved } from "#/helpers/moved";
+import { snap } from "@/helpers/decimal";
 import { resp } from "@/helpers/https";
 import { frequency } from "@/schemas";
 import {
   campaign_accepts,
-  campaign_donation_base_usd,
+  campaign_donation_owned_by_email,
   campaign_donor_count,
+  campaign_owned_donation_id,
   campaign_public,
   campaign_repeat_donor,
-  campaign_settled_donation,
+  campaign_thanks_donation,
+  type ICampaignThanksDonation,
 } from "$/pg/queries/campaign";
 import { npo_get } from "$/pg/queries/npo";
 import { reg_public_ein } from "$/pg/queries/registration";
 import { sc_for_public } from "$/pg/queries/supporter-campaign";
 import type { Route } from "./+types/route";
 
-/** a preview of an unpublished owner depends on who asked, so it stays out of
- * shared caches; the public page keeps whatever cache it already had */
+/** a preview of an unpublished owner or a donor-specific thank-you response
+ * stays out of shared caches; the public page keeps whatever cache it has */
 const PRIVATE = { "cache-control": "private, no-store" };
+
+/** query params carried by a post-donation return bounce or stripe redirect,
+ * stripped via a 303 redirect so donor details and payment ids never sit in
+ * the page address, session history or referrer */
+const RETURN_PARAMS = [
+  "thanks",
+  "donation_id",
+  "donation_amount",
+  "donation_currency",
+  "donor_name",
+  "payment_method",
+  "redirect_status",
+  "payment_intent",
+  "payment_intent_client_secret",
+  "setup_intent",
+  "setup_intent_client_secret",
+  "source_type",
+] as const;
+
+const OPEN_STATUSES = new Set(["created", "intent", "confirmed"]);
 
 export const headers: Route.HeadersFunction = ({
   loaderHeaders,
   errorHeaders,
 }) => {
-  const h: Record<string, string> = {};
-  const cc = (errorHeaders ?? loaderHeaders).get("cache-control");
-  if (cc) h["cache-control"] = cc;
+  const h = new Headers();
+  const src = errorHeaders ?? loaderHeaders;
+  const cc = src.get("cache-control");
+  if (cc) h.set("cache-control", cc);
+  for (const cookie of src.getSetCookie()) {
+    h.append("set-cookie", cookie);
+  }
   return h;
 };
 
@@ -40,22 +73,57 @@ function prefill_amount(raw: string | null) {
   return String(n);
 }
 
-function thanks_from(url: URL): {
+const has_return_params = (url: URL) =>
+  RETURN_PARAMS.some((k) => url.searchParams.has(k));
+
+function clean_return_target(pathname: string, url: URL): string {
+  const clean = new URLSearchParams(url.search);
+  for (const k of RETURN_PARAMS) clean.delete(k);
+  const qs = clean.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+function format_thanks(row: ICampaignThanksDonation): {
   thanks_amount: string | null;
   thanks_name: string | null;
 } {
-  const raw = url.searchParams.get("donation_amount");
-  const amount = raw == null ? Number.NaN : Number(raw);
-  if (!Number.isFinite(amount) || amount <= 0) {
+  const total = snap(
+    row.amount_base + row.amount_tip + row.amount_fee_allowance
+  );
+  if (!Number.isFinite(total) || total <= 0) {
     return { thanks_amount: null, thanks_name: null };
   }
-  const currency = url.searchParams.get("donation_currency")?.trim() ?? "";
+  const currency = row.currency.trim();
   const usd = currency === "" || currency.toUpperCase() === "USD";
-  const name = url.searchParams.get("donor_name")?.trim() ?? "";
+  const name = row.donor_name?.trim() ?? "";
   return {
-    thanks_amount: usd ? to_usd(amount) : `${amount} ${currency}`,
-    thanks_name: name === "" ? "You" : name,
+    thanks_amount: usd ? to_usd(total) : `${total} ${currency}`,
+    thanks_name:
+      name === "" || name.toLowerCase() === "anonymous" ? "You" : name,
   };
+}
+
+/** usd preview for a gift that can still settle: `amount_base / upusd`, net of
+ * tip and donor-covered fee. settled, failed, cancelled and refunded rows add
+ * nothing here. */
+function unsettled_base_usd(row: ICampaignThanksDonation): number | null {
+  if (!OPEN_STATUSES.has(row.status)) return null;
+  if (!Number.isFinite(row.upusd) || row.upusd <= 0) return null;
+  if (!Number.isFinite(row.amount_base) || row.amount_base <= 0) return null;
+  const usd = row.amount_base / row.upusd;
+  return Number.isFinite(usd) && usd > 0 ? usd : null;
+}
+
+async function unexpired_intent_ids(request: Request): Promise<string[]> {
+  const raw: IDonationIntentExpiries | null = await donations_cookie.parse(
+    request.headers.get("cookie")
+  );
+  if (!raw || typeof raw !== "object") return [];
+  const now_ms = Date.now();
+  return Object.entries(raw)
+    .filter(([, exp]) => typeof exp === "number" && exp >= now_ms)
+    .sort(([, a], [, b]) => b - a)
+    .map(([id]) => id);
 }
 
 export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
@@ -66,7 +134,9 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   // matches case-insensitively), are aliases. an unpublished owner's slug stays
   // out of this public, cached redirect
   const org_slug = campaign.owner_published ? campaign.owner_slug : null;
+  const returning = has_return_params(url);
   if (
+    !returning &&
     org_slug &&
     (params.org !== org_slug || params.campaign !== campaign.slug)
   ) {
@@ -86,37 +156,97 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   if (preview && !(await can_preview(request, campaign.owner_npo_id))) {
     throw new Response(null, { status: 404, headers: PRIVATE });
   }
-  const donation_id = url.searchParams.get("donation_id")?.trim() ?? "";
-  const redirect_failed =
-    url.searchParams.get("redirect_status")?.trim() === "failed";
-  // a failed bank return still carries the charge in the url. that is not a
-  // gift that landed, so the thank-you line and the feed highlight stay off.
-  const thanks = redirect_failed
-    ? { thanks_amount: null, thanks_name: null }
-    : thanks_from(url);
-  const count_base = donation_id !== "" && !redirect_failed;
-  const [
-    npo,
-    donor_count,
-    registration,
-    supporter,
-    thanks_settled,
-    thanks_repeat,
-    base_usd,
-  ] = await Promise.all([
-    npo_get(campaign.owner_npo_id),
-    campaign_donor_count(campaign.id),
-    reg_public_ein(campaign.owner_npo_id),
-    sc_for_public(campaign.id),
-    donation_id === ""
-      ? false
-      : campaign_settled_donation(campaign.id, donation_id),
-    donation_id === ""
-      ? false
-      : campaign_repeat_donor(campaign.id, donation_id),
-    count_base ? campaign_donation_base_usd(campaign.id, donation_id) : null,
-  ]);
+
+  const canonical_path = href("/org/:org/:campaign", {
+    org: org_slug ?? params.org,
+    campaign: campaign.slug,
+  });
+
+  if (returning) {
+    const redirect_failed =
+      url.searchParams.get("redirect_status")?.trim() === "failed";
+    const redirect_headers = new Headers(PRIVATE);
+    redirect_headers.set("location", clean_return_target(canonical_path, url));
+
+    if (redirect_failed) {
+      redirect_headers.append(
+        "set-cookie",
+        await campaign_thanks_cookie.serialize({
+          campaign_id: campaign.id,
+          failed: true,
+        } satisfies ICampaignThanksCookie)
+      );
+    } else {
+      const owned_ids = await unexpired_intent_ids(request);
+      const param_id = url.searchParams.get("donation_id")?.trim() ?? "";
+      let matched_id: string | null = null;
+      if (param_id) {
+        if (owned_ids.includes(param_id)) {
+          matched_id = await campaign_owned_donation_id(campaign.id, [
+            param_id,
+          ]);
+        } else {
+          const { user } = await get_session(request);
+          if (
+            user?.email &&
+            (await campaign_donation_owned_by_email(
+              campaign.id,
+              param_id,
+              user.email
+            ))
+          ) {
+            matched_id = param_id;
+          }
+        }
+      } else if (owned_ids.length > 0) {
+        matched_id = await campaign_owned_donation_id(campaign.id, owned_ids);
+      }
+
+      if (matched_id) {
+        redirect_headers.append(
+          "set-cookie",
+          await campaign_thanks_cookie.serialize({
+            campaign_id: campaign.id,
+            donation_id: matched_id,
+          } satisfies ICampaignThanksCookie)
+        );
+      }
+    }
+
+    throw new Response(null, { status: 303, headers: redirect_headers });
+  }
+
+  const raw_thanks = await campaign_thanks_cookie.parse(
+    request.headers.get("cookie")
+  );
+  const thanks_cookie: ICampaignThanksCookie | null =
+    raw_thanks &&
+    typeof raw_thanks === "object" &&
+    raw_thanks.campaign_id === campaign.id
+      ? raw_thanks
+      : null;
+  const gift_failed = thanks_cookie?.failed === true;
+  const thanks_id =
+    !gift_failed && typeof thanks_cookie?.donation_id === "string"
+      ? thanks_cookie.donation_id.trim()
+      : "";
+
+  const [npo, donor_count, registration, supporter, thanks_row, thanks_repeat] =
+    await Promise.all([
+      npo_get(campaign.owner_npo_id),
+      campaign_donor_count(campaign.id),
+      reg_public_ein(campaign.owner_npo_id),
+      sc_for_public(campaign.id),
+      thanks_id ? campaign_thanks_donation(campaign.id, thanks_id) : null,
+      thanks_id ? campaign_repeat_donor(campaign.id, thanks_id) : false,
+    ]);
   if (!npo || npo.active === false) throw resp.status(404);
+
+  const thanks = thanks_row
+    ? format_thanks(thanks_row)
+    : { thanks_amount: null, thanks_name: null };
+  const thanks_settled = thanks_row?.status === "settled";
+  const thanks_usd = thanks_row ? unsettled_base_usd(thanks_row) : null;
 
   const amount = prefill_amount(url.searchParams.get("amount"));
   const freq_raw = url.searchParams.get("frequency");
@@ -137,6 +267,18 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
 
   const { user } = await get_session(request);
   const now = new Date();
+  const clear_thanks = gift_failed || (thanks_cookie != null && !thanks_row);
+  let res_headers: Headers | undefined;
+  if (preview || thanks_cookie != null) {
+    res_headers = new Headers(PRIVATE);
+    if (clear_thanks) {
+      res_headers.append(
+        "set-cookie",
+        await campaign_thanks_cookie.serialize("", { maxAge: 0 })
+      );
+    }
+  }
+
   return data(
     {
       campaign: { ...campaign, donate_methods, donate_frequencies },
@@ -159,22 +301,18 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
       now: now.toISOString(),
       base_url: url.origin,
       // the stored slugs, never the casing the visitor typed
-      canonical: `${url.origin}${href("/org/:org/:campaign", { org: org_slug ?? params.org, campaign: campaign.slug })}`,
+      canonical: `${url.origin}${canonical_path}`,
       prefill_amount_usd: amount,
       prefill_frequency: frequency_ok ?? monthly_default,
       donor_count,
       thanks_amount: thanks.thanks_amount,
       thanks_name: thanks.thanks_name,
       thanks_receipt:
-        thanks.thanks_amount && donation_id
-          ? `/donations/${encodeURIComponent(donation_id)}`
+        thanks.thanks_amount && thanks_row
+          ? `/donations/${encodeURIComponent(thanks_row.id)}`
           : null,
-      gift_failed: redirect_failed,
-      // the return amount is the rail charge in the url currency. any return
-      // with a donation id counts the gift base before settlement, net of tip
-      // and the donor-covered fee. a stripe redirect_status of failed will not
-      // settle, so it adds nothing.
-      thanks_usd: count_base && !thanks_settled ? base_usd : null,
+      gift_failed,
+      thanks_usd,
       thanks_settled,
       thanks_repeat,
       user: user
@@ -185,6 +323,6 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
           }
         : undefined,
     },
-    preview ? { headers: PRIVATE } : undefined
+    res_headers ? { headers: res_headers } : undefined
   );
 };

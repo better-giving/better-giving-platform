@@ -1,10 +1,10 @@
-import { href } from "react-router";
+import { href, matchPath } from "react-router";
 
 export interface IDonationDest {
   /** where the donor lands once the donation is through */
   url: string;
-  /** the merchant's own `success_redirect` rather than our receipt. their
-   * origin, their framing rules, their conversion pixel — which is why
+  /** an external merchant `success_redirect` rather than one of our own pages.
+   * their origin, their framing rules, their conversion pixel — which is why
    * everything downstream treats the two differently. */
   is_custom: boolean;
 }
@@ -24,29 +24,40 @@ export interface IDonationReturnUrl {
   donor_name?: (string | undefined)[];
 }
 
-/** the one place the post-donation destination is decided — per-rail copies
- * disagreed on the donor's name. */
+/** resolves the post-donation destination across every payment rail. */
 export function donation_return_url(x: IDonationReturnUrl): IDonationDest {
   const custom = x.success_redirect;
-  const url = custom
-    ? new URL(custom)
-    : new URL(`${x.base_url}${href("/donations/:id", { id: x.donation_id })}`);
-
-  // params are the merchant's contract for their own page. our receipt reads
-  // the donation row instead, so it gets none of them.
-  if (custom) {
-    url.searchParams.set("donation_amount", x.amount.toString());
-    url.searchParams.set("donation_currency", x.currency);
-    url.searchParams.set("donation_id", x.donation_id);
-    url.searchParams.set("payment_method", x.payment_method);
-    // omitted rather than sent empty or invented: this lands in someone's
-    // "Thank you, ___" verbatim.
-    const name = (x.donor_name ?? [])
-      .map((p) => p?.trim())
-      .filter(Boolean)
-      .join(" ");
-    if (name) url.searchParams.set("donor_name", name);
+  if (!custom) {
+    return {
+      url: new URL(
+        `${x.base_url}${href("/donations/:id", { id: x.donation_id })}`
+      ).toString(),
+      is_custom: false,
+    };
   }
 
-  return { url: url.toString(), is_custom: !!custom };
+  const url = new URL(custom);
+  if (url.origin === new URL(x.base_url).origin) {
+    // internal campaign pages resolve the gift server-side from the signed
+    // donations cookie, keeping donor details and gift ids out of our urls.
+    if (matchPath("/org/:org/:campaign", url.pathname) !== null) {
+      url.searchParams.set("thanks", "1");
+    }
+    return { url: url.toString(), is_custom: false };
+  }
+
+  // params are the merchant's contract for their own external thank-you page.
+  url.searchParams.set("donation_amount", x.amount.toString());
+  url.searchParams.set("donation_currency", x.currency);
+  url.searchParams.set("donation_id", x.donation_id);
+  url.searchParams.set("payment_method", x.payment_method);
+  // omitted rather than sent empty or invented: this lands in someone's
+  // "Thank you, ___" verbatim.
+  const name = (x.donor_name ?? [])
+    .map((p) => p?.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (name) url.searchParams.set("donor_name", name);
+
+  return { url: url.toString(), is_custom: true };
 }

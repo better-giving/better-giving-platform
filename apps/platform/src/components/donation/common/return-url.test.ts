@@ -57,4 +57,30 @@ describe("where a completed donation lands", () => {
     });
     expect(new URL(nameless.url).searchParams.has("donor_name")).toBe(false);
   });
+
+  test("an internal campaign return keeps donor details and gift id out of the url", () => {
+    const dest = donation_return_url({
+      ...base,
+      success_redirect: "https://better.giving/org/acme/winter",
+      donor_name: ["Ada", "Lovelace"],
+    });
+
+    expect(dest).toEqual({
+      url: "https://better.giving/org/acme/winter?thanks=1",
+      is_custom: false,
+    });
+  });
+
+  test("any other same-origin redirect stays clean with no donation params", () => {
+    const dest = donation_return_url({
+      ...base,
+      success_redirect: "https://better.giving/org/acme",
+      donor_name: ["Ada", "Lovelace"],
+    });
+
+    expect(dest).toEqual({
+      url: "https://better.giving/org/acme",
+      is_custom: false,
+    });
+  });
 });
