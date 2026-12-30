@@ -28,9 +28,10 @@ const is_retry = (scheduled_at: string | undefined) =>
 /**
  * the fallback capture for an approval whose browser never captured — a closed
  * tab, a dropped network. only an order paypal still shows APPROVED is
- * captured, under the browser's own request id, so a capture the browser made
- * is returned rather than repeated. the capture's own webhook events settle or
- * fail the donation.
+ * captured, under the browser's own request id, so a capture that went through
+ * is never made twice. one paypal refused the browser is tried again: its order
+ * still shows APPROVED, and the request id doesn't hold a refusal. the
+ * capture's own webhook events settle or fail the donation.
  *
  * a throw asks the queue for a retry. the donor has left, so once retrying,
  * each failure alerts ops: the consumer hands no retry count down to say which
@@ -72,7 +73,8 @@ export type CaptureRefusal =
   | { kind: "funding_refused"; issue: string };
 
 /** captures an order paypal still shows APPROVED, under the browser's request
- * id. an order already captured returns nothing; one gone (expired or voided)
+ * id. a refused order still shows it, so a caller that must not try one again
+ * checks its donation first. an order already captured returns nothing; one gone (expired or voided)
  * returns `order_dead`, a refused funding source is reported and returns
  * paypal's issue, and any other failure throws */
 export async function capture_if_approved({
@@ -97,8 +99,8 @@ export async function capture_if_approved({
     if (issues.includes("ORDER_ALREADY_CAPTURED")) return;
     const refused = issues.find((i) => PAYPAL_FUNDING_REFUSED.has(i));
     if (!refused) throw e;
-    // only a partner's payment is marked failed: for a checkout order, whose
-    // donor has left, this report is the only trace of the refusal
+    // the webhook also marks a partner's payment failed; a checkout order's
+    // refusal is only reported
     report_degraded(e, { order_id, don_id, issue: refused });
     return { kind: "funding_refused", issue: refused };
   }

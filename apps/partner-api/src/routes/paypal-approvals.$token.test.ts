@@ -249,6 +249,19 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     }
   });
 
+  // nothing but the method keeps a card or daf gift's token from being sent to
+  // paypal
+  test("a token of the site's own gift by another method is 404, without asking paypal", async () => {
+    const { key } = await seed();
+    const token = await give(key, "paypal");
+    await db().update(partner_payments).set({ method: "card" });
+
+    const res = await ask(key, token);
+
+    expect([res.status, (await res.json()).code]).toEqual([404, "not_found"]);
+    expect(paypal.get_order).not.toHaveBeenCalled();
+  });
+
   // the site offers the form again on `unapproved`: a donor who did approve
   // would then pay twice
   test.each([

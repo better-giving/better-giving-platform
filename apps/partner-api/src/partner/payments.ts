@@ -181,14 +181,15 @@ const answer_of = (
 const is_gone = (err: unknown): boolean =>
   err instanceof PayPalApiError && err.http_status === 404;
 
-/** a PayPal order whose donation is already expired (the webhook found its
- * approved order dead), or one the donor has had for over an hour that PayPal
- * has since voided or no longer has. any other answer, or a lookup that fails
- * another way, leaves the order as is: an order still open may yet be
- * approved */
 const ORDER_CHECK_AFTER_MS = 60 * 60 * 1000;
 
-async function order_voided(
+/** whether the donor can no longer pay a PayPal order: its donation is already
+ * expired or failed (the webhook found the approved order dead, or its capture
+ * was refused, and never captures it again), or the donor has had it for over
+ * an hour and PayPal has since voided it or no longer has it. any other
+ * answer, or a lookup that fails another way, leaves the order as is: an order
+ * still open may yet be approved */
+async function order_closed(
   db: Db,
   answer: IPartnerPaymentAnswer,
   created_at: string | Date
@@ -198,15 +199,12 @@ async function order_voided(
     .select({ status: donations.status })
     .from(donations)
     .where(eq(donations.id, answer.id));
-  if (don?.status === "expired") return true;
+  if (don?.status === "expired" || don?.status === "failed") return true;
   if (Date.now() - new Date(created_at).getTime() < ORDER_CHECK_AFTER_MS) {
     return false;
   }
-  // paypal is asked only about an order that could still be paid: one whose
-  // capture it refused can be approved again
-  if (!don || !["created", "intent", "failed"].includes(don.status)) {
-    return false;
-  }
+  // paypal is asked only about an order that could still be paid
+  if (!don || !["created", "intent"].includes(don.status)) return false;
   const order = await paypal
     .get_order(answer.client.token)
     // paypal no longer has the order, so it can't be paid
@@ -642,7 +640,7 @@ async function create_gift(
   let voided: IPartnerPaymentAnswer | null = null;
   if (held?.response) {
     // a recurring gift's answer names no order
-    if (plan || !(await order_voided(db, held.response, held.created_at))) {
+    if (plan || !(await order_closed(db, held.response, held.created_at))) {
       return send(held.response);
     }
     voided = held.response;
@@ -762,7 +760,7 @@ async function create_gift(
         if (now?.status !== "expired" && now?.status !== "failed") return false;
       }
       // the row stays, under a gift id of its own, so the old payment id still
-      // reads (as cancelled) and a failure after this loses nothing. a racing
+      // reads (as cancelled, or failed) and a failure after this loses nothing. a racing
       // repeat that renamed it first leaves nothing to match
       await tx
         .update(partner_payments)

@@ -60,6 +60,7 @@ import {
   sub_put,
   sub_update,
 } from "$/pg/queries/subscription";
+import { donations } from "$/pg/schema/donation";
 import { partner_payments } from "$/pg/schema/partner";
 import {
   alert_deadline,
@@ -1480,50 +1481,77 @@ export async function action({ request }: Route.ActionArgs) {
             donor_update(ps.email_address, ps.name, ps.address)
           );
 
-        // a partner site's form never calls our capture, so nothing races
-        // this one. a throw is a non-2xx: paypal's redelivery retries it under
-        // the same request id, and an order already captured is left alone
+        // a partner site's form never calls our capture, so only this event's
+        // own repeats race this one. a throw is a non-2xx, which paypal
+        // redelivers, and an order already captured is left alone. a refused
+        // one still reads APPROVED, and capturing it again is a new attempt
+        // even under the same request id: the donor was told it failed and may
+        // have paid with a new gift, so a payment once closed is never captured
         if (await is_partner_donation(db, don_id)) {
-          const refused = await capture_if_approved({ order_id, don_id }).catch(
-            async (e: unknown) => {
+          const handled = await db
+            .transaction(async (tx) => {
+              // held across paypal's answer, so a repeat waits and then reads
+              // what this one saved. a lock of its own, not the donation's row:
+              // a settle or a refund of the donation never waits on paypal
+              await tx.execute(
+                sql`select pg_advisory_xact_lock(hashtextextended(${`paypal_capture:${don_id}`}, 0))`
+              );
+              const [don] = await tx
+                .select({ status: donations.status })
+                .from(donations)
+                .where(eq(donations.id, don_id));
+              const status = don?.status as IDonation["status"] | undefined;
+              if (status && !AWAITING_CAPTURE.has(status))
+                return { said: `donation is ${status}`, events: [] };
+
+              const refused = await capture_if_approved({ order_id, don_id });
+              if (!refused)
+                return {
+                  said: "nothing left to capture, or captured",
+                  events: [],
+                };
+              const said =
+                refused.kind === "funding_refused"
+                  ? `funding refused: ${refused.issue}`
+                  : "order voided";
+              // nothing was taken: the payment is closed and the site told so,
+              // unless a capture settled it or a delivery closed it meanwhile.
+              // a capture paypal reports completed still settles a failed one
+              const state = await donation_settle_state_locked(tx, don_id);
+              if (!state || !AWAITING_CAPTURE.has(state.status))
+                return { said, events: [] };
+              if (refused.kind === "funding_refused") {
+                await donation_update(tx, don_id, { status: "failed" });
+                return {
+                  said,
+                  events: await emit_payment_event(tx, {
+                    donation_id: don_id,
+                    type: "payment.failed",
+                    reason: refused.issue,
+                  }),
+                };
+              }
+              // closed as the gift id's retry closes a dead order
+              // (apps/partner-api's `src/partner/payments.ts`), which then
+              // finds it expired and tells the site nothing more
+              await donation_update(tx, don_id, { status: "expired" });
+              return {
+                said,
+                events: await emit_payment_event(tx, {
+                  donation_id: don_id,
+                  type: "payment.expired",
+                  reason: "order_voided",
+                }),
+              };
+            })
+            .catch(async (e: unknown) => {
               if (is_redelivery(ev.create_time)) {
                 await alert_partner_capture({ order_id, don_id }, e);
               }
               throw e;
-            }
-          );
-          if (!refused) return new Response("captured", { status: 200 });
-          // nothing was taken: the payment is closed and the site told so,
-          // unless a capture settled it or a delivery closed it meanwhile. a
-          // capture paypal completes later still settles a failed one
-          const events = await db.transaction(async (tx) => {
-            const state = await donation_settle_state_locked(tx, don_id);
-            if (!state || !AWAITING_CAPTURE.has(state.status)) return [];
-            if (refused.kind === "funding_refused") {
-              await donation_update(tx, don_id, { status: "failed" });
-              return emit_payment_event(tx, {
-                donation_id: don_id,
-                type: "payment.failed",
-                reason: refused.issue,
-              });
-            }
-            // closed as the gift id's retry closes a dead order
-            // (apps/partner-api's `src/partner/payments.ts`), which then finds
-            // it expired and tells the site nothing more
-            await donation_update(tx, don_id, { status: "expired" });
-            return emit_payment_event(tx, {
-              donation_id: don_id,
-              type: "payment.expired",
-              reason: "order_voided",
             });
-          });
-          await push_events(events);
-          return new Response(
-            refused.kind === "funding_refused"
-              ? `funding refused: ${refused.issue}`
-              : "order voided",
-            { status: 200 }
-          );
+          await push_events(handled.events);
+          return new Response(handled.said, { status: 200 });
         }
 
         // not captured here: this event lands as the browser's own capture

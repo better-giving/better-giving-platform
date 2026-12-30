@@ -1400,25 +1400,6 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect((await donation_get(ORDER_ID))!.from_email).toBe("payer@test.com");
     });
 
-    it("captures two racing deliveries under one request id, so paypal makes one capture", async () => {
-      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
-      capture_order_mock.mockResolvedValue({
-        id: "ORDER-1",
-        status: "COMPLETED",
-      });
-
-      const res = await Promise.all([
-        deliver(approved_ev()),
-        deliver(approved_ev()),
-      ]);
-
-      expect(res.map((r) => r.status)).toEqual([200, 200]);
-      expect(capture_order_mock.mock.calls).toEqual([
-        ["ORDER-1", "capture-ORDER-1"],
-        ["ORDER-1", "capture-ORDER-1"],
-      ]);
-    });
-
     it("leaves an order already captured alone on redelivery", async () => {
       get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "COMPLETED" });
 
@@ -1624,6 +1605,7 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
           reason: issue,
         });
         expect(partner_pushes()).toHaveLength(1);
+        expect(capture_order_mock).toHaveBeenCalledOnce();
         const { reason: _, ...told } = events[0]!.data;
         expect(await payment()).toEqual({
           ...told,
@@ -1631,6 +1613,57 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
         });
       }
     );
+
+    // paypal leaves a refused order APPROVED, and a second capture of it can
+    // take the money: the donor was told it failed and may have paid again
+    it("never captures a refused order again when the donor approves it once more with a card that works", async () => {
+      paypal_refuses();
+      await deliver(approved_ev());
+      capture_order_mock.mockResolvedValue({
+        id: "ORDER-1",
+        status: "COMPLETED",
+      });
+
+      const res = await deliver({ ...approved_ev(), id: "WH-APPROVED-AGAIN" });
+
+      expect(res.status).toBe(200);
+      expect(capture_order_mock).toHaveBeenCalledOnce();
+      expect((await payment())!.status).toBe("failed");
+      expect(partner_pushes()).toHaveLength(1);
+    });
+
+    it("captures once when two notices of a refused order arrive together", async () => {
+      paypal_refuses();
+      // pglite is one session, so its transactions queue by themselves: on a
+      // real server the second waits on this lock
+      const held: unknown[] = [];
+      before_lock.current = async (tx) => {
+        const { rows } = await tx.execute(
+          sql`select mode, granted from pg_locks where locktype = 'advisory'`
+        );
+        held.push(...rows);
+      };
+
+      const res = await Promise.all([
+        deliver(approved_ev()),
+        deliver(approved_ev()),
+      ]);
+
+      expect(res.map((r) => r.status)).toEqual([200, 200]);
+      expect(capture_order_mock).toHaveBeenCalledOnce();
+      expect(partner_pushes()).toHaveLength(1);
+      expect(held).toEqual([{ mode: "ExclusiveLock", granted: true }]);
+    });
+
+    it("never captures an expired payment's order", async () => {
+      await donation_update(db() as any, ORDER_ID, { status: "expired" });
+      get_order_mock.mockResolvedValue({ id: "ORDER-1", status: "APPROVED" });
+
+      const res = await deliver(approved_ev());
+
+      expect(res.status).toBe(200);
+      expect(capture_order_mock).not.toHaveBeenCalled();
+    });
 
     it("settles a refused payment when paypal reports a completed capture for it later", async () => {
       paypal_refuses();
