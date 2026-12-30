@@ -289,7 +289,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
       expect(loaded.data.campaigns[0]?.supporters).toBe(2);
       expect(loaded.data.donors).toBe(2);
       expect(loaded.data.ein).toBe("12-3456789");
-      expect(loaded.data.donate_url).toBeUndefined();
       expect(loaded.data.lists.failed).toEqual({
         give: false,
         programs: false,
@@ -433,7 +432,6 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
 
     expect(report_error).not.toHaveBeenCalled();
 
-    expect(get_loaded.data.donate_url).toBeUndefined();
     expect(get_loaded.data.donors).toBe(2);
     expect(get_loaded.data.ein).toBe("12-3456789");
     expect(get_loaded.data.messages).toHaveLength(1);
@@ -585,6 +583,53 @@ describe("profile loader cancellation vs concurrent completed reads", () => {
     expect(campaign_spy).not.toHaveBeenCalled();
     expect(site_spy).not.toHaveBeenCalled();
     expect(report_error).not.toHaveBeenCalled();
+  });
+
+  it("abort during hosted_site_of skips reporting, skips downstream reads, and closes db scope", async () => {
+    const ac = new AbortController();
+    const abort_reason = new DOMException(
+      "Aborted during hosted site check",
+      "AbortError"
+    );
+    const { ctx, settled } = make_ctx();
+    let scope_id = 0;
+    scope_state.on_scope_open = (id) => {
+      scope_id = id;
+    };
+
+    const campaign_spy = vi.spyOn(campaign_queries, "campaign_live_for_npo");
+    const donors_spy = vi.spyOn(npo_queries, "npo_donor_count");
+    const media_spy = vi.spyOn(media_queries, "npo_media_list");
+    const funds_spy = vi.spyOn(funds_queries, "get_funds_npo_memberof");
+    const programs_spy = vi.spyOn(program_queries, "npo_programs");
+    const reg_spy = vi.spyOn(reg_queries, "reg_public_ein");
+    const msg_spy = vi.spyOn(msg_queries, "donation_message_list");
+
+    vi.spyOn(hosting_queries, "hosted_site_of").mockImplementationOnce(
+      async () => {
+        ac.abort(abort_reason);
+        throw make_query_terminated_error('select * from "hosted_sites"');
+      }
+    );
+
+    const run = with_db_scope(ctx, () =>
+      loader({
+        params: { org: seeded.slug },
+        ...doc_args(make_req("GET", ac.signal)),
+      } as never)
+    );
+
+    await expect(run).rejects.toBe(abort_reason);
+    await settled();
+    expect(scope_state.closed.has(scope_id)).toBe(true);
+    expect(report_error).not.toHaveBeenCalled();
+    expect(campaign_spy).not.toHaveBeenCalled();
+    expect(donors_spy).not.toHaveBeenCalled();
+    expect(media_spy).not.toHaveBeenCalled();
+    expect(funds_spy).not.toHaveBeenCalled();
+    expect(programs_spy).not.toHaveBeenCalled();
+    expect(reg_spy).not.toHaveBeenCalled();
+    expect(msg_spy).not.toHaveBeenCalled();
   });
 
   it("abort during campaign_live_for_npo skips campaign_donor_counts and does not wait on hung sibling reads", async () => {

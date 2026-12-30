@@ -252,20 +252,25 @@ describe("public npo profile loader", () => {
       },
     ]);
 
-    for (const slug of ["site-ready", "site-ready-hidden"]) {
+    for (const [param, label] of [
+      ["site-ready", "site-ready"],
+      [String(ready.id), "site-ready"],
+      ["site-ready-hidden", "site-ready-hidden"],
+      [String(ready_hidden.id), "site-ready-hidden"],
+    ] as const) {
       get_session.mockClear();
-      const res = await respond(slug).catch((e: unknown) => e);
+      const res = await respond(param).catch((e: unknown) => e);
       expect(res).toBeInstanceOf(Response);
       expect((res as Response).status).toBe(302);
       expect((res as Response).headers.get("location")).toBe(
-        `https://${slug}.better.giving`
+        `https://${label}.better.giving`
       );
       expect(cache_control(res)).toBe("private, no-store");
       expect(get_session).not.toHaveBeenCalled();
     }
   });
 
-  it("serves pending and plain nonprofits with no donate_url", async () => {
+  it("serves pending and plain nonprofits", async () => {
     const pending = await seed_npo({
       registration_number: "EIN-SITE-2",
       slug: "site-pending",
@@ -281,7 +286,7 @@ describe("public npo profile loader", () => {
     for (const slug of ["site-pending", "site-plain"]) {
       const d = await load(slug);
       await Promise.all([d.funds, d.media, d.programs]);
-      expect(d.donate_url).toBeUndefined();
+      expect(d.npo.slug).toBe(slug);
     }
   });
 
@@ -301,7 +306,30 @@ describe("public npo profile loader", () => {
     await Promise.all([d.funds, d.media, d.programs]);
 
     expect(d.npo.id).toBe(npo.id);
-    expect(d.donate_url).toBeUndefined();
+    expect(report_error).toHaveBeenCalledOnce();
+    expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
+  });
+
+  it("answers a private 404 and reports when the site lookup fails for an unpublished org", async () => {
+    const npo = await seed_npo({ published: false });
+    await db()
+      .insert(hosted_sites)
+      .values({
+        npo_id: npo.id,
+        label: `hidden-lookup-down-${npo.id}`,
+        state: "live",
+        ready_at: new Date().toISOString(),
+      });
+    const down = new Error("site lookup down");
+    vi.spyOn(hosting_queries, "hosted_site_of").mockRejectedValueOnce(down);
+    get_session.mockResolvedValueOnce({ user: undefined });
+    report_error.mockClear();
+
+    const res = await respond(npo.slug!).catch((e: unknown) => e);
+
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(404);
+    expect(cache_control(res)).toBe("private, no-store");
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo.id });
   });

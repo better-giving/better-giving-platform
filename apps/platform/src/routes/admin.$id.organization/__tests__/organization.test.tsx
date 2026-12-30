@@ -1125,7 +1125,7 @@ describe("organization — published toggle", () => {
       .toBeInTheDocument();
 
     // verify NPO is viewable on its public profile once published
-    await screen.unmount();
+    await cleanup();
     const profile = await render_profile(npo.id);
 
     await expect

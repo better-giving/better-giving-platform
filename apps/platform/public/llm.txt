@@ -112,7 +112,7 @@ Errors from the public read endpoints, and from any `/api/` path that matches no
 - [About Us](https://better.giving/about-us): mission, team, and story
 - [Donation Calculator](https://better.giving/donation-calculator): estimate tax savings from donations
 
-## Marketplace & Discovery
+## Fundraising Campaigns
 
 - [Start a Campaign](https://better.giving/campaigns/new): sign in and write a campaign page for a nonprofit that accepts them; it goes live once the nonprofit approves it
 

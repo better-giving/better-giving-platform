@@ -31,7 +31,6 @@ vi.mock("#/routes/platform.redeem-requests/api", () => ({
 vi.mock("#/routes/dashboard.subscriptions/api", () => ({
   loader: () => null,
 }));
-vi.mock("#/.server/npos", () => ({ get_npos: () => null }));
 
 import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import DonorDonations from "#/routes/dashboard.donations._index/route";

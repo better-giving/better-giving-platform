@@ -50,7 +50,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
   if (!npo || npo.active === false) throw new Response(null, { status: 404 });
   request.signal.throwIfAborted();
   // a ready hosted site owns this nonprofit's public address even while its
-  // platform profile is unpublished; a failed lookup falls through to the page
+  // platform profile is unpublished
   let site = null;
   try {
     site = await hosted_site_of(db, npo.id);

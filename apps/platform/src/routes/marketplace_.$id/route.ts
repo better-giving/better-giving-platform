@@ -20,7 +20,7 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
     throw new Response(null, { status: 404 });
   }
   // a ready hosted site owns this nonprofit's public address even while its
-  // platform profile is unpublished; a failed lookup falls soft
+  // platform profile is unpublished
   let site = null;
   try {
     site = await hosted_site_of(db, npo.id);
@@ -32,7 +32,7 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
   }
   // public and cached a day: an unpublished org's slug stays unnamed (its admins use /org/<id>)
   if (!npo.published) {
-    throw new Response(null, { status: 404 });
+    throw new Response(null, { status: 404, headers: PRIVATE });
   }
   return moved(`${org_href(npo)}${search}`);
 };

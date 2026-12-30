@@ -335,10 +335,6 @@ function signup_stub() {
           path: "/login",
           Component: () => <div data-testid="login-page">login</div>,
         },
-        {
-          path: "/marketplace",
-          Component: () => <div data-testid="marketplace">marketplace</div>,
-        },
       ],
     },
   ]);
@@ -364,10 +360,6 @@ function login_stub() {
         {
           path: "/login/reset",
           Component: () => <div data-testid="reset-page">reset</div>,
-        },
-        {
-          path: "/marketplace",
-          Component: () => <div data-testid="marketplace">marketplace</div>,
         },
         {
           path: "/dashboard",
@@ -581,7 +573,7 @@ describe("signup → verification link", () => {
 });
 
 describe("login flow", () => {
-  it("signs in with valid credentials → redirects to marketplace", async () => {
+  it("signs in with valid credentials → redirects to dashboard", async () => {
     await create_verified_user();
 
     const Stub = login_stub();
@@ -594,7 +586,7 @@ describe("login flow", () => {
     await screen.getByLabelText("Password", { exact: true }).fill(TEST_PW);
     await screen.getByRole("button", { name: /log in/i }).click();
 
-    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    await expect.element(screen.getByTestId("dashboard")).toBeVisible();
   });
 
   it("explains a google sign-in that hit an unconfirmed account", async () => {
@@ -785,7 +777,7 @@ describe("login flow", () => {
     await vi.waitFor(() => expect(turnstile_reset).toHaveBeenCalledTimes(1));
     await screen.getByRole("button", { name: "Log in", exact: true }).click();
 
-    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    await expect.element(screen.getByTestId("dashboard")).toBeVisible();
     expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
       expect.objectContaining({ token: "tok_2", action: "login" })
     );
@@ -813,7 +805,7 @@ describe("login flow", () => {
     await screen.getByPlaceholder("Password").fill(TEST_PW);
     await screen.getByRole("button", { name: "Log in", exact: true }).click();
 
-    await expect.element(screen.getByTestId("marketplace")).toBeVisible();
+    await expect.element(screen.getByTestId("dashboard")).toBeVisible();
     expect(mock_verify_turnstile).toHaveBeenLastCalledWith(
       expect.objectContaining({ token: "tok_2", action: "login" })
     );

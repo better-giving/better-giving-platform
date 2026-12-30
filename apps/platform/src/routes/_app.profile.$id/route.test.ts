@@ -107,4 +107,46 @@ describe("old profile url", () => {
     expect(report_error).toHaveBeenCalledOnce();
     expect(report_error).toHaveBeenCalledWith(down, { endow_id: npo!.id });
   });
+
+  it("falls through to /org for a pending hosted site", async () => {
+    const db = test_db.current!.db;
+    const npo = await seed_npo(db, {
+      registration_number: "EIN-PROF-PENDING",
+      slug: "prof-pending",
+      published: true,
+    });
+    await db.insert(hosted_sites).values({
+      npo_id: npo!.id,
+      label: "prof-pending",
+      state: "live",
+      ready_at: null,
+    });
+
+    const args = doc_args(new Request("https://x/profile/prof-pending?r=1"));
+    const res = await call(args.request, args.url, "prof-pending");
+    expect(result(res)).toEqual([302, "/org/prof-pending?r=1", PRIVATE]);
+  });
+
+  it("falls through to /org for an inactive org without redirecting to its hosted site", async () => {
+    const db = test_db.current!.db;
+    const npo = await seed_npo(db, {
+      registration_number: "EIN-PROF-INACTIVE",
+      slug: "prof-inactive",
+      published: true,
+      active: false,
+    });
+    await db.insert(hosted_sites).values({
+      npo_id: npo!.id,
+      label: "prof-inactive",
+      state: "live",
+      ready_at: new Date().toISOString(),
+    });
+    const site_spy = vi.spyOn(hosting_queries, "hosted_site_of");
+    site_spy.mockClear();
+
+    const args = doc_args(new Request("https://x/profile/prof-inactive?r=1"));
+    const res = await call(args.request, args.url, "prof-inactive");
+    expect(result(res)).toEqual([302, "/org/prof-inactive?r=1", PRIVATE]);
+    expect(site_spy).not.toHaveBeenCalled();
+  });
 });

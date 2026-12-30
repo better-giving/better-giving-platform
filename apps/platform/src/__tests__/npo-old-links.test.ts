@@ -134,12 +134,16 @@ it.each(["RIVER", "river-trust"])(
   }
 );
 
-it("redirects /org, /marketplace, and /profile for an unpublished hosted nonprofit to its site", async () => {
+it("redirects a historical slug for an unpublished hosted nonprofit to its site", async () => {
   const { db } = test_db.current!;
   const hosted = await seed_npo(db, {
     slug: "hosted-hidden",
     registration_number: "EIN-HOSTED-HIDDEN",
     published: false,
+  });
+  await db.insert(npo_slug_history).values({
+    slug: "hosted-legacy",
+    npo_id: hosted.id,
   });
   await db.insert(hosted_sites).values({
     npo_id: hosted.id,
@@ -160,9 +164,11 @@ it("redirects /org, /marketplace, and /profile for an unpublished hosted nonprof
     );
   };
 
-  for (const ref of [hosted.slug!, String(hosted.id)]) {
-    await expect_site(page(args(`/org/${ref}`, { org: ref })));
-    await expect_site(marketplace(args(`/marketplace/${ref}`, { id: ref })));
-    await expect_site(profile(args(`/profile/${ref}`, { id: ref })));
-  }
+  await expect_site(page(args("/org/hosted-legacy", { org: "hosted-legacy" })));
+  await expect_site(
+    marketplace(args("/marketplace/hosted-legacy", { id: "hosted-legacy" }))
+  );
+  await expect_site(
+    profile(args("/profile/hosted-legacy", { id: "hosted-legacy" }))
+  );
 });

@@ -12,7 +12,6 @@ export const loader = async ({ params, url }: Route.LoaderArgs) => {
   const id = npo_id(params.id);
   const npo = await (typeof id === "number" ? npo_get(id) : npo_by_slug(id));
   if (npo && npo.active !== false) {
-    // a failed lookup falls through to the /org redirect
     let site = null;
     try {
       site = await hosted_site_of(db, npo.id);

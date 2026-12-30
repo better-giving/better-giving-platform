@@ -22,7 +22,38 @@ import { use_donor_messages } from "./donor-messages";
 import { org_credential, org_details } from "./layout-data";
 
 export { headers, loader } from "./api";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>({});
+const cached_loader = createClientLoaderCache<Route.ClientLoaderArgs>({});
+
+function external_redirect_to(err: unknown): string | null {
+  if (!(err instanceof Response) || err.status < 300 || err.status >= 400) {
+    return null;
+  }
+  const to = err.headers.get("Location");
+  if (!to) return null;
+  try {
+    return new URL(to, window.location.href).origin !== window.location.origin
+      ? to
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const clientLoader = Object.assign(
+  (args: Route.ClientLoaderArgs) =>
+    cached_loader({
+      ...args,
+      serverLoader: () =>
+        args.serverLoader().catch((err) => {
+          const to = external_redirect_to(err);
+          if (!to) throw err;
+          // remix-client-cache calls navigate(to) on deferred 302s, which rejects external origins
+          window.location.assign(to);
+          return new Promise<never>(() => {});
+        }),
+    }),
+  { hydrate: true as const }
+);
 
 export const links: Route.LinksFunction = () => [...richtext_styles];
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
@@ -32,7 +63,7 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
     description: d.npo.tagline?.slice(0, 140),
     name: d.npo.name,
     image: d.npo.image || flying_character,
-    // canonical route is /org/:org (slug, else id); /marketplace/:id 301s here
+    // canonical route is /org/:org (slug, else id)
     url: d.url,
   };
   // a previewer's render of an unpublished org stays out of every index
