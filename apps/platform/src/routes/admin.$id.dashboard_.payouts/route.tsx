@@ -58,7 +58,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
     },
   });
   const { sent, held, bank_pending, by_hand } = page1;
-  // a wire sent by hand reaches a bank with none on file here
+  // a wire sent by hand needs no default bank
   const pays_out = page1.has_bank || by_hand;
   const payouts_heading_id = useId();
   // the bank table's empty row is this page's only content off Connect, and
@@ -108,7 +108,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
             <h2 id={payouts_heading_id} className="font-bold text-lg">
               Payouts
             </h2>
-            {/* paid out to no bank, WhereMoneyShows above says new donations wait */}
+            {/* with nowhere to pay out, WhereMoneyShows says new donations wait */}
             {pays_out && (
               <p className="text-sm text-gray-11 max-w-3xl">
                 {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_LEAD}

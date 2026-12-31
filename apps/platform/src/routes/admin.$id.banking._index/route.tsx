@@ -12,7 +12,7 @@ import { Table } from "./table";
 import { WireDetails } from "./wire-details";
 
 export { loader } from "./api";
-// Wire details depend on the signed-in role even at the same URL.
+// wire details go by the signed-in role, even at the same url
 export const headers: Route.HeadersFunction = () => ({
   "Cache-Control": "private, no-store",
 });
@@ -60,7 +60,7 @@ export default function Page({ loaderData, params }: Route.ComponentProps) {
 
       <StripeConnectCard
         {...stripe}
-        // a wire sent by hand reaches a bank with none on file here
+        // a wire sent by hand needs no default bank
         has_bank={has_bank || by_hand}
         bank_pending={bank_pending}
         holds_money={holds_money}

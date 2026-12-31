@@ -67,7 +67,7 @@ interface CopyProps {
   mono?: boolean;
 }
 
-// Clipboard access can be denied. Wait for a successful write before confirming it.
+// clipboard access can be denied, so only a finished write shows as copied
 function CopyValue({ label, value, mono }: CopyProps) {
   const [state, set_state] = useState<"idle" | "pending" | "copied" | "failed">(
     "idle"

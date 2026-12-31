@@ -120,10 +120,8 @@ export const manual_wires = pgTable(
   ]
 );
 
-/**
- * Keep the full account number and staff note out of whole `npos` reads.
- * Banking shows members a masked account. No row until details are available.
- */
+/** the account staff wire an npo's payouts to; no row while none is saved. its
+ * own table keeps the account number and staff note out of whole `npos` reads */
 export const npo_wire_details = pgTable(
   "npo_wire_details",
   {
@@ -143,8 +141,8 @@ export const npo_wire_details = pgTable(
     /** the correspondent bank the wire goes through, as the npo's bank words it */
     intermediary_bank: text("intermediary_bank"),
     note: text("note"),
-    /** the signed-in admin who last saved them; null when
-     * they came with the application, or were saved outside the app */
+    /** the admin who saved them. approval copies an applicant's details and
+     * leaves it null */
     updated_by: text("updated_by").references(() => user.id),
     updated_at: timestamptz_now("updated_at"),
   },

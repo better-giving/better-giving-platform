@@ -45,7 +45,8 @@ export interface LoaderData {
   /** staff send its payouts by hand, on no schedule */
   by_hand: boolean;
   /** what waits for a bank, once stripe stands in for one. null beside a
-   * bank or payouts by hand, and wherever `stripe_standing` is: the held card speaks of stripe */
+   * bank or payouts by hand, and wherever `stripe_standing` is: the held card
+   * speaks of stripe */
   held: IHeldMoney | null;
 }
 

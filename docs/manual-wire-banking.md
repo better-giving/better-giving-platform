@@ -4,8 +4,7 @@
 
 Better Giving staff need the exact payment instructions when they prepare
 a wire in Mercury. Nonprofit members need to recognize the destination account.
-Both use the nonprofit's Banking page. Viewing or copying a value never sends
-a payment, records a transfer or changes a balance.
+Both use the nonprofit's Banking page.
 
 ## Who sees what
 
@@ -26,27 +25,20 @@ Do not reuse a response across sessions or roles.
 
 ## Layout and interaction
 
-`wire-details.tsx` renders a definition list under the existing Bank payout
-heading and explanation. Show the account holder name, account number or IBAN,
-SWIFT / BIC, routing number, bank name, bank address, account holder address,
-intermediary bank, currency and staff note in that order. Omit empty fields.
+`wire-details.tsx` holds the fields, their order and their layout. Omit empty
+fields, and let long values wrap so staff can check them in full.
 
-Stack each label above its value on phones and align values in a second column
-on desktop. Use monospace for full account numbers and bank codes. Let long
-values wrap, including unbroken IBANs.
-
-Place a copy button beside the first line of each copyable value. Name each
-button for its field and retain keyboard focus. Copy exactly the saved text,
-including leading zeros. Announce success and show a check only after the
-clipboard write succeeds. Keep text selectable and allow another attempt if
-the write fails.
+Copy exactly the saved text, including leading zeros. Announce success and show
+a check only after the clipboard write succeeds. Keep text selectable and allow
+another attempt if the write fails.
 
 ## Applications
 
-An application is paid by Wise until staff mark it as manual wire. Staff do
-this from Banking details on the application review, while the applicant can
-still edit it: a draft, or one that was rejected. Switching it back finds the
-bank account or the confirmed wire details it had.
+The banking step takes a bank account Wise can pay, or Stripe, until staff mark
+the application as manual wire. Staff do this from Banking details on the
+application review, while the applicant can still edit it: a draft, or one that
+was rejected. Switching it back finds the bank account or the confirmed wire
+details it had.
 
 On a marked application the banking step asks for one PDF bank statement.
 `read_statement` sends it to the Claude API with the organization's legal name.

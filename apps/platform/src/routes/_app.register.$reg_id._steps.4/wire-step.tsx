@@ -222,9 +222,9 @@ interface IWireForm extends IProps {
   takes_focus: boolean;
 }
 
-/** one line high until its text needs more, and never scrolled: the applicant
- * checks the whole value against the statement. a browser that can't size it to
- * its text gives it two lines, and the applicant can drag it taller */
+/** as high as its text needs: the applicant checks the whole value against the
+ * statement. a browser that can't size it to its text gives it two lines, and a
+ * handle to drag it taller where it has one */
 const GROWS = {
   input:
     "field-sizing-content supports-[field-sizing:content]:resize-none not-supports-[field-sizing:content]:min-h-16",

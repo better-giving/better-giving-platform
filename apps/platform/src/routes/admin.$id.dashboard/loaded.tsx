@@ -293,7 +293,8 @@ interface IBouncedNotice extends IBankNotice {
   bounced: IReturnedPayouts;
 }
 
-/** a bounced transfer holds automatic payouts only */
+/** wise reports a transfer bounced: automatic payouts are held, and the bank may
+ * still be fixed. a wire sent by hand isn't held */
 function BouncedNotice({
   bounced,
   in_review,
