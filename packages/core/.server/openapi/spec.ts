@@ -2387,7 +2387,7 @@ const PARTNER_PAYMENT = {
       type: "string",
       enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
       description:
-        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`. So does a PayPal payment the donor approved but PayPal refused to collect because of how they were paying: Better Giving never tries to collect that order again, even if the donor approves it once more. If PayPal still reports it collected, it turns `succeeded` and `payment.settled` is sent.",
+        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`. A bank debit that fails after the donor gave but before it settles (the bank returned it, or its small-deposit check failed) reads `failed` too, while a bank account refused with the form still open leaves the payment `pending`. A PayPal payment the donor approved but PayPal refused to collect because of how they were paying also reads `failed`: Better Giving never tries to collect that order again, even if the donor approves it once more. A debit the bank returns after it settled is a dispute instead (`payment.disputed`, then `payment.dispute_closed`; the opening can go unsent if the close is recorded first), and the payment reads `refunded` once the dispute is lost. A `failed` payment that is collected after all turns `succeeded`, and `payment.settled` is sent.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
