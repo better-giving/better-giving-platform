@@ -13,12 +13,12 @@ import { db } from "$/pg/db";
 import {
   donation_get,
   donation_settle_state_locked,
+  donation_update,
 } from "$/pg/queries/donation";
 import type { DbOrTx } from "$/pg/queries/helpers";
 import { partner_events, partner_payments } from "$/pg/schema/partner";
 
-// the bank debits @/donations/helpers labels: a failed one is final, not a
-// decline the form showed
+// the bank debits @/donations/helpers labels
 const BANK_DEBITS = new Set<string>([
   "us_bank_account",
   "acss_debit",
@@ -35,10 +35,29 @@ const charge_of = (pi: Stripe.PaymentIntent) =>
     ? pi.latest_charge
     : pi.latest_charge?.id;
 
-// the method that failed, not `payment_method_types`: an automatic intent
-// lists every method the Dashboard enables, bank debit among them
-const is_bank = (pi: Stripe.PaymentIntent) =>
-  BANK_DEBITS.has(pi.last_payment_error?.payment_method?.type ?? "");
+type FailedEvent = Pick<
+  Stripe.PaymentIntentPaymentFailedEvent,
+  "request" | "data"
+>;
+
+/**
+ * whether a bank debit failed after the donor left the form, so no form showed
+ * it. stripe raises the event on its own (no `request.id`) when the bank
+ * returns the debit days later, or when the small deposit can't be sent; a bank
+ * account refused on the form answers the form's own request. wrong deposit
+ * codes are typed on stripe's page, once the form is behind the donor.
+ *
+ * the method is the one that failed, not `payment_method_types`: an automatic
+ * intent lists every method the Dashboard enables, bank debit among them
+ */
+const bank_failed_later = ({ request, data }: FailedEvent) => {
+  const err = data.object.last_payment_error;
+  if (!BANK_DEBITS.has(err?.payment_method?.type ?? "")) return false;
+  return (
+    !request?.id ||
+    err?.code === "payment_method_microdeposit_verification_attempts_exceeded"
+  );
+};
 
 /** the nonprofit a partner site made this gift for; null for every other gift */
 async function partner_npo(donation_id: string): Promise<number | null> {
@@ -64,25 +83,34 @@ async function failed_on_record(tx: DbOrTx, npo_id: number, id: string) {
 }
 
 /**
- * tells the partner site that made a one-time payment that it failed, once
- * (a repeat of this delivery writes nothing); any other gift takes no lock and
- * writes nothing. no change of ours is reported here, only the processor's
- * word, so a lost write is not recoverable from our state: it throws, and
- * stripe redelivers the event until it is written. a payment settled
- * meanwhile is not told failed: stripe does not order events, and a failed
- * attempt the donor retried past can land after the success. the row lock
- * waits out a settle in flight
+ * tells the partner site that made a one-time payment that it failed, once (a
+ * repeat of this delivery changes nothing). answers whether a partner site
+ * made the gift; any other gift takes no lock and writes nothing. a bank debit
+ * that failed later also turns `failed`, in the event's transaction, so the
+ * payment reads so when the event reaches the site. any other failure keeps
+ * the status: the donor can still retry it on the form. a write that fails
+ * throws, and stripe redelivers the event until it is written. a payment
+ * settled meanwhile keeps its status and is not told failed: stripe does not
+ * order events, and a failed attempt the donor retried past can land after the
+ * success. the row lock waits out a settle in flight
  */
-async function tell_partner(order_id: string, reason: string) {
+async function tell_partner(
+  ev: FailedEvent,
+  order_id: string
+): Promise<boolean> {
   const npo_id = await partner_npo(order_id);
-  if (npo_id === null) return;
+  if (npo_id === null) return false;
   const msgs = await db.transaction(async (tx) => {
     const state = await donation_settle_state_locked(tx, order_id);
     if (!state || state.sttl_id) return [];
+    // `updated_at` dates the failure: a repeat leaves it
+    if (bank_failed_later(ev) && state.status !== "failed") {
+      await donation_update(tx, order_id, { status: "failed" });
+    }
     const msgs = await emit_payment_event(tx, {
       donation_id: order_id,
       type: "payment.failed",
-      reason,
+      reason: ev.data.object.last_payment_error?.message ?? "payment_failed",
     });
     // a write that failed is reported and answers [], as a repeat does
     if (msgs.length === 0 && !(await failed_on_record(tx, npo_id, order_id))) {
@@ -91,22 +119,22 @@ async function tell_partner(order_id: string, reason: string) {
     return msgs;
   });
   await push_events(msgs);
+  return true;
 }
 
-/** sends an email to donor as to why the payment failed */
-export async function handle_intent_failed(
-  data: Stripe.PaymentIntentPaymentFailedEvent.Data
-) {
+/** sends an email to donor as to why the payment failed. a partner site mails
+ * the donor of a one-time gift made there itself */
+export async function handle_intent_failed(ev: FailedEvent) {
+  const { data } = ev;
   const err = data.object.last_payment_error;
   // subs pi metadata is empty object: an off-session charge no form showed
   const is_subs = Object.keys(data.object.metadata).length === 0;
   // a one-time card error was already shown on the form, and the donor can
-  // retry it on the same intent. a bank debit that bounced is not retried
-  // there: it is final, so a partner site is told even though the donor is
-  // not mailed
+  // retry it on the same intent. a bank debit that fails later is a card error
+  // too, but no form showed it: the partner site is told
   if (err?.type === "card_error" && !is_subs) {
-    if (is_bank(data.object)) {
-      await tell_partner(data.object.metadata.order_id, err.message ?? "bank");
+    if (bank_failed_later(ev)) {
+      await tell_partner(ev, data.object.metadata.order_id);
     }
     return;
   }
@@ -154,7 +182,7 @@ export async function handle_intent_failed(
   const order = await donation_get(meta.order_id);
   if (!order) throw new Error(`Order ${meta.order_id} not found`);
 
-  if (!is_subs) await tell_partner(order.id, err?.message ?? "payment_failed");
+  if (!is_subs && (await tell_partner(ev, order.id))) return;
 
   const x: email.IData = {
     recipient_name: order.to_name,

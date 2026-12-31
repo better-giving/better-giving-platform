@@ -2630,7 +2630,7 @@ const PARTNER_PAYMENT = {
       type: "string",
       enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
       description:
-        "`refunded` is a payment that settled and was then taken back whole, by refunds, disputes or both; one refunded before it ever settled reads `failed`. It can still read `refunded` after a `refund_failed` or `dispute_won` undid that, so read what was taken back in the reversals, not here.",
+        "`refunded` is a payment that settled and was then taken back whole, by refunds, lost disputes or both; a dispute still open doesn't change the status. One refunded before it ever settled reads `failed`. It can still read `refunded` after a `refund_failed` or `dispute_won` undid that, so read what was taken back in the reversals, not here. A bank debit that fails after the donor gave but before it settles (the bank returned it, or its small-deposit check failed) reads `failed` too, while a bank account refused with the form still open leaves the payment `pending`. A debit the bank returns after it settled is a dispute: it sends `payment.disputed`, and the payment reads `refunded` once that dispute is lost. A `failed` payment that is collected after all turns `succeeded`, and `payment.settled` is sent.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
