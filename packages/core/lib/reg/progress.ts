@@ -206,22 +206,23 @@ export class Progress {
     return $3 && reg_ineligibility($3) === null;
   }
 
-  /** step 4: a saved bank, a stripe account connected in any status from an
-   * org stripe can serve, or staff set it to manual wire */
+  /** step 4: a saved bank, or a stripe account connected in any status from an
+   * org stripe can serve. once staff set it to manual wire, only the bank
+   * details confirmed for the wire: a saved bank is one that can't be paid */
   get banking() {
     const $3 = this.fs_docs || this.docs_ein;
     if (!$3) return undefined;
     const { o_bank_id: bid, o_bank_statement: bos } = this.r;
     const acct = this.r.o_stripe_account_id ?? null;
+    const payout_method = this.r.payout_method ?? "wise";
+    const wired = payout_method === "manual_wire";
     const bank =
-      bid && bos
+      bid && bos && !wired
         ? { o_bank_id: bid, o_bank_statement: bos }
         : { o_bank_id: null, o_bank_statement: null };
-    const payout_method = this.r.payout_method ?? "wise";
-    const has_payout =
-      !!bank.o_bank_id ||
-      !!(acct && this.stripe_eligible) ||
-      payout_method === "manual_wire";
+    const has_payout = wired
+      ? !!this.r.wire_confirmed_at
+      : !!bank.o_bank_id || !!(acct && this.stripe_eligible);
     if (!has_payout) return undefined;
     return { ...bank, o_stripe_account_id: acct, payout_method, ...$3 };
   }

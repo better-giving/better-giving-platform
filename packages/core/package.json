@@ -14,6 +14,7 @@
     "test": "vp run task:test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@anvilco/anvil": "3.3.2",
     "@better-giving/brand": "workspace:*",
     "@better-giving/chariot": "workspace:*",

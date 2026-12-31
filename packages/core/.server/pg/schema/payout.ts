@@ -143,7 +143,8 @@ export const npo_wire_details = pgTable(
     /** the correspondent bank the wire goes through, as the npo's bank words it */
     intermediary_bank: text("intermediary_bank"),
     note: text("note"),
-    /** the signed-in admin who last saved them; null when saved outside the app */
+    /** the signed-in admin who last saved them; null when
+     * they came with the application, or were saved outside the app */
     updated_by: text("updated_by").references(() => user.id),
     updated_at: timestamptz_now("updated_at"),
   },

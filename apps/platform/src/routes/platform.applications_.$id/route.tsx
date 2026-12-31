@@ -13,13 +13,13 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   });
 };
 
-export { loader } from "./api";
+export { action, loader } from "./api";
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
 export { ErrorBoundary } from "#/components/error";
 
 export default CacheRoute(Page);
 function Page({ loaderData }: Route.ComponentProps) {
-  const { reg, wacc, wacc_unavailable, approvable } = loaderData;
+  const { reg, wacc, wacc_unavailable, wire, approvable } = loaderData;
   const { search } = useLocation();
 
   return (
@@ -32,6 +32,7 @@ function Page({ loaderData }: Route.ComponentProps) {
         {...reg}
         bank={wacc}
         bank_unavailable={wacc_unavailable}
+        wire={wire}
         approvable={approvable}
       />
     </div>

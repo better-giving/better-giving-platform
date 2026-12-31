@@ -626,6 +626,7 @@ describe("missing_keys", () => {
       "HUBSPOT_OPTIONAL",
       "SLACK_OPTIONAL",
       "STAFF_SUBJECT_PREFIX",
+      "ANTHROPIC_API_KEY",
       "ANVIL_TEST_MODE",
       "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",

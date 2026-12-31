@@ -8,7 +8,13 @@ import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { Progress } from "@/reg/progress";
 import { routes } from "@/reg/routes";
-import { EDITABLE, needs_us_choice, reg_id } from "@/reg/schema";
+import {
+  EDITABLE,
+  type IReg,
+  is_wired,
+  needs_us_choice,
+  reg_id,
+} from "@/reg/schema";
 import { enqueue, in_dedupe_window } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
@@ -44,7 +50,7 @@ export const submit_action = async ({
 
   const prog = new Progress(reg);
   const r = prog.banking;
-  if (!r) return resp.fail(400, not_ready(prog));
+  if (!r) return resp.fail(400, not_ready(reg, prog));
 
   //reset previous review
   const to_review = { status: "02", status_rejected_reason: null } as const;
@@ -78,10 +84,13 @@ export const submit_action = async ({
   );
 };
 
-/** why `prog` can't submit, in the applicant's words */
-const not_ready = (prog: Progress) => {
+/** why `reg` can't submit, in the applicant's words */
+const not_ready = (reg: IReg, prog: Progress) => {
   if (prog.step < 4)
     return "An earlier step isn't complete. Reload the page to finish it, then submit again.";
+  if (is_wired(reg)) {
+    return "Your bank details aren't confirmed. Confirm them in the banking step, then submit again.";
+  }
   if (!prog.stripe_eligible) {
     return "Stripe isn't available to this nonprofit, so it needs a bank account. Add one to submit.";
   }

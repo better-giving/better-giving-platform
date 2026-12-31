@@ -20,7 +20,10 @@ import { user } from "../schema/auth";
 import { banking_apps } from "../schema/banking";
 import { doc_url_aliases } from "../schema/doc-alias";
 import { npos } from "../schema/npo";
-import { registrations } from "../schema/registration";
+import {
+  registration_wire_details,
+  registrations,
+} from "../schema/registration";
 import { user_npo_memberships } from "../schema/user";
 import { create_test_db } from "../test-utils/pglite";
 import { doc_holders, is_npo_member } from "./doc-holders";
@@ -39,6 +42,7 @@ const GOV_ID = "r2://private/docs/u3/passport.pdf";
 const GOOD_STANDING = "r2://private/docs/u3/good-standing.pdf";
 const EIN_LETTER = "r2://private/docs/u3/cp575.pdf";
 const BUDGET = "r2://private/docs/u3/budget.pdf";
+const WIRE = "r2://private/docs/u3/wire-statement.pdf";
 
 let npo_id = 0;
 let npo_b = 0;
@@ -99,6 +103,9 @@ beforeAll(async () => {
       { name: "A", role: "Lead", email: "a@example.com", id_doc: GOV_ID },
     ],
   });
+  await db
+    .insert(registration_wire_details)
+    .values({ registration_id: "reg-2", statement_url: WIRE });
   await db.insert(banking_apps).values([
     { id: "bank-1", npo_id, bank_statement_url: BANK },
     { id: "bank-2", npo_id: npo_b, bank_statement_url: BANK_B },
@@ -133,6 +140,13 @@ describe("doc_holders", () => {
     ["budget document", BUDGET],
   ])("a u.s. fiscal sponsorship %s names its owner only", async (_, ref) => {
     expect(await doc_holders(ref)).toEqual({
+      reg_owners: ["fs@example.com"],
+      npo_ids: [],
+    });
+  });
+
+  test("a manual wire's bank statement names its applicant only", async () => {
+    expect(await doc_holders(WIRE)).toEqual({
       reg_owners: ["fs@example.com"],
       npo_ids: [],
     });

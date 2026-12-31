@@ -1,12 +1,24 @@
 import { Minus, Plus } from "lucide-react";
-import { type PropsWithChildren, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 
-type Props = PropsWithChildren<{
+interface Props {
   title: string;
+  /** at the end of the heading */
+  action?: ReactNode;
+  /** focuses the title, which holds a tab stop only while focused */
+  title_ref?: Ref<HTMLParagraphElement>;
   classes?: string;
-}>;
+  /** none: the heading stands alone, with nothing to open */
+  children?: ReactNode;
+}
 
-export function Container({ title, children, classes = "" }: Props) {
+export function Container({
+  title,
+  action,
+  title_ref,
+  children,
+  classes = "",
+}: Props) {
   const [is_open, set_open] = useState(true);
 
   return (
@@ -14,19 +26,28 @@ export function Container({ title, children, classes = "" }: Props) {
       className={`w-full bg-card rounded-card border border-hairline divide-y divide-hairline ${classes}`}
     >
       <div className="flex items-center gap-x-3 p-3">
-        <button
-          type="button"
-          onClick={() => set_open((prev) => !prev)}
-          className="btn btn-sm btn-icon btn-secondary"
-          aria-label="toggle section content's visibility"
+        {children && (
+          <button
+            type="button"
+            onClick={() => set_open((prev) => !prev)}
+            className="btn btn-sm btn-icon btn-secondary"
+            aria-label="toggle section content's visibility"
+          >
+            {is_open ? (
+              <Minus className="icon-lg" />
+            ) : (
+              <Plus className="icon-lg" />
+            )}
+          </button>
+        )}
+        <p
+          ref={title_ref}
+          tabIndex={title_ref ? -1 : undefined}
+          className="rounded text-sm font-bold first-letter:uppercase outline-ring outline-offset-2 focus-visible:outline-2"
         >
-          {is_open ? (
-            <Minus className="icon-lg" />
-          ) : (
-            <Plus className="icon-lg" />
-          )}
-        </button>
-        <p className="text-sm font-bold first-letter:uppercase">{title}</p>
+          {title}
+        </p>
+        {action && <div className="ms-auto shrink-0">{action}</div>}
       </div>
       {is_open && children}
     </div>

@@ -1,4 +1,4 @@
-# Manual wire details in Banking
+# Manual wire bank details
 
 ## Purpose
 
@@ -40,3 +40,28 @@ button for its field and retain keyboard focus. Copy exactly the saved text,
 including leading zeros. Announce success and show a check only after the
 clipboard write succeeds. Keep text selectable and allow another attempt if
 the write fails.
+
+## Applications
+
+An application is paid by Wise until staff mark it as manual wire. Staff do
+this from Banking details on the application review, while the applicant can
+still edit it: a draft, or one that was rejected. Switching it back finds the
+bank account or the confirmed wire details it had.
+
+On a marked application the banking step asks for one PDF bank statement.
+`read_statement` sends it to the Claude API with the organization's legal name.
+The answer prefills the form and says whether the account is in that name. The
+applicant corrects the values and confirms them. Every value is required.
+
+- A statement that can't be read leaves the form empty for the applicant to
+  fill in. The error goes to error tracking without the statement's contents.
+- A name that doesn't match shows a message to the applicant and to staff. It
+  never blocks either of them.
+- Only confirmed details complete the step. A bank account or Stripe account
+  saved before doesn't.
+- Approval copies the confirmed details to the nonprofit's wire details, and
+  leaves a bank account saved before them unused.
+
+`registration_wire_details` holds the statement, what was read and what was
+confirmed, one row per application. `ANTHROPIC_API_KEY` is optional: without
+it every statement counts as unread.

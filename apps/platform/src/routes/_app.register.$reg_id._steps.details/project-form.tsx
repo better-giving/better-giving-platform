@@ -22,7 +22,6 @@ import { NavLink, useNavigate } from "react-router";
 import { DocUpload } from "#/components/upload/doc-upload";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
-import { wired_without_bank } from "@/reg/schema";
 import {
   dollars,
   file_spec,
@@ -380,9 +379,7 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
                 Account holder
                 {/* ordered last, so the required star stays beside the name */}
                 <span className="order-1 basis-full text-sm font-normal text-gray-11 mt-1">
-                  {wired_without_bank(reg)
-                    ? "The bank account we send money to must be in this name."
-                    : "The bank account you add in Banking must be in this name."}
+                  The bank account you add in Banking must be in this name.
                 </span>
               </>
             }

@@ -1,5 +1,5 @@
 {
-  "id": "e5225a87-d280-45fb-b858-37978fc921bc",
+  "id": "a00a4b98-a542-4c37-83e1-747e2d0b8c37",
   "prevId": "d40cb75a-cb9e-4015-83d9-906f97d9c5a8",
   "version": "7",
   "dialect": "postgresql",
@@ -9789,6 +9789,82 @@
       },
       "isRLSEnabled": false
     },
+    "public.registration_wire_details": {
+      "name": "registration_wire_details",
+      "schema": "",
+      "columns": {
+        "registration_id": {
+          "name": "registration_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "statement_url": {
+          "name": "statement_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read": {
+          "name": "read",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_sent": {
+          "name": "name_sent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_matches": {
+          "name": "name_matches",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "registration_wire_details_registration_id_registrations_id_fk": {
+          "name": "registration_wire_details_registration_id_registrations_id_fk",
+          "tableFrom": "registration_wire_details",
+          "tableTo": "registrations",
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.registrations": {
       "name": "registrations",
       "schema": "",
@@ -10189,6 +10265,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'wise'"
+        },
+        "wire_confirmed_at": {
+          "name": "wire_confirmed_at",
+          "type": "timestamptz",
+          "primaryKey": false,
+          "notNull": false
         },
         "o_image": {
           "name": "o_image",

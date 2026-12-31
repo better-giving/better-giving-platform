@@ -19,7 +19,10 @@ import {
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
-import { registrations } from "$/pg/schema/registration";
+import {
+  registration_wire_details,
+  registrations,
+} from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -90,10 +93,12 @@ import Prompt, {
 } from "#/routes/platform.applications_.$id.$verdict/route";
 import SuccessPrompt from "#/routes/platform.applications_.$id.success/route";
 import type { V2RecipientAccount } from "#/types/bank-details";
+import { doc_href } from "@/docs";
+import type { IWireDetails } from "@/reg/wire";
 import { wise } from "$/kit/wise";
 import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { loader as review_loader } from "../api";
+import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
 import Page from "../route";
 
@@ -227,6 +232,7 @@ const test_loader: LoaderFunction = async ({ params }) => {
     reg,
     wacc: MOCK_WACC,
     wacc_unavailable: false,
+    wire: null,
     approvable: is_approvable(reg, MOCK_WACC),
   };
 };
@@ -258,6 +264,7 @@ async function render_review_live(id: string) {
       Component: Page,
       HydrateFallback: () => null,
       loader: review_loader as any,
+      action: review_action as any,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
       ],
@@ -748,49 +755,182 @@ describe("wise outage", () => {
   });
 });
 
-describe("application set to manual wire, no bank on file", () => {
-  it("explains in the approval prompt that approval sends no money", async () => {
-    await seed_user();
+describe("manual wire", () => {
+  const STATEMENT = "r2://private/docs/u1/statement.pdf";
+  const CONFIRMED: IWireDetails = {
+    account_holder: "Test Org",
+    bank_country: "Bangladesh",
+    currency: "BDT",
+    bank_name: "BRAC Bank",
+    bank_code: "BRAKBDDH",
+    account_number: "1501202033445566",
+    holder_address: "12 Lake Road, Dhaka",
+  };
+  const NO_BANK = { o_bank_id: null, o_bank_statement: null };
+  const DRAFT = { ...ALL_FIELDS, ...NO_BANK, status: "01" as const };
+
+  const seed_wire = async (
+    reg: Partial<typeof registrations.$inferInsert> = {},
+    wire: Partial<typeof registration_wire_details.$inferInsert> = {}
+  ) => {
+    const at = "2026-12-30T00:00:00.000Z";
     const id = await seed_reg({
       ...ALL_FIELDS,
-      o_bank_id: null,
-      o_bank_statement: null,
+      ...NO_BANK,
       payout_method: "manual_wire",
+      wire_confirmed_at: at,
+      ...reg,
     });
+    await test_db.current!.db.insert(registration_wire_details).values({
+      registration_id: id,
+      statement_url: STATEMENT,
+      read: CONFIRMED,
+      read_at: at,
+      name_sent: "Test Org",
+      name_matches: true,
+      confirmed: CONFIRMED,
+      ...wire,
+    });
+    return id;
+  };
+
+  const mark = (screen: Awaited<ReturnType<typeof render>>) =>
+    screen.getByRole("button", { name: "Mark as manual wire" });
+
+  it("staff mark an application with nothing on file, once they confirm, and can switch it back", async () => {
+    const id = await seed_reg(DRAFT);
+    const screen = await render_review_live(id);
+    const title = screen.getByText("Banking details");
+
+    await expect.element(title).toBeVisible();
+    await mark(screen).click();
+    const dialog = screen.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(
+          "The applicant will only need to upload a bank statement."
+        )
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(screen.getByText("Manual wire", { exact: true }).query()).toBeNull();
+
+    await mark(screen).click();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+    await expect.element(title).toHaveFocus();
+
+    await screen.getByRole("button", { name: "Switch back to Wise" }).click();
+    await expect.element(mark(screen)).toHaveFocus();
+    expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
+  });
+
+  it("says the bank an application has saved will no longer be used", async () => {
+    const id = await seed_reg({ ...ALL_FIELDS, status: "04" });
     const screen = await render_review_live(id);
 
-    await expect.element(screen.getByText("Manual wire")).toBeVisible();
-    expect(screen.getByText(/stripe disconnected/i).query()).toBeNull();
+    await mark(screen).click();
+    await expect
+      .element(screen.getByText(/saved bank details will no longer be used/))
+      .toBeVisible();
+  });
+
+  it("doesn't mark an application submitted meanwhile, and says so", async () => {
+    const id = await seed_reg(DRAFT);
+    const screen = await render_review_live(id);
+    await mark(screen).click();
+    await test_db.current!.db.update(registrations).set({ status: "02" });
+
+    const dialog = screen.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+
+    await expect
+      .element(dialog.getByText(/has submitted this application/))
+      .toBeVisible();
+    expect((await reg_get(id))?.payout_method).toBe("wise");
+  });
+
+  it.each(["02", "03"] as const)(
+    "offers no switch on an application at %s",
+    async (status) => {
+      const id = await seed_wire({ status });
+      const screen = await render_review_live(id);
+
+      await expect.element(screen.getByText("BRAC Bank")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: /manual wire|switch back/i }).query()
+      ).toBeNull();
+    }
+  );
+
+  it("shows the confirmed details, and approval says it sends no money", async () => {
+    await seed_user();
+    const id = await seed_wire();
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("Statement, confirmed by the applicant"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(CONFIRMED.account_number))
+      .toBeVisible();
+    await expect.element(screen.getByText("SWIFT code")).toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: /statement\.pdf/ }))
+      .toHaveAttribute("href", doc_href(STATEMENT));
+    expect(
+      screen.getByText(/corrected|name differs|stripe disconnected/i).query()
+    ).toBeNull();
 
     await screen.getByRole("link", { name: /approve/i }).click();
     await expect
       .element(screen.getByText(/no money is sent when you approve/i))
       .toBeVisible();
   });
-});
 
-describe("application set to manual wire, an account on file", () => {
-  it.each([
-    ["a bank", {}, "Banking details"],
-    [
-      "stripe only",
+  it("points out a value the applicant changed, and a holder that isn't the organization", async () => {
+    const id = await seed_wire(
+      {},
       {
-        o_bank_id: null,
-        o_bank_statement: null,
-        o_stripe_account_id: "acct_only123",
-      },
-      "acct_only123",
-    ],
-  ])("with %s: shows it beside the payout method", async (_, o, on_file) => {
-    const id = await seed_reg({
-      ...ALL_FIELDS,
-      ...o,
-      payout_method: "manual_wire",
-    });
+        read: { ...CONFIRMED, account_number: "1501202033445560" },
+        confirmed: { ...CONFIRMED, account_holder: "Rahim Uddin" },
+        name_matches: false,
+      }
+    );
     const screen = await render_review_live(id);
 
-    await expect.element(screen.getByText("Manual wire")).toBeVisible();
-    await expect.element(screen.getByText(on_file)).toBeVisible();
+    await expect.element(screen.getByText("Corrected")).toBeVisible();
+    await expect
+      .element(screen.getByText("Read from the statement as 1501202033445560"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Name differs")).toBeVisible();
+    await expect
+      .element(screen.getByText("Organization name: Test Org"))
+      .toBeVisible();
+  });
+
+  it("says the applicant typed the details of a statement that wasn't read", async () => {
+    const id = await seed_wire(
+      {},
+      { read: null, name_sent: null, name_matches: null }
+    );
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("Typed by the applicant"))
+      .toBeVisible();
+    expect(screen.getByText("Corrected").query()).toBeNull();
+  });
+
+  it("keeps a connected Stripe account in view beside the wire", async () => {
+    const id = await seed_wire({ o_stripe_account_id: "acct_only123" });
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("acct_only123")).toBeVisible();
     expect(screen.getByText(/stripe only/i).query()).toBeNull();
   });
 });

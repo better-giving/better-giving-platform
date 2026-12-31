@@ -329,8 +329,12 @@ describe("submit_action", () => {
     expect((await reg_get(RID))?.status).toBe("02");
   });
 
-  test("sends an application set to manual wire to review, with no bank or stripe", async () => {
-    await seed("01", { ...NO_BANK, payout_method: "manual_wire" });
+  test("sends an application set to manual wire to review once its bank details are confirmed", async () => {
+    await seed("01", {
+      ...NO_BANK,
+      payout_method: "manual_wire",
+      wire_confirmed_at: "2026-12-30T00:00:00.000Z",
+    });
 
     const res = await submit();
 
@@ -339,6 +343,19 @@ describe("submit_action", () => {
       status: "02",
       payout_method: "manual_wire",
     });
+  });
+
+  test("refuses one set to manual wire whose bank details aren't confirmed, a saved bank or not", async () => {
+    await seed("01", { ...COMPLETE, payout_method: "manual_wire" });
+
+    const res = await submit();
+
+    expect(await refusal(res)).toEqual({
+      status: 400,
+      message:
+        "Your bank details aren't confirmed. Confirm them in the banking step, then submit again.",
+    });
+    expect((await reg_get(RID))?.status).toBe("01");
   });
 
   test("refuses an application with neither a bank nor stripe", async () => {

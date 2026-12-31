@@ -245,6 +245,7 @@ export default defineConfig((config) => {
           "HUBSPOT_OPTIONAL",
           "SLACK_OPTIONAL",
           "AUTH_RATE_LIMIT",
+          "ANTHROPIC_API_KEY",
           "ANVIL_TEST_MODE",
           "ANVIL_FSA_2026_TEMPLATE_ID",
           "COOKIE_CONSENT",

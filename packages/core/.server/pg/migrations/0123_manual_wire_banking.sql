@@ -20,8 +20,21 @@ CREATE TABLE "npo_wire_details" (
 	CONSTRAINT "npo_wire_details_bank_code_check" CHECK (coalesce(btrim("npo_wire_details"."swift_bic"), '') <> '' OR coalesce(btrim("npo_wire_details"."routing_number"), '') <> '')
 );
 --> statement-breakpoint
+CREATE TABLE "registration_wire_details" (
+	"registration_id" text PRIMARY KEY NOT NULL,
+	"statement_url" text NOT NULL,
+	"read" jsonb,
+	"read_at" timestamptz,
+	"name_sent" text,
+	"name_matches" boolean,
+	"confirmed" jsonb,
+	"updated_at" timestamptz DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "payout_method" text DEFAULT 'wise' NOT NULL;--> statement-breakpoint
+ALTER TABLE "registrations" ADD COLUMN "wire_confirmed_at" timestamptz;--> statement-breakpoint
 ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_npo_id_npos_id_fk" FOREIGN KEY ("npo_id") REFERENCES "public"."npos"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "registration_wire_details" ADD CONSTRAINT "registration_wire_details_registration_id_registrations_id_fk" FOREIGN KEY ("registration_id") REFERENCES "public"."registrations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "registrations" ADD CONSTRAINT "registrations_payout_method_check" CHECK ("registrations"."payout_method" IN ('wise', 'manual_wire')) NOT VALID;--> statement-breakpoint
 ALTER TABLE "registrations" VALIDATE CONSTRAINT "registrations_payout_method_check";
