@@ -211,7 +211,6 @@ async function order_closed(
   // paypal is asked only about an order that could still be paid
   if (!don || !["created", "intent"].includes(don.status)) return false;
   const order = await paypal.get_order(answer.client.token).catch((err) => {
-    // paypal no longer has the order, so it can't be paid
     if (is_gone(err)) return "gone" as const;
     // a 404 from the token call before the lookup never releases the gift
     // id either, but it is a misconfiguration: `provider_failure` reports
@@ -772,8 +771,8 @@ async function create_gift(
         if (now?.status !== "expired" && now?.status !== "failed") return false;
       }
       // the row stays, under a gift id of its own, so the old payment id still
-      // reads (as cancelled, or failed) and a failure after this loses nothing. a racing
-      // repeat that renamed it first leaves nothing to match
+      // reads (as cancelled, or failed) and a failure after this loses nothing.
+      // a racing repeat that renamed it first leaves nothing to match
       await tx
         .update(partner_payments)
         .set({

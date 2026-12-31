@@ -1484,7 +1484,7 @@ export async function action({ request }: Route.ActionArgs) {
         // a partner site's form never calls our capture, so only this event's
         // own repeats race this one. a throw is a non-2xx, which paypal
         // redelivers, and an order already captured is left alone. a refused
-        // one still reads APPROVED, and capturing it again is a new attempt
+        // one can still read APPROVED, and capturing it again is a new attempt
         // even under the same request id: the donor was told it failed and may
         // have paid with a new gift, so a payment once closed is never captured
         if (await is_partner_donation(db, don_id)) {

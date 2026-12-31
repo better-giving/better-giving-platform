@@ -1816,6 +1816,23 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
     expect(pi_create).toHaveBeenCalledTimes(1);
   });
 
+  test("a bank payment that failed is answered again, not replaced, with or without its key", async () => {
+    const { key } = await seed();
+    const ach = body({ method: "ach" });
+    const first = await (await post_keyed(key.key, ach, "idem-1")).json();
+    await db()
+      .update(donations)
+      .set({ status: "failed" })
+      .where(eq(donations.id, first.id));
+
+    expect(await (await post(key.key, ach)).json()).toEqual(first);
+    expect(await (await post_keyed(key.key, ach, "idem-1")).json()).toEqual(
+      first
+    );
+    expect(pi_create).toHaveBeenCalledOnce();
+    expect((await (await get(key.key, first.id)).json()).status).toBe("failed");
+  });
+
   test("a key stays its gift's through a voided paypal order's replace, even when the new order is refused", async () => {
     const { key } = await seed();
     const paypal = body({ method: "paypal" });
