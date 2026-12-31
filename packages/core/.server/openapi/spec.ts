@@ -492,7 +492,7 @@ const partner_idempotency_key = {
   in: "header",
   required: false,
   description:
-    "Optional, and kept for good, one gift per key per nonprofit. The same key and body replays the first answer; the same key with another body or another `gift_id` is a 409 `idempotency_conflict`. Without it, `gift_id` alone answers repeats.",
+    "Optional, and kept for good, one gift per key per nonprofit. The same key and body replays the first answer, except on `POST /payments` when the donor can no longer pay the PayPal or Venmo payment it made: that answers a new payment, as `POST /payments` describes; the same key with another body or another `gift_id` is a 409 `idempotency_conflict`. Without it, `gift_id` alone answers repeats.",
   schema: { type: "string", minLength: 1, maxLength: 255 },
 };
 
@@ -2387,7 +2387,7 @@ const PARTNER_PAYMENT = {
       type: "string",
       enum: ["pending", "succeeded", "refunded", "failed", "cancelled"],
       description:
-        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`. A bank debit that fails after the donor gave but before it settles (the bank returned it, or its small-deposit check failed) reads `failed` too, while a bank account refused with the form still open leaves the payment `pending`. A debit the bank returns after it settled sends `payment.disputed`. A `failed` payment that is collected after all turns `succeeded`, and `payment.settled` is sent.",
+        "`refunded` is a payment that settled and was then refunded; one refunded before it ever settled reads `failed`. A bank debit that fails after the donor gave but before it settles (the bank returned it, or its small-deposit check failed) reads `failed` too, while a bank account refused with the form still open leaves the payment `pending`. A PayPal payment the donor approved but PayPal refused to collect because of how they were paying, or held and later denied, also reads `failed`: Better Giving never tries to collect that order again, even if the donor approves it once more. A debit the bank returns after it settled is a dispute instead (`payment.disputed`, then `payment.dispute_closed`; the opening can go unsent if the close is recorded first), and the payment reads `refunded` once the dispute is lost. A `failed` payment that is collected after all turns `succeeded`, and `payment.settled` is sent.",
     },
     method: { type: "string" },
     amount: PARTNER_AMOUNT,
@@ -2487,7 +2487,7 @@ const PARTNER_PAYMENT_EVENT = {
     reason: {
       type: "string",
       description:
-        "On `payment.expired`: `deposit_expired` (nothing arrived on a crypto deposit by its `valid_until`), `order_voided` (a PayPal order closed before it was captured, approved or not), `grant_canceled` (the DAF grant was cancelled) or `recovered` (the event was rebuilt after its first write was lost, and the original reason is unknown); ignore a value you don't recognize. On `payment.failed`: the processor's message or code when known (`capture_denied` when PayPal denied the capture, `payment_failed` when the processor gave none), which is display text, not a stable code; `recovered` here means the event was rebuilt after its first write was lost, not that the payment was saved. A crypto payment the processor failed (typically too little arrived to process) carries `payment_failed`, and one the processor returned to the donor before it settled carries `refunded_before_settle`; that payment reads `failed`, never `succeeded`.",
+        "On `payment.expired`: `deposit_expired` (nothing arrived on a crypto deposit by its `valid_until`), `order_voided` (a PayPal order closed before it was captured, approved or not), `grant_canceled` (the DAF grant was cancelled) or `recovered` (the event was rebuilt after its first write was lost, and the original reason is unknown); ignore a value you don't recognize. On `payment.failed`: the processor's message or code when known (`capture_denied` when PayPal denied a capture it had held, `INSTRUMENT_DECLINED` or `PAYER_ACTION_REQUIRED` when it refused an approved order's capture, `payment_failed` when the processor gave none), which is display text, not a stable code; `recovered` here means the event was rebuilt after its first write was lost, not that the payment was saved. A crypto payment the processor failed (typically too little arrived to process) carries `payment_failed`, and one the processor returned to the donor before it settled carries `refunded_before_settle`; that payment reads `failed`, never `succeeded`.",
     },
   },
 };
@@ -3509,7 +3509,7 @@ const partner_ops = (): IOperation[] => [
       operationId: "create_payment",
       summary: "Create a payment for the nonprofit's hosted site",
       description:
-        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF and crypto the payment id.",
+        "Makes one payment on Better Giving's own processor accounts, payable only by `method`. The four `amount` parts are integer minor units and are charged as sent, never repriced. `gift_id` is the site's own id for the gift and is unique per nonprofit: the same request again answers the same payment and makes no second one, and the same `gift_id` with a different amount, currency, method, donor, authorization or `contribution_offered` is a 409 `idempotency_conflict`. The exception is a PayPal or Venmo payment the donor can no longer pay: one that failed or expired, or one over an hour old whose order PayPal has voided or no longer has. The same request then answers a new payment with a new order, and repeats after that answer the new payment, until it can't be paid either. A bank payment that reads `failed` is not replaced: the same request still answers it. To let the donor try again, send a new `gift_id`, with a new `Idempotency-Key` if you send one. A refused request leaves the `gift_id` free to retry with a corrected body. A request still being made, or one the DAF provider is still processing, answers 503 with `Retry-After`: send the same request again. A DAF payment takes `authorized_session_id`, used once: it is part of what the `gift_id` must repeat. A second gift on an authorization whose payment is recorded is refused; on one whose payment is not recorded yet it answers 503 until that claim is two minutes old, then takes it over. A `tribute` with `notify` sends the honoree notice with the receipt, as at checkout. `crypto` takes `coin`, one of readiness `coins` (else 422 `coin_not_accepted`), and is part of what the `gift_id` must repeat; under the coin's minimum it is 422 `below_minimum`, and it answers a `deposit`. `token` is what the method's browser half confirms with: a Stripe client secret, a PayPal order id, or for a DAF and crypto the payment id.",
       security: [{ partnerKey: [] }],
       parameters: [partner_idempotency_key],
       requestBody: {
@@ -3602,6 +3602,51 @@ const partner_ops = (): IOperation[] => [
           headers: NO_STORE,
         },
         ...partner_problems(401, 404, 429, 500),
+      },
+    },
+  },
+  {
+    route: "partner-api/routes/paypal-approvals.$token",
+    path: "/api/partner/v1/paypal-approvals/{token}",
+    method: "get",
+    op: {
+      operationId: "get_paypal_approval",
+      summary: "Ask whether the donor approved a PayPal or Venmo gift",
+      description:
+        "For when PayPal's window closes without saying whether the donor approved an order or PayPal started a subscription: it asks PayPal about the order or subscription, and never captures. `unapproved` is PayPal's own word that an order hasn't been approved or is void (`CREATED`, `PAYER_ACTION_REQUIRED`, `VOIDED`), or that PayPal hasn't started a subscription yet (`APPROVAL_PENDING`, `APPROVED`), so the form can be offered again. A subscription can still read `APPROVED` for a moment while PayPal finishes starting it, so re-read before offering a second gift. `declined` is an order, whatever state PayPal gives it, that the donor approved but PayPal then refused to collect because of how they were paying, or held the payment and later denied it, so nothing was taken: `GET /payments/{id}` reads `failed`, and the form can be offered again, because repeating the `POST /payments` request with the same `gift_id` answers a new payment with a new order. Better Giving never tries to collect a declined order again, even if the donor approves it once more. If PayPal has collected it after all, or holds a payment on it, the order answers `approved`, and `GET /payments/{id}` reads `failed` until `payment.settled`. `approved` is every other state PayPal names, or a gift whose money Better Giving has already recorded, which it answers without asking PayPal. `GET /payments/{id}` can't tell `unapproved` from `approved`: it reads `pending` before the approval and just after it. `approved` doesn't say the money was taken: `payment.settled` does, or `recurring.charged` on a recurring gift. A token that isn't from one of this nonprofit's own PayPal or Venmo gifts is `not_found`.",
+      security: [{ partnerKey: [] }],
+      parameters: [
+        path_param(
+          "token",
+          { type: "string" },
+          "The `client.token` that `POST /payments` or `POST /recurring` answered."
+        ),
+      ],
+      responses: {
+        200: {
+          ...ok("The approval state of the order or subscription.", {
+            type: "object",
+            required: ["state"],
+            properties: {
+              state: {
+                type: "string",
+                enum: ["unapproved", "approved", "declined"],
+              },
+            },
+          }),
+          headers: NO_STORE,
+        },
+        ...partner_problems_as(
+          {
+            ...PARTNER_STATUS_TEXT,
+            503: "PayPal didn't answer, refused Better Giving's request, or no longer has the order or subscription (`provider_error`). In each case the donor may have approved. Retry the same request after `Retry-After` seconds. If the 503 lasts on a one-time order, PayPal may no longer have it: repeat `POST /payments` with the same `gift_id`. If that gift's current payment failed or expired, or is over an hour old and PayPal no longer has its order, it answers a new order. On a subscription there is no such repeat: keep retrying this request.",
+          },
+          401,
+          404,
+          429,
+          500,
+          503
+        ),
       },
     },
   },

@@ -14,6 +14,13 @@ export interface IPaypalCaptured {
  */
 export type TCaptureOutcome = "taken" | "declined" | "unknown";
 
+/** the two issues of a refused (422) capture handled as the payer's to
+ * clear, by paying another way or going back to paypal: nothing was taken */
+export const PAYPAL_FUNDING_REFUSED: ReadonlySet<string> = new Set([
+  "INSTRUMENT_DECLINED",
+  "PAYER_ACTION_REQUIRED",
+]);
+
 export const paypal_capture_outcome = (
   res: IPaypalCaptured
 ): { outcome: TCaptureOutcome; status: string | undefined } => {
