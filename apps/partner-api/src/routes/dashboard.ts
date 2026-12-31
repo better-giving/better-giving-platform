@@ -1,7 +1,6 @@
 import { payout_to } from "@/payouts/payout-to";
 import { pooled_allocation } from "@/settlement/plan";
 import { usd_minor } from "$/connector/money";
-import { stripe as stripe_env } from "$/env";
 import {
   allocation_row,
   grant_row,
@@ -57,9 +56,7 @@ export const loader = partner_route(
       },
       next_payout_date: next_payout_at().toISOString(),
       payout_minimum_minor: usd_minor(b.payout_min),
-      payout_to: payout_to_row(
-        payout_to(pm, b.npo, stripe_env.connect_routing)
-      ),
+      payout_to: payout_to_row(payout_to(pm, b.npo)),
       bank_pending: !pm && in_review,
       bank_in_review: in_review,
       by_hand: b.npo?.payout_method === "manual_wire",

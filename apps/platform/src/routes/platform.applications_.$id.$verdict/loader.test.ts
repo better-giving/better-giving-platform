@@ -19,18 +19,12 @@ vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock()
 );
 vi.mock("./npo-new", () => ({ npo_new: vi.fn(), announce_approval: vi.fn() }));
-const routing = vi.hoisted(() => ({ on: true }));
 const templates = vi.hoisted(() => ({
   fsa_template_id: "international",
   fsa_2026_template_id: "us" as string | undefined,
 }));
 vi.mock("$/env", () => ({
   anvil: templates,
-  stripe: {
-    get connect_routing() {
-      return routing.on;
-    },
-  },
 }));
 
 import { loader } from "./route";
@@ -66,7 +60,6 @@ beforeEach(() => {
   reg_get.mockReset();
   wise.v2_account.mockReset();
   wise.v2_account.mockResolvedValue({ id: 777, currency: "USD" });
-  routing.on = true;
   templates.fsa_2026_template_id = "us";
 });
 
@@ -181,15 +174,6 @@ describe("the approve prompt opened by URL", () => {
 
     expect(await redirected_to("approved")).toBeNull();
     expect(wise.v2_account).not.toHaveBeenCalled();
-  });
-
-  it("sends a stripe-only application back to its detail page while routing is off", async () => {
-    routing.on = false;
-    reg_get.mockResolvedValue(
-      reg({ o_bank_id: null, o_stripe_account_id: "acct_1" })
-    );
-
-    expect(await redirected_to("approved")).toBe(DETAIL);
   });
 
   it("sends an application whose account wise can't return back to its detail page", async () => {

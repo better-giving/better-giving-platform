@@ -9,7 +9,6 @@ import { msg } from "@/queue";
 import { Progress } from "@/reg/progress";
 import { routes } from "@/reg/routes";
 import { EDITABLE, needs_us_choice, reg_id } from "@/reg/schema";
-import { stripe as stripe_env } from "$/env";
 import { enqueue, in_dedupe_window } from "$/kit/queue";
 import { db } from "$/pg/db";
 import {
@@ -43,10 +42,9 @@ export const submit_action = async ({
   // the summary has no error of its own for this: the choice is a page away
   if (needs_us_choice(reg)) return redirect(`../${routes.identity}`);
 
-  const routing_on = stripe_env.connect_routing;
-  const prog = new Progress(reg, routing_on);
-  const r = prog.banking_with(routing_on);
-  if (!r) return resp.fail(400, not_ready(prog, routing_on));
+  const prog = new Progress(reg);
+  const r = prog.banking;
+  if (!r) return resp.fail(400, not_ready(prog));
 
   //reset previous review
   const to_review = { status: "02", status_rejected_reason: null } as const;
@@ -81,14 +79,11 @@ export const submit_action = async ({
 };
 
 /** why `prog` can't submit, in the applicant's words */
-const not_ready = (prog: Progress, routing_on: boolean) => {
+const not_ready = (prog: Progress) => {
   if (prog.step < 4)
     return "An earlier step isn't complete. Reload the page to finish it, then submit again.";
   if (!prog.stripe_eligible) {
     return "Stripe isn't available to this nonprofit, so it needs a bank account. Add one to submit.";
-  }
-  if (!routing_on) {
-    return "We aren't paying out through Stripe right now, so you need a bank account to get paid. Add one to submit.";
   }
   return "You need a bank account or a Stripe account to get paid. Add one to submit.";
 };

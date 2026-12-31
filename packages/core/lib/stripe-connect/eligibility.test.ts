@@ -20,16 +20,12 @@ const row = {
 };
 type Row = typeof row;
 
-const routable = (patch: Partial<Row> = {}, on = true) =>
-  is_routable(routing_npo({ ...row, ...patch }), on);
+const routable = (patch: Partial<Row> = {}) =>
+  is_routable(routing_npo({ ...row, ...patch }));
 
 describe("is_routable", () => {
-  test("a ready, unsponsored npo in a supported country routes when the switch is on", () => {
+  test("a ready, unsponsored npo in a supported country routes", () => {
     expect(routable()).toBe(true);
-  });
-
-  test("the same npo stays pooled while the switch is off", () => {
-    expect(routable({}, false)).toBe(false);
   });
 
   // a sponsored org isn't the donee, so no stripe state can make it one

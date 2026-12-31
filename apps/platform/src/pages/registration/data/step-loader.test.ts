@@ -25,27 +25,13 @@ vi.mock("$/pg/db", () => ({
   ),
 }));
 
-const routing = vi.hoisted(() => ({ on: true }));
-vi.mock("$/env", async (importOriginal) => {
-  const env = await importOriginal<typeof import("$/env")>();
-  return {
-    ...env,
-    stripe: {
-      ...env.stripe,
-      get connect_routing() {
-        return routing.on;
-      },
-    },
-  };
-});
-
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
 );
 
 import { get_session } from "#/.server/auth";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { reg_loader, step_loader } from "./step-loader";
+import { step_loader } from "./step-loader";
 
 const RID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const EMAIL = "jane@test.com";
@@ -74,7 +60,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  routing.on = true;
   await test_db.current!.db.delete(registrations);
   await test_db
     .current!.db.insert(registrations)
@@ -95,15 +80,16 @@ const args = (path: string) => {
 };
 
 describe("step_loader", () => {
-  test("opens the summary to a stripe-only application while routing is on", async () => {
+  test("opens the summary to a stripe-only application", async () => {
     const res = await step_loader(5)(args("5"));
 
     expect(res).not.toBeInstanceOf(Response);
   });
 
-  // stripe pays nobody with routing off, so the account is no answer to banking
-  test("sends a stripe-only application back to banking while routing is off", async () => {
-    routing.on = false;
+  test("sends a draft with nothing to be paid to from the summary back to banking", async () => {
+    await test_db
+      .current!.db.update(registrations)
+      .set({ o_stripe_account_id: null });
 
     const res = (await step_loader(5)(args("5"))) as Response;
 
@@ -111,16 +97,8 @@ describe("step_loader", () => {
     expect(res.headers.get("location")).toBe("../4");
   });
 
-  // step 4 would send it straight back to the summary: a redirect loop
-  test("opens the summary to a submitted stripe-only application while routing is off", async () => {
-    routing.on = false;
-    await test_db.current!.db.update(registrations).set({ status: "02" });
-
-    const res = await step_loader(5)(args("5"));
-
-    expect(res).not.toBeInstanceOf(Response);
-  });
-
+  // it reads as step 4 again, and step 4 would send it straight back to the
+  // summary: a redirect loop
   test("opens the summary to a submitted application whose stripe account was disconnected", async () => {
     await test_db
       .current!.db.update(registrations)
@@ -132,7 +110,6 @@ describe("step_loader", () => {
   });
 
   test("still sends a submitted application from a step to its summary", async () => {
-    routing.on = false;
     await test_db.current!.db.update(registrations).set({ status: "02" });
 
     const res = (await step_loader(4)(args("4"))) as Response;
@@ -140,18 +117,4 @@ describe("step_loader", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(`/register/${RID}/5`);
   });
-});
-
-describe("reg_loader", () => {
-  // the step bar is drawn client-side, which cannot read the switch itself
-  test.each([true, false])(
-    "hands the chrome the routing switch: %s",
-    async (on) => {
-      routing.on = on;
-
-      const res = await reg_loader(args("5"));
-
-      expect(res).toMatchObject({ connect_routing: on });
-    }
-  );
 });

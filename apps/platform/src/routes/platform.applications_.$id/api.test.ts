@@ -9,7 +9,6 @@ vi.mock("@/errors/report", () => ({
   report_degraded: () => {},
   report_degraded_null: () => null,
 }));
-vi.mock("$/env", () => ({ stripe: { connect_routing: false } }));
 
 import { review_get } from "./api";
 

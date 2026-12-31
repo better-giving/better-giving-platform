@@ -9,15 +9,10 @@ import {
 } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
 import type { SubmitHandler } from "react-hook-form";
-import {
-  NavLink,
-  useFetcher,
-  useNavigate,
-  useRouteLoaderData,
-} from "react-router";
+import { NavLink, useFetcher, useNavigate } from "react-router";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
+import type { TStepAnswer } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import {
   PublicLinkField,
@@ -43,9 +38,6 @@ export const action = update_action((reg) => after_org(reg.o_type));
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
   const fetcher = useFetcher<TStepAnswer>();
   const navigate = useNavigate();
-  const { connect_routing } = useRouteLoaderData(
-    "routes/_app.register.$reg_id"
-  ) as Reg$IdData;
 
   const {
     register,
@@ -81,7 +73,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   }, [refusal, setError]);
 
   const submit: SubmitHandler<FV> = async (fv) => {
-    if (!isDirty && new Progress(reg, connect_routing).org) {
+    if (!isDirty && new Progress(reg).org) {
       return navigate(`../${after_org(reg.o_type)}`);
     }
 

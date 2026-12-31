@@ -16,7 +16,6 @@ export const SERVER_KEYS = [
   "STRIPE_SUBS_PRODUCT_ID",
   "STRIPE_CONNECT_CLIENT_ID",
   "STRIPE_CONNECT_WEBHOOK_SECRET",
-  "STRIPE_CONNECT_ROUTING",
   "PAYPAL_API_URL",
   "PAYPAL_WEB_URL",
   "PAYPAL_SDK_ENV",
@@ -135,8 +134,6 @@ export const OPTIONAL_KEYS = [
   // 503; without the connect secret only platform-signed events verify
   "STRIPE_CONNECT_CLIENT_ID",
   "STRIPE_CONNECT_WEBHOOK_SECRET",
-  // the routing switch, off unless "on"
-  "STRIPE_CONNECT_ROUTING",
   // extra origins allowed to receive a connector code
   "CONNECTOR_ORIGINS",
   // alerts, mail and CRM credentials; list in REQUIRED_KEYS to require at startup

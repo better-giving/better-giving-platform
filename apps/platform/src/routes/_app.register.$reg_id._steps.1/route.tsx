@@ -1,10 +1,10 @@
 import { Field, LoadText, Select } from "@better-giving/ui";
 import { useEffect, useRef } from "react";
 import type { SubmitHandler } from "react-hook-form";
-import { useFetcher, useNavigate, useRouteLoaderData } from "react-router";
+import { useFetcher, useNavigate } from "react-router";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import { step_loader } from "#/pages/registration/data/step-loader";
-import type { Reg$IdData, TStepAnswer } from "#/pages/registration/types";
+import type { TStepAnswer } from "#/pages/registration/types";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate, TRole } from "@/reg";
 import { Progress } from "@/reg/progress";
@@ -34,9 +34,6 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     dirtyFields: df,
   } = use_rhf(reg);
   const navigate = useNavigate();
-  const { connect_routing } = useRouteLoaderData(
-    "routes/_app.register.$reg_id"
-  ) as Reg$IdData;
 
   const refusal =
     fetcher.state === "idle" &&
@@ -54,7 +51,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
   }, [refusal]);
 
   const submit: SubmitHandler<FV> = async (fv) => {
-    if (!isDirty && new Progress(reg, connect_routing).contact) {
+    if (!isDirty && new Progress(reg).contact) {
       return navigate(`../${steps.org_details}`); // go to latest step
     }
 
