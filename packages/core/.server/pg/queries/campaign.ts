@@ -658,9 +658,10 @@ const CLOSED = ["expired", "failed", "cancelled"] as const;
  * not abandoned until its payment is closed. */
 const OPEN = ["created", "intent"] as const;
 
-/** a closed checkout whose provider will not accept money on it again. a
- * crypto deposit address can still be paid after `expired` or `failed`, and
- * settles then, so those keep the campaign */
+/** a closed checkout whose provider will not accept money on it again, save a
+ * partner site's `failed` stripe payment: its intent can still be retried, and
+ * settles then without the campaign. a crypto deposit address can still be paid
+ * after `expired` or `failed`, and settles then, so those keep the campaign */
 const closed_for_good = or(
   and(
     inArray(donations.status, [...CLOSED]),

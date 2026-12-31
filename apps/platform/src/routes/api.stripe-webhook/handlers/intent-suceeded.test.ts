@@ -715,18 +715,24 @@ describe("handle_intent_succeeded - partner events", () => {
     await seed_partner(test_db.current!.db, { npo_id, donation_id: ORDER_ID });
 
     await handle_intent_failed({
-      object: {
-        id: "pi_bounced",
-        metadata: { order_id: ORDER_ID },
-        last_payment_error: {
-          type: "card_error",
-          message: "Account closed",
-          payment_method: { type: "us_bank_account" },
+      id: "evt_failed",
+      request: { id: null, idempotency_key: null },
+      data: {
+        object: {
+          id: "pi_bounced",
+          metadata: { order_id: ORDER_ID },
+          last_payment_error: {
+            type: "card_error",
+            message: "Account closed",
+            payment_method: { type: "us_bank_account" },
+          },
         },
       },
     } as any);
+    expect((await all_donations())[0]!.status).toBe("failed");
     await handle_intent_succeeded(onetime_intent("pi_retry") as any);
 
+    expect((await all_donations())[0]!.status).toBe("settled");
     expect(
       (await events_of(test_db.current!.db, npo_id)).map((e) => e.type)
     ).toEqual(["payment.failed", "payment.settled"]);
@@ -993,11 +999,18 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     });
     const failed = (id: string) =>
       handle_intent_failed({
-        object: {
-          id,
-          created: INVOICE_DATE,
-          metadata: {},
-          last_payment_error: { type: "card_error", message: "Card declined" },
+        id: `evt_${id}`,
+        request: { id: null, idempotency_key: null },
+        data: {
+          object: {
+            id,
+            created: INVOICE_DATE,
+            metadata: {},
+            last_payment_error: {
+              type: "card_error",
+              message: "Card declined",
+            },
+          },
         },
       } as any);
 
@@ -1046,12 +1059,16 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
   });
   const failed_attempt = (id: string, charge?: string) =>
     handle_intent_failed({
-      object: {
-        id,
-        created: INVOICE_DATE,
-        metadata: {},
-        latest_charge: charge,
-        last_payment_error: { type: "card_error", message: "Card declined" },
+      id: `evt_${id}`,
+      request: { id: null, idempotency_key: null },
+      data: {
+        object: {
+          id,
+          created: INVOICE_DATE,
+          metadata: {},
+          latest_charge: charge,
+          last_payment_error: { type: "card_error", message: "Card declined" },
+        },
       },
     } as any);
   const rec_row = async () =>
