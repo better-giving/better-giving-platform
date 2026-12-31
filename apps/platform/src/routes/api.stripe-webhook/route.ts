@@ -147,7 +147,7 @@ export async function action({ request }: Route.ActionArgs) {
         await handle_setup_intent_succeeded(stripe_event.data);
         break;
       case "payment_intent.payment_failed":
-        await handle_intent_failed(stripe_event.data);
+        await handle_intent_failed(stripe_event);
         break;
       case "setup_intent.setup_failed":
         await handle_setup_intent_failed(stripe_event.data);
