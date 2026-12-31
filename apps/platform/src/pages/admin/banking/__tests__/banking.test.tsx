@@ -15,7 +15,7 @@ import { get_queue_events } from "#/__tests__/fixtures/queue";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
-import { payouts } from "$/pg/schema/payout";
+import { npo_wire_details, payouts } from "$/pg/schema/payout";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -241,13 +241,14 @@ afterAll(async () => {
 beforeEach(async () => {
   await test_db.current!.db.delete(payouts);
   await test_db.current!.db.delete(banking_apps);
+  await test_db.current!.db.delete(npo_wire_details);
   await test_db.current!.db.delete(npos);
   counter = 0;
   sync_npo_account.mockReset();
   report_degraded.mockReset();
 });
 
-async function render_list(npo_id: number, search = "") {
+async function render_list(npo_id: number, search = "", role = "user") {
   const Stub = createRoutesStub([
     {
       path: "/admin/:id/banking",
@@ -257,6 +258,7 @@ async function render_list(npo_id: number, search = "") {
       middleware: [
         async ({ context }, next) => {
           context.set(admin_ctx, npo_id);
+          context.set(user_ctx, { id: USER_ID, role });
           return next();
         },
       ],
@@ -356,6 +358,37 @@ describe("payout methods list", () => {
     await expect
       .element(bank.getByRole("link", { name: "Add bank account" }))
       .toHaveAttribute("href", `/admin/${npo.id}/banking/new`);
+  });
+
+  it("shows a staff member the full wire destination and note, then masks the same account for a member", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    const account = "001234000089";
+    const note = "Verified on the call";
+    await test_db.current!.db.insert(npo_wire_details).values({
+      npo_id: npo.id,
+      account_holder: npo.name,
+      bank_name: "Island Bank",
+      currency: "USD",
+      swift_bic: "ISLBSXSX",
+      account_number: account,
+      note,
+    });
+
+    const staff = await render_list(npo.id, "", "admin");
+    await expect
+      .element(staff.getByText(account, { exact: true }))
+      .toBeVisible();
+    await expect.element(staff.getByText(note)).toBeVisible();
+    expect(
+      staff.getByRole("button", { name: "Mark wired" }).query()
+    ).toBeNull();
+    await cleanup();
+
+    const member = await render_list(npo.id);
+    await expect.element(member.getByText("Ending in 0089")).toBeVisible();
+    expect(member.container.textContent).not.toContain(account);
+    expect(member.container.textContent).not.toContain(note);
+    expect(member.getByRole("button", { name: /^Copy / }).query()).toBeNull();
   });
 
   it("gives a nonprofit paid by hand no schedule", async () => {

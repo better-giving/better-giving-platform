@@ -17,8 +17,6 @@ const wire_row = (o: Partial<IManualWireRow> = {}): IManualWireRow => ({
   net: 4200,
   minimum: 100,
   bank: "USD account ending in 0412",
-  details: null,
-  other_bank: null,
   payouts: [
     {
       id: "p1",

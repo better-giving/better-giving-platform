@@ -555,6 +555,21 @@ describe("BankPayoutSection: Banking", () => {
     expect(section.element().textContent).not.toMatch(/every 3 days/);
   });
 
+  test("a pending bank review does not delay manual wires", async () => {
+    const screen = await render_section({
+      table: TABLE,
+      by_hand: true,
+      bank_pending: true,
+      stripe_status: "not_connected",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/your bank account is under review/i))
+      .toBeVisible();
+    expect(section.element().textContent).not.toMatch(/payouts start once/i);
+  });
+
   test("paid by hand with no bank on file: asks for none", async () => {
     const screen = await render_section({
       by_hand: true,

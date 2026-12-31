@@ -48,6 +48,7 @@ function Page({ loaderData }: Route.ComponentProps) {
               ...(earnings.next && { see_all: "earnings" }),
             }}
             payout={payout}
+            by_hand={loaderData.by_hand}
             payout_min={payout_min}
             pending_total={pending_total}
             payout_ltd={payout_ltd}

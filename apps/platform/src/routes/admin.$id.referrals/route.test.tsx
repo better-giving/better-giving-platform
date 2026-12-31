@@ -41,26 +41,33 @@ import Page from "./route";
 
 const NPO_ID = 7;
 
-describe("referrals of a nonprofit whose referral ID isn't issued yet", () => {
+const render_referrals = () => {
+  const Stub = createRoutesStub([
+    {
+      path: "/admin/:id",
+      children: [
+        {
+          path: "referrals",
+          Component: Page as any,
+          loader: loader as any,
+          middleware: [
+            async ({ context }, next) => {
+              context.set(admin_ctx, NPO_ID);
+              return next();
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  return render(<Stub initialEntries={[`/admin/${NPO_ID}/referrals`]} />);
+};
+
+describe("nonprofit referrals", () => {
   it("tells the admin the link isn't set up instead of failing the page", async () => {
     npo_get.mockResolvedValue({ id: NPO_ID, referral_id: null });
 
-    const Stub = createRoutesStub([
-      {
-        path: "/admin/:id/referrals",
-        Component: Page as any,
-        loader: loader as any,
-        middleware: [
-          async ({ context }, next) => {
-            context.set(admin_ctx, NPO_ID);
-            return next();
-          },
-        ],
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={[`/admin/${NPO_ID}/referrals`]} />
-    );
+    const screen = await render_referrals();
 
     await expect
       .element(
@@ -70,6 +77,23 @@ describe("referrals of a nonprofit whose referral ID isn't issued yet", () => {
       )
       .toBeVisible();
     expect(screen.getByText("Earnings", { exact: true }).query()).toBeNull();
+  });
+
+  it("takes a manual wire nonprofit directly to bank setup for commissions", async () => {
+    npo_get.mockResolvedValue({
+      id: NPO_ID,
+      referral_id: "NPO-REF-77",
+      payout_method: "manual_wire",
+    });
+    referred_by.mockResolvedValue([]);
+    referrer_donations.mockResolvedValue({ items: [] });
+    pending_earnings.mockResolvedValue(80);
+    payout_ltd_get.mockResolvedValue(0);
+    npo_default_bapp.mockResolvedValue(undefined);
+    const screen = await render_referrals();
+    await expect
+      .element(screen.getByRole("link", { name: "Setup" }))
+      .toHaveAttribute("href", "/admin/7/banking/new");
   });
 
   it("shows the issued referral ID, its link and the earnings once the nonprofit has one", async () => {
@@ -87,22 +111,7 @@ describe("referrals of a nonprofit whose referral ID isn't issued yet", () => {
     payout_ltd_get.mockResolvedValue(0);
     npo_default_bapp.mockResolvedValue(undefined);
 
-    const Stub = createRoutesStub([
-      {
-        path: "/admin/:id/referrals",
-        Component: Page as any,
-        loader: loader as any,
-        middleware: [
-          async ({ context }, next) => {
-            context.set(admin_ctx, NPO_ID);
-            return next();
-          },
-        ],
-      },
-    ]);
-    const screen = await render(
-      <Stub initialEntries={[`/admin/${NPO_ID}/referrals`]} />
-    );
+    const screen = await render_referrals();
 
     await expect
       .element(screen.getByText("NPO-REF-77", { exact: true }))

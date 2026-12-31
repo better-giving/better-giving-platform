@@ -159,23 +159,10 @@ async function seed_donor_payout(
 }
 
 describe("wire_account", () => {
-  const save_details = async (
-    npo_id: number,
-    o: { account_number: string; currency: string }
-  ) => {
-    await db()
-      .insert(npo_wire_details)
-      .values({
-        npo_id,
-        account_holder: "SXM Paws",
-        bank_name: "Island Bank",
-        swift_bic: "ISLBSXSX",
-        ...o,
-      });
-  };
-
-  test("names the saved wire details over the default bank account, and that account too while it differs", async () => {
+  test("uses the default bank only until wire details are saved", async () => {
     const paws = await seed_npo("SXM Paws");
+    expect(await wire_account(paws)).toEqual({ bank: null });
+
     await db().insert(banking_apps).values({
       id: "bank-1",
       npo_id: paws,
@@ -184,49 +171,43 @@ describe("wire_account", () => {
     });
     expect(await wire_account(paws)).toEqual({
       bank: "EUR account ending in 0412",
-      details: null,
-      other_bank: null,
     });
 
-    await save_details(paws, {
-      account_number: "1100-4482 9",
-      currency: "USD",
-    });
-
-    expect(await wire_account(paws)).toMatchObject({
-      bank: "USD account ending in 4829",
-      other_bank: "EUR account ending in 0412",
-    });
-
-    await db()
-      .update(banking_apps)
-      .set({ bank_summary: "USD account ending in 4829" });
-    expect((await wire_account(paws)).other_bank).toBeNull();
-  });
-
-  test("the row carries the saved details in full, for staff to wire to", async () => {
-    const paws = await seed_npo("SXM Paws");
-    await seed_payout(paws, "p-1", 75, "2026-09-01T00:00:00.000Z");
-    await save_details(paws, { account_number: "110044829", currency: "USD" });
-
-    const [row] = await manual_wire_rows();
-    expect(row?.bank).toBe("USD account ending in 4829");
-    expect(row?.details).toEqual({
+    await db().insert(npo_wire_details).values({
+      npo_id: paws,
       account_holder: "SXM Paws",
-      holder_address: null,
-      account_number: "110044829",
-      currency: "USD",
       bank_name: "Island Bank",
-      bank_address: null,
       swift_bic: "ISLBSXSX",
-      routing_number: null,
-      intermediary_bank: null,
-      note: null,
+      account_number: "110044-8 29",
+      currency: "USD",
+    });
+    expect(await wire_account(paws)).toEqual({
+      bank: "USD account ending in 4829",
     });
   });
 });
 
 describe("manual_wire_rows", () => {
+  test("lists only a masked summary of a saved wire account", async () => {
+    const paws = await seed_npo("SXM Paws");
+    await seed_payout(paws, "p-1", 75, "2026-09-01T00:00:00.000Z");
+    await db().insert(npo_wire_details).values({
+      npo_id: paws,
+      account_holder: "Paws Foundation",
+      bank_name: "Island Bank",
+      routing_number: "001122334",
+      account_number: "110044829",
+      currency: "USD",
+      note: "Private staff note",
+    });
+
+    const [row] = await manual_wire_rows();
+    expect(row?.bank).toBe("USD account ending in 4829");
+    expect(JSON.stringify(row)).not.toMatch(
+      /Paws Foundation|Island Bank|001122334|110044829|Private staff note/
+    );
+  });
+
   test("one row per manual-wire npo with pending payouts, by name, payouts oldest first", async () => {
     const paws = await seed_npo("SXM Paws", { payout_minimum: 100 });
     const acme = await seed_npo("Acme Relief");
@@ -268,8 +249,6 @@ describe("manual_wire_rows", () => {
         net: 75,
         minimum: 50,
         bank: "No bank account on file",
-        details: null,
-        other_bank: null,
         payouts: [
           {
             id: "a-1",
@@ -288,8 +267,6 @@ describe("manual_wire_rows", () => {
         net: 115.5,
         minimum: 100,
         bank: "USD account ending in 0412",
-        details: null,
-        other_bank: null,
         payouts: [
           {
             id: "p-1",

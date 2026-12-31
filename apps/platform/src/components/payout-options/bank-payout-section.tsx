@@ -5,6 +5,7 @@ import type { TConnectStatus } from "@/stripe-connect/readiness";
 import { BANK_PAYOUT_SENTENCE, BY_HAND_PAYOUT_SENTENCE } from "./rows";
 
 export interface IBankPayoutSection {
+  details?: ReactNode;
   /** the bank accounts table; absent while none is on file */
   table?: ReactNode;
   /** a default bank is on file and takes payouts. a non-empty table alone
@@ -29,6 +30,7 @@ export interface IBankPayoutSection {
 /** Banking's bank payout section: what it does, the accounts, the way to add
  *  one */
 export function BankPayoutSection({
+  details,
   table,
   has_bank,
   stripe_status,
@@ -53,7 +55,7 @@ export function BankPayoutSection({
           </h2>
           <p className="text-sm text-gray-11 max-w-3xl">
             {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_SENTENCE}
-            {has_bank && stripe_ready && (
+            {!by_hand && has_bank && stripe_ready && (
               <>
                 {" "}
                 Everything except card, bank and wallet donations pays out here.
@@ -62,8 +64,8 @@ export function BankPayoutSection({
             {bank_pending && (
               <>
                 {" "}
-                Your bank account is under review. Bank payouts start once it's
-                approved.
+                Your bank account is under review.
+                {!by_hand && " Bank payouts start once it's approved."}
               </>
             )}
           </p>
@@ -76,6 +78,7 @@ export function BankPayoutSection({
         )}
       </div>
 
+      {details && <div className="min-w-0 pt-1">{details}</div>}
       {table}
       {!table && needs_bank && (
         <div className="card">

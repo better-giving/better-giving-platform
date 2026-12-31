@@ -46,6 +46,7 @@ export const loader = partner_route(
         npo_return_hold(id),
       ]);
 
+    const by_hand = b.npo?.payout_method === "manual_wire";
     return no_store({
       as_of: new Date().toISOString(),
       currency: "USD",
@@ -59,10 +60,10 @@ export const loader = partner_route(
       payout_to: payout_to_row(payout_to(pm, b.npo)),
       bank_pending: !pm && in_review,
       bank_in_review: in_review,
-      by_hand: b.npo?.payout_method === "manual_wire",
+      by_hand,
       returned: returned_row(returned),
       bounced: returned_row(bounced),
-      hold: hold_row(hold_flags(hold)),
+      hold: by_hand ? null : hold_row(hold_flags(hold)),
       recent_payouts: payouts.items.map(payout_row),
       recent_grants: grants.items.map(grant_row),
       // the split settlement applies: unset reads as the default, as the

@@ -19,6 +19,7 @@ export interface LoaderData {
   earnings: IPageKeyed<INpoDonation>;
   pending_total: number;
   payout?: IBapp;
+  by_hand?: boolean;
   payout_ltd: number;
   payout_min?: number;
   base_url: string;
@@ -60,6 +61,7 @@ export const loader = async (x: Route.LoaderArgs): Promise<LoaderData> => {
     earnings,
     pending_total,
     payout: p,
+    by_hand: endow.payout_method === "manual_wire",
     payout_min: config.pay_min,
     payout_ltd,
   };

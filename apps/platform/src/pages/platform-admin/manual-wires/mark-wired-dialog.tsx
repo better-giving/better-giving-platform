@@ -1,14 +1,7 @@
-import { Copier, DateField, Field, Modal, Select } from "@better-giving/ui";
+import { DateField, Field, Modal, Select } from "@better-giving/ui";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { format } from "date-fns";
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-} from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type Control,
   useController,
@@ -21,7 +14,7 @@ import { DialogActions } from "#/pages/platform-admin/owed/dialog-actions";
 import { use_submit_once } from "#/pages/platform-admin/owed/use-submit-once";
 import { toPP } from "@/helpers/date";
 import { snap, to_units } from "@/helpers/decimal";
-import type { IManualWireRow, IWireDetails, IWirePayout } from "@/manual-wire";
+import type { IManualWireRow, IWirePayout } from "@/manual-wire";
 import { WIRE_PROVIDERS } from "@/payouts";
 import { usd } from "./wires-table";
 
@@ -276,21 +269,9 @@ function Body({
               {row.npo_id}
             </span>
           </dd>
-          {!row.details && (
-            <>
-              <dt className="text-gray-11">Bank account</dt>
-              <dd className="font-semibold">{row.bank}</dd>
-            </>
-          )}
-          {/* it can be newer than the saved details, so staff see both */}
-          {row.other_bank && (
-            <>
-              <dt className="text-gray-11">Default bank account</dt>
-              <dd className="font-semibold">{row.other_bank}</dd>
-            </>
-          )}
+          <dt className="text-gray-11">Bank account</dt>
+          <dd className="font-semibold">{row.bank}</dd>
         </dl>
-        {row.details && <WireDetails details={row.details} />}
         <DateField
           label="Wire date"
           required
@@ -362,68 +343,6 @@ function Body({
         />
       </div>
     </form>
-  );
-}
-
-/** in the order a bank's wire form asks for them */
-const DETAILS: [keyof IWireDetails, string][] = [
-  ["account_holder", "Account holder name"],
-  ["account_number", "Account number or IBAN"],
-  ["swift_bic", "SWIFT / BIC"],
-  ["routing_number", "Routing number"],
-  ["bank_name", "Bank name"],
-  ["bank_address", "Bank address"],
-  ["holder_address", "Account holder address"],
-  ["intermediary_bank", "Intermediary bank"],
-  ["currency", "Currency"],
-  ["note", "Note"],
-];
-
-interface IWireDetailsList {
-  details: IWireDetails;
-}
-
-/** where to wire, each detail on file with a button to copy it. the note is
- * for staff to read, so it has none */
-function WireDetails({ details }: IWireDetailsList) {
-  const id = useId();
-  return (
-    <section>
-      <h4 id={id} className="text-sm font-semibold mb-2">
-        Wire details
-      </h4>
-      <dl
-        aria-labelledby={id}
-        className="bg-panel rounded p-4 grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[max-content_minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-sm"
-      >
-        {DETAILS.map(([key, label]) => {
-          const value = details[key];
-          if (!value) return null;
-          return (
-            <div
-              key={key}
-              className="grid grid-cols-subgrid col-span-full gap-y-0"
-            >
-              <dt className="text-gray-11 max-sm:col-span-full">{label}</dt>
-              <dd className="grid grid-cols-subgrid col-span-2">
-                <span className="wrap-anywhere">{value}</span>
-                {key !== "note" && (
-                  <Copier
-                    text={value}
-                    label={`Copy ${label}`}
-                    classes={{
-                      container:
-                        "flex h-lh items-center text-gray-11 hover:text-gray-12 before:absolute before:-inset-x-1.25 before:-inset-y-0.5",
-                      icon: "icon-sm",
-                    }}
-                  />
-                )}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
-    </section>
   );
 }
 

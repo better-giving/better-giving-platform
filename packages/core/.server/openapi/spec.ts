@@ -1712,7 +1712,7 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer the bank sent back, waiting for a different bank account to be approved or made the default; `latest_date` is the latest such payout's own `date`. Null when none.",
+        "Payouts the bank sent back. For automatic payouts, a different bank account must be approved or made the default before another attempt. `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,
@@ -1722,7 +1722,7 @@ const PARTNER_DASHBOARD = {
     hold: {
       type: ["object", "null"],
       description:
-        "Why payouts are held after a transfer came back. Null when they are not.",
+        "Why payouts are held after a transfer came back. Null for manual wires or when no hold applies.",
       required: ["kind"],
       properties: {
         kind: {
@@ -4419,7 +4419,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "set_dashboard_default_bank",
         summary: "Make a filed bank account the default payout method",
         description:
-          "Makes the account the one payouts go to, as the banking page's Set Default does, and the nonprofit is sent the notice the page sends. Only an approved account can be the default: any other is 422 `unprocessable` whose `detail` is the page's message. One that already is the default answers the same 200 and sends nothing, so a retry is safe without a key. Another nonprofit's account, or an id that is not one, is 404 `not_found`. No body is read.",
+          "Sets the default bank account for automatic payouts and sends the nonprofit the same notice as Set Default on the banking page. Manual wires can go to a different account. Only an approved account can be the default. Any other is 422 `unprocessable` whose `detail` is the page's message. One that already is the default answers the same 200 and sends nothing, so a retry is safe without a key. Another nonprofit's account, or an id that is not one, is 404 `not_found`. No body is read.",
         parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
         responses: {
           200: dash_bank_ok(

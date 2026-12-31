@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { bank_summary } from "@/banking/summary";
 import { to_units } from "@/helpers/decimal";
 import { mask_string } from "@/helpers/mask-string";
-import type { IManualWireRow, IWireDetails } from "@/manual-wire";
+import type { IManualWireRow } from "@/manual-wire";
 import { min_payout_amount } from "@/npo/schema";
 import type { PayoutMethod } from "@/payouts";
 import { payout_cents } from "../../payouts/amount";
@@ -66,39 +66,21 @@ export async function npo_wire_terms(npo_id: number) {
   return row;
 }
 
-interface IWireAccount {
-  /** the account as a `bank_summary` names it: the saved wire details', else
-   * the default bank account's. null when neither is on file */
-  bank: string | null;
-  details: IWireDetails | null;
-  /** the default bank account's summary, when saved details name another: the
-   * npo can change its bank after staff save them */
-  other_bank: string | null;
-}
-
-/** where the npo's wire goes */
-export async function wire_account(npo_id: number): Promise<IWireAccount> {
+/** the saved wire account takes precedence over the default bank account */
+export async function wire_account(npo_id: number) {
   const [details] = await db
     .select({
-      account_holder: npo_wire_details.account_holder,
-      holder_address: npo_wire_details.holder_address,
       account_number: npo_wire_details.account_number,
       currency: npo_wire_details.currency,
-      bank_name: npo_wire_details.bank_name,
-      bank_address: npo_wire_details.bank_address,
-      swift_bic: npo_wire_details.swift_bic,
-      routing_number: npo_wire_details.routing_number,
-      intermediary_bank: npo_wire_details.intermediary_bank,
-      note: npo_wire_details.note,
     })
     .from(npo_wire_details)
     .where(eq(npo_wire_details.npo_id, npo_id));
-  const on_file = (await npo_default_bapp(npo_id))?.bank_summary || null;
-  if (!details) return { bank: on_file, details: null, other_bank: null };
+  if (!details) {
+    return { bank: (await npo_default_bapp(npo_id))?.bank_summary || null };
+  }
   // account numbers and ibans are often written in groups
   const number = details.account_number.replace(/[\s-]/g, "");
-  const bank = bank_summary(details.currency, number);
-  return { bank, details, other_bank: on_file === bank ? null : on_file };
+  return { bank: bank_summary(details.currency, number) };
 }
 
 /** who a pending payout is for: a gift's donor by email, else name (a
@@ -172,8 +154,6 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
         net: net_cents / 100,
         minimum,
         bank: account.bank ?? "No bank account on file",
-        details: account.details,
-        other_bank: account.other_bank,
         payouts: of_npo.map(({ id, source_id, label, date, amount }) => ({
           id,
           label,

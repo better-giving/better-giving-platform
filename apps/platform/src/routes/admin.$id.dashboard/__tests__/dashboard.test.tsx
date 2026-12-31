@@ -1051,6 +1051,29 @@ describe("dashboard — bounced payout notice", () => {
   const return_hold = (screen: Screen) =>
     screen.getByText(/Payouts are on hold until your/);
 
+  it("a failed transfer still shows its amount after a switch to manual wire and does not pause payouts", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo.id);
+    await seed_bounced(npo.id, "p-b", 481.5);
+
+    const screen = await render_dashboard(npo.id);
+
+    await expect.element(bounce_notice(screen)).toBeVisible();
+    const message = bounce_notice(screen).element().textContent;
+    expect(message).toContain("$481.50");
+    expect(message).not.toMatch(/Update your bank details|once.*approved/i);
+    expect(bounce_hold(screen).query()).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Update bank details" }).query()
+    ).toBeNull();
+    await expect
+      .element(
+        screen.getByText(/our team will review your payout and send it to/i)
+      )
+      .toBeVisible();
+  });
+
   it("bounced only: the bounce notice names the amount and date, drops the pause sentence, and BounceHold replaces the payout strip", async () => {
     const npo = await seed_npo();
     await seed_nav_log({ price: 1, units: 0, value: 0 });
