@@ -555,6 +555,20 @@ describe("BankPayoutSection: Banking", () => {
     expect(section.element().textContent).not.toMatch(/every 3 days/);
   });
 
+  test("paid by hand with no bank on file: asks for none", async () => {
+    const screen = await render_section({
+      by_hand: true,
+      stripe_status: "not_connected",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/our team reviews and sends/i))
+      .toBeVisible();
+    expect(section.getByText("No bank account yet").query()).toBeNull();
+    expect(section.getByRole("link").query()).toBeNull();
+  });
+
   test("bank and Stripe ready: says what the bank no longer gets", async () => {
     const screen = await render_section({
       table: TABLE,

@@ -207,6 +207,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
       }}
       bank_saved={bank_saved}
       bank_form_open={is_changing}
+      by_hand={paid_by_hand(reg)}
       stripe_status={reg.stripe.status}
       bank={bank}
       stripe={

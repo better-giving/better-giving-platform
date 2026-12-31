@@ -58,7 +58,24 @@ describe("dashboard Payout", () => {
       )
       .toBeVisible();
     expect(screen.getByText(/2026/).query()).toBeNull();
+    // staff can wire to an account other than the default bank
+    expect(screen.getByText(/Chase/).query()).toBeNull();
   });
+
+  test.each<TPayoutTo>([{ kind: "none" }, { kind: "stripe", ready: true }])(
+    "paid by hand with no bank ($kind): the team sends it, and no bank is asked for",
+    async (to) => {
+      const screen = await render_payout(to, false, true);
+      await expect
+        .element(
+          screen.getByText(
+            "Our team will review your payout and send it to your bank account."
+          )
+        )
+        .toBeVisible();
+      expect(screen.getByText(/add a bank account/i).query()).toBeNull();
+    }
+  );
 
   test.each<TPayoutTo>([
     { kind: "none" },

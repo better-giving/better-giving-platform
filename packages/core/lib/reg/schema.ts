@@ -610,7 +610,8 @@ export interface IRegUpdateInternal {
   o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;
-  /** set by staff; approval copies it to `npos.payout_method` */
+  /** set by staff. `wise` doesn't mean paid by wise: read `paid_by_hand`, as
+   * approval does for `npos.payout_method` */
   payout_method?: PayoutMethod;
   status: TStatus;
   status_approved_npo_id?: number;

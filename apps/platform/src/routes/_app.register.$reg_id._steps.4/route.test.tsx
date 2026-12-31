@@ -667,7 +667,20 @@ describe("registration step 4: choose how you get paid", () => {
     const screen = await render_step_4(id);
 
     await expect.element(screen.getByText("summary")).toBeVisible();
-    expect(submit_bank(screen).query()).toBeNull();
+  }, 30_000);
+
+  it("set to manual wire with a bank on file, still shows the bank to change", async () => {
+    const id = await seed_step_4();
+    await test_db
+      .current!.db.update(registrations)
+      .set({ payout_method: "manual_wire", o_bank_id: "777" })
+      .where(eq(registrations.id, id));
+
+    const screen = await render_step_4(id);
+
+    await expect
+      .element(saved_bank(screen).getByText(/our team reviews and sends/i))
+      .toBeVisible();
   }, 30_000);
 
   describe("a registration stripe can never route to", () => {

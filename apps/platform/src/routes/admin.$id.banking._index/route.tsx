@@ -59,7 +59,8 @@ function Page({ loaderData, params }: Route.ComponentProps) {
 
       <StripeConnectCard
         {...stripe}
-        has_bank={has_bank}
+        // a wire sent by hand reaches a bank with none on file here
+        has_bank={has_bank || by_hand}
         bank_pending={bank_pending}
         holds_money={holds_money}
         payouts_href={href("/admin/:id/dashboard/payouts", { id: params.id })}

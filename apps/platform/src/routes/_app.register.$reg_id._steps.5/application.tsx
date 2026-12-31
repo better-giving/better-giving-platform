@@ -13,7 +13,7 @@ type Props = {
   refusal?: string;
 };
 
-/** what the applicant filled in. every part is ticked: a draft reaches this
+/** the parts of the application. every part is ticked: a draft reaches this
  * page only once all are complete, and one in review was complete when it was
  * submitted */
 export function Application({ reg, refusal }: Props) {

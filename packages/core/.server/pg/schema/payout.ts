@@ -144,10 +144,8 @@ export const npo_wire_details = pgTable(
     /** the correspondent bank the wire goes through, as the npo's bank words it */
     intermediary_bank: text("intermediary_bank"),
     note: text("note"),
-    /** the signed-in admin who last saved them */
-    updated_by: text("updated_by")
-      .notNull()
-      .references(() => user.id),
+    /** the signed-in admin who last saved them; null when saved outside the app */
+    updated_by: text("updated_by").references(() => user.id),
     updated_at: timestamptz_now("updated_at"),
   },
   (t) => [
@@ -158,7 +156,7 @@ export const npo_wire_details = pgTable(
     check("npo_wire_details_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check(
       "npo_wire_details_bank_code_check",
-      sql`num_nonnulls(${t.swift_bic}, ${t.routing_number}) >= 1`
+      sql`coalesce(btrim(${t.swift_bic}), '') <> '' OR coalesce(btrim(${t.routing_number}), '') <> ''`
     ),
   ]
 );

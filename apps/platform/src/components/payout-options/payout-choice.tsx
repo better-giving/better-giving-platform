@@ -7,6 +7,7 @@ import { is_linked, type TConnectStatus } from "@/stripe-connect/readiness";
 import {
   BANK_PAYOUT_LINE,
   BANK_SUMMARY_WITH_STRIPE,
+  BY_HAND_PAYOUT_LINE,
   type ICell,
   type IRow,
   option_names,
@@ -28,6 +29,8 @@ export interface IPayoutChoice {
    *  saved bank still pays out until a new one is saved. ignored while no
    *  bank is saved, since the form is the only thing Bank shows then */
   bank_form_open?: boolean;
+  /** staff send its payouts by hand, on no schedule */
+  by_hand?: boolean;
   /** the registration's Stripe account; `not_connected` when it has none */
   stripe_status: TConnectStatus;
   /** under the options while Bank is chosen: `SavedBank`, or the bank form.
@@ -50,6 +53,7 @@ export function PayoutChoice({
   onSelect,
   bank_saved,
   bank_form_open = false,
+  by_hand = false,
   stripe_status,
   bank,
   stripe,
@@ -106,8 +110,8 @@ export function PayoutChoice({
         ))}
         {!is_done && (
           <p className="text-xs text-gray-11">
-            {BANK_PAYOUT_LINE} Stripe is available to nonprofits in{" "}
-            {TRANSFER_COUNTRIES_COPY}.
+            {by_hand ? BY_HAND_PAYOUT_LINE : BANK_PAYOUT_LINE} Stripe is
+            available to nonprofits in {TRANSFER_COUNTRIES_COPY}.
           </p>
         )}
       </Ark.Root>

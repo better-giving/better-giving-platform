@@ -17,8 +17,9 @@ interface Props {
 }
 
 export function Payout({ classes = "", ...p }: Props) {
-  // with no bank nothing pays out at the minimum, so there is no bar to fill
-  if (p.to.kind !== "bank") {
+  // with no bank the grants run pays nothing at the minimum, so there is no
+  // bar to fill. staff can wire a nonprofit they pay by hand without one
+  if (p.to.kind !== "bank" && !p.by_hand) {
     return (
       <div className={classes}>
         <Held to={p.to} bank_pending={!!p.bank_pending} />
@@ -54,26 +55,21 @@ export function Payout({ classes = "", ...p }: Props) {
         className="py-1 rounded-full inset-shadow-track mb-2"
       />
       <p className="text-sm">
-        {p.by_hand ? (
+        {p.to.kind !== "bank" || p.by_hand ? (
+          // staff can wire to an account other than the default bank, so
+          // none is named
           progress < 1 ? (
-            "Once your balance reaches your payout minimum, our team will review your payout and send it to "
+            "Once your balance reaches your payout minimum, our team will review your payout and send it to your bank account."
           ) : (
-            "Our team will review your payout and send it to "
+            "Our team will review your payout and send it to your bank account."
           )
         ) : (
           <>
             {progress < 1 ? "Once desired amount is accumulated, " : ""}
             will be paid out to{" "}
-          </>
-        )}
-        <Link to="../banking" className="link font-medium">
-          {p.to.summary}
-        </Link>
-        {p.by_hand ? (
-          "."
-        ) : (
-          <>
-            {" "}
+            <Link to="../banking" className="link font-medium">
+              {p.to.summary}
+            </Link>{" "}
             on {format(p.next_payout, "PP")}
             <span className="text-gray-11">
               - in {formatDistance(p.next_payout, new Date())}

@@ -54,6 +54,9 @@ export default function Loaded(
   const holder =
     model_c &&
     (holder_name || (grantee_holds && "The project's own legal name"));
+  const wire_row = props.payout_method === "manual_wire" && (
+    <Row label="Payout method">Manual wire</Row>
+  );
   const holder_row = holder && (
     <Row label="Account must be in the name of">
       <span className="grid gap-1">
@@ -210,6 +213,7 @@ export default function Loaded(
         <Container title="Banking details">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {holder_row}
+            {wire_row}
             {holder && (
               <Row label="Name on the bank account">
                 {props.bank.name.fullName}
@@ -243,7 +247,7 @@ export default function Loaded(
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {holder_row}
-            <Row label="Payout method">Manual wire</Row>
+            {wire_row}
             {props.o_stripe_account_id && (
               <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
             )}
@@ -268,6 +272,7 @@ export default function Loaded(
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
             {/* our own registration data — it outlives a wise outage */}
             {holder_row}
+            {wire_row}
             <Row label="Bank statement document">
               {props.o_bank_statement ? (
                 <DocLink url={props.o_bank_statement} />

@@ -1,5 +1,5 @@
 {
-  "id": "7cb22434-0010-4c87-a53e-d76ecbbfe8a6",
+  "id": "e5225a87-d280-45fb-b858-37978fc921bc",
   "prevId": "d40cb75a-cb9e-4015-83d9-906f97d9c5a8",
   "version": "7",
   "dialect": "postgresql",
@@ -8864,7 +8864,7 @@
           "name": "updated_by",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -8917,7 +8917,7 @@
         },
         "npo_wire_details_bank_code_check": {
           "name": "npo_wire_details_bank_code_check",
-          "value": "num_nonnulls(\"npo_wire_details\".\"swift_bic\", \"npo_wire_details\".\"routing_number\") >= 1"
+          "value": "coalesce(btrim(\"npo_wire_details\".\"swift_bic\"), '') <> '' OR coalesce(btrim(\"npo_wire_details\".\"routing_number\"), '') <> ''"
         }
       },
       "isRLSEnabled": false

@@ -1316,7 +1316,7 @@ const D_HELD_RAIL = {
 const D_HELD = {
   type: ["object", "null"],
   description:
-    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`). Null otherwise.",
+    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`). Null otherwise, and while `by_hand` is true.",
   required: ["total_minor", "by_rail", "items", "rails"],
   properties: {
     total_minor: D_INT,
@@ -1697,7 +1697,7 @@ const PARTNER_DASHBOARD = {
             stripe: true,
             none: true,
           }),
-          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. ${D_MAY_GROW}`,
+          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, staff choose the account: it can differ from \`bank\`, and payouts are sent on \`stripe\` and \`none\` too. ${D_MAY_GROW}`,
         },
         summary: { type: "string", description: "On `bank` only." },
         ready: {

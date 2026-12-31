@@ -769,6 +769,32 @@ describe("application set to manual wire, no bank on file", () => {
   });
 });
 
+describe("application set to manual wire, an account on file", () => {
+  it.each([
+    ["a bank", {}, "Banking details"],
+    [
+      "stripe only",
+      {
+        o_bank_id: null,
+        o_bank_statement: null,
+        o_stripe_account_id: "acct_only123",
+      },
+      "acct_only123",
+    ],
+  ])("with %s: shows it beside the payout method", async (_, o, on_file) => {
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...o,
+      payout_method: "manual_wire",
+    });
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("Manual wire")).toBeVisible();
+    await expect.element(screen.getByText(on_file)).toBeVisible();
+    expect(screen.getByText(/stripe only/i).query()).toBeNull();
+  });
+});
+
 describe("stripe-only application", () => {
   it("says it is stripe-only, shows the stripe account, and allows Approve", async () => {
     const id = await seed_reg({

@@ -39,6 +39,8 @@ export function BankPayoutSection({
   classes = "",
 }: IBankPayoutSection) {
   const heading_id = useId();
+  // staff wire a nonprofit they pay by hand with no bank on file here
+  const needs_bank = !by_hand || !!table;
   // only a ready account takes card, bank and wallet donations off the bank;
   // before ready (incomplete, pending) they wait for a bank like everything else
   const stripe_ready = stripe_status === "ready";
@@ -66,7 +68,7 @@ export function BankPayoutSection({
             )}
           </p>
         </div>
-        {!holds_money && !bank_pending && (
+        {!holds_money && !bank_pending && needs_bank && (
           <Button variant="primary" to={add_href} classes="md:shrink-0">
             <Plus aria-hidden className="mr-2 icon-md" />
             <span className="whitespace-nowrap">Add bank account</span>
@@ -74,7 +76,8 @@ export function BankPayoutSection({
         )}
       </div>
 
-      {table ?? (
+      {table}
+      {!table && needs_bank && (
         <div className="card">
           <EmptyState
             heading="No bank account yet"

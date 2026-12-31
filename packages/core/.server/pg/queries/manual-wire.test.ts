@@ -46,7 +46,6 @@ const { manual_wire_rows, npos_manual_wire, wire_account } =
 const { create_test_db } = await import("../test-utils/pglite");
 const { npos } = await import("../schema/npo");
 const { npo_wire_details, payouts } = await import("../schema/payout");
-const { user } = await import("../schema/auth");
 const { banking_apps } = await import("../schema/banking");
 const { dists } = await import("../schema/dist");
 const { donations, donation_donors } = await import("../schema/donation");
@@ -71,7 +70,6 @@ beforeEach(async () => {
   await db().delete(donations);
   await db().delete(banking_apps);
   await db().delete(npo_wire_details);
-  await db().delete(user);
   await db().delete(npos);
 });
 
@@ -165,16 +163,6 @@ describe("wire_account", () => {
     npo_id: number,
     o: { account_number: string; currency: string }
   ) => {
-    await db().insert(user).values({
-      id: "admin-1",
-      name: "Admin",
-      email: "admin@test.com",
-      emailVerified: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      first_name: "Admin",
-      last_name: "Test",
-    });
     await db()
       .insert(npo_wire_details)
       .values({
@@ -182,16 +170,11 @@ describe("wire_account", () => {
         account_holder: "SXM Paws",
         bank_name: "Island Bank",
         swift_bic: "ISLBSXSX",
-        updated_by: "admin-1",
         ...o,
       });
   };
 
-  test("null with neither wire details nor a bank account on file", async () => {
-    expect(await wire_account(await seed_npo("Idle Wire"))).toBeNull();
-  });
-
-  test("names the saved wire details over the default bank account", async () => {
+  test("names the saved wire details over the default bank account, and that account too while it differs", async () => {
     const paws = await seed_npo("SXM Paws");
     await db().insert(banking_apps).values({
       id: "bank-1",
@@ -199,24 +182,47 @@ describe("wire_account", () => {
       status: "default",
       bank_summary: "EUR account ending in 0412",
     });
-    expect(await wire_account(paws)).toBe("EUR account ending in 0412");
+    expect(await wire_account(paws)).toEqual({
+      bank: "EUR account ending in 0412",
+      details: null,
+      other_bank: null,
+    });
 
     await save_details(paws, {
-      account_number: "1100 4482 9",
+      account_number: "1100-4482 9",
       currency: "USD",
     });
 
-    expect(await wire_account(paws)).toBe("USD account ending in 4829");
+    expect(await wire_account(paws)).toMatchObject({
+      bank: "USD account ending in 4829",
+      other_bank: "EUR account ending in 0412",
+    });
+
+    await db()
+      .update(banking_apps)
+      .set({ bank_summary: "USD account ending in 4829" });
+    expect((await wire_account(paws)).other_bank).toBeNull();
   });
 
-  test("the row carries the saved details' account", async () => {
+  test("the row carries the saved details in full, for staff to wire to", async () => {
     const paws = await seed_npo("SXM Paws");
     await seed_payout(paws, "p-1", 75, "2026-09-01T00:00:00.000Z");
     await save_details(paws, { account_number: "110044829", currency: "USD" });
 
-    expect((await manual_wire_rows())[0]?.bank).toBe(
-      "USD account ending in 4829"
-    );
+    const [row] = await manual_wire_rows();
+    expect(row?.bank).toBe("USD account ending in 4829");
+    expect(row?.details).toEqual({
+      account_holder: "SXM Paws",
+      holder_address: null,
+      account_number: "110044829",
+      currency: "USD",
+      bank_name: "Island Bank",
+      bank_address: null,
+      swift_bic: "ISLBSXSX",
+      routing_number: null,
+      intermediary_bank: null,
+      note: null,
+    });
   });
 });
 
@@ -262,6 +268,8 @@ describe("manual_wire_rows", () => {
         net: 75,
         minimum: 50,
         bank: "No bank account on file",
+        details: null,
+        other_bank: null,
         payouts: [
           {
             id: "a-1",
@@ -280,6 +288,8 @@ describe("manual_wire_rows", () => {
         net: 115.5,
         minimum: 100,
         bank: "USD account ending in 0412",
+        details: null,
+        other_bank: null,
         payouts: [
           {
             id: "p-1",

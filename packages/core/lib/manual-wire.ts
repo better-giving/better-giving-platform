@@ -12,6 +12,23 @@ export interface IWirePayout {
   amount: number;
 }
 
+/** what staff type into the bank's wire form, as saved for the nonprofit */
+export interface IWireDetails {
+  account_holder: string;
+  holder_address: string | null;
+  /** the account number, or the iban where the country uses one */
+  account_number: string;
+  /** the currency the account holds, iso 4217 */
+  currency: string;
+  bank_name: string;
+  bank_address: string | null;
+  /** at least one of `swift_bic` and `routing_number` is set */
+  swift_bic: string | null;
+  routing_number: string | null;
+  intermediary_bank: string | null;
+  note: string | null;
+}
+
 /** a nonprofit paid by manual wire with payouts pending */
 export interface IManualWireRow {
   npo_id: number;
@@ -28,6 +45,10 @@ export interface IManualWireRow {
   /** the account the wire goes to, as a `bank_summary`: the saved wire details',
    * else the default bank account's, else "No bank account on file" */
   bank: string;
+  /** null until staff save them */
+  details: IWireDetails | null;
+  /** the default bank account's summary, when `details` name another account */
+  other_bank: string | null;
   /** oldest first */
   payouts: IWirePayout[];
 }

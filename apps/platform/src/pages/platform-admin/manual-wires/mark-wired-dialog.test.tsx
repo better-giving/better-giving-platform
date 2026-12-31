@@ -34,6 +34,8 @@ const row: IManualWireRow = {
   net: 4200,
   minimum: 100,
   bank: "USD account ending in 0412",
+  details: null,
+  other_bank: null,
   payouts: [
     {
       id: "f3b1c0de-0000-4000-8000-00000000e8f4",
@@ -100,6 +102,62 @@ describe("mark wired dialog", () => {
     await expect.element(summary).toMatchTextContent("Wire fee−$25.00");
     await expect.element(summary).toMatchTextContent("Amount to send$4,175.00");
     await expect.element(summary).toMatchTextContent("Balance debit$4,812.40");
+  });
+
+  test("with wire details saved, lists each one on file to copy, in place of the bank summary", async () => {
+    const screen = await render(
+      <MarkWiredDialog
+        {...dialog_props({
+          row: {
+            ...row,
+            details: {
+              account_holder: "SXM Paws",
+              holder_address: null,
+              account_number: "100020009812",
+              currency: "USD",
+              bank_name: "Orco Bank",
+              bank_address: "Sint Maarten",
+              swift_bic: "ORCOSXSMXXX",
+              routing_number: null,
+              intermediary_bank: null,
+              note: "Call before sending",
+            },
+            other_bank: "EUR account ending in 7731",
+          },
+        })}
+      />
+    );
+    const list = screen.getByLabelText("Wire details").element();
+    expect(
+      [...list.querySelectorAll("dt")].map((dt) => [
+        dt.textContent,
+        dt.nextElementSibling?.firstElementChild?.textContent,
+      ])
+    ).toEqual([
+      ["Account holder name", "SXM Paws"],
+      ["Account number or IBAN", "100020009812"],
+      ["SWIFT / BIC", "ORCOSXSMXXX"],
+      ["Bank name", "Orco Bank"],
+      ["Bank address", "Sint Maarten"],
+      ["Currency", "USD"],
+      ["Note", "Call before sending"],
+    ]);
+    expect(screen.getByText(row.bank).query()).toBeNull();
+    // the nonprofit's own default account differs, so staff see it too
+    await expect
+      .element(screen.getByText("EUR account ending in 7731"))
+      .toBeVisible();
+
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    onTestFinished(() => write.mockRestore());
+    press(
+      screen
+        .getByRole("button", { name: "Copy Account number or IBAN" })
+        .element()
+    );
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith("100020009812"));
   });
 
   test("owing, the summary deducts it, and the balance debit is the pending gross", async () => {
@@ -284,6 +342,8 @@ describe("mark wired dialog", () => {
       net: 406.8,
       minimum: 100,
       bank: "EUR account ending in 7731",
+      details: null,
+      other_bank: null,
       payouts: row.payouts.map((p, i) => ({ ...p, amount: [180, 320][i] })),
     };
     const added = {

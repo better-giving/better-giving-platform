@@ -125,4 +125,14 @@ describe("banking loader — held money", () => {
     expect(data.held?.total).toBe(100);
     expect(data.held?.net).toBe(69.5);
   });
+
+  test("nothing is held for a bank when staff wire the payouts by hand", async () => {
+    await db()
+      .update(npos)
+      .set({ payout_method: "manual_wire" })
+      .where(eq(npos.id, npo_id));
+    await seed_held(db(), npo_id, 100);
+
+    expect((await load()).held).toBeNull();
+  });
 });

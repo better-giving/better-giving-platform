@@ -10,11 +10,11 @@ CREATE TABLE "npo_wire_details" (
 	"routing_number" text,
 	"intermediary_bank" text,
 	"note" text,
-	"updated_by" text NOT NULL,
+	"updated_by" text,
 	"updated_at" timestamptz DEFAULT now() NOT NULL,
 	CONSTRAINT "npo_wire_details_required_check" CHECK (btrim("npo_wire_details"."account_holder") <> '' AND btrim("npo_wire_details"."account_number") <> '' AND btrim("npo_wire_details"."bank_name") <> ''),
 	CONSTRAINT "npo_wire_details_currency_check" CHECK ("npo_wire_details"."currency" ~ '^[A-Z]{3}$'),
-	CONSTRAINT "npo_wire_details_bank_code_check" CHECK (num_nonnulls("npo_wire_details"."swift_bic", "npo_wire_details"."routing_number") >= 1)
+	CONSTRAINT "npo_wire_details_bank_code_check" CHECK (coalesce(btrim("npo_wire_details"."swift_bic"), '') <> '' OR coalesce(btrim("npo_wire_details"."routing_number"), '') <> '')
 );
 --> statement-breakpoint
 ALTER TABLE "registrations" ADD COLUMN "payout_method" text DEFAULT 'wise' NOT NULL;--> statement-breakpoint

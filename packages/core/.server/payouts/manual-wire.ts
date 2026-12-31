@@ -72,8 +72,8 @@ export async function mark_wired(
   const fee_cents = to_units(wire_fee, 2);
   // the wire goes out in usd; a bank that holds another currency converts it,
   // so what arrived is known only for an account on file as usd
-  const account = await wire_account(npo_id);
-  const to_usd = !!account && summary_currency(account) === "USD";
+  const { bank } = await wire_account(npo_id);
+  const to_usd = !!bank && summary_currency(bank) === "USD";
   try {
     const res = await settle_npo_payouts(
       {

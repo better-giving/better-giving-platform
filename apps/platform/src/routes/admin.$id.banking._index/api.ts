@@ -28,7 +28,7 @@ export interface LoaderData {
   /** staff send its payouts by hand, on no schedule */
   by_hand: boolean;
   /** what waits for a bank, once stripe stands in for one. null beside a
-   * bank, and wherever `stripe_standing` is: the held card speaks of stripe */
+   * bank or payouts by hand, and wherever `stripe_standing` is: the held card speaks of stripe */
   held: IHeldMoney | null;
 }
 
@@ -45,13 +45,14 @@ export const loader = async (x: Route.LoaderArgs) => {
     start_href: connect_start_href({ kind: "npo", npo_id: id }),
     ...(await stripe_of(npo, x.url)),
   };
-  const held_for = !bank && stripe_standing(npo);
+  const by_hand = npo?.payout_method === "manual_wire";
+  const held_for = !bank && !by_hand && stripe_standing(npo);
   return {
     methods: page.items,
     stripe,
     has_bank: !!bank,
     bank_pending: !bank && in_review,
-    by_hand: npo?.payout_method === "manual_wire",
+    by_hand,
     held: held_for ? await held_money_net(db, id) : null,
   } satisfies LoaderData;
 };
