@@ -1,6 +1,6 @@
 import { AskHost } from "@better-giving/ui";
 import { eq } from "drizzle-orm";
-import { createRoutesStub, Outlet } from "react-router";
+import { createRoutesStub, Outlet, useMatches } from "react-router";
 import {
   afterAll,
   afterEach,
@@ -171,6 +171,21 @@ async function save_bank(
     .where(eq(registrations.id, id));
 }
 
+/** the statement the step was last loaded with, which the page doesn't show
+ * while another one uploads */
+function LoadedStatement() {
+  const step = useMatches().at(-1)?.loaderData as
+    | { wire?: { wire: { statement_url: string } | null } | null }
+    | undefined;
+  return (
+    <span
+      hidden
+      data-testid="loaded-statement"
+      data-url={step?.wire?.wire?.statement_url}
+    />
+  );
+}
+
 function render_step_4(id: string, search = "") {
   const Stub = createRoutesStub([
     {
@@ -182,6 +197,7 @@ function render_step_4(id: string, search = "") {
         <>
           <Outlet />
           <AskHost />
+          <LoadedStatement />
         </>
       ),
       HydrateFallback: () => null,
@@ -862,13 +878,26 @@ describe("registration step 4: set to manual wire", () => {
 
   const picker = (screen: TScreen) =>
     screen.container.querySelector<HTMLInputElement>("input[type=file]")!;
-  const pick = (screen: TScreen, name: string, url = STATEMENT) => {
+  const pick = (
+    screen: TScreen,
+    name: string,
+    url: string | Promise<string> = STATEMENT
+  ) => {
     upload_file.mockResolvedValueOnce(url);
     return userEvent.upload(
       picker(screen),
       new File(["pdf"], name, { type: "application/pdf" })
     );
   };
+  /** an answer that waits until the test gives it */
+  const later = <T,>() => {
+    let give!: (x: T) => void;
+    const answer = new Promise<T>((resolve) => {
+      give = resolve;
+    });
+    return { answer, give };
+  };
+  const loaded = (screen: TScreen) => screen.getByTestId("loaded-statement");
   const field = (screen: TScreen, name: string) =>
     // the label's required mark is part of the name
     screen.getByRole("textbox", { name: new RegExp(`^${name}( \\*)?$`) });
@@ -978,6 +1007,19 @@ describe("registration step 4: set to manual wire", () => {
       .toBeVisible();
   });
 
+  it("confirming with several fields empty puts focus on the first of them", async () => {
+    const id = await seed_wired();
+    await seed_statement(id, unread);
+    const screen = await render_step_4(id);
+
+    await confirm(screen).click();
+
+    await expect
+      .element(screen.getByText("Required", { exact: true }).first())
+      .toBeVisible();
+    await expect.element(field(screen, "Account holder")).toHaveFocus();
+  });
+
   it("keeps the statement it had when a replacement isn't a pdf", async () => {
     const id = await seed_wired();
     await seed_statement(id);
@@ -1010,6 +1052,31 @@ describe("registration step 4: set to manual wire", () => {
     await reset.click();
     await expect.element(field(screen, "Bank")).toHaveValue(READ.bank_name);
     await expect.element(reset).not.toBeInTheDocument();
+  });
+
+  it("putting back the bank country takes back what the other country said of the code", async () => {
+    const id = await seed_wired();
+    await seed_statement(id);
+    const screen = await render_step_4(id);
+    await field(screen, "Bank").clear();
+    await confirm(screen).click();
+    await expect
+      .element(screen.getByText("Required", { exact: true }))
+      .toBeVisible();
+
+    await screen.getByRole("combobox", { name: /bank country/i }).click();
+    await screen
+      .getByRole("option", { name: "United States", exact: true })
+      .click();
+    await expect.element(screen.getByText("Enter the 9 digits")).toBeVisible();
+    await screen.getByRole("button", { name: "Reset changes" }).click();
+
+    await expect
+      .element(field(screen, "SWIFT code"))
+      .toHaveValue(READ.bank_code);
+    await expect
+      .element(field(screen, "SWIFT code"))
+      .toHaveAttribute("aria-invalid", "false");
   });
 
   it("keeps what was typed for an applicant who leaves the step and comes back", async () => {
@@ -1058,6 +1125,61 @@ describe("registration step 4: set to manual wire", () => {
     await expect.element(wire_heading(again)).toBeVisible();
     expect(confirm(again).query()).toBeNull();
     expect(again.getByRole("link", { name: /statement/ }).query()).toBeNull();
+  });
+
+  it("a statement replaced while it is read never opens its form", async () => {
+    const id = await seed_wired();
+    const first = later<typeof matched>();
+    const second = later<typeof matched>();
+    const upload = later<string>();
+    read_statement
+      .mockReturnValueOnce(first.answer)
+      .mockReturnValueOnce(second.answer);
+    const screen = await render_step_4(id);
+    await pick(screen, "june.pdf");
+    await expect.element(screen.getByText(/^Reading your/)).toBeVisible();
+
+    await pick(screen, "other.pdf", upload.answer);
+    await expect
+      .element(screen.getByRole("button", { name: "Cancel" }))
+      .toBeVisible();
+    first.give(matched);
+    await expect.element(loaded(screen)).toHaveAttribute("data-url", STATEMENT);
+    upload.give(OTHER);
+
+    await expect.element(screen.getByText(/^Reading your/)).toBeVisible();
+    expect(confirm(screen).query()).toBeNull();
+    second.give({ ...matched, read: { ...READ, account_number: "777" } });
+    await expect.element(field(screen, "Account number")).toHaveValue("777");
+  });
+
+  it("cancelling a replacement shows the statement another tab put there meanwhile", async () => {
+    const id = await seed_wired();
+    const first = later<typeof matched>();
+    read_statement.mockReturnValueOnce(first.answer);
+    const screen = await render_step_4(id);
+    await pick(screen, "june.pdf");
+    await expect.element(screen.getByText(/^Reading your/)).toBeVisible();
+    await pick(screen, "july.pdf", later<string>().answer);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    await expect.element(cancel).toBeVisible();
+
+    await test_db.current!.db.update(registration_wire_details).set({
+      statement_url: OTHER,
+      read: { ...READ, account_number: "777" },
+      name_sent: "Test Org",
+      name_matches: true,
+      read_at: "2026-12-30T00:00:00.000Z",
+    });
+    first.give(matched);
+    await expect.element(loaded(screen)).toHaveAttribute("data-url", OTHER);
+    await cancel.click();
+
+    await expect.element(field(screen, "Account number")).toHaveValue("777");
+    // confirming goes through only while the row still holds it
+    await confirm(screen).click();
+    await expect.element(screen.getByText("summary")).toBeVisible();
+    expect(read_statement).toHaveBeenCalledOnce();
   });
 
   it("confirming after staff switched it back saves nothing, and shows the choice again", async () => {

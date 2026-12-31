@@ -3,7 +3,11 @@ import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { IWireDetails } from "./api";
 
-export function WireDetails({ wire }: { wire: IWireDetails }) {
+interface IProps {
+  wire: IWireDetails;
+}
+
+export function WireDetails({ wire }: IProps) {
   const rows = [
     ["Account holder name", wire.account_holder],
     ["Account number or IBAN", wire.account_number, wire.staff],

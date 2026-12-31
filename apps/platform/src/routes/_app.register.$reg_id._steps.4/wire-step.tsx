@@ -93,16 +93,24 @@ export function WireStep({ wire, legal_name, project, back_to }: IProps) {
     set_row_url(wire?.statement_url);
     set_value(wire?.statement_url ?? "");
   }
+  // an upload reports back to the render it was sent from, whose row can be old
+  const row_now = useRef(wire?.statement_url);
+  row_now.current = wire?.statement_url;
+  /** what a cancelled or failed upload gives back */
+  const held = useRef<UploadValue>("");
 
   const upload = use_upload({
     kind: "document",
     required: true,
     value,
     on_change: (next) => {
+      if (next === "loading") held.current = value;
       set_value(next);
-      if (is_stored(next) && next !== wire?.statement_url) {
-        reading.submit(...post({ intent: "read", statement: next }));
-      }
+      // one given back is on the row or being read already, or another tab
+      // replaced it: reading it again would undo that
+      if (!is_stored(next) || next === held.current) return;
+      set_row_url(row_now.current);
+      reading.submit(...post({ intent: "read", statement: next }));
     },
   });
 
@@ -215,8 +223,12 @@ interface IWireForm extends IProps {
 }
 
 /** one line high until its text needs more, and never scrolled: the applicant
- * checks the whole value against the statement */
-const GROWS = { input: "field-sizing-content resize-none" };
+ * checks the whole value against the statement. a browser that can't size it to
+ * its text gives it two lines, and the applicant can drag it taller */
+const GROWS = {
+  input:
+    "field-sizing-content supports-[field-sizing:content]:resize-none not-supports-[field-sizing:content]:min-h-16",
+};
 /** a line break has no place in these, so Enter submits as it does elsewhere */
 const enter_submits = (e: KeyboardEvent<HTMLTextAreaElement>) => {
   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -249,11 +261,15 @@ function WireForm({
     handleSubmit,
     getValues,
     setValue,
+    trigger,
     formState: { errors, isSubmitted },
   } = useForm<IWireDetails>({
     resolver: valibotResolver(wire_details),
     defaultValues: drafts.get(statement_url) ?? on_file,
   });
+  // a refused Confirm focuses the first error in the order fields register, and
+  // `useController` registers ahead of the fields drawn above it
+  for (const k of wire_keys) register(k);
   const now = useWatch({ control });
   const country = useController({ control, name: "bank_country" }).field;
   const currency = useController({ control, name: "currency" }).field;
@@ -474,6 +490,10 @@ function WireForm({
               onClick={() => {
                 for (const k of changed) {
                   setValue(k, as_read[k], { shouldValidate: isSubmitted });
+                }
+                // the code's rule goes by the country
+                if (isSubmitted && changed.includes("bank_country")) {
+                  void trigger("bank_code");
                 }
                 title.current?.focus();
               }}
