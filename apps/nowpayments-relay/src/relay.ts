@@ -47,6 +47,7 @@ const relay_error = (status: number, message: string) =>
 
 // the image Cloudflare provides with node 24, so no image is built or pushed
 const IMAGE = "cloudflare/debian-trixie";
+const INSTANCE = "lite";
 const PORT = 8080;
 // everything before the request is sent on. with the container's 6 s upstream
 // wait (src/container.cjs), under the client's 10 s
@@ -72,13 +73,15 @@ const within = async <T>(deadline: number, work: Promise<T>): Promise<T> => {
   }
 };
 
-/** names the script and host a container runs, not its image or size: changing
- * only those replaces nothing. sha-256 hex is 64 characters, the most a
- * container label holds */
+/** names everything a container is started with, so a deploy that changes
+ * any of it replaces the running one. sha-256 hex is 64 characters, the most
+ * a container label holds */
 const script_id = async (upstream: string) => {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`${SERVER}\n${upstream}`)
+    new TextEncoder().encode(
+      `${SERVER}\n${upstream}\n${IMAGE}\n${INSTANCE}\n${PORT}`
+    )
   );
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0")
@@ -95,7 +98,7 @@ export class Relay extends DurableObject<IEnv> {
     this.ready = false;
     this.ctx.container.start({
       image: IMAGE,
-      instance: "lite",
+      instance: INSTANCE,
       enableInternet: true,
       env: { UPSTREAM: this.env.UPSTREAM },
       entrypoint: ["node", "-e", SERVER],

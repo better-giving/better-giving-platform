@@ -42,7 +42,7 @@ describe("where np sends a request", () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("global fetch"));
-    // a worker here always binds HYPERDRIVE; the workers mock binds nothing
+    // any binding at all says a worker; the workers mock binds nothing
     bindings.current = { HYPERDRIVE: { connectionString: "postgres://x" } };
 
     await expect(np.currencies()).rejects.toThrow("NOWPAYMENTS_RELAY");
@@ -53,6 +53,17 @@ describe("where np sends a request", () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation((input) => codes(input as Request));
+
+    expect(await np.currencies()).toEqual(["btc"]);
+    expect(global_fetch).toHaveBeenCalledTimes(1);
+  });
+
+  // the workers mock under vitest binds nothing, so the call goes direct
+  test("through the global fetch when the bindings hold nothing", async () => {
+    const global_fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input) => codes(input as Request));
+    bindings.current = {};
 
     expect(await np.currencies()).toEqual(["btc"]);
     expect(global_fetch).toHaveBeenCalledTimes(1);
