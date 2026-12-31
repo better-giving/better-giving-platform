@@ -173,7 +173,76 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     expect(paypal.get_subscription).toHaveBeenCalledExactlyOnceWith("I-SUB1");
   });
 
-  test("a gift already paid is approved, though paypal no longer has its order", async () => {
+  // the site offers the form again on `declined`: an order that collected
+  // anything must never read as one
+  test.each([
+    ["no capture", "APPROVED", "declined", []],
+    // paypal can ask for another way to pay instead of declining
+    ["no capture", "PAYER_ACTION_REQUIRED", "declined", []],
+    ["a declined capture", "COMPLETED", "declined", ["DECLINED"]],
+    ["a failed capture", "COMPLETED", "declined", ["FAILED"]],
+    [
+      "a completed capture after a declined one",
+      "COMPLETED",
+      "approved",
+      ["DECLINED", "COMPLETED"],
+    ],
+    ["a capture paypal holds", "COMPLETED", "approved", ["PENDING"]],
+    ["a refunded capture", "COMPLETED", "approved", ["REFUNDED"]],
+  ])(
+    "a failed gift whose order has %s (%s) is %s",
+    async (_, status, state, captures) => {
+      const { key } = await seed();
+      const token = await give(key, "paypal");
+      await db().update(donations).set({ status: "failed" });
+      paypal.get_order.mockResolvedValue({
+        status,
+        purchase_units: [
+          captures.length > 0
+            ? { payments: { captures: captures.map((status) => ({ status })) } }
+            : {},
+        ],
+      });
+
+      const res = await ask(key, token);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ state });
+    }
+  );
+
+  test("a failed gift whose order has a capture with no status is approved", async () => {
+    const { key } = await seed();
+    const token = await give(key, "paypal");
+    await db().update(donations).set({ status: "failed" });
+    paypal.get_order.mockResolvedValue({
+      status: "COMPLETED",
+      purchase_units: [{ payments: { captures: [{}] } }],
+    });
+
+    const res = await ask(key, token);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ state: "approved" });
+  });
+
+  test("a failed gift is a 503, never declined, when paypal no longer has the order", async () => {
+    const { key } = await seed();
+    const token = await give(key, "paypal");
+    await db().update(donations).set({ status: "failed" });
+    paypal.get_order.mockRejectedValue(
+      new PayPalApiError("get order", 404, "{}")
+    );
+
+    const res = await ask(key, token);
+
+    expect([res.status, (await res.json()).code]).toEqual([
+      503,
+      "provider_error",
+    ]);
+  });
+
+  test("a gift already paid is approved without asking paypal", async () => {
     const { key } = await seed();
     const token = await give(key, "paypal");
     await db().update(donations).set({ status: "settled" });
@@ -185,6 +254,7 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ state: "approved" });
+    expect(paypal.get_order).not.toHaveBeenCalled();
   });
 
   test("a token that is not one of the site's own paypal gifts is 404", async () => {
@@ -200,10 +270,28 @@ describe("GET /api/partner/v1/paypal-approvals/{token}", () => {
     }
   });
 
+  // nothing but the method keeps a card or daf gift's token from being sent to
+  // paypal
+  test("a token of the site's own gift by another method is 404, without asking paypal", async () => {
+    const { key } = await seed();
+    const token = await give(key, "paypal");
+    await db().update(partner_payments).set({ method: "card" });
+
+    const res = await ask(key, token);
+
+    expect([res.status, (await res.json()).code]).toEqual([404, "not_found"]);
+    expect(paypal.get_order).not.toHaveBeenCalled();
+  });
+
   // the site offers the form again on `unapproved`: a donor who did approve
-  // would then pay twice
+  // could then pay twice
   test.each([
     ["no longer has the order", new PayPalApiError("get order", 404, "{}"), 0],
+    [
+      "no longer has our access-token address",
+      new PayPalApiError("get access token", 404, "{}"),
+      1,
+    ],
     [
       "refuses our credentials",
       new PayPalApiError("get access token", 401, ""),

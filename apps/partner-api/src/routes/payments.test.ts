@@ -481,8 +481,8 @@ describe("POST /api/partner/v1/payments", () => {
     expect(don!.status).toBe("created");
   });
 
-  // a second order would let the donor approve both
-  test("a paypal order paypal times out on is replayed, not replaced", async () => {
+  // its donor may still approve it: a second order could be paid as well
+  test("a paypal order is replayed after an hour while paypal can't be asked about it", async () => {
     const { key } = await seed();
     const first = await (
       await post(key.key, body({ method: "paypal" }))
@@ -490,7 +490,50 @@ describe("POST /api/partner/v1/payments", () => {
     await db()
       .update(partner_payments)
       .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
-    get_order.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    get_order.mockRejectedValue(new PayPalApiError("get order", 503, "{}"));
+
+    expect(
+      await (await post(key.key, body({ method: "paypal" }))).json()
+    ).toEqual(first);
+    expect(create_order).toHaveBeenCalledTimes(1);
+  });
+
+  // only the lookup's own 404 releases the gift id: this one never reached
+  // the lookup, so the order may still be payable, and the failure is ours
+  test("a paypal order is replayed after an hour when the token call before asking paypal 404s, and the failure is reported", async () => {
+    const { key } = await seed();
+    const first = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    await db()
+      .update(partner_payments)
+      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    get_order.mockRejectedValue(
+      new PayPalApiError("get access token", 404, "{}")
+    );
+
+    expect(
+      await (await post(key.key, body({ method: "paypal" }))).json()
+    ).toEqual(first);
+    expect(create_order).toHaveBeenCalledTimes(1);
+    expect(report_error).toHaveBeenCalled();
+  });
+
+  test("a paypal order paid while paypal is asked about it keeps its answer", async () => {
+    const { key } = await seed();
+    const first = await (
+      await post(key.key, body({ method: "paypal" }))
+    ).json();
+    await db()
+      .update(partner_payments)
+      .set({ created_at: new Date(Date.now() - 2 * 3600_000).toISOString() });
+    get_order.mockImplementation(async () => {
+      await db()
+        .update(donations)
+        .set({ status: "settled" })
+        .where(eq(donations.id, first.id));
+      throw new PayPalApiError("get order", 404, "{}");
+    });
 
     expect(
       await (await post(key.key, body({ method: "paypal" }))).json()
@@ -514,36 +557,41 @@ describe("POST /api/partner/v1/payments", () => {
     expect(again.client.token).toBe("ORDER-2");
   });
 
-  // the webhook closes a dead order's donation when its approval can't be
-  // captured, and has told the site already
-  test("a paypal order whose donation the webhook expired is replaced under the same gift_id, telling the site nothing more", async () => {
-    const { key, mine } = await seed();
-    const first = await (
-      await post(key.key, body({ method: "paypal" }))
-    ).json();
-    await db()
-      .update(donations)
-      .set({ status: "expired" })
-      .where(eq(donations.id, first.id));
-    create_order.mockResolvedValue({ id: "ORDER-2" });
+  // the webhook closes the donation of an approved order it finds dead, or
+  // whose capture paypal refuses, never captures that order after, and has told
+  // the site already
+  test.each([
+    ["expired", "cancelled"],
+    ["failed", "failed"],
+  ] as const)(
+    "a paypal order whose donation the webhook %s is replaced at once under the same gift_id, telling the site nothing more, and its payment reads %s",
+    async (status, reads) => {
+      const { key, mine } = await seed();
+      const first = await (
+        await post(key.key, body({ method: "paypal" }))
+      ).json();
+      await db()
+        .update(donations)
+        .set({ status })
+        .where(eq(donations.id, first.id));
+      create_order.mockResolvedValue({ id: "ORDER-2" });
 
-    const again = await (
-      await post(key.key, body({ method: "paypal" }))
-    ).json();
+      const again = await (
+        await post(key.key, body({ method: "paypal" }))
+      ).json();
 
-    expect(again.client.token).toBe("ORDER-2");
-    expect(again.id).not.toBe(first.id);
-    expect(get_order).not.toHaveBeenCalled();
-    const told = (await events_of(db(), mine.id)).filter((e) =>
-      e.type.startsWith("payment.")
-    );
-    expect(told).toEqual([]);
-    expect((await (await get(key.key, first.id)).json()).status).toBe(
-      "cancelled"
-    );
-  });
+      expect(again.client.token).toBe("ORDER-2");
+      expect(again.id).not.toBe(first.id);
+      expect(get_order).not.toHaveBeenCalled();
+      const told = (await events_of(db(), mine.id)).filter((e) =>
+        e.type.startsWith("payment.")
+      );
+      expect(told).toEqual([]);
+      expect((await (await get(key.key, first.id)).json()).status).toBe(reads);
+    }
+  );
 
-  test("a paypal order whose donation is no longer open is replayed without asking paypal", async () => {
+  test("a paypal order whose donation is already paid is replayed without asking paypal", async () => {
     const { key } = await seed();
     const first = await (
       await post(key.key, body({ method: "paypal" }))
@@ -1903,6 +1951,23 @@ describe("POST /api/partner/v1/payments - Idempotency-Key", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("idempotency_conflict");
     expect(pi_create).toHaveBeenCalledTimes(1);
+  });
+
+  test("a bank payment that failed is answered again, not replaced, with or without its key", async () => {
+    const { key } = await seed();
+    const ach = body({ method: "ach" });
+    const first = await (await post_keyed(key.key, ach, "idem-1")).json();
+    await db()
+      .update(donations)
+      .set({ status: "failed" })
+      .where(eq(donations.id, first.id));
+
+    expect(await (await post(key.key, ach)).json()).toEqual(first);
+    expect(await (await post_keyed(key.key, ach, "idem-1")).json()).toEqual(
+      first
+    );
+    expect(pi_create).toHaveBeenCalledOnce();
+    expect((await (await get(key.key, first.id)).json()).status).toBe("failed");
   });
 
   test("a key stays its gift's through a voided paypal order's replace, even when the new order is refused", async () => {

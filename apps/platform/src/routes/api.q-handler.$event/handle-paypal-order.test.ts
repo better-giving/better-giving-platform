@@ -83,6 +83,15 @@ describe("handle_paypal_order_capture", () => {
     expect(capture_order_mock).not.toHaveBeenCalled();
   });
 
+  it("throws on a 404 from the token call before the lookup, so the order stays retryable", async () => {
+    const err = new PayPalApiError("get access token", 404, "{}");
+    get_order_mock.mockRejectedValue(err);
+
+    await expect(handle_paypal_order_capture(job)).rejects.toBe(err);
+
+    expect(capture_order_mock).not.toHaveBeenCalled();
+  });
+
   it.each([
     [
       "a capture paypal answers 5xx",

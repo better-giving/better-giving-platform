@@ -206,10 +206,10 @@ export async function payment_of(db: DbOrTx, npo_id: number, id: string) {
     // carry the gift id and their own id joined
     gift_id: site_gift_id(row.gift_id, id),
     ...(row.recurring_id && { recurring_id: row.recurring_id }),
-    // a replaced order is cancelled, unless the donor paid it anyway: money
-    // moved wins over the tombstone
+    // a replaced order is cancelled, unless the donor paid it anyway (money
+    // moved wins over the tombstone) or it had failed, as the site was told
     status:
-      row.superseded_at && !paid
+      row.superseded_at && !paid && row.status !== "failed"
         ? "cancelled"
         : refunded_unsettled(row.status, row.settled)
           ? "failed"
