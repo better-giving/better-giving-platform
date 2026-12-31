@@ -73,11 +73,10 @@ vi.mock("$/kit/wise", () => ({
 
 // --- imports (after mocks hoisted) ---
 
-import {
-  delete_action,
-  delete_loader,
-} from "#/pages/admin/banking/delete-action";
-import DeletePrompt from "#/routes/admin.$id.banking.$bank_id.delete/route";
+import { delete_action } from "#/pages/admin/banking/delete-action";
+import DeletePrompt, {
+  loader as delete_prompt_loader,
+} from "#/routes/admin.$id.banking.$bank_id.delete/route";
 import {
   default_action,
   loader as detail_loader,
@@ -197,7 +196,7 @@ async function render_banking_app(npo_id: number, initial_path: string) {
                   path: "delete",
                   Component: DeletePrompt,
                   HydrateFallback: () => null,
-                  loader: delete_loader as any,
+                  loader: delete_prompt_loader as any,
                   action: delete_action as any,
                 },
               ],

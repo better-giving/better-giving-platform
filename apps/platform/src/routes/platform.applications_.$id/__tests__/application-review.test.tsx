@@ -907,13 +907,49 @@ describe("manual wire", () => {
     expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
   });
 
-  it("says the bank an application has saved will no longer be used", async () => {
+  it("marks a rejected application, saying its saved bank will no longer be used", async () => {
     const id = await seed_reg({ ...ALL_FIELDS, status: "04" });
     const screen = await render_review_live(id);
 
     await mark(screen).click();
     await expect
       .element(screen.getByText(/saved bank details will no longer be used/))
+      .toBeVisible();
+
+    const dialog = screen.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+    expect(await reg_get(id)).toMatchObject({
+      payout_method: "manual_wire",
+      status: "04",
+    });
+  });
+
+  it("marking again after switching back brings the confirmed statement back", async () => {
+    const id = await seed_wire({
+      status: "01",
+      o_stripe_account_id: "acct_only123",
+    });
+    const screen = await render_review_live(id);
+
+    await screen
+      .getByRole("button", { name: "Switch back to Stripe only" })
+      .click();
+    await mark(screen).click();
+    const dialog = screen.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(/Their confirmed bank statement will be used again\./)
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText(CONFIRMED.account_number))
       .toBeVisible();
   });
 

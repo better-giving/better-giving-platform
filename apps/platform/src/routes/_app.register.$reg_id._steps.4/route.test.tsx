@@ -1,6 +1,12 @@
 import { AskHost } from "@better-giving/ui";
 import { eq } from "drizzle-orm";
-import { createRoutesStub, Outlet, useMatches } from "react-router";
+import {
+  createRoutesStub,
+  isRouteErrorResponse,
+  Outlet,
+  useMatches,
+  useRouteError,
+} from "react-router";
 import {
   afterAll,
   afterEach,
@@ -87,7 +93,7 @@ vi.mock("$/read-statement", () => ({ read_statement }));
 
 import { get_session } from "#/.server/auth";
 import { doc_href } from "@/docs";
-import type { IWireRead } from "@/reg/wire";
+import type { IWireDetails, IWireRead } from "@/reg/wire";
 import { reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import Banking, { action, loader } from "./route";
@@ -107,6 +113,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await cleanup();
+  posts.length = 0;
   await test_db.current!.db.delete(registrations);
   bank_statement.url = "r2://private/docs/test-user-id/bank.pdf";
   account_status_live.mockReset();
@@ -186,6 +193,16 @@ function LoadedStatement() {
   );
 }
 
+/** the step's action calls, in the order posted */
+const posts: unknown[] = [];
+
+function Refused() {
+  const error = useRouteError();
+  return (
+    <p>{isRouteErrorResponse(error) ? `refused ${error.status}` : "crashed"}</p>
+  );
+}
+
 function render_step_4(id: string, search = "") {
   const Stub = createRoutesStub([
     {
@@ -206,7 +223,12 @@ function render_step_4(id: string, search = "") {
           path: "4",
           Component: Banking,
           loader: loader as any,
-          action: action as any,
+          action: (args: any) => {
+            const done = action(args);
+            posts.push(done);
+            return done;
+          },
+          ErrorBoundary: Refused,
         },
         { path: "5", Component: () => <p>summary</p> },
         { path: "2", Component: () => <p>org details</p> },
@@ -876,6 +898,16 @@ describe("registration step 4: set to manual wire", () => {
     });
   }
 
+  const reg_row = async (id: string) => {
+    const [row] = await test_db
+      .current!.db.select()
+      .from(registrations)
+      .where(eq(registrations.id, id));
+    return row;
+  };
+  const wire_rows = () =>
+    test_db.current!.db.select().from(registration_wire_details);
+
   const picker = (screen: TScreen) =>
     screen.container.querySelector<HTMLInputElement>("input[type=file]")!;
   const pick = (
@@ -1020,6 +1052,59 @@ describe("registration step 4: set to manual wire", () => {
     await expect.element(field(screen, "Account holder")).toHaveFocus();
   });
 
+  it("an unread statement's form, filled in with a country and currency from their lists, is confirmed", async () => {
+    const id = await seed_wired();
+    await seed_statement(id, unread);
+    const screen = await render_step_4(id);
+
+    await field(screen, "Account holder").fill("Test Org");
+    await screen.getByRole("combobox", { name: /bank country/i }).click();
+    await screen
+      .getByRole("option", { name: "United States", exact: true })
+      .click();
+    await screen.getByRole("combobox", { name: /currency/i }).click();
+    await screen.getByRole("option", { name: /^USD / }).click();
+    await field(screen, "Bank").fill("Chase Bank");
+    await field(screen, "Routing number").fill("021000021");
+    await field(screen, "Account number").fill("000123456789");
+    await field(screen, "Account holder address").fill("1 Main St, Austin");
+    await confirm(screen).click();
+
+    await expect.element(screen.getByText("summary")).toBeVisible();
+    const [row] = await wire_rows();
+    expect(row.confirmed).toEqual({
+      account_holder: "Test Org",
+      bank_country: "United States",
+      currency: "USD",
+      bank_name: "Chase Bank",
+      bank_code: "021000021",
+      account_number: "000123456789",
+      holder_address: "1 Main St, Austin",
+    });
+  });
+
+  it("a confirmed statement that is replaced is no longer confirmed", async () => {
+    const id = await seed_wired();
+    await seed_statement(id, { confirmed: READ as IWireDetails });
+    await test_db
+      .current!.db.update(registrations)
+      .set({ wire_confirmed_at: "2026-12-30T00:00:00.000Z" })
+      .where(eq(registrations.id, id));
+    read_statement.mockResolvedValueOnce({
+      ...matched,
+      read: { ...READ, account_number: "777" },
+    });
+    const screen = await render_step_4(id);
+    await expect
+      .element(field(screen, "Account number"))
+      .toHaveValue(READ.account_number);
+
+    await pick(screen, "other.pdf", OTHER);
+    await expect.element(field(screen, "Account number")).toHaveValue("777");
+
+    expect((await reg_row(id)).wire_confirmed_at).toBeNull();
+  });
+
   it("keeps the statement it had when a replacement isn't a pdf", async () => {
     const id = await seed_wired();
     await seed_statement(id);
@@ -1112,19 +1197,37 @@ describe("registration step 4: set to manual wire", () => {
     );
     const screen = await render_step_4(id);
     await pick(screen, "june.pdf");
-    await expect.element(screen.getByText(/^Reading your/)).toBeVisible();
+    await vi.waitFor(() => expect(read_statement).toHaveBeenCalledOnce());
 
     await screen.getByRole("button", { name: /remove/i }).click();
     await expect
       .element(screen.getByText(/^Reading your/))
       .not.toBeInTheDocument();
+    // the removal is done before the reading ends
+    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    await posts[1];
     finish(matched);
+    await posts[0];
+    expect(await wire_rows()).toEqual([]);
 
     await cleanup();
     const again = await render_step_4(id);
     await expect.element(wire_heading(again)).toBeVisible();
     expect(confirm(again).query()).toBeNull();
-    expect(again.getByRole("link", { name: /statement/ }).query()).toBeNull();
+  });
+
+  it("Remove pressed after staff switched it back leaves the statement, and shows the choice again", async () => {
+    const id = await seed_wired();
+    read_statement.mockReturnValueOnce(later<typeof matched>().answer);
+    const screen = await render_step_4(id);
+    await pick(screen, "june.pdf");
+    await vi.waitFor(() => expect(read_statement).toHaveBeenCalledOnce());
+
+    await set_method(id, "wise");
+    await screen.getByRole("button", { name: /remove/i }).click();
+
+    await expect.element(radio(screen, "Bank")).toBeInTheDocument();
+    expect(await wire_rows()).toMatchObject([{ statement_url: STATEMENT }]);
   });
 
   it("a statement replaced while it is read never opens its form", async () => {
@@ -1197,7 +1300,7 @@ describe("registration step 4: set to manual wire", () => {
       .toHaveAttribute("aria-disabled", "true");
   });
 
-  it("confirming a statement another tab replaced shows the new one instead", async () => {
+  it("confirming a statement another tab replaced shows the new one instead, and confirms nothing", async () => {
     const id = await seed_wired();
     await seed_statement(id);
     const screen = await render_step_4(id);
@@ -1211,6 +1314,63 @@ describe("registration step 4: set to manual wire", () => {
 
     await expect.element(field(screen, "Account number")).toHaveValue("777");
     expect(screen.getByText("summary").query()).toBeNull();
+    expect((await reg_row(id)).wire_confirmed_at).toBeNull();
+  });
+
+  it("confirming an application submitted meanwhile leaves it submitted and unconfirmed", async () => {
+    const id = await seed_wired();
+    await seed_statement(id);
+    const screen = await render_step_4(id);
+    await expect.element(confirm(screen)).toBeVisible();
+
+    await test_db
+      .current!.db.update(registrations)
+      .set({ status: "02" })
+      .where(eq(registrations.id, id));
+    await confirm(screen).click();
+
+    await expect.element(screen.getByText("summary")).toBeVisible();
+    expect(await reg_row(id)).toMatchObject({
+      status: "02",
+      wire_confirmed_at: null,
+    });
+  });
+
+  it("refuses a post from someone who isn't the applicant, and saves nothing", async () => {
+    const id = await seed_wired();
+    await seed_statement(id);
+    const screen = await render_step_4(id);
+    await expect.element(confirm(screen)).toBeVisible();
+
+    mock_get_session.mockResolvedValue({
+      user: { id: "other-user-id", email: "other@example.com", role: null },
+    } as any);
+    await confirm(screen).click();
+
+    await expect.element(screen.getByText("refused 403")).toBeVisible();
+    expect(await wire_rows()).toMatchObject([{ confirmed: null }]);
+    expect((await reg_row(id)).wire_confirmed_at).toBeNull();
+  });
+
+  it("says a failed confirm wasn't saved, and keeps what was typed for when the applicant comes back", async () => {
+    const id = await seed_wired();
+    await seed_statement(id);
+    const screen = await render_step_4(id);
+    await field(screen, "Bank").fill("City Bank");
+    const write = vi
+      .spyOn(test_db.current!.db, "transaction")
+      .mockRejectedValueOnce(new Error("db down"));
+
+    await confirm(screen).click();
+
+    await expect
+      .element(screen.getByText("Your details weren't saved. Try again later."))
+      .toBeVisible();
+    await expect.element(field(screen, "Bank")).toHaveValue("City Bank");
+    write.mockRestore();
+    await cleanup();
+    const again = await render_step_4(id);
+    await expect.element(field(again, "Bank")).toHaveValue("City Bank");
   });
 
   it("refuses a document that isn't the applicant's own", async () => {
