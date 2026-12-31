@@ -1453,7 +1453,7 @@ const D_BANK_IN_REVIEW = {
 const D_BY_HAND = {
   type: "boolean",
   description:
-    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. Read a missing value as false.",
+    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. These payouts need no bank in `methods` (`GET /dashboard/banking`): staff wire to the account on file for them. Referral commissions still go to the default bank. Read a missing value as false.",
 };
 
 const D_METHOD_PROPS = {
@@ -1697,7 +1697,7 @@ const PARTNER_DASHBOARD = {
             stripe: true,
             none: true,
           }),
-          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, staff wire to an account they choose, which can differ from \`bank\`; \`kind\` can be \`stripe\` or \`none\` too and does not say where a manual wire goes. ${D_MAY_GROW}`,
+          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, \`kind\` does not say where a manual wire goes, and \`none\` does not mean a bank is needed for one. Staff wire to the account on file for these payouts, which can differ from \`bank\`. ${D_MAY_GROW}`,
         },
         summary: { type: "string", description: "On `bank` only." },
         ready: {
@@ -1712,7 +1712,7 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts the bank sent back. For automatic payouts, a different bank account must be approved or made the default before another attempt. `latest_date` is the latest such payout's own `date`. Null when none.",
+        "Payouts the bank sent back. For automatic payouts, a different bank account must be approved or made the default before another attempt. While `by_hand` is true, the money goes back to pending for the next wire and no new bank is needed. `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,
@@ -1722,7 +1722,7 @@ const PARTNER_DASHBOARD = {
     hold: {
       type: ["object", "null"],
       description:
-        "Why payouts are held after a transfer came back. Null when no hold applies. A manual wire (`by_hand` true) has no hold for a `returned` or `bounced` transfer, which read as null; `awaiting_repair` and `charged_back` still show.",
+        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` and `charged_back` report the earlier transfer only.",
       required: ["kind"],
       properties: {
         kind: {
