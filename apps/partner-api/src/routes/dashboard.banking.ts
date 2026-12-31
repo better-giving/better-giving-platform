@@ -48,7 +48,7 @@ export const loader = partner_route(
       stripe,
       held:
         held && held_row(held, is_linked(stripe.status) ? "stripe" : "none"),
-      // asked for over the api and not yet confirmed: no payout method yet
+      // asked for over the api and not yet confirmed: not a payout method yet
       pending_applications: pending.map((r) =>
         application_row(r, m.member.email)
       ),

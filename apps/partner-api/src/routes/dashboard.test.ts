@@ -300,6 +300,37 @@ describe("GET /dashboard", () => {
   );
 
   test.each([
+    ["awaiting_repair", "awaiting_repair", false],
+    ["charged_back", "charged_back", true],
+  ] as const)(
+    "manual wire: a %s transfer still reports its hold",
+    async (status, kind, bounced) => {
+      const id = await hosted({ payout_method: "manual_wire" });
+      await settlement(id, 1, {
+        status,
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 100,
+      });
+      if (bounced) {
+        await payout(id, 1, {
+          type: "bounced",
+          amount: 100,
+          date: "2026-10-01T00:00:00.000Z",
+          settled_id: `s-${id}-1`,
+        });
+      }
+
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+      expect(r.body.hold).toEqual({
+        kind,
+        amount_minor: 10000,
+        date: "2026-11-01T00:00:00.000Z",
+      });
+    }
+  );
+
+  test.each([
     [
       "a default and one under review",
       ["default", "under-review"],

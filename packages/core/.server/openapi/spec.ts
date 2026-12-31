@@ -1697,7 +1697,7 @@ const PARTNER_DASHBOARD = {
             stripe: true,
             none: true,
           }),
-          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, staff choose the account: it can differ from \`bank\`, and payouts are sent on \`stripe\` and \`none\` too. ${D_MAY_GROW}`,
+          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, staff wire to an account they choose, which can differ from \`bank\`; \`kind\` can be \`stripe\` or \`none\` too and does not say where a manual wire goes. ${D_MAY_GROW}`,
         },
         summary: { type: "string", description: "On `bank` only." },
         ready: {
@@ -1722,7 +1722,7 @@ const PARTNER_DASHBOARD = {
     hold: {
       type: ["object", "null"],
       description:
-        "Why payouts are held after a transfer came back. Null for manual wires or when no hold applies.",
+        "Why payouts are held after a transfer came back. Null when no hold applies. A manual wire (`by_hand` true) has no hold for a `returned` or `bounced` transfer, which read as null; `awaiting_repair` and `charged_back` still show.",
       required: ["kind"],
       properties: {
         kind: {

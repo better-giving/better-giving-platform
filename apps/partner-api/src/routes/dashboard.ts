@@ -47,6 +47,11 @@ export const loader = partner_route(
       ]);
 
     const by_hand = b.npo?.payout_method === "manual_wire";
+    const notice = hold_row(hold_flags(hold));
+    // a manual wire's next payout goes out by hand, so a returned or bounced
+    // transfer does not hold it; a repair or chargeback still shows
+    const future_hold =
+      notice?.kind === "returned" || notice?.kind === "bounced";
     return no_store({
       as_of: new Date().toISOString(),
       currency: "USD",
@@ -63,7 +68,7 @@ export const loader = partner_route(
       by_hand,
       returned: returned_row(returned),
       bounced: returned_row(bounced),
-      hold: by_hand ? null : hold_row(hold_flags(hold)),
+      hold: by_hand && future_hold ? null : notice,
       recent_payouts: payouts.items.map(payout_row),
       recent_grants: grants.items.map(grant_row),
       // the split settlement applies: unset reads as the default, as the
