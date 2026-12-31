@@ -43,11 +43,21 @@ const message = (text: string, stop_reason = "end_turn") =>
     stop_sequence: null,
     usage: { input_tokens: 1, output_tokens: 1 },
   });
-const refusal = (status: number, type: string) =>
+const api_error = (status: number, type: string, error_code?: string) =>
   Response.json(
-    { type: "error", error: { type, message: `no: ${NAME}` } },
-    // not worth a second try, as the api says it
-    { status, headers: { "x-should-retry": "false" } }
+    {
+      type: "error",
+      error: {
+        type,
+        message: `no: ${NAME}`,
+        details: error_code ? { error_code } : null,
+      },
+    },
+    {
+      status,
+      // not worth a second try, as the api says it
+      headers: { "x-should-retry": "false", "request-id": "req_1" },
+    }
   );
 
 beforeEach(() => {
@@ -128,15 +138,20 @@ describe("read_statement", () => {
   it.each<[string, () => void]>([
     [
       "a refused key",
-      () => claude.mockReturnValue(refusal(401, "authentication_error")),
+      () => claude.mockReturnValue(api_error(401, "authentication_error")),
     ],
     [
       "a rate limit",
-      () => claude.mockReturnValue(refusal(429, "rate_limit_error")),
+      () => claude.mockReturnValue(api_error(429, "rate_limit_error")),
     ],
     [
       "an answer cut short",
-      () => claude.mockReturnValue(message('{"account', "max_tokens")),
+      () =>
+        claude.mockReturnValue(message(JSON.stringify(ANSWER), "max_tokens")),
+    ],
+    [
+      "a refusal",
+      () => claude.mockReturnValue(message(JSON.stringify(ANSWER), "refusal")),
     ],
     [
       "an answer that isn't the form's",
@@ -165,4 +180,17 @@ describe("read_statement", () => {
       expect(`${err}`).not.toContain(NAME);
     }
   );
+
+  it("reports the api's error code and request id, never its message", async () => {
+    claude.mockReturnValue(
+      api_error(400, "invalid_request_error", "media_processing_failed")
+    );
+
+    expect(await read_statement(REF, NAME)).toEqual(UNREAD);
+    expect(report_error).toHaveBeenCalledOnce();
+    const [err, context] = report_error.mock.calls[0];
+    expect(err.message).toContain("media_processing_failed");
+    expect(context).toMatchObject({ request_id: "req_1" });
+    expect(`${err} ${JSON.stringify(context)}`).not.toContain(NAME);
+  });
 });

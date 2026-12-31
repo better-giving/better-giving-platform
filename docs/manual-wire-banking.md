@@ -63,5 +63,6 @@ applicant corrects the values and confirms them. Every value is required.
   leaves a bank account saved before them unused.
 
 `registration_wire_details` holds the statement, what was read and what was
-confirmed, one row per application. `ANTHROPIC_API_KEY` is optional: without
-it every statement counts as unread.
+confirmed, one row per application. The Worker config declares
+`ANTHROPIC_API_KEY`, so set it on every stage's Worker before deploying.
+Without it every statement counts as unread and files an error report.
