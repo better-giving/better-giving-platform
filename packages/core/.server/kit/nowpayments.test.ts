@@ -35,6 +35,16 @@ describe("where np sends a request", () => {
     expect(global_fetch).not.toHaveBeenCalled();
   });
 
+  test("fails instead of calling nowpayments directly when a worker lacks the binding", async () => {
+    const global_fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("global fetch"));
+    bindings.current = {};
+
+    await expect(np.currencies()).rejects.toThrow("NOWPAYMENTS_RELAY");
+    expect(global_fetch).not.toHaveBeenCalled();
+  });
+
   test("through the global fetch where no worker binds a relay", async () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")

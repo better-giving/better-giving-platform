@@ -183,9 +183,9 @@ export class Relay extends DurableObject<IEnv> {
           headers,
           body,
           // the runtime drops an incoming request's signal here unless
-          // request_signal_passthrough is on; the container's 6 s limit ends
-          // the call
-          signal: request.signal,
+          // request_signal_passthrough is on, so a 7 s limit of our own ends
+          // the call: past the container's 6 s, inside the client's 10 s
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(7000)]),
         });
     } catch {
       this.ready = false;

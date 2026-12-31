@@ -141,6 +141,14 @@ describe("relay container", () => {
     return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   };
 
+  it("answers the readiness probe the relay starts it with", async () => {
+    const relay_url = await listen(create(new URL("http://127.0.0.1:1")));
+
+    const res = await fetch(`${relay_url}/_ready`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("ok");
+  });
+
   it("passes nowpayments' answer back unchanged and sends only the key, type, query and body", async () => {
     const got: { url?: string; headers?: IncomingHttpHeaders; body: string[] } =
       { body: [] };

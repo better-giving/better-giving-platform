@@ -39,6 +39,10 @@ function create(upstream) {
   // when the next request may go out
   let next_at = 0;
   return http.createServer((req, res) => {
+    // a caller dropping its connection ends this request only, never the
+    // process that every other request shares
+    req.on("error", () => res.destroy());
+    res.on("error", () => {});
     if (req.url === "/_ready") return res.end("ok");
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
