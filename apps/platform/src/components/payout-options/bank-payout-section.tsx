@@ -5,6 +5,8 @@ import type { TConnectStatus } from "@/stripe-connect/readiness";
 import { BANK_PAYOUT_SENTENCE, BY_HAND_PAYOUT_SENTENCE } from "./rows";
 
 export interface IBankPayoutSection {
+  /** the wire instructions block, under the intro line and above the table;
+   *  absent while none is saved */
   details?: ReactNode;
   /** the bank accounts table; absent while none is on file */
   table?: ReactNode;
@@ -41,7 +43,8 @@ export function BankPayoutSection({
   classes = "",
 }: IBankPayoutSection) {
   const heading_id = useId();
-  // staff wire a nonprofit they pay by hand with no bank on file here
+  // a by_hand org with no bank on file is paid by wire and asks for no bank;
+  // one with a bank row keeps the Add button, so a table keeps this true
   const needs_bank = !by_hand || !!table;
   // only a ready account takes card, bank and wallet donations off the bank;
   // before ready (incomplete, pending) they wait for a bank like everything else
