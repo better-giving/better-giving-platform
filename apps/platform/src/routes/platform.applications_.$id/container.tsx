@@ -47,7 +47,8 @@ export function Container({
         >
           {title}
         </p>
-        {action && <div className="ms-auto shrink-0">{action}</div>}
+        {/* narrows to its button, so a message under the button wraps */}
+        {action && <div className="ms-auto">{action}</div>}
       </div>
       {is_open && children}
     </div>

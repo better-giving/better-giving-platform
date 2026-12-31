@@ -1,5 +1,9 @@
-import { useLocation } from "react-router";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
+import { type ClientActionFunctionArgs, useLocation } from "react-router";
+import {
+  CacheRoute,
+  createClientLoaderCache,
+  decacheClientLoader,
+} from "remix-client-cache";
 import { NestedHeader } from "#/components/nested-header";
 import { metas } from "#/helpers/seo";
 import { list_url } from "#/routes/platform.applications/list-url";
@@ -15,6 +19,11 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
 
 export { action, loader } from "./api";
 export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
+/** the reload after an action waits for the server: from the cache it would
+ * end at once, with the page still showing what the action replaced */
+export const clientAction = (args: ClientActionFunctionArgs) =>
+  // the options have no default, and the library throws without them
+  decacheClientLoader(args, {});
 export { ErrorBoundary } from "#/components/error";
 
 export default CacheRoute(Page);

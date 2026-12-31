@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
-import { layer_ready } from "#/__tests__/fixtures/layer-ready";
+import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 import {
   clear_queue_events,
   get_queue_events,
@@ -67,11 +67,6 @@ vi.mock("$/kit/wise", () => ({
   },
 }));
 
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
-}));
-
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
 );
@@ -80,7 +75,12 @@ vi.mock("#/.server/toast", () => ({
   dataWithSuccess: vi.fn((_data: unknown, msg: string) => ({ toast: msg })),
 }));
 
-import { type LoaderFunction, useLocation } from "react-router";
+import {
+  type ActionFunction,
+  data,
+  type LoaderFunction,
+  useLocation,
+} from "react-router";
 import { get_session } from "#/.server/auth";
 import { ErrorModal } from "#/components/error";
 import { step_loader } from "#/pages/registration/data/step-loader";
@@ -100,7 +100,7 @@ import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
-import Page from "../route";
+import Page, { clientAction, clientLoader } from "../route";
 
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "admin@example.com";
@@ -237,6 +237,32 @@ const test_loader: LoaderFunction = async ({ params }) => {
   };
 };
 
+// the route's real client cache in front of a server loader, as the framework
+// wires them. the cache is module-wide and keyed by url; ids are unique
+const through_cache =
+  (server_loader: LoaderFunction): LoaderFunction =>
+  (args) =>
+    clientLoader({
+      ...args,
+      serverLoader: async () => server_loader(args),
+    } as unknown as Parameters<typeof clientLoader>[0]);
+
+// the route's clientAction gets the body the server answered with. the router
+// still sees the answer's status, and doesn't reload the page on a 4xx or 5xx
+const live_action: ActionFunction = async (args) => {
+  let status: number | undefined;
+  const answer = await clientAction({
+    ...args,
+    serverAction: async () => {
+      const res = await review_action(args as any);
+      if (!res) return res;
+      status = res.status;
+      return res.json();
+    },
+  } as unknown as Parameters<typeof clientAction>[0]);
+  return data(answer, status);
+};
+
 async function render_review(id: string, sub = "") {
   const Stub = createRoutesStub([
     {
@@ -244,7 +270,7 @@ async function render_review(id: string, sub = "") {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: test_loader,
+      loader: through_cache(test_loader),
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
         { path: "success", Component: SuccessPrompt },
@@ -257,21 +283,27 @@ async function render_review(id: string, sub = "") {
 }
 
 // the outage cases need the real loader — the flag is what it derives
-async function render_review_live(id: string) {
+async function render_review_live(
+  id: string,
+  {
+    search = "",
+    server_loader = review_loader as unknown as LoaderFunction,
+  } = {}
+) {
   const Stub = createRoutesStub([
     {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: review_loader as any,
-      action: review_action as any,
+      loader: through_cache(server_loader),
+      action: live_action,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
       ],
     },
   ]);
   return await render(
-    <Stub initialEntries={[`/platform/applications/${id}`]} />
+    <Stub initialEntries={[`/platform/applications/${id}${search}`]} />
   );
 }
 
@@ -390,7 +422,7 @@ async function render_review_from_list(id: string, sub = "") {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: test_loader,
+      loader: through_cache(test_loader),
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
         { path: "success", Component: SuccessPrompt },
@@ -826,6 +858,52 @@ describe("manual wire", () => {
 
     await screen.getByRole("button", { name: "Switch back to Wise" }).click();
     await expect.element(mark(screen)).toHaveFocus();
+    expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
+  });
+
+  it("keeps the pressed button busy until the page shows the new method, both ways", async () => {
+    const id = await seed_reg(DRAFT);
+    let held: Promise<void> | undefined;
+    let release = () => {};
+    const hold = () => {
+      held = new Promise((r) => {
+        release = r;
+      });
+    };
+    const server_loader = vi.fn<LoaderFunction>(async (args) => {
+      await held;
+      return review_loader(args as any);
+    });
+    const screen = await render_review_live(id, {
+      search: VIEW,
+      server_loader,
+    });
+    const dialog = screen.getByRole("dialog");
+    const pressed = screen.getByRole("button", { name: "Submitting..." });
+
+    await mark(screen).click();
+    hold();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    // saved, and the page's reload is waiting for the server
+    await vi.waitFor(() => expect(server_loader).toHaveBeenCalledTimes(2));
+    await settle_frames();
+    await expect.element(pressed).toHaveAttribute("aria-busy", "true");
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toBeDisabled();
+    release();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+
+    hold();
+    await screen.getByRole("button", { name: "Switch back to Wise" }).click();
+    await vi.waitFor(() => expect(server_loader).toHaveBeenCalledTimes(3));
+    await settle_frames();
+    await expect.element(pressed).toHaveAttribute("aria-busy", "true");
+    release();
+    await expect.element(mark(screen)).toBeVisible();
     expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
   });
 
