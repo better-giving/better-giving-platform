@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { render_text } from "emails/render-text";
 import {
   afterAll,
@@ -64,6 +65,7 @@ import {
   seed_partner,
   with_events_broken,
 } from "$/__tests__/fixtures/partner";
+import { payment_of } from "$/partner/payment-read";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
 const { handle_intent_failed } = await import("./intent-failed");
@@ -150,6 +152,16 @@ const reseed_donor = async (from_name: string | null) => {
 const seed_partner_gift = () =>
   seed_partner(db(), { npo_id, donation_id: ORDER_ID });
 
+const order_row = async () =>
+  (await db().select().from(donations).where(eq(donations.id, ORDER_ID)))[0]!;
+
+/** the status `GET /payments/{id}` answers the partner site */
+const partner_reads = async () =>
+  (await payment_of(db() as never, npo_id, ORDER_ID))!.status;
+
+/** the request a donor's click made; an event stripe raised itself has none */
+const FROM_FORM = { id: "req_1", idempotency_key: null };
+
 /**
  * a payment intent as the donation-intents route creates it: the only key in
  * `metadata` is `order_id` (see $/donation-intents/stripe/payment-intent.ts).
@@ -161,26 +173,32 @@ const failed = (
   err: Record<string, unknown> | null = {
     type: "invalid_request_error",
     message: "Your bank declined the transfer",
-  }
+  },
+  request: typeof FROM_FORM | null = null
 ) =>
   ({
-    object: {
-      id: "pi_1",
-      metadata,
-      payment_method_types: ["card", "link", "us_bank_account"],
-      last_payment_error: err,
+    id: "evt_1",
+    request,
+    data: {
+      object: {
+        id: "pi_1",
+        metadata,
+        payment_method_types: ["card", "link", "us_bank_account"],
+        last_payment_error: err,
+      },
     },
   }) as any;
 
-const bank_bounce = (type = "us_bank_account") =>
-  failed(
-    { order_id: ORDER_ID },
-    {
-      type: "card_error",
-      message: "Account closed",
-      payment_method: { type },
-    }
-  );
+const bank_error = (type = "us_bank_account", code = "account_closed") => ({
+  type: "card_error",
+  code,
+  message: "Account closed",
+  payment_method: { type },
+});
+
+/** the bank returns the debit days after the donor gave */
+const bank_bounce = (type?: string) =>
+  failed({ order_id: ORDER_ID }, bank_error(type));
 
 const card_decline = () =>
   failed(
@@ -189,7 +207,8 @@ const card_decline = () =>
       type: "card_error",
       message: "declined",
       payment_method: { type: "card" },
-    }
+    },
+    FROM_FORM
   );
 
 const subs_invoice = (metadata: Record<string, string>, attempt_count = 1) => ({
@@ -222,7 +241,7 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(d.donor_first_name).toBe("Ada");
     expect(d.recipient_name).toBe("Freegan Food Foundation");
     expect(d.reason).toBe("Your bank declined the transfer");
-    expect(d.reference).toBe(failed({}).object.id);
+    expect(d.reference).toBe(failed({}).data.object.id);
     expect(send_email_mock).toHaveBeenCalledOnce();
     expect(send_email_mock.mock.calls[0]![0].to).toEqual(["ada@example.org"]);
   });
@@ -260,7 +279,8 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     await handle_intent_failed(failed({ order_id: ORDER_ID }));
 
     expect(await events_of(db(), npo_id)).toEqual([]);
-    expect(send_email_mock).toHaveBeenCalledOnce();
+    expect((await order_row()).status).toBe("confirmed");
+    expect(send_email_mock).not.toHaveBeenCalled();
   });
 
   it("greets a donor who left no name instead of throwing", async () => {
@@ -323,6 +343,34 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
       failed_event("Account closed"),
     ]);
     expect(schedule).toHaveBeenCalledOnce();
+    expect(await partner_reads()).toBe("failed");
+    expect(send_email_mock).not.toHaveBeenCalled();
+  });
+
+  it("tells a partner site when the donor types too many wrong deposit codes on stripe's page", async () => {
+    await seed_partner_gift();
+    const err = bank_error(
+      "us_bank_account",
+      "payment_method_microdeposit_verification_attempts_exceeded"
+    );
+
+    await handle_intent_failed(failed({ order_id: ORDER_ID }, err, FROM_FORM));
+
+    expect(await events_of(db(), npo_id)).toHaveLength(1);
+    expect(await partner_reads()).toBe("failed");
+  });
+
+  // the site acts on the event by reading the payment, and mails its own donor
+  it("already reads failed when the event reaches the partner site, and leaves the donor to it", async () => {
+    await seed_partner_gift();
+    const read = vi.fn();
+    schedule.mockImplementationOnce(async () => {
+      read(await partner_reads());
+    });
+
+    await handle_intent_failed(failed({ order_id: ORDER_ID }));
+
+    expect(read).toHaveBeenCalledExactlyOnceWith("failed");
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
@@ -359,6 +407,7 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
 
       expect(await events_of(db(), npo_id)).toEqual([]);
       expect(schedule).not.toHaveBeenCalled();
+      expect((await order_row()).status).toBe("confirmed");
     }
   );
 
@@ -367,7 +416,9 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     await seed_partner_gift();
 
     await handle_intent_failed(bank_bounce());
+    const { updated_at } = await order_row();
     await expect(handle_intent_failed(bank_bounce())).resolves.toBeUndefined();
+    expect((await order_row()).updated_at).toBe(updated_at);
 
     expect(await events_of(db(), npo_id)).toEqual([
       failed_event("Account closed"),
@@ -375,8 +426,7 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(schedule).toHaveBeenCalledOnce();
   });
 
-  // only the processor's word is reported, so the reconcile pass has no state
-  // of ours to rebuild a lost write from: stripe's redelivery is the retry
+  // the status commits with the event, so stripe's redelivery retries both
   it("fails a bounced debit's delivery whose event can't be written, and writes it on the redelivery", async () => {
     await seed_partner_gift();
 
@@ -384,26 +434,13 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
       with_events_broken(db(), () => handle_intent_failed(bank_bounce()))
     ).rejects.toThrow();
     expect(await events_of(db(), npo_id)).toEqual([]);
+    expect((await order_row()).status).toBe("confirmed");
 
     await handle_intent_failed(bank_bounce());
+    expect(await partner_reads()).toBe("failed");
     expect(await events_of(db(), npo_id)).toEqual([
       failed_event("Account closed"),
     ]);
-  });
-
-  it("mails the donor on the redelivery only, when the event can't be written", async () => {
-    await seed_partner_gift();
-
-    await expect(
-      with_events_broken(db(), () =>
-        handle_intent_failed(failed({ order_id: ORDER_ID }))
-      )
-    ).rejects.toThrow();
-    expect(send_email_mock).not.toHaveBeenCalled();
-
-    await handle_intent_failed(failed({ order_id: ORDER_ID }));
-    expect(send_email_mock).toHaveBeenCalledOnce();
-    expect(await events_of(db(), npo_id)).toHaveLength(1);
   });
 
   it("mails the donor of a gift no partner made through a db hiccup on the partner write", async () => {
@@ -424,12 +461,19 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
-  it("writes no event for a card decline the donor can retry", async () => {
+  it.each([
+    ["a card decline", card_decline],
+    [
+      "a bank account refused on the form",
+      () => failed({ order_id: ORDER_ID }, bank_error(), FROM_FORM),
+    ],
+  ])("writes nothing for %s, which the donor can retry", async (_, make) => {
     await seed_partner_gift();
 
-    await handle_intent_failed(card_decline());
+    await handle_intent_failed(make());
 
     expect(await events_of(db(), npo_id)).toEqual([]);
+    expect(await partner_reads()).toBe("pending");
   });
 
   // an off-session subscription charge has no form open to show it
