@@ -83,18 +83,20 @@ async function failed_on_record(tx: DbOrTx, npo_id: number, id: string) {
 }
 
 /**
- * records a partner site's one-time payment as failed and tells the site, once
- * (a repeat of this delivery changes nothing). answers whether a partner site
- * made the gift; any other gift takes no lock and keeps its status. the status
- * commits with the event, so the payment reads `failed` when the event reaches
- * the site. a write that fails throws, and stripe redelivers the event until
- * it is written. a payment settled meanwhile keeps its status and is not told
- * failed: stripe does not order events, and a failed attempt the donor retried
- * past can land after the success. the row lock waits out a settle in flight
+ * tells the partner site that made a one-time payment that it failed, once (a
+ * repeat of this delivery changes nothing). answers whether a partner site
+ * made the gift; any other gift takes no lock and writes nothing. a bank debit
+ * that failed later also turns `failed`, in the event's transaction, so the
+ * payment reads so when the event reaches the site. any other failure keeps
+ * the status: the donor can still retry it on the form. a write that fails
+ * throws, and stripe redelivers the event until it is written. a payment
+ * settled meanwhile keeps its status and is not told failed: stripe does not
+ * order events, and a failed attempt the donor retried past can land after the
+ * success. the row lock waits out a settle in flight
  */
-async function fail_partner_payment(
-  order_id: string,
-  reason: string
+async function tell_partner(
+  ev: FailedEvent,
+  order_id: string
 ): Promise<boolean> {
   const npo_id = await partner_npo(order_id);
   if (npo_id === null) return false;
@@ -102,13 +104,13 @@ async function fail_partner_payment(
     const state = await donation_settle_state_locked(tx, order_id);
     if (!state || state.sttl_id) return [];
     // `updated_at` dates the failure: a repeat leaves it
-    if (state.status !== "failed") {
+    if (bank_failed_later(ev) && state.status !== "failed") {
       await donation_update(tx, order_id, { status: "failed" });
     }
     const msgs = await emit_payment_event(tx, {
       donation_id: order_id,
       type: "payment.failed",
-      reason,
+      reason: ev.data.object.last_payment_error?.message ?? "payment_failed",
     });
     // a write that failed is reported and answers [], as a repeat does
     if (msgs.length === 0 && !(await failed_on_record(tx, npo_id, order_id))) {
@@ -128,14 +130,11 @@ export async function handle_intent_failed(ev: FailedEvent) {
   // subs pi metadata is empty object: an off-session charge no form showed
   const is_subs = Object.keys(data.object.metadata).length === 0;
   // a one-time card error was already shown on the form, and the donor can
-  // retry it on the same intent. a bank debit that fails later is one too, but
-  // no form showed it: the partner site is told
+  // retry it on the same intent. a bank debit that fails later is a card error
+  // too, but no form showed it: the partner site is told
   if (err?.type === "card_error" && !is_subs) {
     if (bank_failed_later(ev)) {
-      await fail_partner_payment(
-        data.object.metadata.order_id,
-        err.message ?? "bank"
-      );
+      await tell_partner(ev, data.object.metadata.order_id);
     }
     return;
   }
@@ -183,10 +182,7 @@ export async function handle_intent_failed(ev: FailedEvent) {
   const order = await donation_get(meta.order_id);
   if (!order) throw new Error(`Order ${meta.order_id} not found`);
 
-  if (!is_subs) {
-    const reason = err?.message ?? "payment_failed";
-    if (await fail_partner_payment(order.id, reason)) return;
-  }
+  if (!is_subs && (await tell_partner(ev, order.id))) return;
 
   const x: email.IData = {
     recipient_name: order.to_name,

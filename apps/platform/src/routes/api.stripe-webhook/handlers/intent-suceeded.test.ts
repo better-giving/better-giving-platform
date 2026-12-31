@@ -713,7 +713,7 @@ describe("handle_intent_succeeded - partner events", () => {
 
     await handle_intent_failed({
       id: "evt_failed",
-      request: null,
+      request: { id: null, idempotency_key: null },
       data: {
         object: {
           id: "pi_bounced",
@@ -886,7 +886,7 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
     const failed = (id: string) =>
       handle_intent_failed({
         id: `evt_${id}`,
-        request: null,
+        request: { id: null, idempotency_key: null },
         data: {
           object: {
             id,
@@ -946,7 +946,7 @@ describe("handle_intent_succeeded - partner recurring gifts", () => {
   const failed_attempt = (id: string, charge?: string) =>
     handle_intent_failed({
       id: `evt_${id}`,
-      request: null,
+      request: { id: null, idempotency_key: null },
       data: {
         object: {
           id,
