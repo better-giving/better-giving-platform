@@ -1,7 +1,7 @@
 import { Actions, Button, use_ask_prompt } from "@better-giving/ui";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+import { redirect, useFetcher } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
 import {
   BankRequired,
@@ -17,7 +17,11 @@ import { step_loader } from "#/pages/registration/data/step-loader";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate } from "@/reg";
 import { before_banking, steps } from "@/reg/routes";
-import { paid_by_hand, payout_holder_name } from "@/reg/schema";
+import {
+  paid_by_hand,
+  payout_holder_name,
+  wired_without_bank,
+} from "@/reg/schema";
 import {
   connect_notice,
   connect_start_href,
@@ -34,6 +38,8 @@ const reg_step = step_loader(4);
 export const loader = async (args: Route.LoaderArgs) => {
   const reg = await reg_step(args);
   if (reg instanceof Response) return reg;
+  // nothing to fill in here: on to the summary, where the applicant submits
+  if (wired_without_bank(reg)) return redirect(`../${steps.summary}`);
   const acct = reg.o_stripe_account_id;
   // both are set by the steps before this one; unset reads as nothing to judge
   const ineligible =
@@ -125,7 +131,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     <SavedBank
       account_id={reg.o_bank_id ?? ""}
       statement_ref={reg.o_bank_statement ?? ""}
-      by_hand={paid_by_hand(reg.o_type)}
+      by_hand={paid_by_hand(reg)}
       onChange={() => set_is_changing(true)}
       heading_ref={saved_heading}
     />

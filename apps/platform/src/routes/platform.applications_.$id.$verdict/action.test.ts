@@ -732,6 +732,37 @@ describe("approve", () => {
     });
   });
 
+  describe("a registration set to manual wire", () => {
+    test("with no bank: approves into a manual-wire npo, without asking wise", async () => {
+      const db = test_db.current!.db;
+      await db.update(registrations).set({
+        o_bank_id: null,
+        o_bank_statement: null,
+        payout_method: "manual_wire",
+      });
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBe(302);
+      const [npo] = await db.select().from(npos);
+      expect(npo?.payout_method).toBe("manual_wire");
+      expect(await db.select().from(banking_apps)).toEqual([]);
+      expect(wise.v2_account).not.toHaveBeenCalled();
+      expect(enqueued.map((m) => m.id)).toEqual(["reg-updated"]);
+    });
+
+    test("with a bank on file: files the bank and is still paid by manual wire", async () => {
+      const db = test_db.current!.db;
+      await db.update(registrations).set({ payout_method: "manual_wire" });
+
+      await verdict("approved");
+
+      const [npo] = await db.select().from(npos);
+      expect(npo?.payout_method).toBe("manual_wire");
+      expect(await db.select().from(banking_apps)).toHaveLength(1);
+    });
+  });
+
   // hosted sites are not part of acceptance: with hosting configured, the
   // nonprofit gets no site, and its bank notice and acceptance mail still go
   test("hosting on: approval reserves no site and schedules nothing", async () => {

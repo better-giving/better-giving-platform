@@ -119,3 +119,46 @@ export const manual_wires = pgTable(
     ),
   ]
 );
+
+/**
+ * where staff wire an npo paid by `manual_wire`, typed in by hand. no row until
+ * they are known. a table of its own, since pages an npo's members load read
+ * whole `npos` rows: only staff read these
+ */
+export const npo_wire_details = pgTable(
+  "npo_wire_details",
+  {
+    npo_id: integer("npo_id")
+      .primaryKey()
+      .references(() => npos.id),
+    account_holder: text("account_holder").notNull(),
+    holder_address: text("holder_address"),
+    /** the account number, or the iban where the country uses one */
+    account_number: text("account_number").notNull(),
+    /** the currency the account holds, iso 4217 */
+    currency: text("currency").notNull(),
+    bank_name: text("bank_name").notNull(),
+    bank_address: text("bank_address"),
+    swift_bic: text("swift_bic"),
+    routing_number: text("routing_number"),
+    /** the correspondent bank the wire goes through, as the npo's bank words it */
+    intermediary_bank: text("intermediary_bank"),
+    note: text("note"),
+    /** the signed-in admin who last saved them */
+    updated_by: text("updated_by")
+      .notNull()
+      .references(() => user.id),
+    updated_at: timestamptz_now("updated_at"),
+  },
+  (t) => [
+    check(
+      "npo_wire_details_required_check",
+      sql`btrim(${t.account_holder}) <> '' AND btrim(${t.account_number}) <> '' AND btrim(${t.bank_name}) <> ''`
+    ),
+    check("npo_wire_details_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      "npo_wire_details_bank_code_check",
+      sql`num_nonnulls(${t.swift_bic}, ${t.routing_number}) >= 1`
+    ),
+  ]
+);

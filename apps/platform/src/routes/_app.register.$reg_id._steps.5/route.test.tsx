@@ -282,6 +282,18 @@ describe("step 5 application parts", () => {
     expect(screen.getByText("Project", { exact: true }).query()).toBeNull();
   });
 
+  test("set to manual wire: banking is ticked with nothing to change, and Back skips it", async () => {
+    const screen = await render_page({ payout_method: "manual_wire" });
+
+    expect(ticks(screen, "Done")).toBe(3);
+    expect(
+      screen.getByRole("link", { name: "Change Banking" }).query()
+    ).toBeNull();
+    await expect
+      .element(screen.getByRole("link", { name: "Back" }))
+      .toHaveAttribute("href", `/register/${RID}/2`);
+  });
+
   test("in review every part is ticked and none can be changed", async () => {
     const screen = await render_page(project);
 

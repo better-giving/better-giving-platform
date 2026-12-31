@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { bank_summary } from "@/banking/summary";
 import { to_units } from "@/helpers/decimal";
 import { mask_string } from "@/helpers/mask-string";
 import type { IManualWireRow } from "@/manual-wire";
@@ -11,7 +12,7 @@ import { db } from "../db";
 import { dists } from "../schema/dist";
 import { donation_donors } from "../schema/donation";
 import { npos } from "../schema/npo";
-import { manual_wires, payouts } from "../schema/payout";
+import { manual_wires, npo_wire_details, payouts } from "../schema/payout";
 import { npo_default_bapp } from "./banking";
 import type { DbOrTx } from "./helpers";
 import { outstanding_for_npo } from "./owed";
@@ -63,6 +64,24 @@ export async function npo_wire_terms(npo_id: number) {
     .from(npos)
     .where(eq(npos.id, npo_id));
   return row;
+}
+
+/** the account the npo's wire goes to, as a `bank_summary` names it: its saved
+ * wire details', else its default bank account's. null when neither is on file */
+export async function wire_account(npo_id: number): Promise<string | null> {
+  const [details] = await db
+    .select({
+      currency: npo_wire_details.currency,
+      account_number: npo_wire_details.account_number,
+    })
+    .from(npo_wire_details)
+    .where(eq(npo_wire_details.npo_id, npo_id));
+  if (details) {
+    // an iban is often written in groups of four
+    const number = details.account_number.replace(/\s/g, "");
+    return bank_summary(details.currency, number);
+  }
+  return (await npo_default_bapp(npo_id))?.bank_summary || null;
 }
 
 /** who a pending payout is for: a gift's donor by email, else name (a
@@ -127,7 +146,6 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
       // what the npo owes takes it all: no wire to send
       if (plan.status === "recover_only") return [];
       const net_cents = to_units(plan.net, 2);
-      const bank = (await npo_default_bapp(npo_id))?.bank_summary;
       const row: IManualWireRow = {
         npo_id,
         name,
@@ -135,7 +153,7 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
         owed: (gross_cents - net_cents) / 100,
         net: net_cents / 100,
         minimum,
-        bank: bank || "No bank account on file",
+        bank: (await wire_account(npo_id)) ?? "No bank account on file",
         payouts: of_npo.map(({ id, source_id, label, date, amount }) => ({
           id,
           label,

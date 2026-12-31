@@ -3,8 +3,8 @@ import { useId } from "react";
 import { NavLink, useFetcher } from "react-router";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import type { IReg } from "@/reg";
-import { steps } from "@/reg/routes";
-import { fs_details_type, is_fs_type } from "@/reg/schema";
+import { before_banking, steps } from "@/reg/routes";
+import { fs_details_type, is_fs_type, wired_without_bank } from "@/reg/schema";
 import { Group, Item } from "./group";
 
 type Props = {
@@ -36,6 +36,8 @@ export function Application({ reg, refusal }: Props) {
       </NavLink>
     );
 
+  // the banking step sends such an application back here
+  const no_banking_step = wired_without_bank(reg);
   const docs = reg.o_type === "us-model-c" ? "Project" : "Documents";
 
   return (
@@ -73,7 +75,7 @@ export function Application({ reg, refusal }: Props) {
           )}
           <Item done>
             <span>Banking</span>
-            {change("Banking", steps.banking)}
+            {!no_banking_step && change("Banking", steps.banking)}
           </Item>
         </>
       }
@@ -89,7 +91,7 @@ export function Application({ reg, refusal }: Props) {
             {reg.status !== "04" && (
               <Button
                 variant="secondary"
-                to={`../${steps.banking}`}
+                to={`../${no_banking_step ? before_banking(reg.o_type) : steps.banking}`}
                 disabled={is_submitting}
                 classes="min-w-32"
               >

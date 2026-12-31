@@ -1,6 +1,13 @@
+import { parse } from "valibot";
 import { expect, it } from "vitest";
 import type { IReg } from "./schema";
-import { all_signed, open_docs, sign_docs, signing_status } from "./schema";
+import {
+  all_signed,
+  open_docs,
+  reg_update,
+  sign_docs,
+  signing_status,
+} from "./schema";
 
 const at = "2026-12-24T00:00:00.000Z";
 const w9_signed = { w9_sent_at: at, o_w9_doc_eid: "w9" };
@@ -67,4 +74,9 @@ it.each<[string, Partial<IReg>, string[], string | undefined, boolean]>([
 it("nothing is open to sign outside review", () => {
   const rejected = reg({ o_type: "other", fsa_released_at: at, status: "04" });
   expect(open_docs(rejected)).toEqual([]);
+});
+
+it("an applicant's save can't set how the nonprofit is paid", () => {
+  const sent = { update_type: "banking", payout_method: "manual_wire" };
+  expect(parse(reg_update, sent)).toEqual({ update_type: "banking" });
 });

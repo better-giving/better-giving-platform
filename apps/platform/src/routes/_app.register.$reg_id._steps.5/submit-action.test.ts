@@ -122,7 +122,7 @@ afterEach(() => {
 
 const seed = (
   status: TStatus,
-  fields: Partial<typeof STRIPE_ONLY & typeof COMPLETE> = COMPLETE
+  fields: Partial<typeof registrations.$inferInsert> = COMPLETE
 ) =>
   test_db.current!.db.insert(registrations).values({
     id: RID,
@@ -327,6 +327,18 @@ describe("submit_action", () => {
 
     expect(res).not.toBeInstanceOf(Response);
     expect((await reg_get(RID))?.status).toBe("02");
+  });
+
+  test("sends an application set to manual wire to review, with no bank or stripe", async () => {
+    await seed("01", { ...NO_BANK, payout_method: "manual_wire" });
+
+    const res = await submit();
+
+    expect(res).not.toBeInstanceOf(Response);
+    expect(await reg_get(RID)).toMatchObject({
+      status: "02",
+      payout_method: "manual_wire",
+    });
   });
 
   test("refuses an application with neither a bank nor stripe", async () => {

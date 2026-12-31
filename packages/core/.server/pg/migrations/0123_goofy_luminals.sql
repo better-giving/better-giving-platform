@@ -1,0 +1,23 @@
+CREATE TABLE "npo_wire_details" (
+	"npo_id" integer PRIMARY KEY NOT NULL,
+	"account_holder" text NOT NULL,
+	"holder_address" text,
+	"account_number" text NOT NULL,
+	"currency" text NOT NULL,
+	"bank_name" text NOT NULL,
+	"bank_address" text,
+	"swift_bic" text,
+	"routing_number" text,
+	"intermediary_bank" text,
+	"note" text,
+	"updated_by" text NOT NULL,
+	"updated_at" timestamptz DEFAULT now() NOT NULL,
+	CONSTRAINT "npo_wire_details_required_check" CHECK (btrim("npo_wire_details"."account_holder") <> '' AND btrim("npo_wire_details"."account_number") <> '' AND btrim("npo_wire_details"."bank_name") <> ''),
+	CONSTRAINT "npo_wire_details_currency_check" CHECK ("npo_wire_details"."currency" ~ '^[A-Z]{3}$'),
+	CONSTRAINT "npo_wire_details_bank_code_check" CHECK (num_nonnulls("npo_wire_details"."swift_bic", "npo_wire_details"."routing_number") >= 1)
+);
+--> statement-breakpoint
+ALTER TABLE "registrations" ADD COLUMN "payout_method" text DEFAULT 'wise' NOT NULL;--> statement-breakpoint
+ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_npo_id_npos_id_fk" FOREIGN KEY ("npo_id") REFERENCES "public"."npos"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "registrations" ADD CONSTRAINT "registrations_payout_method_check" CHECK ("registrations"."payout_method" IN ('wise', 'manual_wire'));

@@ -1,4 +1,5 @@
 import { country_names } from "../constants/countries";
+import type { PayoutMethod } from "../payouts";
 import { $, $req, https_url, org_designation, org_slug } from "../schemas";
 import { person_name } from "../schemas/person-name";
 
@@ -163,10 +164,18 @@ export const signing_status = (reg: ISignRow): string | undefined => {
     : undefined;
 };
 
-/** whether staff send this path's payouts by hand: the agreement pays path b
- * grantees in installments that staff approve against the project's budget */
-export const paid_by_hand = (t: TOrgType | null | undefined) =>
-  t === "us-model-c";
+/** whether staff send this nonprofit's payouts by hand: they set it to manual
+ * wire, or it is on path b, whose agreement pays grantees in installments that
+ * staff approve against the project's budget */
+export const paid_by_hand = (
+  r: Pick<IReg, "payout_method" | "o_type">
+): boolean => r.payout_method === "manual_wire" || r.o_type === "us-model-c";
+
+/** set to manual wire with no bank account on file: banking is done and asks
+ * the applicant for nothing */
+export const wired_without_bank = (
+  r: Pick<IReg, "payout_method" | "o_bank_id">
+): boolean => r.payout_method === "manual_wire" && !r.o_bank_id;
 
 const unincorporated_group = "Unincorporated association";
 
@@ -601,6 +610,8 @@ export interface IRegUpdateInternal {
   o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;
+  /** set by staff; approval copies it to `npos.payout_method` */
+  payout_method?: PayoutMethod;
   status: TStatus;
   status_approved_npo_id?: number;
   /** when staff last sent the w-9 for signing */

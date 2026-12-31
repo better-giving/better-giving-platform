@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
 } from "drizzle-orm/pg-core";
+import type { PayoutMethod } from "@/payouts";
 import type { IResponsibleIndividual, TOrgType } from "@/reg/schema";
 import { timestamptz } from "./columns";
 
@@ -128,6 +129,12 @@ export const registrations = pgTable(
      * event from before it is a redelivery and leaves the account. null: the
      * account was saved before this was kept, so a disconnect still clears it */
     o_stripe_connected_at: timestamptz("o_stripe_connected_at"),
+    /** staff's, never the applicant's: `manual_wire` completes banking with
+     * nothing on file, and approval copies it to `npos.payout_method` */
+    payout_method: text("payout_method")
+      .$type<PayoutMethod>()
+      .notNull()
+      .default("wise"),
 
     // branding
     o_image: text("o_image"),
@@ -143,6 +150,10 @@ export const registrations = pgTable(
   },
   (t) => [
     check("status_check", sql`${t.status} IN ('01','02','03','04')`),
+    check(
+      "registrations_payout_method_check",
+      sql`${t.payout_method} IN ('wise', 'manual_wire')`
+    ),
     index("registrations_r_id_status_idx").on(t.r_id, t.status, t.updated_at),
     index("registrations_status_updated_idx").on(t.status, t.updated_at),
     // the staff applications list's default order, every status: newest

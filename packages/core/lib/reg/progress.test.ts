@@ -414,6 +414,25 @@ describe("Progress.banking", () => {
     expect(r.banking).toBeUndefined();
   });
 
+  it("is done once staff set it to manual wire, with no bank or stripe", () => {
+    const wired = { payout_method: "manual_wire" } as const;
+    for (const parts of [[us_identity], [intl_identity, fsa_docs]]) {
+      const r = progress(reg(...parts, contact, org, wired));
+      expect(r.step).toBe(5);
+      expect(r.banking).toMatchObject({
+        payout_method: "manual_wire",
+        o_bank_id: null,
+        o_stripe_account_id: null,
+      });
+    }
+  });
+
+  it("manual wire completes banking only: an earlier step still holds it", () => {
+    const wired = { payout_method: "manual_wire" } as const;
+    expect(progress(reg(us_identity, contact, wired)).step).toBe(2);
+    expect(progress(reg(intl_identity, contact, org, wired)).step).toBe(3);
+  });
+
   it("needs the bank from a fiscally sponsored org, stripe or not", () => {
     const r = progress(reg(intl_identity, contact, org, fsa_docs, stripe));
     expect(r.step).toBe(4);

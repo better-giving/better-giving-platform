@@ -17,6 +17,7 @@ import {
   sign_docs,
   signing_status,
   type TSignDoc,
+  wired_without_bank,
 } from "@/reg/schema";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
@@ -238,6 +239,17 @@ export default function Loaded(
           </dl>
         </Container>
       )}
+      {wired_without_bank(props) && (
+        <Container title="Payout">
+          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
+            {holder_row}
+            <Row label="Payout method">Manual wire</Row>
+            {props.o_stripe_account_id && (
+              <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
+            )}
+          </dl>
+        </Container>
+      )}
       {lost_payout(props) && (
         <Container title="Payout">
           <dl className="grid sm:grid-cols-[auto_auto_1fr]">
@@ -286,8 +298,8 @@ export default function Loaded(
         {!draft && (
           <NavLink
             // approval reads a bank account on file, so wise unreachable
-            // disables it; so does having neither a bank nor stripe, or a
-            // document still unsigned
+            // disables it; so does having no way to be paid, or a document
+            // still unsigned
             aria-disabled={!props.approvable || !all_signed(props)}
             to={{ pathname: "approved", search }}
             className="min-w-24 btn btn-success"

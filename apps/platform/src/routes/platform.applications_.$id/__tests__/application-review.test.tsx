@@ -748,6 +748,27 @@ describe("wise outage", () => {
   });
 });
 
+describe("application set to manual wire, no bank on file", () => {
+  it("says how it is paid and approves from the dialog, which sends no money", async () => {
+    await seed_user();
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      o_bank_id: null,
+      o_bank_statement: null,
+      payout_method: "manual_wire",
+    });
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("Manual wire")).toBeVisible();
+    expect(screen.getByText(/stripe disconnected/i).query()).toBeNull();
+
+    await screen.getByRole("link", { name: /approve/i }).click();
+    await expect
+      .element(screen.getByText(/no money is sent when you approve/i))
+      .toBeVisible();
+  });
+});
+
 describe("stripe-only application", () => {
   it("says it is stripe-only, shows the stripe account, and allows Approve", async () => {
     const id = await seed_reg({

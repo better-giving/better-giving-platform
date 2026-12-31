@@ -206,8 +206,8 @@ export class Progress {
     return $3 && reg_ineligibility($3) === null;
   }
 
-  /** step 4: a saved bank, or a stripe account connected in any status from
-   * an org stripe can serve */
+  /** step 4: a saved bank, a stripe account connected in any status from an
+   * org stripe can serve, or staff set it to manual wire */
   get banking() {
     const $3 = this.fs_docs || this.docs_ein;
     if (!$3) return undefined;
@@ -217,8 +217,13 @@ export class Progress {
       bid && bos
         ? { o_bank_id: bid, o_bank_statement: bos }
         : { o_bank_id: null, o_bank_statement: null };
-    if (!bank.o_bank_id && !(acct && this.stripe_eligible)) return undefined;
-    return { ...bank, o_stripe_account_id: acct, ...$3 };
+    const payout_method = this.r.payout_method ?? "wise";
+    const has_payout =
+      !!bank.o_bank_id ||
+      !!(acct && this.stripe_eligible) ||
+      payout_method === "manual_wire";
+    if (!has_payout) return undefined;
+    return { ...bank, o_stripe_account_id: acct, payout_method, ...$3 };
   }
 
   /** 1 contact · 2 org · 3 documents · 4 banking · 5 review & submit —

@@ -41,10 +41,12 @@ vi.mock("../db", () => ({
   ),
 }));
 
-const { manual_wire_rows, npos_manual_wire } = await import("./manual-wire");
+const { manual_wire_rows, npos_manual_wire, wire_account } =
+  await import("./manual-wire");
 const { create_test_db } = await import("../test-utils/pglite");
 const { npos } = await import("../schema/npo");
-const { payouts } = await import("../schema/payout");
+const { npo_wire_details, payouts } = await import("../schema/payout");
+const { user } = await import("../schema/auth");
 const { banking_apps } = await import("../schema/banking");
 const { dists } = await import("../schema/dist");
 const { donations, donation_donors } = await import("../schema/donation");
@@ -68,6 +70,8 @@ beforeEach(async () => {
   await db().delete(donation_donors);
   await db().delete(donations);
   await db().delete(banking_apps);
+  await db().delete(npo_wire_details);
+  await db().delete(user);
   await db().delete(npos);
 });
 
@@ -155,6 +159,66 @@ async function seed_donor_payout(
     });
   await seed_payout(npo_id, id, amount, date);
 }
+
+describe("wire_account", () => {
+  const save_details = async (
+    npo_id: number,
+    o: { account_number: string; currency: string }
+  ) => {
+    await db().insert(user).values({
+      id: "admin-1",
+      name: "Admin",
+      email: "admin@test.com",
+      emailVerified: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      first_name: "Admin",
+      last_name: "Test",
+    });
+    await db()
+      .insert(npo_wire_details)
+      .values({
+        npo_id,
+        account_holder: "SXM Paws",
+        bank_name: "Island Bank",
+        swift_bic: "ISLBSXSX",
+        updated_by: "admin-1",
+        ...o,
+      });
+  };
+
+  test("null with neither wire details nor a bank account on file", async () => {
+    expect(await wire_account(await seed_npo("Idle Wire"))).toBeNull();
+  });
+
+  test("names the saved wire details over the default bank account", async () => {
+    const paws = await seed_npo("SXM Paws");
+    await db().insert(banking_apps).values({
+      id: "bank-1",
+      npo_id: paws,
+      status: "default",
+      bank_summary: "EUR account ending in 0412",
+    });
+    expect(await wire_account(paws)).toBe("EUR account ending in 0412");
+
+    await save_details(paws, {
+      account_number: "1100 4482 9",
+      currency: "USD",
+    });
+
+    expect(await wire_account(paws)).toBe("USD account ending in 4829");
+  });
+
+  test("the row carries the saved details' account", async () => {
+    const paws = await seed_npo("SXM Paws");
+    await seed_payout(paws, "p-1", 75, "2026-09-01T00:00:00.000Z");
+    await save_details(paws, { account_number: "110044829", currency: "USD" });
+
+    expect((await manual_wire_rows())[0]?.bank).toBe(
+      "USD account ending in 4829"
+    );
+  });
+});
 
 describe("manual_wire_rows", () => {
   test("one row per manual-wire npo with pending payouts, by name, payouts oldest first", async () => {

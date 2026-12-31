@@ -51,7 +51,7 @@ export type EndowContentFromReg = Pick<
  * route's `IReg` and by a drizzle row alike */
 interface IApprovedRow {
   id: string;
-  /** a stripe-only approval files no bank, so announces none */
+  /** an approval with no bank on file announces none */
   o_bank_id?: string | null;
   status: TStatus | null;
   updated_at: string | null;
@@ -135,7 +135,7 @@ export const npo_new = async (
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,
     // the grants run skips a manual wire, so nothing goes out before staff send it
-    payout_method: paid_by_hand(r.o_type) ? "manual_wire" : "wise",
+    payout_method: paid_by_hand(r) ? "manual_wire" : "wise",
   };
 
   if (r.rm === "referral" && r.rm_referral_code) {

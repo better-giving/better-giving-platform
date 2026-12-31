@@ -862,6 +862,13 @@
       "when": 1798615833475,
       "tag": "0122_tribute_notification_source",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798698423434,
+      "tag": "0123_goofy_luminals",
+      "breakpoints": true
     }
   ]
 }
