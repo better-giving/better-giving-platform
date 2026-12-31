@@ -297,6 +297,13 @@ const international = {
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
 
+const wire_abroad = {
+  ...international,
+  o_bank_id: null,
+  o_bank_statement: null,
+  payout_method: "manual_wire",
+} as const;
+
 describe("sending a document", () => {
   const version = "2026-12-23T09:00:00.000Z";
   /** in review with every answer in, and nothing sent or signed */
@@ -337,6 +344,7 @@ describe("sending a document", () => {
     ["the agreement of a project with no W-9 yet", project, "fsa"],
     ["the agreement of a nonprofit without a letter", no_irs_letter, "fsa"],
     ["the agreement of an international organization", international, "fsa"],
+    ["the agreement for a manual wire without a bank", wire_abroad, "fsa"],
   ] as const)(
     "%s goes to its applicant alone, still in review",
     async (_, fields, doc) => {
@@ -505,6 +513,11 @@ describe("approve", () => {
       international,
       { fiscal_sponsored: true, payout_method: "wise" },
     ],
+    [
+      "a signed international organization without a bank is paid by manual wire",
+      wire_abroad,
+      { fiscal_sponsored: true, payout_method: "manual_wire" },
+    ],
   ] as const)("%s", async (_, fields, listing) => {
     const db = test_db.current!.db;
     await db.update(registrations).set({ ...IN_REVIEW, ...fields });
@@ -528,6 +541,10 @@ describe("approve", () => {
     [
       "an international organization whose agreement is unsigned is not approved",
       { ...international, o_fsa_signed_doc_url: null },
+    ],
+    [
+      "manual wire without a bank still requires a signed agreement",
+      { ...wire_abroad, o_fsa_signed_doc_url: null },
     ],
   ] as const)("%s", async (_, fields) => {
     const db = test_db.current!.db;

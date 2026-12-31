@@ -749,7 +749,7 @@ describe("wise outage", () => {
 });
 
 describe("application set to manual wire, no bank on file", () => {
-  it("says how it is paid and approves from the dialog, which sends no money", async () => {
+  it("explains in the approval prompt that approval sends no money", async () => {
     await seed_user();
     const id = await seed_reg({
       ...ALL_FIELDS,

@@ -681,6 +681,11 @@ describe("registration step 4: choose how you get paid", () => {
     await expect
       .element(saved_bank(screen).getByText(/our team reviews and sends/i))
       .toBeVisible();
+
+    await saved_bank(screen).getByRole("button", { name: "Change" }).click();
+    await expect
+      .element(screen.getByText(/bank payout: our team reviews and sends/i))
+      .toBeVisible();
   }, 30_000);
 
   describe("a registration stripe can never route to", () => {

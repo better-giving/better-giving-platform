@@ -50,7 +50,7 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
   const { node } = use_table({
     page1,
-    table: (x) => <PayoutsTable {...x} />,
+    table: (x) => <PayoutsTable {...x} by_hand={page1.by_hand} />,
     gen_loader: (load, next) => () => {
       const p = new URLSearchParams(search);
       if (next) p.set("next", next);

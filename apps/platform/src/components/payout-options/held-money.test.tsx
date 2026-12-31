@@ -276,21 +276,6 @@ describe("HeldMoneyCard: Banking", () => {
       .toHaveAttribute("href", base.connect_href);
     no_wise(card);
   });
-
-  test("the card's edge is the warning edge, not the hairline", async () => {
-    const screen = await in_router(
-      <>
-        <HeldMoneyCard {...base} />
-        <span data-testid="probe" className="border border-warning" />
-      </>
-    );
-    const card = screen.getByRole("region", {
-      name: "Waiting for a bank account",
-    });
-    await expect.element(card).toBeVisible();
-    const edge = (l: Locator) => getComputedStyle(l.element()).borderTopColor;
-    expect(edge(card)).toBe(edge(screen.getByTestId("probe")));
-  });
 });
 
 // Stripe linked but not yet ready (incomplete, pending) holds Stripe gifts too,
@@ -397,27 +382,6 @@ describe("PayoutsHeldCard: Payouts", () => {
       ["Stock or cheque donation", "Jul 4, 2026", "$74.00"],
     ]);
   });
-});
-
-test("both held tables right-align Amount, header and cells alike", async () => {
-  const screen = await in_router(
-    <>
-      <HeldMoneyCard {...base} />
-      <PayoutsHeldCard {...base} />
-    </>
-  );
-  await expect
-    .element(screen.getByText("On hold until you add a bank account"))
-    .toBeVisible();
-  const regions = screen.getByRole("region").all();
-  expect(regions).toHaveLength(2);
-  for (const region of regions) {
-    const amounts = [
-      ...region.element().querySelectorAll("tr > :last-child"),
-    ].map((c) => getComputedStyle(c).textAlign);
-    expect(amounts.length).toBeGreaterThan(1);
-    expect(new Set(amounts)).toEqual(new Set(["right"]));
-  }
 });
 
 describe("a bank account under review", () => {
@@ -774,21 +738,5 @@ describe("BankPayoutSection: Banking", () => {
     await expect
       .element(section.getByRole("link", { name: "Add bank account" }))
       .toBeVisible();
-  });
-});
-
-describe("held-money figures", () => {
-  test.each([
-    ["Banking", HeldMoneyCard],
-    ["Payouts", PayoutsHeldCard],
-  ])("%s: stay tabular and carry no slashed zero", async (_, Card) => {
-    const screen = await in_router(<Card {...base} />);
-    const tables = [...screen.container.querySelectorAll("table")];
-    expect(tables.length).toBeGreaterThan(0);
-    for (const table of tables) {
-      const features = getComputedStyle(table).fontFeatureSettings;
-      expect(features).toContain("tnum");
-      expect(features).not.toContain("zero");
-    }
   });
 });

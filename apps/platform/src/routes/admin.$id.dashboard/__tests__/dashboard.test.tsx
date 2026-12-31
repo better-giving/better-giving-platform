@@ -1067,6 +1067,12 @@ describe("dashboard — bounced payout notice", () => {
     expect(
       screen.getByRole("link", { name: "Update bank details" }).query()
     ).toBeNull();
+    await screen.getByRole("button", { name: "What Bounced means" }).click();
+    await expect
+      .element(screen.getByRole("tooltip"))
+      .toHaveTextContent(
+        "Your bank didn't accept this payout, and the money is on its way back to your balance."
+      );
     await expect
       .element(
         screen.getByText(/our team will review your payout and send it to/i)

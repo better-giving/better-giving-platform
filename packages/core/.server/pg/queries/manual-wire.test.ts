@@ -188,7 +188,10 @@ describe("wire_account", () => {
 });
 
 describe("manual_wire_rows", () => {
-  test("lists only a masked summary of a saved wire account", async () => {
+  test.each([
+    ["110044829", "USD account ending in 4829"],
+    ["00-12", "USD account"],
+  ])("lists a masked wire account for %s", async (account_number, summary) => {
     const paws = await seed_npo("SXM Paws");
     await seed_payout(paws, "p-1", 75, "2026-09-01T00:00:00.000Z");
     await db().insert(npo_wire_details).values({
@@ -196,13 +199,13 @@ describe("manual_wire_rows", () => {
       account_holder: "Paws Foundation",
       bank_name: "Island Bank",
       routing_number: "001122334",
-      account_number: "110044829",
+      account_number,
       currency: "USD",
       note: "Private staff note",
     });
 
     const [row] = await manual_wire_rows();
-    expect(row?.bank).toBe("USD account ending in 4829");
+    expect(row?.bank).toBe(summary);
     expect(JSON.stringify(row)).not.toMatch(
       /Paws Foundation|Island Bank|001122334|110044829|Private staff note/
     );

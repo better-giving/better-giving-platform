@@ -80,7 +80,12 @@ export async function wire_account(npo_id: number) {
   }
   // account numbers and ibans are often written in groups
   const number = details.account_number.replace(/[\s-]/g, "");
-  return { bank: bank_summary(details.currency, number) };
+  return {
+    bank: bank_summary(
+      details.currency,
+      number.length > 4 ? number : undefined
+    ),
+  };
 }
 
 /** who a pending payout is for: a gift's donor by email, else name (a

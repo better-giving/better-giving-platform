@@ -121,9 +121,8 @@ export const manual_wires = pgTable(
 );
 
 /**
- * where staff wire an npo paid by `manual_wire`, typed in by hand. no row until
- * they are known. a table of its own, since pages an npo's members load read
- * whole `npos` rows: only staff read these
+ * Keep the full account number and staff note out of whole `npos` reads.
+ * Banking shows members a masked account. No row until details are available.
  */
 export const npo_wire_details = pgTable(
   "npo_wire_details",

@@ -178,7 +178,10 @@ export function Loaded({ classes = "", ...props }: Props) {
           </div>
 
           {props.recent_payouts.items.length > 0 ? (
-            <PayoutsTable items={props.recent_payouts.items} />
+            <PayoutsTable
+              items={props.recent_payouts.items}
+              by_hand={props.by_hand}
+            />
           ) : (
             <div className="bg-card rounded border border-hairline px-4">
               <EmptyState>No grant items yet</EmptyState>

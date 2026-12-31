@@ -4,7 +4,7 @@ import { resp } from "@/helpers/https";
 import { config } from "@/referrals/npo-config";
 import type { IPageKeyed } from "@/types/api";
 import type { Referred } from "@/types/referrals";
-import { npo_default_bapp } from "$/pg/queries/banking";
+import { npo_bapps, npo_default_bapp } from "$/pg/queries/banking";
 import { type INpoDonation, referrer_donations } from "$/pg/queries/dist";
 import { npo_get } from "$/pg/queries/npo";
 import { payout_ltd_get, pending_earnings } from "$/pg/queries/referrer";
@@ -19,7 +19,7 @@ export interface LoaderData {
   earnings: IPageKeyed<INpoDonation>;
   pending_total: number;
   payout?: IBapp;
-  by_hand?: boolean;
+  open_bank_form?: boolean;
   payout_ltd: number;
   payout_min?: number;
   base_url: string;
@@ -61,7 +61,10 @@ export const loader = async (x: Route.LoaderArgs): Promise<LoaderData> => {
     earnings,
     pending_total,
     payout: p,
-    by_hand: endow.payout_method === "manual_wire",
+    open_bank_form:
+      !p &&
+      endow.payout_method === "manual_wire" &&
+      (await npo_bapps(endow.id, { limit: 1 })).items.length === 0,
     payout_min: config.pay_min,
     payout_ltd,
   };

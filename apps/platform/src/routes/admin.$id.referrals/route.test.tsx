@@ -11,6 +11,7 @@ const referred_by = vi.hoisted(() => vi.fn());
 const referrer_donations = vi.hoisted(() => vi.fn());
 const pending_earnings = vi.hoisted(() => vi.fn());
 const payout_ltd_get = vi.hoisted(() => vi.fn());
+const npo_bapps = vi.hoisted(() => vi.fn());
 const npo_default_bapp = vi.hoisted(() => vi.fn());
 vi.mock("$/referrals", () => ({ referred_by }));
 vi.mock("$/pg/queries/dist", async (orig) => ({
@@ -25,6 +26,7 @@ vi.mock("$/pg/queries/referrer", async (orig) => ({
 vi.mock("$/pg/queries/banking", async (orig) => ({
   ...(await orig<object>()),
   npo_default_bapp,
+  npo_bapps,
 }));
 vi.mock("$/pg/db", () => ({ db: {} }));
 vi.mock("#/.server/auth", async () =>
@@ -79,22 +81,30 @@ describe("nonprofit referrals", () => {
     expect(screen.getByText("Earnings", { exact: true }).query()).toBeNull();
   });
 
-  it("takes a manual wire nonprofit directly to bank setup for commissions", async () => {
-    npo_get.mockResolvedValue({
-      id: NPO_ID,
-      referral_id: "NPO-REF-77",
-      payout_method: "manual_wire",
-    });
-    referred_by.mockResolvedValue([]);
-    referrer_donations.mockResolvedValue({ items: [] });
-    pending_earnings.mockResolvedValue(80);
-    payout_ltd_get.mockResolvedValue(0);
-    npo_default_bapp.mockResolvedValue(undefined);
-    const screen = await render_referrals();
-    await expect
-      .element(screen.getByRole("link", { name: "Setup" }))
-      .toHaveAttribute("href", "/admin/7/banking/new");
-  });
+  it.each([
+    ["first bank", [], "/admin/7/banking/new"],
+    ["under review", [{ status: "under-review" }], "/admin/7/banking"],
+    ["rejected", [{ status: "rejected" }], "/admin/7/banking"],
+  ] as const)(
+    "links to commission setup for a manual wire nonprofit: %s",
+    async (_, items, target) => {
+      npo_bapps.mockResolvedValue({ items });
+      npo_get.mockResolvedValue({
+        id: NPO_ID,
+        referral_id: "NPO-REF-77",
+        payout_method: "manual_wire",
+      });
+      referred_by.mockResolvedValue([]);
+      referrer_donations.mockResolvedValue({ items: [] });
+      pending_earnings.mockResolvedValue(80);
+      payout_ltd_get.mockResolvedValue(0);
+      npo_default_bapp.mockResolvedValue(undefined);
+      const screen = await render_referrals();
+      await expect
+        .element(screen.getByRole("link", { name: "Setup" }))
+        .toHaveAttribute("href", target);
+    }
+  );
 
   it("shows the issued referral ID, its link and the earnings once the nonprofit has one", async () => {
     npo_get.mockResolvedValue({ id: NPO_ID, referral_id: "NPO-REF-77" });
