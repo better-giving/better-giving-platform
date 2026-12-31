@@ -26,18 +26,17 @@ Do not reuse a response across sessions or roles.
 
 ## Layout and interaction
 
-Use the existing Bank payout heading and explanation. Place a definition list
-16px below the explanation. Show the account holder name, account number or IBAN,
+`wire-details.tsx` renders a definition list under the existing Bank payout
+heading and explanation. Show the account holder name, account number or IBAN,
 SWIFT / BIC, routing number, bank name, bank address, account holder address,
 intermediary bank, currency and staff note in that order. Omit empty fields.
 
-At desktop width, align values in a second column with a 16px gap and cap the
-list at 768px. At phone width, stack each label above its value. Use 14px type
-with a 20px line height and 8px between rows. Use monospace for full account
-numbers and bank codes. Let long values wrap, including unbroken IBANs.
+Stack each label above its value on phones and align values in a second column
+on desktop. Use monospace for full account numbers and bank codes. Let long
+values wrap, including unbroken IBANs.
 
-Keep a 14px copy icon beside the first line of each copyable value. Name each
+Place a copy button beside the first line of each copyable value. Name each
 button for its field and retain keyboard focus. Copy exactly the saved text,
-including leading zeros. Announce success and show a check for 700ms only
-after the clipboard write succeeds. Keep text selectable and allow another
-attempt if the write fails.
+including leading zeros. Announce success and show a check only after the
+clipboard write succeeds. Keep text selectable and allow another attempt if
+the write fails.

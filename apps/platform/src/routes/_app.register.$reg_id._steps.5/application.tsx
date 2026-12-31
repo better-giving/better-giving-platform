@@ -36,7 +36,7 @@ export function Application({ reg, refusal }: Props) {
       </NavLink>
     );
 
-  // the banking step sends such an application back here
+  // a manual wire with no bank skips banking: step 4 redirects here
   const no_banking_step = wired_without_bank(reg);
   const docs = reg.o_type === "us-model-c" ? "Project" : "Documents";
 

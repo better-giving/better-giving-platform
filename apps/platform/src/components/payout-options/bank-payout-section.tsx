@@ -43,8 +43,8 @@ export function BankPayoutSection({
   classes = "",
 }: IBankPayoutSection) {
   const heading_id = useId();
-  // a by_hand org with no bank on file is paid by wire and asks for no bank;
-  // one with a bank row keeps the Add button, so a table keeps this true
+  // staff wire a by_hand org's payouts, so it needs no bank account unless a
+  // bank table is on file; the add button and empty state keep their own gates
   const needs_bank = !by_hand || !!table;
   // only a ready account takes card, bank and wallet donations off the bank;
   // before ready (incomplete, pending) they wait for a bank like everything else
