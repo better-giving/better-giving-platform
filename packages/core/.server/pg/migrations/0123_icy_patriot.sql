@@ -1,3 +1,6 @@
+SET LOCAL lock_timeout = '2s';--> statement-breakpoint
+LOCK TABLE "registrations" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "npos", "user" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 CREATE TABLE "npo_wire_details" (
 	"npo_id" integer PRIMARY KEY NOT NULL,
 	"account_holder" text NOT NULL,
@@ -20,4 +23,5 @@ CREATE TABLE "npo_wire_details" (
 ALTER TABLE "registrations" ADD COLUMN "payout_method" text DEFAULT 'wise' NOT NULL;--> statement-breakpoint
 ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_npo_id_npos_id_fk" FOREIGN KEY ("npo_id") REFERENCES "public"."npos"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "npo_wire_details" ADD CONSTRAINT "npo_wire_details_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "registrations" ADD CONSTRAINT "registrations_payout_method_check" CHECK ("registrations"."payout_method" IN ('wise', 'manual_wire'));
+ALTER TABLE "registrations" ADD CONSTRAINT "registrations_payout_method_check" CHECK ("registrations"."payout_method" IN ('wise', 'manual_wire')) NOT VALID;--> statement-breakpoint
+ALTER TABLE "registrations" VALIDATE CONSTRAINT "registrations_payout_method_check";
