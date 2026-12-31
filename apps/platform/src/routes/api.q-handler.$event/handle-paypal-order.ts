@@ -1,4 +1,5 @@
 import { PayPalApiError } from "@better-giving/paypal";
+import { PAYPAL_FUNDING_REFUSED } from "@/donations/paypal-capture";
 import { report_degraded } from "@/errors/report";
 import {
   type IPaypalOrderCapturePayload,
@@ -18,12 +19,6 @@ const issues_of = (e: PayPalApiError): string[] => {
   }
 };
 
-/** a 422 saying paypal refused the payer's funding: nothing was taken */
-const FUNDING_REFUSED = new Set([
-  "INSTRUMENT_DECLINED",
-  "PAYER_ACTION_REQUIRED",
-]);
-
 /** the queue's first retry can follow within seconds, so it can pass for the
  * first; every retry after it is more than a minute past due */
 const is_retry = (scheduled_at: string | undefined) =>
@@ -33,9 +28,11 @@ const is_retry = (scheduled_at: string | undefined) =>
 /**
  * the fallback capture for an approval whose browser never captured — a closed
  * tab, a dropped network. only an order paypal still shows APPROVED is
- * captured, under the browser's own request id, so a capture the browser made
- * is returned rather than repeated. the capture's own webhook events settle or
- * fail the donation.
+ * captured, under the browser's own request id, so a capture that went through
+ * is never made twice. one paypal refused the browser is tried again if its
+ * order still shows APPROVED: the request id doesn't hold a refusal. the webhook
+ * settles the donation when a capture completes and fails it when paypal denies
+ * a held one; a refusal here is only reported, and the donation stays open.
  *
  * a throw asks the queue for a retry. the donor has left, so once retrying,
  * each failure alerts ops: the consumer hands no retry count down to say which
@@ -77,9 +74,11 @@ export type CaptureRefusal =
   | { kind: "funding_refused"; issue: string };
 
 /** captures an order paypal still shows APPROVED, under the browser's request
- * id. an order already captured returns nothing; one gone (expired or voided)
- * returns `order_dead`, a refused funding source is reported and returns
- * paypal's issue, and any other failure throws */
+ * id. a refused order can still show it, so a caller that must not try one
+ * again checks its donation first. an order it captures, one already captured
+ * and one paypal shows neither APPROVED nor VOIDED return nothing; one gone
+ * (expired or voided) returns `order_dead`, a refused funding source is
+ * reported and returns paypal's issue, and any other failure throws */
 export async function capture_if_approved({
   order_id,
   don_id,
@@ -87,8 +86,15 @@ export async function capture_if_approved({
   CaptureRefusal | undefined
 > {
   const order = await paypal.get_order(order_id).catch((e: unknown) => {
-    // expired or voided since: there is nothing left to capture
-    if (e instanceof PayPalApiError && e.http_status === 404) return null;
+    // expired or voided since: there is nothing left to capture. only the
+    // lookup's own 404 says so: a 404 from the access-token call before it
+    // is a misconfiguration, and throwing keeps the order retryable
+    if (
+      e instanceof PayPalApiError &&
+      e.http_status === 404 &&
+      e.op === "get order"
+    )
+      return null;
     throw e;
   });
   if (!order || order.status === "VOIDED") return { kind: "order_dead" };
@@ -100,9 +106,10 @@ export async function capture_if_approved({
     if (!(e instanceof PayPalApiError) || e.http_status !== 422) throw e;
     const issues = issues_of(e);
     if (issues.includes("ORDER_ALREADY_CAPTURED")) return;
-    const refused = issues.find((i) => FUNDING_REFUSED.has(i));
+    const refused = issues.find((i) => PAYPAL_FUNDING_REFUSED.has(i));
     if (!refused) throw e;
-    // the donor left before capture, so this report is the only trace of it
+    // the webhook also marks a partner's payment failed; a checkout order's
+    // refusal is only reported
     report_degraded(e, { order_id, don_id, issue: refused });
     return { kind: "funding_refused", issue: refused };
   }
