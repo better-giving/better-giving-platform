@@ -109,4 +109,8 @@ function create(upstream) {
 
 module.exports = { create };
 
-if (process.env.UPSTREAM) create(new URL(process.env.UPSTREAM)).listen(8080);
+// the relay sets PORT alongside UPSTREAM (src/relay.ts)
+if (process.env.UPSTREAM)
+  create(new URL(process.env.UPSTREAM)).listen(
+    Number(process.env.PORT ?? 8080)
+  );

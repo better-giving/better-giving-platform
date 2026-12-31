@@ -4,7 +4,7 @@ const bindings = vi.hoisted(() => ({
   current: undefined as
     | {
         NOWPAYMENTS_RELAY?: { fetch(req: Request): Promise<Response> };
-        HYPERDRIVE?: { connectionString: string };
+        HOSTING_CONTROL?: { fetch(req: Request): Promise<Response> };
       }
     | undefined,
 }));
@@ -42,8 +42,9 @@ describe("where np sends a request", () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("global fetch"));
-    // any binding at all says a worker; the workers mock binds nothing
-    bindings.current = { HYPERDRIVE: { connectionString: "postgres://x" } };
+    // any binding at all says a worker, not one binding in particular; the
+    // workers mock binds nothing
+    bindings.current = { HOSTING_CONTROL: { fetch: codes } };
 
     await expect(np.currencies()).rejects.toThrow("NOWPAYMENTS_RELAY");
     expect(global_fetch).not.toHaveBeenCalled();

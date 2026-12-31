@@ -10,8 +10,8 @@
 // deployed on its own (`pnpm --filter nowpayments-relay run deploy`), never by
 // the platform's deploy scripts: a worker that binds a relay fails to deploy
 // until the relay exists. the container runs on through a deploy; the first
-// request to the redeployed Durable Object replaces it if its script or
-// UPSTREAM changed (src/relay.ts).
+// request to the redeployed Durable Object replaces it if anything it was
+// started with changed (src/relay.ts).
 // the worker holds no secret: the caller's NOWPAYMENTS_API_KEY passes through.
 import { bindings, defineConfig, defineContainer, exports } from "cf/config";
 import { stage } from "../../packages/core/config/stages.ts";

@@ -73,15 +73,22 @@ const within = async <T>(deadline: number, work: Promise<T>): Promise<T> => {
   }
 };
 
-/** names everything a container is started with, so a deploy that changes
- * any of it replaces the running one. sha-256 hex is 64 characters, the most
- * a container label holds */
+/** everything a container is started with but its labels */
+const start_options = (upstream: string) => ({
+  image: IMAGE,
+  instance: INSTANCE,
+  enableInternet: true,
+  env: { UPSTREAM: upstream, PORT: String(PORT) },
+  entrypoint: ["node", "-e", SERVER],
+});
+
+/** names the start options, so a deploy that changes any of them replaces
+ * the running container. sha-256 hex is 64 characters, the most a container
+ * label holds */
 const script_id = async (upstream: string) => {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(
-      `${SERVER}\n${upstream}\n${IMAGE}\n${INSTANCE}\n${PORT}`
-    )
+    new TextEncoder().encode(JSON.stringify(start_options(upstream)))
   );
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0")
@@ -97,11 +104,7 @@ export class Relay extends DurableObject<IEnv> {
     // `running` turns true before the new process listens
     this.ready = false;
     this.ctx.container.start({
-      image: IMAGE,
-      instance: INSTANCE,
-      enableInternet: true,
-      env: { UPSTREAM: this.env.UPSTREAM },
-      entrypoint: ["node", "-e", SERVER],
+      ...start_options(this.env.UPSTREAM),
       labels: { script },
     });
   }
@@ -127,12 +130,12 @@ export class Relay extends DurableObject<IEnv> {
     return false;
   }
 
-  /** whether the running container was started with this script and upstream */
+  /** whether the running container was started with this identity (script,
+   * host, image, instance, port) */
   private async is_current(script: string, deadline: number) {
     const info = await within(deadline, this.ctx.container.inspect());
     if (!info) return false;
-    // an empty image means still starting: not known to differ, so kept
-    return info.image === "" || info.labels.script === script;
+    return info.labels.script === script;
   }
 
   private async boot() {

@@ -10,8 +10,8 @@ export const np = new Nowpayments({
   // this client's base url host, decides where they go. bindings with
   // anything in them but no relay are a worker missing its relay: that fails
   // loudly instead of calling nowpayments directly and reading every refusal
-  // as the coin's. empty bindings (node scripts, tests, whose workers mock
-  // binds nothing) call direct
+  // as the coin's. no bindings (node scripts) or empty ones (tests, whose
+  // workers mock binds nothing) call direct
   fetch: (req) => {
     const bindings = worker_bindings();
     if (bindings?.NOWPAYMENTS_RELAY) {
