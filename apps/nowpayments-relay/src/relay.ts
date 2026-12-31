@@ -53,6 +53,8 @@ const PORT = 8080;
 const START_TIMEOUT_MS = 3000;
 // the part of it a container that was already running gets to answer in
 const RUNNING_TIMEOUT_MS = 1000;
+// boot and the container call together, inside the client's 10 s
+const REQUEST_TIMEOUT_MS = 9000;
 
 /** `work`'s result, or an error once `deadline` passes */
 const within = async <T>(deadline: number, work: Promise<T>): Promise<T> => {
@@ -157,6 +159,7 @@ export class Relay extends DurableObject<IEnv> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const began = Date.now();
     const { pathname, search } = new URL(request.url);
     const headers = new Headers();
     for (const h of ["x-api-key", "content-type"]) {
@@ -182,10 +185,14 @@ export class Relay extends DurableObject<IEnv> {
           method: request.method,
           headers,
           body,
-          // the runtime drops an incoming request's signal here unless
-          // request_signal_passthrough is on, so a 7 s limit of our own ends
-          // the call: past the container's 6 s, inside the client's 10 s
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(7000)]),
+          // what's left of the request's 9 s after boot ends the call: the
+          // container's own 6 s limit normally ends it first
+          signal: AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(
+              Math.max(0, REQUEST_TIMEOUT_MS - (Date.now() - began))
+            ),
+          ]),
         });
     } catch {
       this.ready = false;

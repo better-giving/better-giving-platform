@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 const bindings = vi.hoisted(() => ({
   current: undefined as
-    | { NOWPAYMENTS_RELAY?: { fetch(req: Request): Promise<Response> } }
+    | {
+        NOWPAYMENTS_RELAY?: { fetch(req: Request): Promise<Response> };
+        HYPERDRIVE?: { connectionString: string };
+      }
     | undefined,
 }));
 vi.mock("../cloudflare", () => ({ worker_bindings: () => bindings.current }));
@@ -39,7 +42,8 @@ describe("where np sends a request", () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("global fetch"));
-    bindings.current = {};
+    // a worker here always binds HYPERDRIVE; the workers mock binds nothing
+    bindings.current = { HYPERDRIVE: { connectionString: "postgres://x" } };
 
     await expect(np.currencies()).rejects.toThrow("NOWPAYMENTS_RELAY");
     expect(global_fetch).not.toHaveBeenCalled();
