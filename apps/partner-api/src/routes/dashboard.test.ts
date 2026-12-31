@@ -300,6 +300,39 @@ describe("GET /dashboard", () => {
   );
 
   test.each([
+    ["wise", { kind: "bounced" }],
+    ["manual_wire", null],
+  ] as const)(
+    "a bounced transfer holds Wise payouts only (%s)",
+    async (payout_method, hold) => {
+      const id = await hosted({ payout_method });
+      await db().insert(banking_apps).values({
+        id: "old",
+        npo_id: id,
+        status: "default",
+        date_created: "2026-06-01T00:00:00.000Z",
+        updated_at: "2026-11-10T00:00:00.000Z",
+      });
+      await settlement(id, 1, {
+        status: "bounced_back",
+        recipient_id: "old",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 100,
+      });
+      await payout(id, 1, {
+        type: "bounced",
+        amount: 100,
+        date: "2026-10-01T00:00:00.000Z",
+        settled_id: `s-${id}-1`,
+      });
+
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+      expect(r.body.hold).toEqual(hold);
+    }
+  );
+
+  test.each([
     ["awaiting_repair", "awaiting_repair", false],
     ["charged_back", "charged_back", true],
   ] as const)(
