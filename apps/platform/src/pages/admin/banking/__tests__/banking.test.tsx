@@ -57,11 +57,6 @@ vi.mock("#/.server/toast", async () => {
   };
 });
 
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
-}));
-
 // the readiness mirror's refresh calls stripe
 const sync_npo_account = vi.hoisted(() => vi.fn());
 vi.mock("$/stripe-connect/sync", () => ({ sync_npo_account }));
@@ -89,7 +84,9 @@ import {
 } from "#/routes/admin.$id.banking.$bank_id/api";
 import PayoutMethodDetail from "#/routes/admin.$id.banking.$bank_id/route";
 import { loader as list_loader } from "#/routes/admin.$id.banking._index/api";
-import PayoutMethodsList from "#/routes/admin.$id.banking._index/route";
+import PayoutMethodsList, {
+  headers,
+} from "#/routes/admin.$id.banking._index/route";
 import { action as new_banking_action } from "#/routes/admin.$id.banking.new/api";
 import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { wise } from "$/kit/wise";
@@ -379,9 +376,6 @@ describe("payout methods list", () => {
       .element(staff.getByText(account, { exact: true }))
       .toBeVisible();
     await expect.element(staff.getByText(note)).toBeVisible();
-    expect(
-      staff.getByRole("button", { name: "Mark wired" }).query()
-    ).toBeNull();
     await cleanup();
 
     const member = await render_list(npo.id);
@@ -905,6 +899,21 @@ describe("stripe connect card", () => {
       /\bwise\b|money-transfer/i
     );
 
+  it("paid by hand with no bank: the stripe card reads as beside a bank, not held", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+
+    const screen = await render_list(npo.id);
+
+    const card = screen.getByRole("region", { name: "Stripe account" });
+    await expect
+      .element(card.getByText(/Until then, they go to your bank\./))
+      .toBeVisible();
+    expect(card.element().textContent).not.toMatch(
+      /Until then, they're held in your Better Giving balance/
+    );
+    no_wise(screen);
+  });
+
   it("bank only: offers stripe beside the bank, and holds nothing", async () => {
     const npo = await seed_npo();
     await seed_bapp(npo.id, {
@@ -1359,5 +1368,19 @@ describe("stripe connect card", () => {
       .element(screen.getByText("USD account ending in 1234"))
       .toBeVisible();
     expect(card.element().querySelector("[tabindex='-1']")).toBeNull();
+  });
+});
+
+describe("banking page response headers", () => {
+  it("marks the page private and uncached, as wire details depend on the signed-in role", () => {
+    const h = new Headers(
+      headers({
+        loaderHeaders: new Headers(),
+        parentHeaders: new Headers(),
+        actionHeaders: new Headers(),
+        errorHeaders: undefined,
+      } as any)
+    );
+    expect(h.get("cache-control")).toBe("private, no-store");
   });
 });

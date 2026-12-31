@@ -61,6 +61,21 @@ test("members see the account description from the server without a note or cont
   expect(screen.getByRole("button").query()).toBeNull();
 });
 
+test("the copied confirmation clears after a moment", async () => {
+  vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const screen = await render(<WireDetails wire={wire} />);
+  const account = screen.getByRole("button", {
+    name: "Copy Account number or IBAN",
+  });
+  await account.click();
+  await expect
+    .element(screen.getByText("Copied to clipboard"))
+    .toBeInTheDocument();
+  await expect
+    .element(screen.getByText("Copied to clipboard"), { timeout: 3000 })
+    .not.toBeInTheDocument();
+});
+
 test("a denied copy keeps the value available and allows a retry", async () => {
   vi.spyOn(navigator.clipboard, "writeText")
     .mockRejectedValueOnce(new Error("clipboard denied"))

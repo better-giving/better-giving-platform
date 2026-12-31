@@ -1080,6 +1080,91 @@ describe("dashboard — bounced payout notice", () => {
       .toBeVisible();
   });
 
+  it("a returned payout after a switch to manual wire stays visible without pausing payouts or asking for bank details", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo.id);
+    await test_db.current!.db.insert(settlements).values({
+      id: "set-r",
+      npo_id: npo.id,
+      date: "2026-11-09T15:00:00.000Z",
+      amount: 250,
+      status: "returned",
+      recipient_id: "bank-old",
+    });
+    await seed_returned_payout(npo.id, "p-r", 250);
+
+    const screen = await render_dashboard(npo.id);
+
+    const returned_notice = notice(screen, "Your bank sent a payout back");
+    await expect.element(returned_notice).toBeVisible();
+    expect(returned_notice.element().textContent).toContain("$250.00");
+    expect(returned_notice.element().textContent).not.toMatch(
+      /Update your bank details|once new bank details are approved/i
+    );
+    expect(
+      screen.getByRole("link", { name: "Update bank details" }).query()
+    ).toBeNull();
+    expect(return_hold(screen).query()).toBeNull();
+    await screen.getByRole("button", { name: "What Returned means" }).click();
+    await expect
+      .element(screen.getByRole("tooltip"))
+      .toHaveTextContent(
+        "Your bank sent this back, and the money is in your balance."
+      );
+  });
+
+  it("an awaiting-repair return after a switch to manual wire does not say payouts are paused", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo.id);
+    await test_db.current!.db.insert(settlements).values({
+      id: "set-ar-w",
+      other_id: "ref-ar-w",
+      npo_id: npo.id,
+      date: new Date().toISOString(),
+      amount: 300,
+      status: "awaiting_repair",
+      recipient_id: "bank-old",
+    });
+
+    const screen = await render_dashboard(npo.id);
+
+    const awaiting_notice = notice(screen, "Your bank sent a payout back");
+    await expect.element(awaiting_notice).toBeVisible();
+    expect(awaiting_notice.element().textContent).toContain("$300.00");
+    expect(awaiting_notice.element().textContent).toContain(
+      "We're checking which donations it covered"
+    );
+    expect(awaiting_notice.element().textContent).not.toMatch(
+      /payouts are paused until|Update your bank details/i
+    );
+    expect(
+      screen.getByRole("link", { name: "Update bank details" }).query()
+    ).toBeNull();
+    expect(return_hold(screen).query()).toBeNull();
+  });
+
+  it("a charged-back payout after a switch to manual wire still shows its amount without pausing payouts", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    await seed_nav_log({ price: 1, units: 0, value: 0 });
+    await file_bank(npo.id);
+    await seed_bounced(npo.id, "p-c", 481.5, "bounced", "charged_back");
+
+    const screen = await render_dashboard(npo.id);
+
+    const reversed = notice(screen, "A payout was reversed");
+    await expect.element(reversed).toBeVisible();
+    expect(reversed.element().textContent).toContain("$481.50");
+    expect(reversed.element().textContent).not.toMatch(
+      /Payouts stay paused until/i
+    );
+    expect(
+      screen.getByRole("link", { name: "Add bank account" }).query()
+    ).toBeNull();
+    expect(screen.getByText(/Payouts are on hold until/).query()).toBeNull();
+  });
+
   it("bounced only: the bounce notice names the amount and date, drops the pause sentence, and BounceHold replaces the payout strip", async () => {
     const npo = await seed_npo();
     await seed_nav_log({ price: 1, units: 0, value: 0 });

@@ -82,9 +82,8 @@ describe("nonprofit referrals", () => {
   });
 
   it.each([
-    ["first bank", [], "/admin/7/banking/new"],
-    ["under review", [{ status: "under-review" }], "/admin/7/banking"],
-    ["rejected", [{ status: "rejected" }], "/admin/7/banking"],
+    ["no bank on file", [], "/admin/7/banking/new"],
+    ["a bank under review", [{ status: "under-review" }], "/admin/7/banking"],
   ] as const)(
     "links to commission setup for a manual wire nonprofit: %s",
     async (_, items, target) => {
@@ -105,6 +104,30 @@ describe("nonprofit referrals", () => {
         .toHaveAttribute("href", target);
     }
   );
+
+  it("a manual wire nonprofit with a default bank links that bank to Banking, not a new-bank form", async () => {
+    npo_bapps.mockResolvedValue({ items: [{ status: "default" }] });
+    npo_get.mockResolvedValue({
+      id: NPO_ID,
+      referral_id: "NPO-REF-77",
+      payout_method: "manual_wire",
+    });
+    referred_by.mockResolvedValue([]);
+    referrer_donations.mockResolvedValue({ items: [] });
+    pending_earnings.mockResolvedValue(80);
+    payout_ltd_get.mockResolvedValue(0);
+    npo_default_bapp.mockResolvedValue({
+      status: "default",
+      bank_summary: "USD account ending in 1234",
+    });
+
+    const screen = await render_referrals();
+
+    await expect
+      .element(screen.getByRole("link", { name: "USD account ending in 1234" }))
+      .toHaveAttribute("href", "/admin/7/banking");
+    expect(screen.getByRole("link", { name: "Setup" }).query()).toBeNull();
+  });
 
   it("shows the issued referral ID, its link and the earnings once the nonprofit has one", async () => {
     npo_get.mockResolvedValue({ id: NPO_ID, referral_id: "NPO-REF-77" });

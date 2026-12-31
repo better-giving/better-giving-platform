@@ -564,6 +564,23 @@ describe("BankPayoutSection: Banking", () => {
       .toBeVisible();
   });
 
+  test("paid by hand with a bank and Stripe ready: never says everything else pays out here", async () => {
+    const screen = await render_section({
+      table: TABLE,
+      has_bank: true,
+      by_hand: true,
+      stripe_status: "ready",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/our team reviews and sends/i))
+      .toBeVisible();
+    expect(section.element().textContent).not.toMatch(
+      /Everything except card, bank and wallet donations pays out here\./
+    );
+  });
+
   // rejected, under review, or approved with none set as default
   test("accounts listed but no default bank, Stripe ready: nothing says it pays out here", async () => {
     const screen = await render_section({
