@@ -163,6 +163,8 @@ export default defineConfig({
       "pnpm exec tsc-files -p apps/platform/tsconfig.json",
     "apps/partner-api/**/*.ts":
       "pnpm exec tsc-files -p apps/partner-api/tsconfig.json",
+    "apps/nowpayments-relay/**/*.ts":
+      "pnpm exec tsc-files -p apps/nowpayments-relay/tsconfig.json",
     "packages/core/**/*.ts":
       "pnpm exec tsc-files -p packages/core/tsconfig.json",
     "apps/blog/**/*.{ts,tsx}": "pnpm exec tsc-files -p apps/blog/tsconfig.json",

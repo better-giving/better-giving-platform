@@ -12,6 +12,7 @@ declare module "cloudflare:workers" {
     HYPERDRIVE: import("./cloudflare").IWorkerEnv["HYPERDRIVE"];
     HOSTING_CONTROL?: import("./cloudflare").IFetcherBinding;
     TENANT_INGRESS?: import("./cloudflare").IFetcherBinding;
+    NOWPAYMENTS_RELAY?: import("./cloudflare").IFetcherBinding;
   };
 
   // the part of the Durable Object base class this project's objects use

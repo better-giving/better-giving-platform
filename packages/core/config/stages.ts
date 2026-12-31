@@ -1,7 +1,8 @@
 // what every worker of a stage shares: its text vars and the storage, queue,
-// database and hosting layer it binds. read by apps/platform's and
-// apps/partner-api's cloudflare.config.ts, so the two workers of a stage can
-// never run on different settings.
+// database, hosting layer and nowpayments relay it binds. read by
+// apps/platform's and apps/partner-api's cloudflare.config.ts, so the two
+// workers of a stage can never run on different settings, and by
+// apps/nowpayments-relay's, which names the relay and its host from here.
 //
 // config files only. @cloudflare/vite-plugin adds every file a config imports to
 // Vite's server.fs.deny, so app or worker code that imports this one fails in
@@ -329,6 +330,9 @@ const STAGES = {
     hyperdrive_id: "2cf3ba18b52e4d5c8aeda999b63ffbac",
     hosting_platform: "hosting-platform-staging",
     hosting_dispatcher: "hosting-dispatcher-staging",
+    // apps/nowpayments-relay's worker for this stage's NOWPAYMENTS_API_URL
+    // host. staging and test share the sandbox one
+    nowpayments_relay: "bg-nowpayments-relay-sandbox",
     vars: STAGING_VARS,
   },
   test: {
@@ -338,6 +342,7 @@ const STAGES = {
     hyperdrive_id: "86438f0fa90d4cca9bc77fa1b13e8f68",
     hosting_platform: null,
     hosting_dispatcher: null,
+    nowpayments_relay: "bg-nowpayments-relay-sandbox",
     vars: TEST_VARS,
   },
   production: {
@@ -347,6 +352,7 @@ const STAGES = {
     hyperdrive_id: "c016e85fa44e49d1bffac9e77c05e3c5",
     hosting_platform: "hosting-platform",
     hosting_dispatcher: "hosting-dispatcher",
+    nowpayments_relay: "bg-nowpayments-relay",
     vars: PRODUCTION_VARS,
   },
 } as const;

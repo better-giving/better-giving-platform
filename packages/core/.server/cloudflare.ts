@@ -20,10 +20,14 @@ export interface IFetcherBinding {
 // (hosting-platform's HostingControl and hosting-dispatcher's TenantIngress).
 // optional: each app's cloudflare.config.ts declares them only on the stages
 // that have a hosting layer, and unit tests run without them.
+// NOWPAYMENTS_RELAY is the Service Binding to the stage's nowpayments relay
+// (apps/nowpayments-relay). every stage's workers declare it; unit tests and
+// node scripts run without it.
 export interface IWorkerEnv {
   HYPERDRIVE: { connectionString: string };
   HOSTING_CONTROL?: IFetcherBinding;
   TENANT_INGRESS?: IFetcherBinding;
+  NOWPAYMENTS_RELAY?: IFetcherBinding;
 }
 
 // `cloudflare:workers` exists only inside workerd (and under vitest, where
