@@ -443,8 +443,8 @@ describe("cloudflare.config.ts stages", () => {
   test("the secrets each stage holds beyond the shared ones", async () => {
     const staging = of_type(await load(), "secret");
     const production = of_type(await load("production"), "secret");
-    expect(staging).toHaveLength(22);
-    expect(production).toHaveLength(29);
+    expect(staging).toHaveLength(23);
+    expect(production).toHaveLength(30);
     expect(staging).toContain("TURNSTILE_SECRET_KEY");
     expect(production).toContain("TURNSTILE_SECRET_KEY");
     expect(texts(await load()).TURNSTILE_SITE_KEY).toBe(
