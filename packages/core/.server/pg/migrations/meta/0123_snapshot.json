@@ -1,6 +1,6 @@
 {
-  "id": "5d056da0-5717-4b59-8ccb-e89f2868a5e9",
-  "prevId": "5c1696d0-d902-48ed-bd54-af6a58b31337",
+  "id": "b26b3eda-09db-4544-8094-fc00fd789fda",
+  "prevId": "d40cb75a-cb9e-4015-83d9-906f97d9c5a8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1815,6 +1815,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamptz",
@@ -1995,6 +2001,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "allowed_by": {
           "name": "allowed_by",
@@ -3193,6 +3205,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "notif_by_action": {
+          "name": "notif_by_action",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -3350,6 +3369,24 @@
         "hold_asset": {
           "name": "hold_asset",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stock_name": {
+          "name": "stock_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stock_ticker": {
+          "name": "stock_ticker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stock_shares": {
+          "name": "stock_shares",
+          "type": "numeric(14, 6)",
           "primaryKey": false,
           "notNull": false
         },
@@ -3514,6 +3551,10 @@
         "hold_pair_check": {
           "name": "hold_pair_check",
           "value": "num_nonnulls(\"donations\".\"held_at\", \"donations\".\"hold_asset\") IN (0, 2)"
+        },
+        "donations_stock_check": {
+          "name": "donations_stock_check",
+          "value": "num_nonnulls(\"donations\".\"stock_name\", \"donations\".\"stock_ticker\", \"donations\".\"stock_shares\") IN (0, 3)"
         }
       },
       "isRLSEnabled": false
@@ -7757,7 +7798,7 @@
       "checkConstraints": {
         "partner_payments_method_check": {
           "name": "partner_payments_method_check",
-          "value": "\"partner_payments\".\"method\" in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd')"
+          "value": "\"partner_payments\".\"method\" in ('card','ach','apple_pay','google_pay','paypal','venmo','daf','crypto','stock','ira_qcd','check')"
         },
         "partner_payments_currency_upper_check": {
           "name": "partner_payments_currency_upper_check",
