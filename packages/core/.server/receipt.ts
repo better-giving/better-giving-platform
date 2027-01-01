@@ -23,7 +23,8 @@ export async function build_receipts(
   d: IDonation,
   from: IDonor
 ): Promise<donation_receipt.IData[]> {
-  // chariot, staff-recorded daf, and employer match gifts carry no bg tax receipt number
+  // daf grants (chariot or staff-recorded) are receipted by the daf, and
+  // employer matches come from the employer, not the donor
   const is_ours = !d.via.startsWith("chariot") && !no_tax_receipt_reason(d.via);
   const ctx = { from, bg_npo_id: +app.npo_id, base_url };
   const gift_ctx = {

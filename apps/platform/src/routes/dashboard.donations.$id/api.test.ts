@@ -504,4 +504,18 @@ describe("resending a DAF grant or employer match", () => {
       });
     }
   );
+
+  test("a settled chariot gift still resends its non-tax donation summary", async () => {
+    store.don = { ...fund_don(["10"]), via: "chariot" } as IDonation;
+
+    const res = await resend();
+
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(302);
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect(
+      (send_email_or_throw.mock.calls[0]![0].node.props as dr.IData)
+        .tax_receipt_id
+    ).toBeUndefined();
+  });
 });

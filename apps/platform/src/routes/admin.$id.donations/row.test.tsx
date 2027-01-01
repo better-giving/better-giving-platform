@@ -1,6 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import type { IRow } from "./helpers";
 import { Row } from "./row";
 
@@ -215,13 +216,22 @@ describe("where a donation's net went", () => {
 });
 
 describe("a donation row's date", () => {
-  test("prints the UTC calendar day", async () => {
-    const screen = await mount({
-      ...refunded,
-      status: "settled",
-      date: "2026-11-30T03:00:00.000Z",
+  test("prints the UTC calendar day in a western time zone", async () => {
+    const at = "2026-11-30T03:00:00.000Z";
+    await with_timezone("America/Los_Angeles", async () => {
+      expect(
+        new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+          new Date(at)
+        )
+      ).toBe("Nov 29, 2026");
+
+      const screen = await mount({
+        ...refunded,
+        status: "settled",
+        date: at,
+      });
+      const date_cell = screen.getByRole("cell").first();
+      await expect.element(date_cell).toHaveTextContent("Nov 30, 2026");
     });
-    const date_cell = screen.getByRole("cell").first();
-    await expect.element(date_cell).toHaveTextContent("Nov 30, 2026");
   });
 });

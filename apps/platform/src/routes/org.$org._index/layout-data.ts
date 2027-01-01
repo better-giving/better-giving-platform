@@ -31,6 +31,7 @@ interface ICampaignIn {
   target?: string;
   /** the owner's name, on a campaign this org joined but doesn't run */
   with_org: string | null;
+  is_supporter?: boolean;
   /** the supporter's name, on an approved supporter campaign */
   supporter_name?: string | null;
   ends_at: string | null;
@@ -39,7 +40,7 @@ interface ICampaignIn {
 
 export function campaign_give(c: ICampaignIn): IGiveItem {
   return {
-    kind: c.supporter_name ? "supporter" : "campaign",
+    kind: c.is_supporter || c.supporter_name ? "supporter" : "campaign",
     id: c.id,
     title: c.name,
     to: c.to,
@@ -98,15 +99,16 @@ export function org_credential({
 interface IGiveOrder {
   /** the campaign or fund the nonprofit shows first */
   featured_id: string | null;
-  /** the live campaigns on the nonprofit's page, in the order they were read */
+  /** the nonprofit's own live campaigns, in the order they were read */
   own: IGiveItem[];
-  /** the open funds, in the order they were read */
+  /** the supporter campaigns and open funds, in the order they were read */
   supporters: IGiveItem[];
 }
 
-/** the one Campaigns list: the featured one, then the campaigns, then the
- * funds. both lists hold only what takes gifts now, so a stored id that has
- * ended or was never published matches nothing and the order stays */
+/** the one Campaigns list: the featured one, then the nonprofit's own
+ * campaigns, then the supporter campaigns and funds. both lists hold only what
+ * takes gifts now, so a stored id that has ended or was never published matches
+ * nothing and the order stays */
 export function give_order({
   featured_id,
   own,

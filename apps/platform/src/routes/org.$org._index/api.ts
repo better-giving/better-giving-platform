@@ -140,6 +140,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
         official,
         // the owner's name, on a campaign this org joined but doesn't run
         with_org: c.owner_npo_id === npo.id ? null : c.owner_name,
+        is_supporter: c.is_supporter,
         // the supporter's name, on an approved supporter campaign
         supporter_name: c.is_supporter ? c.creator_name.trim() || null : null,
         ends_at: c.ends_at,

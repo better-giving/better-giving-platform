@@ -510,6 +510,12 @@ describe("public npo profile loader", () => {
     const d = await load(npo.slug!);
     await Promise.all([d.funds, d.media, d.programs]);
 
+    expect(
+      d.campaigns.map((c) => [c.id, c.official, c.with_org, c.supporter_name])
+    ).toEqual([
+      ["cmp-supporter-byline", false, null, "Maren Osei"],
+      ["cmp-own-byline", true, null, null],
+    ]);
     expect(d.lists.give.map((g) => [g.kind, g.id, g.byline])).toEqual([
       ["campaign", "cmp-own-byline", null],
       ["supporter", "cmp-supporter-byline", "by Maren Osei"],

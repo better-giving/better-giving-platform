@@ -125,15 +125,6 @@ describe("campaign as a give item", () => {
       "with Acme"
     );
   });
-
-  it("marks an approved supporter campaign as a supporter item with its creator's byline", () => {
-    expect(
-      campaign_give({ ...campaign, supporter_name: "Maren Osei" })
-    ).toMatchObject({
-      kind: "supporter",
-      byline: "by Maren Osei",
-    });
-  });
 });
 
 describe("org credential", () => {
@@ -420,10 +411,15 @@ describe("the Campaigns list order", () => {
     expect(lists.give[0]?.byline).toBe("by Jane Doe");
   });
 
-  it("places approved supporter campaigns after the nonprofit's own campaigns and counts them as supporters", () => {
+  it("places approved supporter campaigns after the nonprofit's own campaigns, unless featured, and counts them as supporters", () => {
+    const sc = {
+      ...own("sc1"),
+      is_supporter: true,
+      supporter_name: "Maren Osei",
+    };
     const lists = layout_lists({
       npo: { id: NPO_ID, slug: "acme" },
-      campaigns: [{ ...own("sc1"), supporter_name: "Maren Osei" }, own("c1")],
+      campaigns: [sc, own("c1")],
       funds: ok([supporter("f1")]),
       programs: ok([]),
       media: ok([]),
@@ -438,5 +434,15 @@ describe("the Campaigns list order", () => {
       campaigns: 1,
       supporters: 2,
     });
+
+    const featured = layout_lists({
+      npo: { id: NPO_ID, slug: "acme", featured_campaign_id: "sc1" },
+      campaigns: [sc, own("c1")],
+      funds: ok([supporter("f1")]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    });
+    expect(featured.give.map((g) => g.id)).toEqual(["sc1", "c1", "f1"]);
   });
 });

@@ -11,12 +11,17 @@ describe("no_tax_receipt_reason", () => {
     expect(no_tax_receipt_reason(via)).toMatch(/tax receipt/i);
   });
 
-  test.each(["stripe:card", "chariot:daf", "ach", "wire", "cheque", "stocks"])(
-    "leaves %s eligible",
-    (via) => {
-      expect(no_tax_receipt_reason(via)).toBeUndefined();
-    }
-  );
+  test.each([
+    "stripe:card",
+    "chariot",
+    "chariot:daf",
+    "ach",
+    "wire",
+    "cheque",
+    "stocks",
+  ])("leaves %s eligible", (via) => {
+    expect(no_tax_receipt_reason(via)).toBeUndefined();
+  });
 });
 
 describe("via_name", () => {

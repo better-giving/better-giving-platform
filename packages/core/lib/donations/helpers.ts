@@ -104,13 +104,13 @@ export const bank_transfer_name = (via: string): string | undefined => {
   if (via === "wire") return "wire transfer";
 };
 
-/** why a gift's payment method never gets a donor tax receipt; undefined when eligible */
+/** why a payment method has no dashboard receipt; undefined when a tax receipt or (for chariot) a non-tax donation summary can be sent */
 export const no_tax_receipt_reason = (via: string): string | undefined => {
   if (via === "daf") {
-    return "DAF grants don't receive a tax receipt, because the tax deduction is issued when you contribute to your DAF.";
+    return "DAF grants have no tax receipt from Better Giving because your DAF provider issues one when you contribute to your DAF.";
   }
   if (via === "match") {
-    return "Employer matching gifts don't receive a donor tax receipt, because the gift comes from your employer.";
+    return "Employer matching gifts have no tax receipt for you because the gift comes from your employer.";
   }
 };
 

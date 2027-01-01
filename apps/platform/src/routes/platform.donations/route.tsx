@@ -1,5 +1,4 @@
 import { Badge, EmptyRow, LoadMoreRow } from "@better-giving/ui";
-import { format } from "date-fns";
 import { NavLink, Outlet, useLocation, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { Money } from "#/components/money";
@@ -8,7 +7,7 @@ import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import type { IPaginator } from "#/types/components";
 import { via_name } from "@/donations/helpers";
-import { to_utc_day } from "@/helpers/date";
+import { to_utc_day, to_utc_month_day } from "@/helpers/date";
 import type { Route } from "./+types/route";
 import type { PaymentRow } from "./api";
 import {
@@ -129,7 +128,7 @@ function Match({ payment: c }: { payment: PaymentRow }) {
       {reached.length > 0 && (
         <span className="text-xs text-gray-11">
           {reached
-            .map(([label, at]) => `${label} ${format(new Date(at!), "MMM d")}`)
+            .map(([label, at]) => `${label} ${to_utc_month_day(at!)}`)
             .join(" · ")}
         </span>
       )}

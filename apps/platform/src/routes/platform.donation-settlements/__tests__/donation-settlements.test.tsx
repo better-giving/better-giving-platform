@@ -66,6 +66,7 @@ vi.mock("remix-client-cache", () => ({
 // --- imports (after mocks) ---
 
 import { get_npos } from "#/.server/npos";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import { mswWorker } from "#/setup-tests-browser";
 import { search } from "@/helpers/https";
 import { npos_search } from "@/npo/schema";
@@ -528,8 +529,11 @@ describe("settle donation — full flow", () => {
       .element(screen.getByText("Confirm settlement"), { timeout: 5000 })
       .toBeInTheDocument();
   });
+});
 
-  it("dates a settlement row by its UTC calendar day", async () => {
+describe("settle donation — dates", () => {
+  it("dates a settlement row by its UTC calendar day in a western time zone", async () => {
+    const at = "2026-11-30T03:00:00.000Z";
     const id = "sttl-utc-day";
     await test_db.current!.db.insert(donations).values({
       id,
@@ -543,7 +547,7 @@ describe("settle donation — full flow", () => {
       source: "bg-marketplace",
       via: "wire",
       via_extra: "WIRE-UTC-30",
-      created_at: "2026-11-30T03:00:00.000Z",
+      created_at: at,
     });
     await test_db.current!.db.insert(donation_recipients).values({
       donation_id: id,
@@ -557,12 +561,18 @@ describe("settle donation — full flow", () => {
       name: "UTC Wire Donor",
     });
 
-    const screen = await render_app();
-    await expect.element(screen.getByText("WIRE-UTC-30")).toBeVisible();
-    const row = screen
-      .getByRole("row")
-      .elements()
-      .find((r) => r.textContent?.includes("WIRE-UTC-30"));
-    expect(row?.querySelector("td")?.textContent).toBe("Nov 30, 2026");
+    await with_timezone("America/Los_Angeles", async () => {
+      expect(
+        new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+          new Date(at)
+        )
+      ).toBe("Nov 29, 2026");
+
+      const screen = await render_app();
+      const row = screen.getByRole("row").filter({ hasText: "WIRE-UTC-30" });
+      await expect
+        .element(row.getByRole("cell").first())
+        .toHaveTextContent("Nov 30, 2026");
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import type { ISubDist } from "$/pg/queries/subscription";
 import { GiftsTable } from "./table";
 
@@ -108,24 +109,41 @@ describe("a donor's reversed gifts' note", () => {
       expect(screen.container.textContent).not.toMatch(/Cancelled/);
     }
   );
+});
 
-  test("dates a gift by its UTC calendar day", async () => {
-    const Stub = createRoutesStub([
-      {
-        path: "/",
-        Component: () => (
-          <GiftsTable
-            dists={[
-              dist("d-utc", 11, { sttl_date: "2026-11-30T03:00:00.000Z" }),
-            ]}
-            subs={[]}
-          />
-        ),
-      },
-    ]);
-    const screen = await render(<Stub initialEntries={["/"]} />);
-    await expect
-      .element(screen.getByRole("cell", { name: "Nov 30, 2026", exact: true }))
-      .toBeVisible();
-  });
+describe("a donor's gifts' date", () => {
+  test.each([
+    ["settlement date", { sttl_date: "2026-11-30T03:00:00.000Z" }],
+    [
+      "distribution date when settlement date is absent",
+      { sttl_date: null, date_created: "2026-11-30T03:00:00.000Z" },
+    ],
+  ] as const)(
+    "prints the UTC calendar day from %s in a western time zone",
+    async (_, dates) => {
+      const at = "2026-11-30T03:00:00.000Z";
+      await with_timezone("America/Los_Angeles", async () => {
+        expect(
+          new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+            new Date(at)
+          )
+        ).toBe("Nov 29, 2026");
+
+        const Stub = createRoutesStub([
+          {
+            path: "/",
+            Component: () => (
+              <GiftsTable dists={[dist("d-utc", 11, dates)]} subs={[]} />
+            ),
+          },
+        ]);
+        const screen = await render(<Stub initialEntries={["/"]} />);
+        await expect
+          .element(
+            screen.getByRole("cell", { name: "Nov 30, 2026", exact: true })
+          )
+          .toBeVisible();
+      });
+    }
+  );
 });
