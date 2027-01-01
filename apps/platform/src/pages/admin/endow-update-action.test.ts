@@ -149,6 +149,52 @@ test("a deleted organization's former slug is a 400", async () => {
   expect(await stored_slug(other.id)).toBeNull();
 });
 
+describe("endowUpdate registration_number collision", () => {
+  test("a registration number another organization holds is a 400", async () => {
+    await db().insert(npos).values({
+      registration_number: "123456789",
+      name: "Holder NPO",
+      endow_designation: "Charity",
+      overview_pt: "[]",
+      hq_country: "United States",
+    });
+    const [other] = await db()
+      .insert(npos)
+      .values({
+        registration_number: "987654321",
+        name: "Other NPO",
+        endow_designation: "Charity",
+        overview_pt: "[]",
+        hq_country: "United States",
+      })
+      .returning();
+
+    const res = await (action as any)({
+      request: new Request(`http://localhost/admin/${other!.id}/organization`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ registration_number: "123456789" }),
+      }),
+      params: { id: String(other!.id) },
+      context: {
+        get: (key: unknown) => (key === admin_ctx ? other!.id : undefined),
+      },
+    });
+
+    expect(res.init.status).toBe(400);
+    expect(res.data).toEqual({
+      ok: false,
+      error:
+        "Another organization already uses this number. If it's yours, write to hi@better.giving.",
+    });
+    const [saved] = await db()
+      .select({ registration_number: npos.registration_number })
+      .from(npos)
+      .where(eq(npos.id, other!.id));
+    expect(saved?.registration_number).toBe("987654321");
+  });
+});
+
 describe("endowUpdate status audit", () => {
   const post_update = (
     npo_id: number,

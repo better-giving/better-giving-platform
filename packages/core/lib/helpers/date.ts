@@ -1,4 +1,4 @@
-import { endOfDay, format } from "date-fns";
+import { endOfDay, format, parseISO } from "date-fns";
 
 export { endOfDay, startOfDay } from "date-fns";
 
@@ -19,7 +19,7 @@ export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
 
     return v.pipe(
       v.string(),
-      v.transform((v) => new Date(v)),
+      v.transform((v) => parseISO(v)),
       v.date("invalid date"),
       v.maxValue(endOfDay(new Date()), "can't be later than today"),
       v.transform((x) => formatter(x).toISOString())

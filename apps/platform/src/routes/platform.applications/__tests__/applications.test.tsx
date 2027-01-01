@@ -173,6 +173,22 @@ describe("applications — default view", () => {
       .not.toBeInTheDocument();
   });
 
+  it("prints Last updated as the UTC calendar day", async () => {
+    await test_db.current!.db.insert(registrations).values({
+      id: "reg-utc-day",
+      r_id: "user-utc",
+      status: "02",
+      o_name: "Late UTC Org",
+      o_hq_country: "Philippines",
+      created_at: "2026-07-04T20:00:00.000Z",
+      updated_at: "2026-07-04T20:00:00.000Z",
+    });
+
+    const screen = await render_applications();
+    const row = screen.getByRole("row").filter({ hasText: "Late UTC Org" });
+    await expect.element(row).toMatchTextContent("Jul 4, 2026");
+  });
+
   it("the status select reads All statuses", async () => {
     const screen = await render_applications();
 

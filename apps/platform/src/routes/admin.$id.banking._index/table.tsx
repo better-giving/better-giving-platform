@@ -2,7 +2,7 @@ import { Badge } from "@better-giving/ui";
 import { FolderIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import type { IBapp, TStatus } from "@/banking";
-import { toPP } from "@/helpers/date";
+import { to_utc_day } from "@/helpers/date";
 
 type Props = {
   methods: IBapp[];
@@ -23,7 +23,7 @@ export function Table({ methods, classes = "" }: Props) {
       <tbody>
         {methods.map((row) => (
           <tr key={row.id} className="text-sm">
-            <td>{toPP(row.date_created)}</td>
+            <td>{to_utc_day(row.date_created)}</td>
             <td>{row.bank_summary}</td>
             <td className="text-center">
               <Status status={row.status} />

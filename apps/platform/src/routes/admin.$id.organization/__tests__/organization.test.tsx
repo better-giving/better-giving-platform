@@ -509,6 +509,34 @@ describe("organization — server refusal", () => {
       .toBeVisible();
     expect((await npo_get(npo.id))?.slug).toBeFalsy();
   });
+
+  it("refuses an EIN another nonprofit already holds and keeps the form entries", async () => {
+    await seed_npo({ registration_number: "987654321", name: "Other Charity" });
+    const npo = await seed_npo({ registration_number: "123456789" });
+
+    const screen = await render_org(npo.id);
+    const ein_input = screen.getByLabelText("EIN", { exact: true });
+    const addr_input = screen.getByLabelText(/address/i);
+
+    await ein_input.fill("98-7654321");
+    await addr_input.fill("789 Kept Ave");
+    await screen.getByRole("button", { name: "Save organization" }).click();
+
+    await expect
+      .element(
+        screen.getByText(
+          "Another organization already uses this number. If it's yours, write to hi@better.giving."
+        )
+      )
+      .toBeVisible();
+    expect(screen.getByText("Other Charity").query()).toBeNull();
+    await expect.element(ein_input).toHaveValue("98-7654321");
+    await expect.element(addr_input).toHaveValue("789 Kept Ave");
+
+    const saved = await npo_get(npo.id);
+    expect(saved?.registration_number).toBe("123456789");
+    expect(saved?.street_address).toBe("123 Main St");
+  });
 });
 
 describe("organization — headquarters", () => {

@@ -321,15 +321,15 @@ describe("Crypto form: price estimate after a token pick", () => {
     );
 
     const screen = await render(<Form type="crypto" step="form" />);
+    const live = screen.container.querySelector('[aria-live="polite"]');
+    expect(live).not.toBeNull();
+    expect(live?.getAttribute("role")).toBeNull();
+
     await pick_btc(screen);
 
-    await expect
-      .element(
-        screen.getByText(
-          "This token isn't available right now. Choose another."
-        )
-      )
-      .toBeVisible();
+    const msg = "This token isn't available right now. Choose another.";
+    await expect.element(screen.getByText(msg)).toBeVisible();
+    expect(live?.textContent).toContain(msg);
     await expect.element(screen.getByRole("combobox")).toHaveValue("");
   });
 });

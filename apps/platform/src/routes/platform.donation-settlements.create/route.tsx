@@ -132,7 +132,9 @@ export default function Page(_: Route.ComponentProps) {
 
 function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
   const preview_fetcher = useFetcher<typeof loader>();
-  const awaiting_preview = useRef(false);
+  const awaiting_preview = useRef<{ before: unknown; started: boolean } | null>(
+    null
+  );
   const [step, set_step] = useState<Step>("form");
   const [bank_step, set_bank_step] = useState<TBankStep>("bank");
   const [focus_reference, set_focus_reference] = useState(false);
@@ -151,14 +153,24 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
     set_step("done");
   }, [step, submit_fetcher.data, form]);
 
-  // transition to preview when preview data arrives. a load that completed with
-  // nothing to show keeps the admin on the form, where the loader's reason is
-  // rendered — the alternative is a button that silently does nothing.
+  // transition to preview when a fresh preview answer arrives. a load that
+  // completed with nothing to show keeps the admin on the form, where the
+  // loader's reason is rendered — the alternative is a button that silently
+  // does nothing.
   useEffect(() => {
-    if (!awaiting_preview.current || preview_fetcher.state !== "idle") return;
+    const wait = awaiting_preview.current;
+    if (!wait) return;
+    if (preview_fetcher.state !== "idle") {
+      wait.started = true;
+      return;
+    }
     if (!preview_fetcher.data) return;
-    awaiting_preview.current = false;
-    if (!preview_fetcher.data.preview) return;
+    if (!wait.started && preview_fetcher.data === wait.before) return;
+    awaiting_preview.current = null;
+    if (!preview_fetcher.data.preview) {
+      set_show_preview_error(true);
+      return;
+    }
     set_idempotency_key(held_key(confirm_body(form)));
     set_step("preview");
   }, [preview_fetcher.data, preview_fetcher.state, form]);
@@ -170,7 +182,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
     set_form(next_form);
     set_focus_reference(false);
     set_show_submit_error(false);
-    set_show_preview_error(true);
+    set_show_preview_error(false);
     const params = new URLSearchParams({
       npo_id: next_form.npo?.id.toString() ?? "",
     });
@@ -187,7 +199,10 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
       params.set("net", next_form.net);
       if (for_donation_id) params.set("for_donation_id", for_donation_id);
     }
-    awaiting_preview.current = true;
+    awaiting_preview.current = {
+      before: preview_fetcher.data,
+      started: false,
+    };
     preview_fetcher.load(`?${params}`);
   };
 

@@ -273,6 +273,7 @@ describe("payout methods list", () => {
     await seed_bapp(npo.id, {
       status: "approved",
       bank_summary: "USD account ending in 1234",
+      date_created: "2026-07-04T20:00:00.000Z",
     });
     await seed_bapp(npo.id, {
       status: "under-review",
@@ -284,6 +285,13 @@ describe("payout methods list", () => {
     await expect
       .element(screen.getByText("USD account ending in 1234"))
       .toBeVisible();
+    await expect
+      .element(
+        screen
+          .getByRole("row")
+          .filter({ hasText: "USD account ending in 1234" })
+      )
+      .toMatchTextContent("Jul 4, 2026");
     await expect
       .element(screen.getByText("EUR account ending in 5678"))
       .toBeInTheDocument();

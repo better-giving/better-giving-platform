@@ -27,6 +27,7 @@ const {
   bapp_delete_guarded,
   bapp_put,
   bapp_set_default,
+  bapp_update_status,
   npo_bapp_in_review,
   npo_default_bapp,
 } = await import("./banking");
@@ -147,6 +148,64 @@ describe("bapp_approve", () => {
 
     expect(await bapp_approve("other-review", own)).toBeUndefined();
     expect(await status_of("other-review")).toBe("under-review");
+  });
+});
+
+describe("bapp_update_status", () => {
+  test("rejects an application under review and returns its prior state", async () => {
+    const prev = await bapp_update_status("own-review", {
+      status: "rejected",
+      rejection_reason: "Mismatched statement",
+    });
+
+    expect(prev?.status).toBe("under-review");
+    const [row] = await test_db
+      .current!.db.select()
+      .from(banking_apps)
+      .where(eq(banking_apps.id, "own-review"));
+    expect(row?.status).toBe("rejected");
+    expect(row?.rejection_reason).toBe("Mismatched statement");
+  });
+
+  test.each([
+    ["own-approved", "approved"],
+    ["own-default", "default"],
+  ] as const)(
+    "leaves an already %s application unchanged",
+    async (id, status) => {
+      const prev = await bapp_update_status(id, {
+        status: "rejected",
+        rejection_reason: "Late reject",
+      });
+
+      expect(prev?.status).toBe(status);
+      const [row] = await test_db
+        .current!.db.select()
+        .from(banking_apps)
+        .where(eq(banking_apps.id, id));
+      expect(row?.status).toBe(status);
+      expect(row?.rejection_reason).toBe("");
+    }
+  );
+
+  test("leaves an already rejected application and its reason unchanged", async () => {
+    await test_db.current!.db.insert(banking_apps).values({
+      ...bapp("own-rejected", own, "rejected"),
+      rejection_reason: "First reason",
+    });
+
+    const prev = await bapp_update_status("own-rejected", {
+      status: "rejected",
+      rejection_reason: "Second reason",
+    });
+
+    expect(prev?.status).toBe("rejected");
+    const [row] = await test_db
+      .current!.db.select()
+      .from(banking_apps)
+      .where(eq(banking_apps.id, "own-rejected"));
+    expect(row?.status).toBe("rejected");
+    expect(row?.rejection_reason).toBe("First reason");
   });
 });
 

@@ -70,6 +70,20 @@ afterEach(async () => {
   await reset_viewport();
 });
 
+describe("step 2 countries field", () => {
+  test("names the countries combobox by its label", async () => {
+    const { screen } = await render_step(vi.fn());
+
+    await expect
+      .element(
+        screen.getByRole("combobox", {
+          name: "Select the countries your organization is active in",
+        })
+      )
+      .toBeVisible();
+  });
+});
+
 describe("step 2 organization slug", () => {
   test("an optional field after countries, previewing the page's address as it's typed", async () => {
     const { screen, slug } = await render_step(vi.fn());

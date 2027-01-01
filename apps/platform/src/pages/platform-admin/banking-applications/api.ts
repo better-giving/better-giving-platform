@@ -98,9 +98,10 @@ export const action: ActionFunction = async ({ params, request }) => {
       status: fv.data.type,
       rejection_reason: fv.data.reason,
     });
-    if (prev?.status === "under-review") {
-      await enqueue(msg("banking-rejected", { npo_id: x.npo_id }));
+    if (prev?.status !== "under-review") {
+      throw resp.status(409, "This application is no longer under review.");
     }
+    await enqueue(msg("banking-rejected", { npo_id: x.npo_id }));
   }
   return redirectWithSuccess("../success", "Application updated");
 };
