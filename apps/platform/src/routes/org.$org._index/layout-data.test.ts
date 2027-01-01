@@ -410,4 +410,39 @@ describe("the Campaigns list order", () => {
     });
     expect(lists.give[0]?.byline).toBe("by Jane Doe");
   });
+
+  it("places approved supporter campaigns after the nonprofit's own campaigns, unless featured, and counts them as supporters", () => {
+    const sc = {
+      ...own("sc1"),
+      is_supporter: true,
+      supporter_name: "Maren Osei",
+    };
+    const lists = layout_lists({
+      npo: { id: NPO_ID, slug: "acme" },
+      campaigns: [sc, own("c1")],
+      funds: ok([supporter("f1")]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    });
+    expect(lists.give.map((g) => [g.kind, g.id, g.byline])).toEqual([
+      ["campaign", "c1", null],
+      ["supporter", "sc1", "by Maren Osei"],
+      ["supporter", "f1", "by Jane Doe"],
+    ]);
+    expect(shape_counts(lists)).toMatchObject({
+      campaigns: 1,
+      supporters: 2,
+    });
+
+    const featured = layout_lists({
+      npo: { id: NPO_ID, slug: "acme", featured_campaign_id: "sc1" },
+      campaigns: [sc, own("c1")],
+      funds: ok([supporter("f1")]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    });
+    expect(featured.give.map((g) => g.id)).toEqual(["sc1", "c1", "f1"]);
+  });
 });

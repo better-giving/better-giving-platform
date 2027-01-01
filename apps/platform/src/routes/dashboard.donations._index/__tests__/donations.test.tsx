@@ -335,7 +335,7 @@ describe("my donations — Export CSV", () => {
     expect(header).toBe(
       "id,date,status,recipient,recipient id,program,program id,currency,amount,usd value,payment method,frequency"
     );
-    const date = new Date(2025, 0, 13).toLocaleDateString();
+    const date = new Date(2025, 0, 13).toISOString();
     expect(rows[0]).toBe(
       `don-012,${date},settled,Test NPO,${npo.id},Clean water,prog-1,GBP,20,25,Card,one-time`
     );

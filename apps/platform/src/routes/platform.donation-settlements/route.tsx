@@ -1,10 +1,10 @@
 import { EmptyRow } from "@better-giving/ui";
-import { format } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import { NavLink, Outlet, useSearchParams } from "react-router";
 import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { metas } from "#/helpers/seo";
 import { via_name } from "@/donations/helpers";
+import { to_utc_day } from "@/helpers/date";
 import { humanize } from "@/helpers/decimal";
 import type { Route } from "./+types/route";
 
@@ -83,9 +83,7 @@ type ISettlementRow = Route.ComponentProps["loaderData"]["settlements"][number];
 function Row({ settlement: c }: { settlement: ISettlementRow }) {
   return (
     <tr className="text-sm">
-      <td className="whitespace-nowrap">
-        {format(new Date(c.created_at), "MMM d, yyyy")}
-      </td>
+      <td className="whitespace-nowrap">{to_utc_day(c.created_at)}</td>
       <td className="whitespace-nowrap">{via_name(c.via)}</td>
       <td className="truncate max-w-40" title={c.donor_name ?? ""}>
         {c.donor_name ?? "—"}

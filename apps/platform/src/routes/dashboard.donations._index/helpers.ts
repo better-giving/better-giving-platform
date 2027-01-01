@@ -24,7 +24,7 @@ export interface IRow {
 
 export const to_row = (x: IUserDonation): IRow => ({
   id: x.id,
-  date: new Date(x.created_at).toLocaleDateString(),
+  date: x.created_at,
   status: x.status as TStatus,
   dist_status: x.dist_status,
   currency: x.currency,

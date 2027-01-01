@@ -127,7 +127,7 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
         org: c.owner_slug ?? String(c.owner_npo_id),
         campaign: c.slug,
       });
-      const official = c.owner_npo_id === npo.id;
+      const official = c.owner_npo_id === npo.id && !c.is_supporter;
       return {
         id: c.id,
         name: c.name,
@@ -139,7 +139,10 @@ export const loader = async ({ params, request, url }: Route.LoaderArgs) => {
         target: c.target,
         official,
         // the owner's name, on a campaign this org joined but doesn't run
-        with_org: official ? null : c.owner_name,
+        with_org: c.owner_npo_id === npo.id ? null : c.owner_name,
+        is_supporter: c.is_supporter,
+        // the supporter's name, on an approved supporter campaign
+        supporter_name: c.is_supporter ? c.creator_name.trim() || null : null,
         ends_at: c.ends_at,
         mark: c.mark,
         excerpt: to_excerpt(c.description_pt),

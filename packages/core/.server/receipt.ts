@@ -1,5 +1,6 @@
 import type { donation_receipt, IDonor } from "emails";
 import { type IDonation, tax_receipt_id, tip_receipt_id } from "@/donations";
+import { no_tax_receipt_reason } from "@/donations/helpers";
 import { to_receipt, to_tip_receipt } from "@/helpers/email";
 import { app, base_url } from "./env";
 import { npo_get } from "./pg/queries/npo";
@@ -22,8 +23,9 @@ export async function build_receipts(
   d: IDonation,
   from: IDonor
 ): Promise<donation_receipt.IData[]> {
-  // chariot receipts are issued by the daf, not by us
-  const is_ours = !d.via.startsWith("chariot");
+  // daf grants (chariot or staff-recorded) are receipted by the daf, and
+  // employer matches come from the employer, not the donor
+  const is_ours = !d.via.startsWith("chariot") && !no_tax_receipt_reason(d.via);
   const ctx = { from, bg_npo_id: +app.npo_id, base_url };
   const gift_ctx = {
     ...ctx,

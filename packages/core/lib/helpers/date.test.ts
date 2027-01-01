@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { to_pretty_utc, to_utc_day } from "./date";
+import { to_pretty_utc, to_utc_day, to_utc_month_day } from "./date";
 
 const tz = process.env.TZ;
 
@@ -37,5 +37,7 @@ describe("to_utc_day", () => {
 
     expect(to_utc_day(AT)).toBe("Jul 4, 2026");
     expect(to_utc_day(new Date(AT))).toBe("Jul 4, 2026");
+    expect(to_utc_month_day(AT)).toBe("Jul 4");
+    expect(to_utc_month_day(new Date(AT))).toBe("Jul 4");
   });
 });
