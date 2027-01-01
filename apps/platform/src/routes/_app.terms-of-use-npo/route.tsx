@@ -6,7 +6,7 @@ import { base_url } from "@/constants/env";
 import { TERMS_RECOVERY_FROM, TERMS_ZONE, terms_date_label } from "@/terms";
 import type { Route } from "./+types/route";
 
-const EFFECTIVE = terms_date_label("2027-01-04");
+const EFFECTIVE = terms_date_label("2027-01-11");
 const RECOVERY_FROM = terms_date_label(TERMS_RECOVERY_FROM);
 
 const U = ({ children }: PropsWithChildren) => (
@@ -86,7 +86,11 @@ export default function TermsNonprofits() {
         discretion. As set out in Section 9(d), a change takes effect seven (7)
         days after we post it, unless the posting states a later date. Earlier
         versions of these Terms remain available: the version effective from
-        October 23, 2026 until {EFFECTIVE} at{" "}
+        January 4, 2027 until {EFFECTIVE} at{" "}
+        <Link to={href("/terms-of-use-npo-2027-01-04")}>
+          Nonprofit Terms of Use (January 4, 2027)
+        </Link>
+        , the version effective from October 23, 2026 until January 4, 2027 at{" "}
         <Link to={href("/terms-of-use-npo-2026-10")}>
           Nonprofit Terms of Use (October 2026)
         </Link>
@@ -556,7 +560,14 @@ export default function TermsNonprofits() {
               are those described in this Section 4(k) and any Recovery Amount
               under Sections 4(g) through 4(j), which can include the payment
               processing and dispute fees that a Reversed Donation cost Better
-              Giving. There are no other fees or recurring charges.
+              Giving. There are no other fees or recurring charges for using the
+              Platform or for fiscal sponsorship. Better Giving may offer
+              optional paid services to fiscally sponsored NPOs, such as funder
+              research and letters of inquiry, under separate terms that the NPO
+              accepts before the service starts. The fiscal sponsorship fee
+              covers administering the NPO’s fund and grants. Fees for these
+              optional services are separate, are paid by the NPO from its own
+              funds, and are never taken from donations or grants.
               <ol>
                 <li>
                   <U>Donor Fees</U>. NPOs may elect to have Donor Fees set as

@@ -9,6 +9,7 @@ vi.mock("@/terms", async (io) => ({
 
 import TermsNonprofits2024 from "#/routes/_app.terms-of-use-npo-2024/route";
 import TermsNonprofits2026Oct from "#/routes/_app.terms-of-use-npo-2026-10/route";
+import TermsNonprofits2027Jan04 from "#/routes/_app.terms-of-use-npo-2027-01-04/route";
 import TermsNonprofits from "#/routes/_app.terms-of-use-npo/route";
 import TermsReferrals from "#/routes/_app.terms-of-use-referrals/route";
 import TermsDonors from "#/routes/_app.terms-of-use/route";
@@ -19,7 +20,7 @@ describe("terms pages", () => {
     {
       name: "nonprofit",
       page: TermsNonprofits,
-      effective_line: "Effective January 4, 2027",
+      effective_line: "Effective January 11, 2027",
       n: 1,
       cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on March 5, 2027 and (ii) the date the October 2026 version of these Terms took effect under Section 9(d).`,
     },
@@ -49,6 +50,13 @@ describe("terms pages", () => {
       effective_line: "Effective October 23, 2026",
       n: 0,
       cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on October 23, 2026 and (ii) the date these Terms take effect under Section 9(d).`,
+    },
+    {
+      name: "January 4, 2027 nonprofit",
+      page: TermsNonprofits2027Jan04,
+      effective_line: "Effective January 4, 2027",
+      n: 0,
+      cutoff: `the later of (i) 12:00 a.m. Eastern Time (${TERMS_ZONE}) on October 23, 2026 and (ii) the date the October 2026 version of these Terms took effect under Section 9(d).`,
     },
   ])(
     "$name terms keep their own header date and print TERMS_RECOVERY_FROM only where their wording follows it",

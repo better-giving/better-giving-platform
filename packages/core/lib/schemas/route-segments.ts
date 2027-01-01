@@ -145,6 +145,7 @@ export const top_level_route_segments = [
   "terms-of-use-npo",
   "terms-of-use-npo-2024",
   "terms-of-use-npo-2026-10",
+  "terms-of-use-npo-2027-01-04",
   "terms-of-use-referrals",
   "terms-of-use-sms",
   "the-smart-move-to-make-for-accepting-crypto-donations",
