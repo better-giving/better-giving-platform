@@ -272,6 +272,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
             : null
         }
         on_back={() => {
+          awaiting_preview.current = null;
           set_bank_step(is_bank_method(form.from) ? "donor" : "bank");
           set_focus_reference(false);
           set_show_submit_error(false);
@@ -279,6 +280,7 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
           set_step("form");
         }}
         on_edit_step={(target, opts) => {
+          awaiting_preview.current = null;
           set_bank_step(target);
           set_focus_reference(!!opts?.focus_reference);
           set_show_submit_error(false);
@@ -303,7 +305,10 @@ function Content({ on_close, submit_fetcher, submitting }: IContentProps) {
       initial_step={bank_step}
       focus_reference={focus_reference}
       on_reference_focused={() => set_focus_reference(false)}
-      on_clear_preview_error={() => set_show_preview_error(false)}
+      on_clear_preview_error={() => {
+        awaiting_preview.current = null;
+        set_show_preview_error(false);
+      }}
       loading={loading_preview}
       // why the last load came back with nothing; a load still in flight has
       // not failed yet, so it says nothing

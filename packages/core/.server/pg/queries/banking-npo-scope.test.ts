@@ -152,7 +152,14 @@ describe("bapp_approve", () => {
 });
 
 describe("bapp_update_status", () => {
+  const OLD_UPDATED_AT = "2024-01-01T00:00:00.000Z";
+
   test("rejects an application under review and returns its prior state", async () => {
+    await test_db
+      .current!.db.update(banking_apps)
+      .set({ updated_at: OLD_UPDATED_AT })
+      .where(eq(banking_apps.id, "own-review"));
+
     const prev = await bapp_update_status("own-review", {
       status: "rejected",
       rejection_reason: "Mismatched statement",
@@ -165,6 +172,7 @@ describe("bapp_update_status", () => {
       .where(eq(banking_apps.id, "own-review"));
     expect(row?.status).toBe("rejected");
     expect(row?.rejection_reason).toBe("Mismatched statement");
+    expect(row?.updated_at).not.toBe(OLD_UPDATED_AT);
   });
 
   test.each([
@@ -173,6 +181,11 @@ describe("bapp_update_status", () => {
   ] as const)(
     "leaves an already %s application unchanged",
     async (id, status) => {
+      await test_db
+        .current!.db.update(banking_apps)
+        .set({ updated_at: OLD_UPDATED_AT })
+        .where(eq(banking_apps.id, id));
+
       const prev = await bapp_update_status(id, {
         status: "rejected",
         rejection_reason: "Late reject",
@@ -185,6 +198,7 @@ describe("bapp_update_status", () => {
         .where(eq(banking_apps.id, id));
       expect(row?.status).toBe(status);
       expect(row?.rejection_reason).toBe("");
+      expect(row?.updated_at).toBe(OLD_UPDATED_AT);
     }
   );
 
@@ -192,6 +206,7 @@ describe("bapp_update_status", () => {
     await test_db.current!.db.insert(banking_apps).values({
       ...bapp("own-rejected", own, "rejected"),
       rejection_reason: "First reason",
+      updated_at: OLD_UPDATED_AT,
     });
 
     const prev = await bapp_update_status("own-rejected", {
@@ -206,6 +221,16 @@ describe("bapp_update_status", () => {
       .where(eq(banking_apps.id, "own-rejected"));
     expect(row?.status).toBe("rejected");
     expect(row?.rejection_reason).toBe("First reason");
+    expect(row?.updated_at).toBe(OLD_UPDATED_AT);
+  });
+
+  test("returns undefined when the application does not exist", async () => {
+    expect(
+      await bapp_update_status("no-such-bapp", {
+        status: "rejected",
+        rejection_reason: "Gone",
+      })
+    ).toBeUndefined();
   });
 });
 

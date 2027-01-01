@@ -69,7 +69,7 @@ export function Filter({ classes = "", isDisabled }: Props) {
         </Popover.Trigger>
 
         <Portal>
-          <Popover.Positioner>
+          <Popover.Positioner className="z-floating">
             <Form params={parsed} onSubmit={onSubmit} onReset={onReset} />
           </Popover.Positioner>
         </Portal>

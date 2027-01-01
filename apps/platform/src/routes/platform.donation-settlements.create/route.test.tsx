@@ -1089,4 +1089,138 @@ describe("settlement create — second preview", () => {
       .element(screen.getByText("Freegan Food Foundation"))
       .toBeVisible();
   });
+
+  test("a refused second preview after Back stays on the form and shows the new refusal", async () => {
+    const valid_preview: ISettlementPreview = {
+      npo_name: "First Charity",
+      fiscal_sponsored: false,
+      nav_price: 1,
+      txs: [],
+    };
+    const Stub = createRoutesStub([
+      {
+        path: "/settlements",
+        Component: () => <Outlet />,
+        children: [
+          {
+            path: "create",
+            Component: Page as any,
+            ErrorBoundary,
+            loader: ({ request }) => {
+              const sp = new URL(request.url).searchParams;
+              if (!Number(sp.get("net"))) {
+                return { preview: null, previews: [], error: null };
+              }
+              if (sp.get("for_donation_id") === "bad-gift") {
+                return {
+                  preview: null,
+                  previews: [],
+                  error: "Donation bad-gift not found",
+                };
+              }
+              return {
+                preview: valid_preview,
+                previews: [valid_preview],
+                error: null,
+              };
+            },
+            action: async () => ({ ok: true as const }),
+          },
+        ],
+      },
+    ]);
+
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+
+    await choose_method(screen, "Employer match");
+    await screen.getByLabelText("For donation ID").fill("gift-1");
+    await screen.getByLabelText("Net amount (USD)").fill("100");
+    await screen.getByLabelText("Reference / Grant ID").fill("MATCH #3");
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Confirm settlement" }))
+      .toBeVisible();
+    press(screen, "Back");
+
+    await screen.getByLabelText("For donation ID").fill("bad-gift");
+    press(screen, "Preview");
+
+    await expect
+      .element(screen.getByText("Donation bad-gift not found"))
+      .toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Confirm settlement" }).query()
+    ).toBeNull();
+  });
+
+  test("stepping Back while a bank preview is in flight does not jump to Confirm when it resolves", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let loads = 0;
+
+    const Stub = createRoutesStub([
+      {
+        path: "/settlements",
+        Component: () => <Outlet />,
+        children: [
+          {
+            path: "create",
+            Component: Page as any,
+            ErrorBoundary,
+            loader: async ({ request }) => {
+              const sp = new URL(request.url).searchParams;
+              if (!Number(sp.get("net"))) {
+                return { preview: null, previews: [], error: null };
+              }
+              loads++;
+              await gate;
+              return {
+                preview: wire_preview,
+                previews: [wire_preview],
+                error: null,
+              };
+            },
+            action: async () => ({ ok: true as const }),
+          },
+        ],
+      },
+    ]);
+
+    const screen = await render(
+      <Stub initialEntries={["/settlements/create"]} />
+    );
+    const [tm, td, ty] = split_iso(local_today_iso());
+
+    await choose_method(screen, "Wire transfer");
+    await pick_npo(screen, "Freegan", "Freegan Food Foundation");
+    await fill_bank_date(screen, tm, td, ty);
+    await screen.getByLabelText(/^Bank transfer reference/).fill("WIRE-RACE");
+    await screen.getByLabelText(/^Posted deposit/).fill("995.75");
+    await screen.getByLabelText(/^Incoming bank fee/).fill("3.99");
+    press(screen, "Continue");
+    await screen.getByLabelText(/Do not send a tax receipt/).click();
+    press(screen, "Preview");
+
+    await vi.waitFor(() => expect(loads).toBe(1));
+    press(screen, "Back");
+    await expect
+      .element(screen.getByRole("button", { name: "Continue", exact: true }))
+      .toBeVisible();
+
+    release();
+    // let the resolved fetcher settle, then confirm we stayed on Step 1
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Continue", exact: true }).element()
+      ).toBeVisible()
+    );
+    expect(
+      screen.getByRole("heading", { name: "Confirm settlement" }).query()
+    ).toBeNull();
+  });
 });

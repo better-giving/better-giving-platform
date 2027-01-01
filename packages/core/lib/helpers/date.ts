@@ -9,6 +9,11 @@ export function toPP(date: string | Date) {
   return format(new Date(date), "PP");
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const MAX_TZ_OFFSET_MS = 14 * 3_600_000;
+
 export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
   v.lazy((x) => {
     if (!x) {
@@ -19,10 +24,28 @@ export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
 
     return v.pipe(
       v.string(),
-      v.transform((v) => parseISO(v)),
-      v.date("invalid date"),
-      v.maxValue(endOfDay(new Date()), "can't be later than today"),
-      v.transform((x) => formatter(x).toISOString())
+      v.check(
+        (s) => DATE_ONLY.test(s) || ISO_TIMESTAMP.test(s),
+        "invalid date"
+      ),
+      v.transform((s) => ({
+        date: parseISO(s),
+        date_only: DATE_ONLY.test(s),
+      })),
+      v.check((p) => !Number.isNaN(p.date.getTime()), "invalid date"),
+      v.check(
+        (p) =>
+          p.date <=
+          endOfDay(
+            p.date_only ? new Date() : new Date(Date.now() + MAX_TZ_OFFSET_MS)
+          ),
+        "can't be later than today"
+      ),
+      // a date-only input picks a local calendar day; a full ISO timestamp
+      // already carries its bound and keeps its exact instant on a UTC server
+      v.transform((p) =>
+        (p.date_only ? formatter(p.date) : p.date).toISOString()
+      )
     );
   });
 
