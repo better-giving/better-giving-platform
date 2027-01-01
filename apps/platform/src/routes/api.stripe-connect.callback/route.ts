@@ -1,10 +1,11 @@
-import { type AnyColumn, eq, isNull } from "drizzle-orm";
+import { and, type AnyColumn, eq, isNull, ne } from "drizzle-orm";
 import { redirect } from "react-router";
 import Stripe from "stripe";
 import { consume, get_session } from "#/.server/auth";
 import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
-import { EDITABLE } from "@/reg/schema";
+import { steps } from "@/reg/routes";
+import { EDITABLE, is_wired } from "@/reg/schema";
 import type { TConnectErrorReason } from "@/stripe-connect/return";
 import { stripe } from "$/kit/stripe";
 import { db } from "$/pg/db";
@@ -42,7 +43,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const { user } = await get_session(request);
   if (!user || user.id !== uid) return fail("forbidden");
   const access = await target_access(user, t);
-  if (!access.ok) return fail("forbidden");
+  if (!access.ok) {
+    return access.status === 302
+      ? redirect(access.location)
+      : fail("forbidden");
+  }
   if (access.replaces && !replace) return fail("replace_unconfirmed");
 
   const code = url.searchParams.get("code");
@@ -74,7 +79,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const held_as_read = (col: AnyColumn) =>
     access.acct ? eq(col, access.acct) : isNull(col);
 
-  let claim: "connected" | TConnectErrorReason;
+  let claim: "connected" | "wired" | TConnectErrorReason;
   try {
     claim = await db.transaction(async (tx) => {
       await lock_acct(tx, acct);
@@ -89,16 +94,20 @@ export async function loader({ request, url }: Route.LoaderArgs) {
             o_stripe_account_id: acct,
             o_stripe_connected_at: new Date().toISOString(),
           },
-          held_as_read(registrations.o_stripe_account_id)
+          and(
+            held_as_read(registrations.o_stripe_account_id),
+            ne(registrations.payout_method, "manual_wire")
+          )
         );
         if (won) {
           await release_rejected(acct, t, tx);
           return "connected";
         }
+        if (row?.status && EDITABLE.includes(row.status)) {
+          return is_wired(row) ? "wired" : "replace_unconfirmed";
+        }
         // submitted between target_access above and this write
-        return row?.status && EDITABLE.includes(row.status)
-          ? "replace_unconfirmed"
-          : "forbidden";
+        return "forbidden";
       }
 
       // the old account's flags must not stand for this one if the sync fails
@@ -120,7 +129,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
     }
     throw err;
   }
-  if (claim !== "connected") return fail(claim);
+  if (claim === "wired" && t.kind === "reg") {
+    return redirect(`/register/${t.reg_id}/${steps.banking}`);
+  }
+  if (claim !== "connected")
+    return fail(claim === "wired" ? "forbidden" : claim);
   if (t.kind === "reg") return redirect(return_path(t, "connected"));
 
   try {

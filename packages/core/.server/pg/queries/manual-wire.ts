@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { bank_summary } from "@/banking/summary";
 import { to_units } from "@/helpers/decimal";
 import { mask_string } from "@/helpers/mask-string";
 import type { IManualWireRow } from "@/manual-wire";
@@ -11,7 +12,7 @@ import { db } from "../db";
 import { dists } from "../schema/dist";
 import { donation_donors } from "../schema/donation";
 import { npos } from "../schema/npo";
-import { manual_wires, payouts } from "../schema/payout";
+import { manual_wires, npo_wire_details, payouts } from "../schema/payout";
 import { npo_default_bapp } from "./banking";
 import type { DbOrTx } from "./helpers";
 import { outstanding_for_npo } from "./owed";
@@ -65,6 +66,27 @@ export async function npo_wire_terms(npo_id: number) {
   return row;
 }
 
+const format_wire_bank = (account_number: string, currency: string) => {
+  // account numbers and ibans are often written in groups
+  const number = account_number.replace(/[\s-]/g, "");
+  return bank_summary(currency, number.length > 4 ? number : undefined);
+};
+
+/** the saved wire account takes precedence over the default bank account */
+export async function wire_account(npo_id: number) {
+  const [details] = await db
+    .select({
+      account_number: npo_wire_details.account_number,
+      currency: npo_wire_details.currency,
+    })
+    .from(npo_wire_details)
+    .where(eq(npo_wire_details.npo_id, npo_id));
+  if (!details) {
+    return { bank: (await npo_default_bapp(npo_id))?.bank_summary || null };
+  }
+  return { bank: format_wire_bank(details.account_number, details.currency) };
+}
+
 /** who a pending payout is for: a gift's donor by email, else name (a
  * donation payout's `source_id` is its dist); a withdrawal by the account it
  * left */
@@ -87,6 +109,8 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
       npo_id: npos.id,
       name: npos.name,
       payout_minimum: npos.payout_minimum,
+      wire_account_number: npo_wire_details.account_number,
+      wire_currency: npo_wire_details.currency,
       id: payouts.id,
       source_id: payouts.source_id,
       label: payout_label,
@@ -95,6 +119,7 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
     })
     .from(payouts)
     .innerJoin(npos, eq(npos.id, payouts.npo_id))
+    .leftJoin(npo_wire_details, eq(npo_wire_details.npo_id, npos.id))
     .leftJoin(
       dists,
       and(eq(payouts.source, "donation"), eq(dists.id, payouts.source_id))
@@ -119,7 +144,13 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
   const nets = await owed_netting_on();
   const due = await Promise.all(
     [...by_npo.values()].map(async (of_npo): Promise<IManualWireRow[]> => {
-      const { npo_id, name, payout_minimum } = of_npo[0]!;
+      const {
+        npo_id,
+        name,
+        payout_minimum,
+        wire_account_number,
+        wire_currency,
+      } = of_npo[0]!;
       const minimum = payout_minimum ?? min_payout_amount;
       const gross_cents = payout_cents(of_npo.map((r) => r.amount));
       const owed = nets ? await outstanding_for_npo(db, npo_id) : [];
@@ -127,7 +158,10 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
       // what the npo owes takes it all: no wire to send
       if (plan.status === "recover_only") return [];
       const net_cents = to_units(plan.net, 2);
-      const bank = (await npo_default_bapp(npo_id))?.bank_summary;
+      const bank =
+        wire_account_number && wire_currency
+          ? format_wire_bank(wire_account_number, wire_currency)
+          : (await npo_default_bapp(npo_id))?.bank_summary || null;
       const row: IManualWireRow = {
         npo_id,
         name,
@@ -135,7 +169,7 @@ export async function manual_wire_rows(): Promise<IManualWireRow[]> {
         owed: (gross_cents - net_cents) / 100,
         net: net_cents / 100,
         minimum,
-        bank: bank || "No bank account on file",
+        bank: bank ?? "No bank account on file",
         payouts: of_npo.map(({ id, source_id, label, date, amount }) => ({
           id,
           label,

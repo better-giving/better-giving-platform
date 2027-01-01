@@ -69,6 +69,7 @@ const reopen_from_cache = async (id: string, latest: Promise<IReg>) => {
           {...loaderData.reg}
           bank={null}
           bank_unavailable={false}
+          wire={null}
           approvable
         />
       )),

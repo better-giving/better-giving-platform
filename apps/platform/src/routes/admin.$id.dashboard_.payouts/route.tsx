@@ -50,14 +50,16 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
   const { node } = use_table({
     page1,
-    table: (x) => <PayoutsTable {...x} />,
+    table: (x) => <PayoutsTable {...x} by_hand={page1.by_hand} />,
     gen_loader: (load, next) => () => {
       const p = new URLSearchParams(search);
       if (next) p.set("next", next);
       load(`?${p.toString()}`);
     },
   });
-  const { sent, held, has_bank, bank_pending, by_hand } = page1;
+  const { sent, held, bank_pending, by_hand } = page1;
+  // a wire sent by hand needs no default bank
+  const pays_out = page1.has_bank || by_hand;
   const payouts_heading_id = useId();
   // the bank table's empty row is this page's only content off Connect, and
   // where card, bank and wallet donations land once they stop routing. beside a
@@ -89,14 +91,14 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
       {sent && show_bank && (
         <WhereMoneyShows
           link={stripe_link(sent)}
-          has_bank={has_bank}
+          has_bank={pays_out}
           bank_pending={bank_pending}
         />
       )}
       {sent && (
         <SentToStripe
           sent={sent}
-          has_bank={has_bank}
+          has_bank={pays_out}
           bank_pending={bank_pending}
         />
       )}
@@ -106,8 +108,8 @@ function Page({ loaderData: page1, params }: Route.ComponentProps) {
             <h2 id={payouts_heading_id} className="font-bold text-lg">
               Payouts
             </h2>
-            {/* without a bank, WhereMoneyShows above says new donations wait */}
-            {has_bank && (
+            {/* with nowhere to pay out, WhereMoneyShows says new donations wait */}
+            {pays_out && (
               <p className="text-sm text-gray-11 max-w-3xl">
                 {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_LEAD}
               </p>

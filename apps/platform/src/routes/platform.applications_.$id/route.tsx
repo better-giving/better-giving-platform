@@ -1,5 +1,4 @@
 import { useLocation } from "react-router";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import { NestedHeader } from "#/components/nested-header";
 import { metas } from "#/helpers/seo";
 import { list_url } from "#/routes/platform.applications/list-url";
@@ -13,13 +12,15 @@ export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   });
 };
 
-export { loader } from "./api";
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
+export const headers: Route.HeadersFunction = () => ({
+  "Cache-Control": "private, no-store",
+});
+
+export { action, loader } from "./api";
 export { ErrorBoundary } from "#/components/error";
 
-export default CacheRoute(Page);
-function Page({ loaderData }: Route.ComponentProps) {
-  const { reg, wacc, wacc_unavailable, approvable } = loaderData;
+export default function Page({ loaderData }: Route.ComponentProps) {
+  const { reg, wacc, wacc_unavailable, wire, approvable } = loaderData;
   const { search } = useLocation();
 
   return (
@@ -32,6 +33,7 @@ function Page({ loaderData }: Route.ComponentProps) {
         {...reg}
         bank={wacc}
         bank_unavailable={wacc_unavailable}
+        wire={wire}
         approvable={approvable}
       />
     </div>

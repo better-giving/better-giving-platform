@@ -36,18 +36,19 @@ export const loader = partner_route(
       npo_open_bank_requests(id),
     ]);
     const stripe = await connect_card_status(npo);
-    const held_for = !bank && stripe_standing(npo);
+    const by_hand = npo?.payout_method === "manual_wire";
+    const held_for = !bank && !by_hand && stripe_standing(npo);
     const held = held_for ? await held_money_net(db, id) : null;
     return no_store({
       methods: page.items.map(method_row),
       has_bank: !!bank,
       bank_pending: !bank && in_review,
       bank_in_review: in_review,
-      by_hand: npo?.payout_method === "manual_wire",
+      by_hand,
       stripe,
       held:
         held && held_row(held, is_linked(stripe.status) ? "stripe" : "none"),
-      // asked for over the api and not yet confirmed: no payout method yet
+      // asked for over the api and not yet confirmed: not a payout method yet
       pending_applications: pending.map((r) =>
         application_row(r, m.member.email)
       ),

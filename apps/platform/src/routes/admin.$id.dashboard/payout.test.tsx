@@ -7,14 +7,15 @@ import { Payout } from "./payout";
 const render_payout = (
   to: TPayoutTo,
   bank_pending = false,
-  by_hand = false
+  by_hand = false,
+  bal_cash = 120
 ) => {
   const Stub = createRoutesStub([
     {
       path: "/",
       Component: () => (
         <Payout
-          bal_cash={120}
+          bal_cash={bal_cash}
           threshold={50}
           next_payout="2026-11-08T00:00:00.000Z"
           to={to}
@@ -58,7 +59,42 @@ describe("dashboard Payout", () => {
       )
       .toBeVisible();
     expect(screen.getByText(/2026/).query()).toBeNull();
+    // staff can wire to an account other than the default bank
+    expect(screen.getByText(/Chase/).query()).toBeNull();
   });
+
+  test("paid by hand below the minimum: still waits for the team's review, not a bank payout date", async () => {
+    const screen = await render_payout(
+      { kind: "bank", summary: "Chase •4242" },
+      false,
+      true,
+      20
+    );
+    await expect
+      .element(
+        screen.getByText(
+          "Once your balance reaches your payout minimum, our team will review your payout and send it to your bank account."
+        )
+      )
+      .toBeVisible();
+    expect(screen.getByText(/Chase/).query()).toBeNull();
+    expect(screen.getByText(/2026/).query()).toBeNull();
+  });
+
+  test.each<TPayoutTo>([{ kind: "none" }, { kind: "stripe", ready: true }])(
+    "paid by hand with no bank ($kind): the team sends it, and no bank is asked for",
+    async (to) => {
+      const screen = await render_payout(to, false, true);
+      await expect
+        .element(
+          screen.getByText(
+            "Our team will review your payout and send it to your bank account."
+          )
+        )
+        .toBeVisible();
+      expect(screen.getByText(/add a bank account/i).query()).toBeNull();
+    }
+  );
 
   test.each<TPayoutTo>([
     { kind: "none" },
@@ -106,7 +142,7 @@ describe("dashboard Payout", () => {
       await expect
         .element(screen.getByText(/until your bank account is approved/i))
         .toBeVisible();
-      expect(screen.getByText(/no way to get paid/i).query()).toBeNull();
+      expect(screen.getByText(/no way to receive grants/i).query()).toBeNull();
       expect(
         screen.getByRole("link", { name: "add a bank account" }).query()
       ).toBeNull();

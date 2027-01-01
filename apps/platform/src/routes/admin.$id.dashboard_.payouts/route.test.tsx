@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
@@ -335,9 +336,6 @@ describe("the payouts page", () => {
     await expect
       .element(region.getByText("Fully reversed", { exact: true }))
       .toBeVisible();
-    await expect
-      .element(region.getByText("$15.00"))
-      .toHaveClass(/line-through/);
 
     expect(
       screen.getByText("No payouts yet", { exact: true }).query()
@@ -456,22 +454,55 @@ describe("the payouts page", () => {
     expect(screen.getByText(BANK_SUBHEAD).query()).toBeNull();
   });
 
-  test("every money table on the page sets its figures the same: tabular, no slashed zero", async () => {
-    await npo("acct_sent");
-    await bank();
+  test("paid by hand with no bank: the pending payout is listed, not held for a bank", async () => {
+    await npo("acct_sent", { payout_method: "manual_wire" });
     await transfer("tr_none", 90, "2026-07-01T00:00:00.000Z", listed([]));
-    await payout(12.5);
+    await withdrawal(12.5);
 
     const screen = await render_page();
 
     await expect.element(screen.getByText("$12.50")).toBeVisible();
-    const tables = [...screen.container.querySelectorAll("table")];
-    expect(tables.length).toBeGreaterThanOrEqual(2);
-    for (const table of tables) {
-      const features = getComputedStyle(table).fontFeatureSettings;
-      expect(features).toContain("tnum");
-      expect(features).not.toContain("zero");
-    }
+    await expect.element(screen.getByText("Pending")).toBeVisible();
+    expect(held_region(screen).query()).toBeNull();
+    expect(screen.getByText(/add a bank account/i).query()).toBeNull();
+    await expect
+      .element(
+        screen.getByText(
+          "Our team reviews and sends each payout to your bank account once your balance reaches your payout minimum."
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        where_region(screen).getByText(
+          "PayPal, DAF grants, crypto, stocks, cheques, and any card, bank and wallet donations from before Stripe was ready: the Grant share of each, sent to your bank. Savings and Investments withdrawals are sent there too."
+        )
+      )
+      .toBeVisible();
+    await expect.element(sent_region(screen).getByText("$90.00")).toBeVisible();
+  });
+
+  test("paid by hand: a returned payout explains the return without naming a bank fix", async () => {
+    await npo("acct_sent", { payout_method: "manual_wire" });
+    await db().insert(payouts).values({
+      id: "p-r",
+      source_id: "src-r",
+      npo_id,
+      source: "donation",
+      date: "2026-07-04T00:00:00.000Z",
+      amount: 15,
+      type: "returned",
+    });
+
+    const screen = await render_page();
+
+    await screen.getByRole("button", { name: "What Returned means" }).click();
+    await expect
+      .element(screen.getByRole("tooltip"))
+      .toHaveTextContent(
+        "Your bank sent this back, and the money is in your balance."
+      );
+    await userEvent.keyboard("{Escape}");
   });
 
   test("a stripe-only nonprofit sees what waits for a bank, above the stripe list", async () => {

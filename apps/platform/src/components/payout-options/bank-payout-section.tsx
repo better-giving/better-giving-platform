@@ -5,6 +5,9 @@ import type { TConnectStatus } from "@/stripe-connect/readiness";
 import { BANK_PAYOUT_SENTENCE, BY_HAND_PAYOUT_SENTENCE } from "./rows";
 
 export interface IBankPayoutSection {
+  /** the wire instructions block, under the intro line and above the table;
+   *  absent while none is saved */
+  details?: ReactNode;
   /** the bank accounts table; absent while none is on file */
   table?: ReactNode;
   /** a default bank is on file and takes payouts. a non-empty table alone
@@ -29,6 +32,7 @@ export interface IBankPayoutSection {
 /** Banking's bank payout section: what it does, the accounts, the way to add
  *  one */
 export function BankPayoutSection({
+  details,
   table,
   has_bank,
   stripe_status,
@@ -39,6 +43,9 @@ export function BankPayoutSection({
   classes = "",
 }: IBankPayoutSection) {
   const heading_id = useId();
+  // staff can wire a by_hand org's payouts with no bank account listed here, so
+  // it is asked for one only where the table already lists some
+  const needs_bank = !by_hand || !!table;
   // only a ready account takes card, bank and wallet donations off the bank;
   // before ready (incomplete, pending) they wait for a bank like everything else
   const stripe_ready = stripe_status === "ready";
@@ -51,7 +58,7 @@ export function BankPayoutSection({
           </h2>
           <p className="text-sm text-gray-11 max-w-3xl">
             {by_hand ? BY_HAND_PAYOUT_SENTENCE : BANK_PAYOUT_SENTENCE}
-            {has_bank && stripe_ready && (
+            {!by_hand && has_bank && stripe_ready && (
               <>
                 {" "}
                 Everything except card, bank and wallet donations pays out here.
@@ -60,13 +67,13 @@ export function BankPayoutSection({
             {bank_pending && (
               <>
                 {" "}
-                Your bank account is under review. Bank payouts start once it's
-                approved.
+                Your bank account is under review.
+                {!by_hand && " Bank payouts start once it's approved."}
               </>
             )}
           </p>
         </div>
-        {!holds_money && !bank_pending && (
+        {!holds_money && !bank_pending && needs_bank && (
           <Button variant="primary" to={add_href} classes="md:shrink-0">
             <Plus aria-hidden className="mr-2 icon-md" />
             <span className="whitespace-nowrap">Add bank account</span>
@@ -74,7 +81,9 @@ export function BankPayoutSection({
         )}
       </div>
 
-      {table ?? (
+      {details && <div className="min-w-0 pt-1">{details}</div>}
+      {table}
+      {!table && needs_bank && (
         <div className="card">
           <EmptyState
             heading="No bank account yet"

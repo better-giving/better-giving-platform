@@ -10,11 +10,16 @@ import {
   vi,
 } from "vitest";
 import type { IMsg } from "@/queue/types";
+import type { IWireDetails } from "@/reg/wire";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { hosted_sites } from "$/pg/schema/hosted-sites";
 import { npo_status_audit, npos } from "$/pg/schema/npo";
-import { registrations } from "$/pg/schema/registration";
+import { npo_wire_details } from "$/pg/schema/payout";
+import {
+  registration_wire_details,
+  registrations,
+} from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -170,6 +175,7 @@ beforeEach(async () => {
   await db.delete(banking_apps);
   await db.delete(registrations);
   await db.delete(npo_status_audit);
+  await db.delete(npo_wire_details);
   await db.delete(hosted_sites);
   await db.delete(npos);
   await db.delete(user);
@@ -297,6 +303,31 @@ const international = {
   o_fsa_signed_doc_url: "https://s/signed",
 } satisfies typeof registrations.$inferInsert;
 
+const wire_abroad = {
+  ...international,
+  o_bank_id: null,
+  o_bank_statement: null,
+  payout_method: "manual_wire",
+  wire_confirmed_at: "2026-12-30T00:00:00.000Z",
+} as const;
+
+const WIRE: IWireDetails = {
+  account_holder: "Test Org",
+  bank_country: "Bangladesh",
+  currency: "BDT",
+  bank_name: "BRAC Bank",
+  bank_code: "BRAKBDDH",
+  account_number: "1501202033445566",
+  holder_address: "12 Lake Road, Dhaka",
+};
+/** what the applicant confirmed for the registration under test */
+const confirm_wire = (confirmed: IWireDetails | null = WIRE) =>
+  test_db.current!.db.insert(registration_wire_details).values({
+    registration_id: RID,
+    statement_url: "r2://private/docs/u-1/statement.pdf",
+    confirmed,
+  });
+
 describe("sending a document", () => {
   const version = "2026-12-23T09:00:00.000Z";
   /** in review with every answer in, and nothing sent or signed */
@@ -337,6 +368,7 @@ describe("sending a document", () => {
     ["the agreement of a project with no W-9 yet", project, "fsa"],
     ["the agreement of a nonprofit without a letter", no_irs_letter, "fsa"],
     ["the agreement of an international organization", international, "fsa"],
+    ["the agreement for a manual wire without a bank", wire_abroad, "fsa"],
   ] as const)(
     "%s goes to its applicant alone, still in review",
     async (_, fields, doc) => {
@@ -505,9 +537,15 @@ describe("approve", () => {
       international,
       { fiscal_sponsored: true, payout_method: "wise" },
     ],
+    [
+      "a signed international organization without a bank is paid by manual wire",
+      wire_abroad,
+      { fiscal_sponsored: true, payout_method: "manual_wire" },
+    ],
   ] as const)("%s", async (_, fields, listing) => {
     const db = test_db.current!.db;
     await db.update(registrations).set({ ...IN_REVIEW, ...fields });
+    if (fields === wire_abroad) await confirm_wire();
     expect((await verdict("approved")).status).toBe(302);
     expect(await db.select().from(npos)).toMatchObject([listing]);
   });
@@ -528,6 +566,10 @@ describe("approve", () => {
     [
       "an international organization whose agreement is unsigned is not approved",
       { ...international, o_fsa_signed_doc_url: null },
+    ],
+    [
+      "manual wire without a bank still requires a signed agreement",
+      { ...wire_abroad, o_fsa_signed_doc_url: null },
     ],
   ] as const)("%s", async (_, fields) => {
     const db = test_db.current!.db;
@@ -729,6 +771,76 @@ describe("approve", () => {
         expect((await reg_get(RID))?.status).toBe("04");
         expect(reg_updates()).toHaveLength(1);
       });
+    });
+  });
+
+  describe("a registration set to manual wire", () => {
+    const wired = (o: Partial<typeof registrations.$inferInsert> = {}) =>
+      test_db.current!.db.update(registrations).set({
+        payout_method: "manual_wire",
+        wire_confirmed_at: "2026-12-30T00:00:00.000Z",
+        ...o,
+      });
+
+    test.each([
+      ["a SWIFT code", WIRE, { swift_bic: "BRAKBDDH", routing_number: null }],
+      [
+        "a routing number",
+        {
+          ...WIRE,
+          bank_country: "United States",
+          currency: "USD",
+          bank_code: "021000021",
+        },
+        { swift_bic: null, routing_number: "021000021" },
+      ],
+    ])(
+      "files the confirmed details with %s, and leaves the bank saved before them unused",
+      async (_, details, code) => {
+        const db = test_db.current!.db;
+        await wired();
+        await confirm_wire(details);
+
+        const res = await verdict("approved");
+
+        expect(res.status).toBe(302);
+        const [npo] = await db.select().from(npos);
+        expect(npo?.payout_method).toBe("manual_wire");
+        const [filed] = await db.select().from(npo_wire_details);
+        expect(filed).toMatchObject({
+          npo_id: npo!.id,
+          account_holder: details.account_holder,
+          account_number: details.account_number,
+          currency: details.currency,
+          bank_name: details.bank_name,
+          bank_address: details.bank_country,
+          holder_address: details.holder_address,
+          ...code,
+        });
+        expect(await db.select().from(banking_apps)).toEqual([]);
+        expect(wise.v2_account).not.toHaveBeenCalled();
+        expect(enqueued.map((m) => m.id)).toEqual(["reg-updated"]);
+      }
+    );
+
+    test("is not approved while nothing is confirmed", async () => {
+      await wired({ wire_confirmed_at: null });
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
+    });
+
+    test("creates no nonprofit when the confirmed details are gone", async () => {
+      await wired();
+      await confirm_wire(null);
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBe(409);
+      expect(await test_db.current!.db.select().from(npos)).toEqual([]);
+      expect((await reg_get(RID))?.status).toBe("02");
     });
   });
 

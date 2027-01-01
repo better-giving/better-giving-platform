@@ -11,9 +11,12 @@ import { humanize } from "@/helpers/decimal";
 import type { IPayout } from "@/payouts";
 import { desc } from "./desc";
 
-export interface IPayoutsTable extends IPaginator<IPayout> {}
+export interface IPayoutsTable extends IPaginator<IPayout> {
+  by_hand?: boolean;
+}
 
 export function PayoutsTable({
+  by_hand,
   items,
   classes = "",
   disabled,
@@ -51,7 +54,7 @@ export function PayoutsTable({
               <td>{desc(payout)}</td>
               <td>{format(payout.date, "PP")}</td>
               <td>
-                <PayoutStatusCell payout={payout} />
+                <PayoutStatusCell payout={payout} by_hand={by_hand} />
               </td>
             </tr>
           ))}

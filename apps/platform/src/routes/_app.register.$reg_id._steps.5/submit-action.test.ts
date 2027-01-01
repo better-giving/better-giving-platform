@@ -15,7 +15,7 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({
   current: null as TestDb | null,
-  before_update: () => {},
+  before_update: (() => {}) as () => unknown,
   before_transaction: async () => {},
 }));
 
@@ -26,7 +26,32 @@ vi.mock("$/pg/db", () => ({
       get(_, prop) {
         const real = test_db.current?.db;
         if (!real) throw new Error("test_db not initialized");
-        if (prop === "update") test_db.before_update();
+        if (prop === "update") {
+          return (...args: any[]) => {
+            const pending = test_db.before_update();
+            const q = (real as any).update(...args);
+            if (
+              !pending ||
+              typeof (pending as PromiseLike<unknown>).then !== "function"
+            ) {
+              return q;
+            }
+            const orig_set = q.set.bind(q);
+            q.set = (...sargs: any[]) => {
+              const sq = orig_set(...sargs);
+              const orig_where = sq.where.bind(sq);
+              sq.where = (...wargs: any[]) => {
+                const wq = orig_where(...wargs);
+                const orig_returning = wq.returning.bind(wq);
+                wq.returning = (...rargs: any[]) =>
+                  Promise.resolve(pending).then(() => orig_returning(...rargs));
+                return wq;
+              };
+              return sq;
+            };
+            return q;
+          };
+        }
         if (prop === "transaction") {
           return async (...args: any[]) => {
             await test_db.before_transaction();
@@ -122,7 +147,7 @@ afterEach(() => {
 
 const seed = (
   status: TStatus,
-  fields: Partial<typeof STRIPE_ONLY & typeof COMPLETE> = COMPLETE
+  fields: Partial<typeof registrations.$inferInsert> = COMPLETE
 ) =>
   test_db.current!.db.insert(registrations).values({
     id: RID,
@@ -327,6 +352,77 @@ describe("submit_action", () => {
 
     expect(res).not.toBeInstanceOf(Response);
     expect((await reg_get(RID))?.status).toBe("02");
+  });
+
+  test("sends an application set to manual wire to review once its bank details are confirmed", async () => {
+    await seed("01", {
+      ...NO_BANK,
+      payout_method: "manual_wire",
+      wire_confirmed_at: "2026-12-30T00:00:00.000Z",
+    });
+
+    const res = await submit();
+
+    expect(res).not.toBeInstanceOf(Response);
+    expect(await reg_get(RID)).toMatchObject({
+      status: "02",
+      payout_method: "manual_wire",
+    });
+  });
+
+  test("refuses one set to manual wire whose bank details aren't confirmed, a saved bank or not", async () => {
+    await seed("01", { ...COMPLETE, payout_method: "manual_wire" });
+
+    const res = await submit();
+
+    expect(await refusal(res)).toEqual({
+      status: 400,
+      message:
+        "Your bank details aren't confirmed. Confirm them in the banking step, then submit again.",
+    });
+    expect((await reg_get(RID))?.status).toBe("01");
+  });
+
+  test("refuses a wise submit when staff marks manual wire before the write", async () => {
+    await seed("01");
+    test_db.before_update = () =>
+      test_db
+        .current!.db.update(registrations)
+        .set({ payout_method: "manual_wire" })
+        .where(eq(registrations.id, RID));
+
+    const res = await submit();
+
+    expect(await refusal(res)).toEqual({
+      status: 409,
+      message:
+        "This application changed while it was being submitted. Reload the page to see where it stands.",
+    });
+    expect((await reg_get(RID))?.status).toBe("01");
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  test("refuses a manual-wire submit when confirmation clears before the write", async () => {
+    await seed("01", {
+      ...NO_BANK,
+      payout_method: "manual_wire",
+      wire_confirmed_at: "2026-12-30T00:00:00.000Z",
+    });
+    test_db.before_update = () =>
+      test_db
+        .current!.db.update(registrations)
+        .set({ wire_confirmed_at: null })
+        .where(eq(registrations.id, RID));
+
+    const res = await submit();
+
+    expect(await refusal(res)).toEqual({
+      status: 409,
+      message:
+        "This application changed while it was being submitted. Reload the page to see where it stands.",
+    });
+    expect((await reg_get(RID))?.status).toBe("01");
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   test("refuses an application with neither a bank nor stripe", async () => {
