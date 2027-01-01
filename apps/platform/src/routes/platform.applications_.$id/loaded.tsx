@@ -1,5 +1,5 @@
 import { Actions, Badge, Button, ExtLink } from "@better-giving/ui";
-import { Check, SquareArrowOutUpRight } from "lucide-react";
+import { Check, FileSearch, SquareArrowOutUpRight } from "lucide-react";
 import { type PropsWithChildren, type ReactNode, useRef } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
 import { list_url } from "#/routes/platform.applications/list-url";
@@ -200,8 +200,10 @@ export default function Loaded(
               size="sm"
               to={href("/register/:reg_id", { reg_id: props.id })}
               nav
+              classes="@max-sm:btn-icon"
             >
-              Inspect application
+              <FileSearch className="@sm:hidden" aria-hidden="true" />
+              <span className="@max-sm:sr-only">Inspect application</span>
             </Button>
           )
         }
