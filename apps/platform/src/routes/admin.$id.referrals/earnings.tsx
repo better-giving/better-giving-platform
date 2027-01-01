@@ -15,6 +15,7 @@ interface Props {
   earnings: IEarningsHistory;
   pending_total: number;
   payout?: IBapp;
+  open_bank_form?: boolean;
   payout_ltd: number;
   payout_min?: number;
 }
@@ -24,6 +25,7 @@ export function Earnings({
   earnings,
   pending_total,
   payout,
+  open_bank_form,
   payout_min = config.pay_min,
   payout_ltd,
 }: Props) {
@@ -83,7 +85,10 @@ export function Earnings({
         ) : (
           <div className="flex flex-wrap items-center gap-x-2 mt-4">
             <Info>No default payout method</Info>
-            <Link to="../banking" className="text-sm link">
+            <Link
+              to={open_bank_form ? "../banking/new" : "../banking"}
+              className="text-sm link"
+            >
               Setup
             </Link>
           </div>

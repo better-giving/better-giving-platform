@@ -1,20 +1,31 @@
 import { Button } from "@better-giving/ui";
 import { CircleAlert, X } from "lucide-react";
 import { NavLink, useFetcher } from "react-router";
+import { admin_ctx } from "#/.server/auth";
 import { RouteModal } from "#/components/route-modal";
+import { delete_loader } from "#/pages/admin/banking/delete-action";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
+import { db } from "$/pg/db";
+import { npo_payout_method } from "$/pg/queries/manual-wire";
 import type { Route } from "./+types/route";
 
 interface IContent {
   is_default: boolean;
   is_guarded: boolean;
+  by_hand: boolean;
 }
 
 export { ErrorModal as ErrorBoundary } from "#/components/error";
-export {
-  delete_action as action,
-  delete_loader as loader,
-} from "#/pages/admin/banking/delete-action";
+export { delete_action as action } from "#/pages/admin/banking/delete-action";
+
+export const loader = async (x: Route.LoaderArgs) => {
+  const bank = await delete_loader(x);
+  const by_hand =
+    bank.is_default &&
+    !bank.is_guarded &&
+    (await npo_payout_method(db, x.context.get(admin_ctx))) === "manual_wire";
+  return { ...bank, by_hand };
+};
 
 // keyed, so the modal shell reads the submission Content makes
 const fetcher_key = "delete-bank";
@@ -35,7 +46,7 @@ export default function DeletePrompt({ loaderData }: Route.ComponentProps) {
   );
 }
 
-function Content({ is_default, is_guarded }: IContent) {
+function Content({ is_default, is_guarded, by_hand }: IContent) {
   const fetcher = useFetcher({ key: fetcher_key });
   const is_submitting = fetcher.state !== "idle";
   const hold = (e: { preventDefault(): void }) => {
@@ -43,7 +54,7 @@ function Content({ is_default, is_guarded }: IContent) {
   };
   const [canProceed, message] = is_guarded
     ? [false, "Kindly set another payout method as default before deleting"]
-    : is_default
+    : is_default && !by_hand
       ? [
           true,
           "Your Nonprofit must have at least one banking connection approved in order to receive payouts. Banking connections that are 'Under Review' do not count towards this and are not eligible to receive payouts until approved. Do you want to proceed with this deletion?",

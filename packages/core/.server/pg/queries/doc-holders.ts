@@ -3,7 +3,10 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import { banking_apps } from "../schema/banking";
 import { doc_url_aliases } from "../schema/doc-alias";
-import { registrations } from "../schema/registration";
+import {
+  registration_wire_details,
+  registrations,
+} from "../schema/registration";
 import { user_reaches_any } from "./npo-access";
 
 /** who holds an uploaded document: the owners of the registrations that name
@@ -29,7 +32,7 @@ export async function doc_holders(ref: string): Promise<IDocHolders> {
           .where(eq(doc_url_aliases.old_url, ref))
       )
     );
-  const [regs, apps] = await Promise.all([
+  const [regs, wires, apps] = await Promise.all([
     db
       .select({ r_id: registrations.r_id })
       .from(registrations)
@@ -47,12 +50,20 @@ export async function doc_holders(ref: string): Promise<IDocHolders> {
         )
       ),
     db
+      .select({ r_id: registrations.r_id })
+      .from(registration_wire_details)
+      .innerJoin(
+        registrations,
+        eq(registrations.id, registration_wire_details.registration_id)
+      )
+      .where(holds(registration_wire_details.statement_url)),
+    db
       .select({ npo_id: banking_apps.npo_id })
       .from(banking_apps)
       .where(holds(banking_apps.bank_statement_url)),
   ]);
   return {
-    reg_owners: regs.map((r) => r.r_id),
+    reg_owners: [...regs, ...wires].map((r) => r.r_id),
     npo_ids: apps.map((a) => a.npo_id),
   };
 }

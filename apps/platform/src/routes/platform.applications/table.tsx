@@ -117,11 +117,7 @@ export function Table({
                 </td>
                 <td>
                   <NavLink
-                    to={
-                      row.status === "01"
-                        ? href("/register/:reg_id", { reg_id: row.id })
-                        : `${href("/platform/applications/:id", { id: row.id })}${view}`
-                    }
+                    to={`${href("/platform/applications/:id", { id: row.id })}${view}`}
                     className="text-center w-full inline-block [.pending]:text-gray-11 link"
                   >
                     <Folder

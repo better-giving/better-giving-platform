@@ -119,7 +119,7 @@ function Content() {
 
       {verdict === "approved" ? (
         <div className="px-6 pb-4 text-center text-gray-11">
-          {paid_by_hand(reg.o_type)
+          {paid_by_hand(reg)
             ? "No money is sent when you approve. Staff review the pending payouts, send one wire by hand and record that wire on the Manual wires page. Approving is irreversible."
             : reg.o_bank_id
               ? "This will immediately payout all pending funds to newly linked bank account and is irreversible."

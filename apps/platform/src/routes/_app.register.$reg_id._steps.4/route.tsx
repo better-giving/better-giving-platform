@@ -1,7 +1,7 @@
 import { Actions, Button, use_ask_prompt } from "@better-giving/ui";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+import { type ActionFunctionArgs, useFetcher } from "react-router";
 import { BankDetails, type OnSubmit } from "#/components/bank-details";
 import {
   BankRequired,
@@ -17,23 +17,38 @@ import { step_loader } from "#/pages/registration/data/step-loader";
 import { update_action } from "#/pages/registration/update-action";
 import type { TRegUpdate } from "@/reg";
 import { before_banking, steps } from "@/reg/routes";
-import { paid_by_hand, payout_holder_name } from "@/reg/schema";
+import { is_wired, paid_by_hand, payout_holder_name } from "@/reg/schema";
+import { wire_legal_name } from "@/reg/wire";
 import {
   connect_notice,
   connect_start_href,
   type IConnectCardData,
   reg_ineligibility,
 } from "@/stripe-connect/card-data";
+import { reg_wire } from "$/pg/queries/registration-wire";
 import { account_status_live } from "$/stripe-connect/sync";
 import type { Route } from "./+types/route";
 import { form_buttons } from "./form-buttons";
+import { wire_action } from "./wire-action";
+import { type IWireStep, WireStep } from "./wire-step";
 
 export { ErrorBoundary } from "#/components/error";
+
+export const headers: Route.HeadersFunction = () => ({
+  "Cache-Control": "private, no-store",
+});
 
 const reg_step = step_loader(4);
 export const loader = async (args: Route.LoaderArgs) => {
   const reg = await reg_step(args);
   if (reg instanceof Response) return reg;
+  const wire: IWireStep | null = is_wired(reg)
+    ? {
+        wire: (await reg_wire(reg.id)) ?? null,
+        legal_name: wire_legal_name(reg),
+        project: reg.o_type === "us-model-c",
+      }
+    : null;
   const acct = reg.o_stripe_account_id;
   // both are set by the steps before this one; unset reads as nothing to judge
   const ineligible =
@@ -42,19 +57,37 @@ export const loader = async (args: Route.LoaderArgs) => {
       o_hq_country: reg.o_hq_country ?? "",
     }) ?? undefined;
   const stripe: IConnectCardData = {
-    // an org stripe can never pay is not offered stripe, so stripe isn't asked
+    // an org not offered stripe here, because stripe can never pay it or staff
+    // set it to manual wire, doesn't have stripe asked
     status:
-      acct && !ineligible ? await account_status_live(acct) : "not_connected",
+      acct && !ineligible && !wire
+        ? await account_status_live(acct)
+        : "not_connected",
     start_href: connect_start_href({ kind: "reg", reg_id: reg.id }),
     ...(ineligible ? { ineligible } : { notice: connect_notice(args.url) }),
   };
-  return { ...reg, stripe };
+  return { ...reg, stripe, wire };
 };
 // a saved bank comes back here, not on to the summary: the saved state is
 // where stripe is offered, and Continue moves on
-export const action = update_action(steps.banking, { next_always: true });
+const save_bank = update_action(steps.banking, { next_always: true });
+/** `PATCH` saves a bank account; `POST` is the manual wire's statement */
+export const action = (args: ActionFunctionArgs) =>
+  args.request.method === "POST" ? wire_action(args) : save_bank(args);
 
 export default function Page({ loaderData: reg }: Route.ComponentProps) {
+  return reg.wire ? (
+    <WireStep {...reg.wire} back_to={`../${before_banking(reg.o_type)}`} />
+  ) : (
+    <PayoutStep reg={reg} />
+  );
+}
+
+interface IPayoutStep {
+  reg: Route.ComponentProps["loaderData"];
+}
+
+function PayoutStep({ reg }: IPayoutStep) {
   const [is_changing, set_is_changing] = useState(false);
   // a press on an option; until one, the option shown is what is saved
   const [picked, set_picked] = useState<TPayoutOption | null>(null);
@@ -125,7 +158,7 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
     <SavedBank
       account_id={reg.o_bank_id ?? ""}
       statement_ref={reg.o_bank_statement ?? ""}
-      by_hand={paid_by_hand(reg.o_type)}
+      by_hand={paid_by_hand(reg)}
       onChange={() => set_is_changing(true)}
       heading_ref={saved_heading}
     />

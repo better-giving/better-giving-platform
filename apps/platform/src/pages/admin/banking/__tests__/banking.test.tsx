@@ -15,7 +15,7 @@ import { get_queue_events } from "#/__tests__/fixtures/queue";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
-import { payouts } from "$/pg/schema/payout";
+import { npo_wire_details, payouts } from "$/pg/schema/payout";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -57,11 +57,6 @@ vi.mock("#/.server/toast", async () => {
   };
 });
 
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
-}));
-
 // the readiness mirror's refresh calls stripe
 const sync_npo_account = vi.hoisted(() => vi.fn());
 vi.mock("$/stripe-connect/sync", () => ({ sync_npo_account }));
@@ -78,22 +73,22 @@ vi.mock("$/kit/wise", () => ({
 
 // --- imports (after mocks hoisted) ---
 
-import {
-  delete_action,
-  delete_loader,
-} from "#/pages/admin/banking/delete-action";
-import DeletePrompt from "#/routes/admin.$id.banking.$bank_id.delete/route";
+import { delete_action } from "#/pages/admin/banking/delete-action";
+import DeletePrompt, {
+  loader as delete_prompt_loader,
+} from "#/routes/admin.$id.banking.$bank_id.delete/route";
 import {
   default_action,
   loader as detail_loader,
 } from "#/routes/admin.$id.banking.$bank_id/api";
 import PayoutMethodDetail from "#/routes/admin.$id.banking.$bank_id/route";
 import { loader as list_loader } from "#/routes/admin.$id.banking._index/api";
-import PayoutMethodsList from "#/routes/admin.$id.banking._index/route";
+import PayoutMethodsList, {
+  headers,
+} from "#/routes/admin.$id.banking._index/route";
 import { action as new_banking_action } from "#/routes/admin.$id.banking.new/api";
 import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { wise } from "$/kit/wise";
-import { bapp_delete } from "$/pg/queries/banking";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
 // --- setup ---
@@ -200,7 +195,7 @@ async function render_banking_app(npo_id: number, initial_path: string) {
                   path: "delete",
                   Component: DeletePrompt,
                   HydrateFallback: () => null,
-                  loader: delete_loader as any,
+                  loader: delete_prompt_loader as any,
                   action: delete_action as any,
                 },
               ],
@@ -241,13 +236,14 @@ afterAll(async () => {
 beforeEach(async () => {
   await test_db.current!.db.delete(payouts);
   await test_db.current!.db.delete(banking_apps);
+  await test_db.current!.db.delete(npo_wire_details);
   await test_db.current!.db.delete(npos);
   counter = 0;
   sync_npo_account.mockReset();
   report_degraded.mockReset();
 });
 
-async function render_list(npo_id: number, search = "") {
+async function render_list(npo_id: number, search = "", role = "user") {
   const Stub = createRoutesStub([
     {
       path: "/admin/:id/banking",
@@ -257,6 +253,7 @@ async function render_list(npo_id: number, search = "") {
       middleware: [
         async ({ context }, next) => {
           context.set(admin_ctx, npo_id);
+          context.set(user_ctx, { id: USER_ID, role });
           return next();
         },
       ],
@@ -356,6 +353,34 @@ describe("payout methods list", () => {
     await expect
       .element(bank.getByRole("link", { name: "Add bank account" }))
       .toHaveAttribute("href", `/admin/${npo.id}/banking/new`);
+  });
+
+  it("shows a staff member the full wire destination and note, then masks the same account for a member", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+    const account = "001234000089";
+    const note = "Verified on the call";
+    await test_db.current!.db.insert(npo_wire_details).values({
+      npo_id: npo.id,
+      account_holder: npo.name,
+      bank_name: "Island Bank",
+      currency: "USD",
+      swift_bic: "ISLBSXSX",
+      account_number: account,
+      note,
+    });
+
+    const staff = await render_list(npo.id, "", "admin");
+    await expect
+      .element(staff.getByText(account, { exact: true }))
+      .toBeVisible();
+    await expect.element(staff.getByText(note)).toBeVisible();
+    await cleanup();
+
+    const member = await render_list(npo.id);
+    await expect.element(member.getByText("Ending in 0089")).toBeVisible();
+    expect(member.container.textContent).not.toContain(account);
+    expect(member.container.textContent).not.toContain(note);
+    expect(member.getByRole("button", { name: /^Copy / }).query()).toBeNull();
   });
 
   it("gives a nonprofit paid by hand no schedule", async () => {
@@ -641,7 +666,7 @@ describe("set default flow", () => {
       .toBeVisible();
 
     // verify on list page: 200 is Default, 100 is Approved
-    await screen.unmount();
+    await cleanup();
     const screen2 = await render_banking_app(
       npo.id,
       `/admin/${npo.id}/banking`
@@ -656,16 +681,6 @@ describe("set default flow", () => {
 });
 
 describe("delete", () => {
-  it("bapp_delete removes row", async () => {
-    const npo = await seed_npo();
-    const id = await seed_bapp(npo.id);
-
-    await bapp_delete(id, npo.id);
-
-    const row = await get_bapp(id);
-    expect(row).toBeUndefined();
-  });
-
   it("detail → Delete → Proceed → redirects to list", async () => {
     const npo = await seed_npo();
     await seed_bapp(npo.id, { id: "100", status: "approved" });
@@ -871,6 +886,21 @@ describe("stripe connect card", () => {
     expect(screen.container.textContent).not.toMatch(
       /\bwise\b|money-transfer/i
     );
+
+  it("paid by hand with no bank: the stripe card reads as beside a bank, not held", async () => {
+    const npo = await seed_npo({ payout_method: "manual_wire" });
+
+    const screen = await render_list(npo.id);
+
+    const card = screen.getByRole("region", { name: "Stripe account" });
+    await expect
+      .element(card.getByText(/Until then, they go to your bank\./))
+      .toBeVisible();
+    expect(card.element().textContent).not.toMatch(
+      /Until then, they're held in your Better Giving balance/
+    );
+    no_wise(screen);
+  });
 
   it("bank only: offers stripe beside the bank, and holds nothing", async () => {
     const npo = await seed_npo();
@@ -1326,5 +1356,19 @@ describe("stripe connect card", () => {
       .element(screen.getByText("USD account ending in 1234"))
       .toBeVisible();
     expect(card.element().querySelector("[tabindex='-1']")).toBeNull();
+  });
+});
+
+describe("banking page response headers", () => {
+  it("marks the page private and uncached, as wire details depend on the signed-in role", () => {
+    const h = new Headers(
+      headers({
+        loaderHeaders: new Headers(),
+        parentHeaders: new Headers(),
+        actionHeaders: new Headers(),
+        errorHeaders: undefined,
+      } as any)
+    );
+    expect(h.get("cache-control")).toBe("private, no-store");
   });
 });

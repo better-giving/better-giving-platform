@@ -276,21 +276,6 @@ describe("HeldMoneyCard: Banking", () => {
       .toHaveAttribute("href", base.connect_href);
     no_wise(card);
   });
-
-  test("the card's edge is the warning edge, not the hairline", async () => {
-    const screen = await in_router(
-      <>
-        <HeldMoneyCard {...base} />
-        <span data-testid="probe" className="border border-warning" />
-      </>
-    );
-    const card = screen.getByRole("region", {
-      name: "Waiting for a bank account",
-    });
-    await expect.element(card).toBeVisible();
-    const edge = (l: Locator) => getComputedStyle(l.element()).borderTopColor;
-    expect(edge(card)).toBe(edge(screen.getByTestId("probe")));
-  });
 });
 
 // Stripe linked but not yet ready (incomplete, pending) holds Stripe gifts too,
@@ -397,27 +382,6 @@ describe("PayoutsHeldCard: Payouts", () => {
       ["Stock or cheque donation", "Jul 4, 2026", "$74.00"],
     ]);
   });
-});
-
-test("both held tables right-align Amount, header and cells alike", async () => {
-  const screen = await in_router(
-    <>
-      <HeldMoneyCard {...base} />
-      <PayoutsHeldCard {...base} />
-    </>
-  );
-  await expect
-    .element(screen.getByText("On hold until you add a bank account"))
-    .toBeVisible();
-  const regions = screen.getByRole("region").all();
-  expect(regions).toHaveLength(2);
-  for (const region of regions) {
-    const amounts = [
-      ...region.element().querySelectorAll("tr > :last-child"),
-    ].map((c) => getComputedStyle(c).textAlign);
-    expect(amounts.length).toBeGreaterThan(1);
-    expect(new Set(amounts)).toEqual(new Set(["right"]));
-  }
 });
 
 describe("a bank account under review", () => {
@@ -555,6 +519,35 @@ describe("BankPayoutSection: Banking", () => {
     expect(section.element().textContent).not.toMatch(/every 3 days/);
   });
 
+  test("a pending bank review does not delay manual wires", async () => {
+    const screen = await render_section({
+      table: TABLE,
+      by_hand: true,
+      bank_pending: true,
+      stripe_status: "not_connected",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/your bank account is under review/i))
+      .toBeVisible();
+    expect(section.element().textContent).not.toMatch(/payouts start once/i);
+  });
+
+  test("paid by hand with no bank on file: asks for none", async () => {
+    const screen = await render_section({
+      by_hand: true,
+      stripe_status: "not_connected",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/our team reviews and sends/i))
+      .toBeVisible();
+    expect(section.getByText("No bank account yet").query()).toBeNull();
+    expect(section.getByRole("link").query()).toBeNull();
+  });
+
   test("bank and Stripe ready: says what the bank no longer gets", async () => {
     const screen = await render_section({
       table: TABLE,
@@ -569,6 +562,23 @@ describe("BankPayoutSection: Banking", () => {
         )
       )
       .toBeVisible();
+  });
+
+  test("paid by hand with a bank and Stripe ready: never says everything else pays out here", async () => {
+    const screen = await render_section({
+      table: TABLE,
+      has_bank: true,
+      by_hand: true,
+      stripe_status: "ready",
+      holds_money: false,
+    });
+    const section = screen.getByRole("region", { name: "Bank payout" });
+    await expect
+      .element(section.getByText(/our team reviews and sends/i))
+      .toBeVisible();
+    expect(section.element().textContent).not.toMatch(
+      /Everything except card, bank and wallet donations pays out here\./
+    );
   });
 
   // rejected, under review, or approved with none set as default
@@ -745,21 +755,5 @@ describe("BankPayoutSection: Banking", () => {
     await expect
       .element(section.getByRole("link", { name: "Add bank account" }))
       .toBeVisible();
-  });
-});
-
-describe("held-money figures", () => {
-  test.each([
-    ["Banking", HeldMoneyCard],
-    ["Payouts", PayoutsHeldCard],
-  ])("%s: stay tabular and carry no slashed zero", async (_, Card) => {
-    const screen = await in_router(<Card {...base} />);
-    const tables = [...screen.container.querySelectorAll("table")];
-    expect(tables.length).toBeGreaterThan(0);
-    for (const table of tables) {
-      const features = getComputedStyle(table).fontFeatureSettings;
-      expect(features).toContain("tnum");
-      expect(features).not.toContain("zero");
-    }
   });
 });

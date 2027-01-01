@@ -367,5 +367,17 @@ describe("account.application.deauthorized → npo disconnected", () => {
 
       expect(enqueue).not.toHaveBeenCalled();
     });
+
+    it("is not flagged when staff wire the npo's payouts by hand", async () => {
+      const npo = await seed_with_bank("deauth-wired");
+      await db()
+        .update(npos)
+        .set({ payout_method: "manual_wire" })
+        .where(eq(npos.id, npo.id));
+
+      await handle_account_deauthorized(event("acct_deauth-wired", T));
+
+      expect(enqueue).not.toHaveBeenCalled();
+    });
   });
 });

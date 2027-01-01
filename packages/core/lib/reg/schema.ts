@@ -1,4 +1,5 @@
 import { country_names } from "../constants/countries";
+import type { PayoutMethod } from "../payouts";
 import { $, $req, https_url, org_designation, org_slug } from "../schemas";
 import { person_name } from "../schemas/person-name";
 
@@ -163,10 +164,22 @@ export const signing_status = (reg: ISignRow): string | undefined => {
     : undefined;
 };
 
-/** whether staff send this path's payouts by hand: the agreement pays path b
- * grantees in installments that staff approve against the project's budget */
-export const paid_by_hand = (t: TOrgType | null | undefined) =>
-  t === "us-model-c";
+/** whether staff send this nonprofit's payouts by hand: they set it to manual
+ * wire, or it is on path b, whose agreement pays grantees in installments that
+ * staff approve against the project's budget */
+export const paid_by_hand = (
+  r: Pick<IReg, "payout_method" | "o_type">
+): boolean => is_wired(r) || r.o_type === "us-model-c";
+
+/** staff set it to manual wire: banking asks for a bank statement, and a bank
+ * account saved before that isn't used */
+export const is_wired = (r: Pick<IReg, "payout_method">): boolean =>
+  r.payout_method === "manual_wire";
+
+/** set to manual wire, with the bank details for it confirmed */
+export const has_wire = (
+  r: Pick<IReg, "payout_method" | "wire_confirmed_at">
+): boolean => is_wired(r) && !!r.wire_confirmed_at;
 
 const unincorporated_group = "Unincorporated association";
 
@@ -601,6 +614,11 @@ export interface IRegUpdateInternal {
   o_fsa_template_eid?: string | null;
   /** stripe connected account; approval copies it to `npos.stripe_account_id` */
   o_stripe_account_id?: string | null;
+  /** set by staff. `wise` doesn't mean paid by wise: read `paid_by_hand`, as
+   * approval does for `npos.payout_method` */
+  payout_method?: PayoutMethod;
+  /** when the applicant last confirmed the bank details of a manual wire */
+  wire_confirmed_at?: string | null;
   status: TStatus;
   status_approved_npo_id?: number;
   /** when staff last sent the w-9 for signing */

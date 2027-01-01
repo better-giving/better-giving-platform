@@ -17,6 +17,7 @@ import {
   type IFsaDocs,
   type IResponsibleIndividual,
   type IUpdateFsDetails,
+  is_wired,
   reg_id,
   reg_update as reg_update_schema,
   valid_payout_holder,
@@ -111,6 +112,11 @@ export const update_action =
     }
 
     const { update_type, ...fields } = upd8;
+    // a page opened before staff set it to manual wire: banking asks for a
+    // statement now
+    if (update_type === "banking" && is_wired(reg)) {
+      return replace(`../${steps.banking}`);
+    }
     if (
       update_type === "org" &&
       upd8.o_hq_country !== undefined &&

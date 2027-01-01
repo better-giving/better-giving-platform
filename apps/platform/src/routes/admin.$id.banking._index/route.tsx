@@ -1,5 +1,4 @@
 import { href } from "react-router";
-import { CacheRoute, createClientLoaderCache } from "remix-client-cache";
 import {
   BankPayoutSection,
   HeldMoneyCard,
@@ -10,20 +9,21 @@ import { use_strip_connect_params } from "#/hooks/use-strip-connect-params";
 import { admin_page_meta } from "#/routes/admin.$id/page-meta";
 import type { Route } from "./+types/route";
 import { Table } from "./table";
+import { WireDetails } from "./wire-details";
 
 export { loader } from "./api";
-// the return from stripe is a document load, and the default in-memory cache
-// starts empty on one, so the status it shows is the server's. a persistent
-// adapter (`configureGlobalCache`) would serve the previous return's instead.
-export const clientLoader = createClientLoaderCache<Route.ClientLoaderArgs>();
+// wire details go by the signed-in role, even at the same url
+export const headers: Route.HeadersFunction = () => ({
+  "Cache-Control": "private, no-store",
+});
 
 export { ErrorBoundary } from "#/components/error";
 export const meta: Route.MetaFunction = ({ matches }) =>
   admin_page_meta("Banking", matches);
 
-export default CacheRoute(Page);
-function Page({ loaderData, params }: Route.ComponentProps) {
-  const { methods, stripe, has_bank, bank_pending, by_hand, held } = loaderData;
+export default function Page({ loaderData, params }: Route.ComponentProps) {
+  const { methods, stripe, has_bank, bank_pending, by_hand, held, wire } =
+    loaderData;
   use_strip_connect_params(!!stripe.notice);
   const stripe_linked = is_linked(stripe.status);
   const holds_money = !!held && held.total > 0;
@@ -42,6 +42,7 @@ function Page({ loaderData, params }: Route.ComponentProps) {
       )}
 
       <BankPayoutSection
+        details={wire ? <WireDetails wire={wire} /> : undefined}
         table={
           methods.length > 0 ? (
             <div className="table-scroll">
@@ -59,7 +60,8 @@ function Page({ loaderData, params }: Route.ComponentProps) {
 
       <StripeConnectCard
         {...stripe}
-        has_bank={has_bank}
+        // a wire sent by hand needs no default bank
+        has_bank={has_bank || by_hand}
         bank_pending={bank_pending}
         holds_money={holds_money}
         payouts_href={href("/admin/:id/dashboard/payouts", { id: params.id })}

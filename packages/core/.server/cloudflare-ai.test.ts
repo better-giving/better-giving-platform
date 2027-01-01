@@ -19,6 +19,7 @@ vi.mock("./env", () => ({
 
 import {
   AiGatewayError,
+  error_codes_of,
   http_gateway_error,
   run_gateway_json,
 } from "./cloudflare-ai";
@@ -53,6 +54,21 @@ describe("run_gateway_json", () => {
         signal: expect.any(AbortSignal),
       })
     );
+  });
+
+  it("keeps a confidential call out of the gateway's log and cache", async () => {
+    state.ai!.run.mockResolvedValueOnce(Response.json({ ok: 1 }));
+
+    await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    );
+    expect(state.ai!.run.mock.calls[0][2].gateway).toEqual({
+      id: "bg-platform-staging",
+      collectLog: false,
+      skipCache: true,
+    });
   });
 
   it("throws AiGatewayError when AI binding or AI_GATEWAY_ID is missing", async () => {
@@ -97,7 +113,7 @@ describe("run_gateway_json", () => {
     });
   });
 
-  it("rejects Cloudflare AI Gateway error envelopes", async () => {
+  it("rejects Cloudflare AI Gateway error envelopes without treating HTTP 200 as an error status", async () => {
     state.ai!.run.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -108,9 +124,86 @@ describe("run_gateway_json", () => {
       )
     );
 
-    await expect(
-      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 800 })
-    ).rejects.toThrow(/gateway not found/);
+    const err = await run_gateway_json(
+      "@cf/cloudflare/clef-2",
+      {},
+      { timeout_ms: 800 }
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(AiGatewayError);
+    if (!(err instanceof AiGatewayError)) throw err;
+    expect(err.message).toContain("2001");
+    expect(err.message).toContain("gateway not found");
+    expect(err.status).toBeUndefined();
+  });
+
+  it("keeps raw error text and embedded numbers out of AiGatewayError when confidential is set", async () => {
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(
+        '{"type":"error","error":{"type":"billing_error","message":"secret-acct-999 ZIP 90210"}}',
+        {
+          status: 402,
+        }
+      )
+    );
+
+    const err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(AiGatewayError);
+    if (!(err instanceof AiGatewayError)) throw err;
+    expect(err.status).toBe(402);
+    expect(err.safe_code).toBe("error billing_error");
+    expect(err.message).toContain("billing_error");
+    expect(err.message).not.toContain("secret-acct-999");
+    expect(err.message).not.toContain("90210");
+  });
+
+  it("redacts confidential HTTP 200 gateway error envelopes and invalid JSON bodies", async () => {
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errors: [{ code: 2001, message: "holder Jane Doe account 99887766" }],
+        }),
+        { status: 200 }
+      )
+    );
+    const envelope_err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(envelope_err).toBeInstanceOf(AiGatewayError);
+    if (!(envelope_err instanceof AiGatewayError)) throw envelope_err;
+    expect(envelope_err.safe_code).toBe("2001");
+    expect(envelope_err.message).not.toContain("Jane Doe");
+    expect(envelope_err.message).not.toContain("99887766");
+
+    state.ai!.run.mockResolvedValueOnce(
+      new Response("<html>Account 99887766 gateway error</html>", {
+        status: 200,
+      })
+    );
+    const parse_err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(parse_err).toBeInstanceOf(AiGatewayError);
+    if (!(parse_err instanceof AiGatewayError)) throw parse_err;
+    expect(parse_err.safe_code).toBe("invalid_json");
+    expect(parse_err.message).not.toContain("99887766");
+  });
+
+  it("extracts documented gateway codes while ignoring multi-word quoted strings", () => {
+    expect(
+      error_codes_of('{"code": "1234 Main", "type": "bank statement"}')
+    ).toBe("");
+    expect(error_codes_of("AiGatewayError: 7003: User Input Error")).toBe(
+      "7003"
+    );
   });
 
   it("enforces timeout even if the binding ignores AbortSignal", async () => {

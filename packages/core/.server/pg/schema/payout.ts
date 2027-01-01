@@ -119,3 +119,42 @@ export const manual_wires = pgTable(
     ),
   ]
 );
+
+/** the account staff wire an npo's payouts to; no row while none is saved. its
+ * own table keeps the account number and staff note out of whole `npos` reads */
+export const npo_wire_details = pgTable(
+  "npo_wire_details",
+  {
+    npo_id: integer("npo_id")
+      .primaryKey()
+      .references(() => npos.id),
+    account_holder: text("account_holder").notNull(),
+    holder_address: text("holder_address"),
+    /** the account number, or the iban where the country uses one */
+    account_number: text("account_number").notNull(),
+    /** the currency the account holds, iso 4217 */
+    currency: text("currency").notNull(),
+    bank_name: text("bank_name").notNull(),
+    bank_address: text("bank_address"),
+    swift_bic: text("swift_bic"),
+    routing_number: text("routing_number"),
+    /** the correspondent bank the wire goes through, as the npo's bank words it */
+    intermediary_bank: text("intermediary_bank"),
+    note: text("note"),
+    /** the admin who saved them. approval copies an applicant's details and
+     * leaves it null */
+    updated_by: text("updated_by").references(() => user.id),
+    updated_at: timestamptz_now("updated_at"),
+  },
+  (t) => [
+    check(
+      "npo_wire_details_required_check",
+      sql`btrim(${t.account_holder}) <> '' AND btrim(${t.account_number}) <> '' AND btrim(${t.bank_name}) <> ''`
+    ),
+    check("npo_wire_details_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      "npo_wire_details_bank_code_check",
+      sql`coalesce(btrim(${t.swift_bic}), '') <> '' OR coalesce(btrim(${t.routing_number}), '') <> ''`
+    ),
+  ]
+);
