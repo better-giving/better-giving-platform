@@ -72,7 +72,8 @@ export const create_subs = async (i: IInput): Promise<string> => {
         return_url: `${base_url}/donations/${i.order_id}`,
         cancel_url: `${base_url}/${donate_path}/${i.to.to_id}`,
       },
-      // start_time is omitted so PayPal starts billing immediately on approval
+      // omit start_time so paypal starts billing on approval and shows the gift
+      // total instead of $0.00 on its card checkout page
     },
     `subs-${i.order_id}`
   );
