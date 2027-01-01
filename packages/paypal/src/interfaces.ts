@@ -69,11 +69,43 @@ export type Subs = subscriptions.components["schemas"]["subscription"];
 export type Sale = payments_v1.components["schemas"]["sale"];
 export type WebhookEvent = webhooks.components["schemas"]["event"];
 
+type PayPalWalletRequest = Omit<
+  orders.components["schemas"]["paypal_wallet"],
+  "experience_context"
+> & {
+  experience_context?: Partial<
+    orders.components["schemas"]["paypal_wallet_experience_context"]
+  >;
+};
+
+type VenmoWalletRequest = Omit<
+  orders.components["schemas"]["venmo_wallet_request"],
+  "experience_context"
+> & {
+  experience_context?: Partial<
+    orders.components["schemas"]["venmo_wallet_experience_context"]
+  >;
+};
+
+type OrderPaymentSource = Omit<
+  orders.components["schemas"]["payment_source"],
+  "paypal" | "venmo"
+> & {
+  paypal?: PayPalWalletRequest;
+  venmo?: VenmoWalletRequest;
+};
+
 /**
  * type for create order request body
  */
-export type CreateOrderRequest =
-  orders.paths["/v2/checkout/orders"]["post"]["requestBody"]["content"]["application/json"];
+// openapi-typescript marks properties with OpenAPI defaults as required,
+// though PayPal treats every experience_context field as optional
+export type CreateOrderRequest = Omit<
+  orders.paths["/v2/checkout/orders"]["post"]["requestBody"]["content"]["application/json"],
+  "payment_source"
+> & {
+  payment_source?: OrderPaymentSource;
+};
 
 /**
  * type for create order response

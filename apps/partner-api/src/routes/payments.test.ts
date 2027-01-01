@@ -218,6 +218,24 @@ describe("POST /api/partner/v1/payments", () => {
         client: { provider: "paypal", token: "ORDER-1" },
       });
       expect(create_order).toHaveBeenCalledTimes(1);
+      expect(create_order.mock.calls[0]![0].payment_source).toStrictEqual(
+        m === "venmo"
+          ? {
+              venmo: {
+                experience_context: {
+                  shipping_preference: "NO_SHIPPING",
+                },
+              },
+            }
+          : {
+              paypal: {
+                experience_context: {
+                  shipping_preference: "NO_SHIPPING",
+                  user_action: "PAY_NOW",
+                },
+              },
+            }
+      );
       expect(await donation_rows()).toHaveLength(1);
       // the donation row is `paypal` for both, as at checkout: the capture
       // names venmo. the site's own record keeps the method it asked for
