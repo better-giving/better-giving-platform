@@ -10,12 +10,13 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 import {
   clear_queue_events,
   get_queue_events,
 } from "#/__tests__/fixtures/queue";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
@@ -1427,11 +1428,38 @@ describe("inspect application link", () => {
       });
       const screen = await render_review(id);
 
-      await expect
-        .element(screen.getByRole("link", { name: "Inspect application" }))
-        .toHaveAttribute("href", `/register/${id}`);
+      const link = screen.getByRole("link", { name: "Inspect application" });
+      await expect.element(link).toBeVisible();
+      await expect.element(link).toHaveAttribute("href", `/register/${id}`);
     }
   );
+
+  it("shows one visible Inspect application link at both desktop and mobile widths", async () => {
+    const id = await seed_reg({ status: "01" });
+    try {
+      await page.viewport(1440, 900);
+      const screen = await render_review(id);
+      const desktop_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(desktop_link).toBeVisible();
+      await expect
+        .element(desktop_link)
+        .toHaveTextContent("Inspect application");
+
+      await page.viewport(375, 812);
+      const mobile_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(mobile_link).toBeVisible();
+      await expect
+        .element(mobile_link)
+        .toHaveAttribute("href", `/register/${id}`);
+      expect(mobile_link.element().textContent?.trim()).toBe("");
+    } finally {
+      await reset_viewport();
+    }
+  });
 
   it("omits Inspect application on an approved application", async () => {
     const id = await seed_reg({

@@ -1,4 +1,10 @@
-import { Actions, Badge, Button, ExtLink } from "@better-giving/ui";
+import {
+  Actions,
+  Badge,
+  BareIconButton,
+  Button,
+  ExtLink,
+} from "@better-giving/ui";
 import { Check, FileSearch, SquareArrowOutUpRight } from "lucide-react";
 import { type PropsWithChildren, type ReactNode, useRef } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
@@ -195,16 +201,24 @@ export default function Loaded(
         title="nonprofit application"
         action={
           props.status !== "03" && (
-            <Button
-              variant="secondary"
-              size="sm"
-              to={href("/register/:reg_id", { reg_id: props.id })}
-              nav
-              classes="@max-sm:btn-icon"
-            >
-              <FileSearch className="@sm:hidden" aria-hidden="true" />
-              <span className="@max-sm:sr-only">Inspect application</span>
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                nav
+                classes="@max-sm:hidden"
+              >
+                Inspect application
+              </Button>
+              <BareIconButton
+                aria-label="Inspect application"
+                icon={<FileSearch aria-hidden="true" />}
+                size="xs-plus"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                classes="@sm:hidden"
+              />
+            </>
           )
         }
       >

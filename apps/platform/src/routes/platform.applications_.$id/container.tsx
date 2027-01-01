@@ -49,7 +49,7 @@ export function Container({
             {title}
           </p>
         </div>
-        {action && <div className="min-w-0">{action}</div>}
+        {action && <div className="flex min-w-0 items-center">{action}</div>}
       </div>
       {is_open && children}
     </div>
