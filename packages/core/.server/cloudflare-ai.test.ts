@@ -19,6 +19,7 @@ vi.mock("./env", () => ({
 
 import {
   AiGatewayError,
+  error_codes_of,
   http_gateway_error,
   run_gateway_json,
 } from "./cloudflare-ai";
@@ -153,9 +154,56 @@ describe("run_gateway_json", () => {
     expect(err).toBeInstanceOf(AiGatewayError);
     if (!(err instanceof AiGatewayError)) throw err;
     expect(err.status).toBe(402);
+    expect(err.safe_code).toBe("error billing_error");
     expect(err.message).toContain("billing_error");
     expect(err.message).not.toContain("secret-acct-999");
     expect(err.message).not.toContain("90210");
+  });
+
+  it("redacts confidential HTTP 200 gateway error envelopes and invalid JSON bodies", async () => {
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errors: [{ code: 2001, message: "holder Jane Doe account 99887766" }],
+        }),
+        { status: 200 }
+      )
+    );
+    const envelope_err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(envelope_err).toBeInstanceOf(AiGatewayError);
+    if (!(envelope_err instanceof AiGatewayError)) throw envelope_err;
+    expect(envelope_err.safe_code).toBe("2001");
+    expect(envelope_err.message).not.toContain("Jane Doe");
+    expect(envelope_err.message).not.toContain("99887766");
+
+    state.ai!.run.mockResolvedValueOnce(
+      new Response("<html>Account 99887766 gateway error</html>", {
+        status: 200,
+      })
+    );
+    const parse_err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(parse_err).toBeInstanceOf(AiGatewayError);
+    if (!(parse_err instanceof AiGatewayError)) throw parse_err;
+    expect(parse_err.safe_code).toBe("invalid_json");
+    expect(parse_err.message).not.toContain("99887766");
+  });
+
+  it("extracts documented gateway codes while ignoring multi-word quoted strings", () => {
+    expect(
+      error_codes_of('{"code": "1234 Main", "type": "bank statement"}')
+    ).toBe("");
+    expect(error_codes_of("AiGatewayError: 7003: User Input Error")).toBe(
+      "7003"
+    );
   });
 
   it("enforces timeout even if the binding ignores AbortSignal", async () => {

@@ -59,7 +59,7 @@ export const submit_action = async ({
         eq(registrations.payout_method, "manual_wire"),
         isNotNull(registrations.wire_confirmed_at)
       )
-    : eq(registrations.payout_method, reg.payout_method);
+    : eq(registrations.payout_method, "wise");
   const acct = r.o_stripe_account_id;
   const res = acct
     ? await submit_holding(r.id, acct, to_review, payout_guard)

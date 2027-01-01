@@ -348,6 +348,7 @@ function WireForm({
           {file.href ? (
             <ExtLink href={file.href} className="link min-w-0 text-sm">
               <span className="wrap-anywhere">{file.name}</span>
+              {"\u2060"}
               <SquareArrowOutUpRight
                 className="inline relative bottom-px ms-1.5 icon-sm"
                 aria-hidden
@@ -540,7 +541,7 @@ function WireNotice() {
       <span className="flex h-6 shrink-0 items-center text-accent-11">
         <Info className="icon-md" aria-hidden />
       </span>
-      <div className="grid gap-1">
+      <div className="grid min-w-0 flex-1 gap-1">
         <p id={title_id} className="font-display text-base font-semibold">
           We'll send your grants by wire
         </p>
@@ -589,6 +590,7 @@ function PickFile({ label, name, disabled, on_pick, error }: IPickFile) {
       <Button
         variant="secondary"
         size="sm"
+        classes="pointer-coarse:after:-inset-bs-1.5 pointer-coarse:after:-inset-be-4"
         disabled={disabled}
         aria-label={name}
         aria-describedby={message ? err_id : undefined}

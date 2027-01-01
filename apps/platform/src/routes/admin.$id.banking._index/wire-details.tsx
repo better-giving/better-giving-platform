@@ -23,7 +23,11 @@ export function WireDetails({ wire }: IProps) {
   return (
     <dl
       aria-label="Bank account"
-      className="grid max-w-3xl gap-x-4 gap-y-2 text-sm text-gray-12 md:grid-cols-[max-content_minmax(0,1fr)]"
+      className={
+        wire.staff
+          ? "grid max-w-3xl gap-x-4 gap-y-2 text-sm text-gray-12 md:grid-cols-[max-content_minmax(0,1fr)] md:pointer-coarse:gap-y-6"
+          : "grid max-w-3xl gap-x-4 gap-y-2 text-sm text-gray-12 md:grid-cols-[max-content_minmax(0,1fr)]"
+      }
     >
       {rows.map(([label, value, mono]) =>
         value ? (

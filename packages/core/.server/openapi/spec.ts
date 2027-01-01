@@ -1717,12 +1717,12 @@ const PARTNER_DASHBOARD = {
     bounced: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer bounced and is neither delivered, refunded, nor charged back; `latest_date` is when the latest transfer was sent. Still reported while `by_hand` is true (with `hold` null). Null when none.",
+        "Payouts whose transfer bounced and is neither delivered, refunded, nor charged back; `latest_date` is when the latest transfer was sent. Still reported while `by_hand` is true, without setting a `bounced` hold. Null when none.",
     },
     hold: {
       type: ["object", "null"],
       description:
-        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` or `charged_back` appears only until a newer default bank account replaces it.",
+        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` or `charged_back` appears only while that transfer is the latest unresolved return and no different default bank has been approved or made default since it was sent (it still appears with no default bank on file, when the default bank is the same recipient, or when the transfer's recipient was not recorded).",
       required: ["kind"],
       properties: {
         kind: {

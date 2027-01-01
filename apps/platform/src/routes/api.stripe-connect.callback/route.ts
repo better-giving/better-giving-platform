@@ -103,11 +103,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
           await release_rejected(acct, t, tx);
           return "connected";
         }
-        if (row && is_wired(row)) return "wired";
+        if (row?.status && EDITABLE.includes(row.status)) {
+          return is_wired(row) ? "wired" : "replace_unconfirmed";
+        }
         // submitted between target_access above and this write
-        return row?.status && EDITABLE.includes(row.status)
-          ? "replace_unconfirmed"
-          : "forbidden";
+        return "forbidden";
       }
 
       // the old account's flags must not stand for this one if the sync fails

@@ -92,10 +92,12 @@ async function read_response_text(
 export const error_codes_of = (text: string): string => {
   const json_codes = [
     ...text.matchAll(
-      /"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})(?=["\s,}])/g
+      /"(?:type|code|error_code)":\s*(?:"([a-z_]+|\d{1,5})"|(\d{1,5})(?=[\s,}]|$))/g
     ),
-  ].map((m) => m[1]);
-  const leading = text.match(/^\s*([1-9]\d{3})\s*:/)?.[1];
+  ].map((m) => m[1] ?? m[2]);
+  const leading = text.match(
+    /^\s*(?:AiGatewayError:\s*)?([1-9]\d{3})\s*:/
+  )?.[1];
   return [...new Set([...json_codes, ...(leading ? [leading] : [])])].join(" ");
 };
 
