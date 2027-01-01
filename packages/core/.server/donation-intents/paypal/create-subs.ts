@@ -1,4 +1,3 @@
-import { addMinutes } from "date-fns";
 import type { ITo } from "@/donations";
 import type { ICharge } from "@/donations/paypal-charge";
 import { base_url, paypal as paypal_env } from "$/env";
@@ -73,7 +72,7 @@ export const create_subs = async (i: IInput): Promise<string> => {
         return_url: `${base_url}/donations/${i.order_id}`,
         cancel_url: `${base_url}/${donate_path}/${i.to.to_id}`,
       },
-      start_time: addMinutes(new Date(), 5).toISOString(),
+      // start_time is omitted so PayPal starts billing immediately on approval
     },
     `subs-${i.order_id}`
   );

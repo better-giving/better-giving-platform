@@ -257,6 +257,7 @@ describe("paypal_intent recurring", () => {
       quantity: "1",
       plan: priced("USD", "26.04"),
     });
+    expect(req).not.toHaveProperty("start_time");
     expect(request_id).toBe(`subs-${donation_put_mock.mock.calls[0]![1].id}`);
     expect(res).toMatchObject({ body: { tx_id: "I-SUB1", amount: "26.04" } });
   });
