@@ -411,6 +411,10 @@ describe("check_env", () => {
         expect(() => check_env("test", true, "build")).toThrow(
           "HOSTING_URL=http://hosting.better.giving is not an https url"
         );
+        local_layer.value = { ROBOTS_NOINDEX: "true" };
+        expect(() => check_env("test", true, "build")).toThrow(
+          'ROBOTS_NOINDEX=true must be "on" or unset'
+        );
       } finally {
         restore();
       }
@@ -460,6 +464,31 @@ describe("check_env", () => {
       }
       expect(serve).toHaveLength(SERVE_REQUIRED_COUNT);
     });
+  });
+
+  test.each(["true", "off", "1", "ON"])(
+    "throws on invalid ROBOTS_NOINDEX %j",
+    (value) => {
+      const restore = snapshot_env();
+      local_layer.value = { ROBOTS_NOINDEX: value };
+      try {
+        expect(() => check_env("test", true)).toThrow(
+          `ROBOTS_NOINDEX=${value} must be "on" or unset`
+        );
+      } finally {
+        restore();
+      }
+    }
+  );
+
+  test.each(["on", "", "   "])("accepts ROBOTS_NOINDEX %j", (value) => {
+    const restore = snapshot_env();
+    local_layer.value = { ROBOTS_NOINDEX: value };
+    try {
+      expect(() => check_env("test", true)).not.toThrow();
+    } finally {
+      restore();
+    }
   });
 
   // the stood-down path skips every assertion, not only the missing-key one.
@@ -629,6 +658,7 @@ describe("missing_keys", () => {
       "ANVIL_TEST_MODE",
       "ANVIL_FSA_2026_TEMPLATE_ID",
       "COOKIE_CONSENT",
+      "ROBOTS_NOINDEX",
       "ASSETS_S3_ENDPOINT",
       "ASSETS_S3_BUCKET",
       "ASSETS_S3_ACCESS_KEY_ID",

@@ -1,5 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { with_security_headers } from "./security-headers";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const apply = (path: string, init?: ResponseInit) =>
   with_security_headers(
@@ -195,5 +199,28 @@ describe("with_security_headers", () => {
 
     await writer.close();
     expect((await reader.read()).done).toBe(true);
+  });
+
+  test("omits X-Robots-Tag by default and adds noindex, nofollow to every response when ROBOTS_NOINDEX=on", () => {
+    expect(apply("/compare/paypal").headers.has("x-robots-tag")).toBe(false);
+
+    vi.stubEnv("ROBOTS_NOINDEX", "on");
+    expect(apply("/compare/paypal").headers.get("x-robots-tag")).toBe(
+      "noindex, nofollow"
+    );
+    expect(apply("/forms/abc").headers.get("x-robots-tag")).toBe(
+      "noindex, nofollow"
+    );
+    expect(
+      with_security_headers(
+        new Request("https://x.test/old"),
+        Response.redirect("https://x.test/new", 302)
+      ).headers.get("x-robots-tag")
+    ).toBe("noindex, nofollow");
+    expect(
+      apply("/login/reset", {
+        headers: { "x-robots-tag": "noindex" },
+      }).headers.get("x-robots-tag")
+    ).toBe("noindex, nofollow");
   });
 });

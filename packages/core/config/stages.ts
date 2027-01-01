@@ -220,6 +220,7 @@ const STAGING_VARS = {
     "AZb9ieHtIxeQj6itSB34o51Ek23wcg6h27Zmk378ECnIpyoREXn8wK3rEODuxySBcHntAwhnaqOOsVg5",
   PAYPAL_PRODUCT_ID: "PROD-42J36310AP627180G",
   PAYPAL_WEBHOOK_ID: "94W26743WM454803T",
+  ROBOTS_NOINDEX: "on",
   SITE_DOMAIN: "better-giving.dev",
   SLACK_OPTIONAL: "on",
   // staff mail about test money: one inbox, and a subject that says so

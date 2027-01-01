@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // --- mocks (hoisted) ---
 
 const q = vi.hoisted(() => ({
+  nav_lock: vi.fn(),
   nav_ltd: vi.fn(),
   nav_log_put: vi.fn(),
   rebalance_log_put: vi.fn(),
 }));
 
-vi.mock("$/pg/queries/nav", () => q);
+vi.mock("$/pg/queries/nav", () => ({
+  ...q,
+  next_nav_date: (requested: string) => requested,
+}));
 vi.mock("$/pg/db", () => ({
   db: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
 }));
@@ -100,5 +104,42 @@ describe("rebalance", () => {
 
     expect(thrown).toBeInstanceOf(Response);
     expect((thrown as Response).status).toBe(400);
+  });
+
+  it("acquires the NAV transaction lock before reading nav_ltd and writing the rebalanced snapshot", async () => {
+    const order: string[] = [];
+    q.nav_lock.mockImplementation(async () => {
+      order.push("nav_lock");
+    });
+    q.nav_ltd.mockImplementation(async () => {
+      order.push("nav_ltd");
+      return {
+        date: "2026-09-01T00:00:00.000Z",
+        reason: "seed",
+        units: 100,
+        price: 1,
+        price_updated: "2026-09-01T00:00:00.000Z",
+        value: 100,
+        holders: { 1: 100 },
+        composition: { CASH: ticker("CASH", 100), IVV: ticker("IVV", 0) },
+      };
+    });
+    q.rebalance_log_put.mockImplementation(async () => {
+      order.push("rebalance_log_put");
+    });
+    q.nav_log_put.mockImplementation(async () => {
+      order.push("nav_log_put");
+    });
+
+    const res = await call(TXS);
+
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(302);
+    expect(order).toEqual([
+      "nav_lock",
+      "nav_ltd",
+      "rebalance_log_put",
+      "nav_log_put",
+    ]);
   });
 });

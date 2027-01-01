@@ -113,13 +113,13 @@ export const action: ActionFunction = async ({ params, request }) => {
 
     await db.transaction(async (pg) => {
       await settle(pg, tx.id, "final");
-      await nav_log_append(pg, nav_delta);
       await bal_tx_put(pg, liq_tx);
-      // combine lock_units adjustment with liq update to avoid multiple operations on same item
+      // lock npos row before nav_lock inside nav_log_append to match other paths
       await npo_balance_adj(pg, tx.npo_id, {
         liq: tx.amount,
         lock_units: units_diff, // reflect unused/extra units if price goes higher
       });
+      await nav_log_append(pg, nav_delta);
     });
 
     return redirectWithSuccess("..", "Request approved");
@@ -138,13 +138,13 @@ export const action: ActionFunction = async ({ params, request }) => {
 
   await db.transaction(async (pg) => {
     await settle(pg, tx.id, "final");
-    await nav_log_append(pg, nav_delta);
     await payout_put(pg, payout);
-    // combine lock_units adjustment with payout updates to avoid multiple operations on same item
+    // lock npos row before nav_lock inside nav_log_append to match other paths
     await npo_balance_adj(pg, tx.npo_id, {
       cash: tx.amount,
       lock_units: units_diff, // reflect unused/extra units if price goes higher
     });
+    await nav_log_append(pg, nav_delta);
   });
 
   return redirectWithSuccess("..", "Request approved");

@@ -226,6 +226,35 @@ export interface INavLogAppendOpts {
 // tolerant of IEEE 754 round-trip drift on (amount/price)*price; still catches
 // genuine wrong-price derivation (e.g. 0.001% drift on $10k = $0.10 ≫ 1e-6).
 const PRICE_INVARIANT_EPS = 1e-6;
+const NAV_LOCK_KEY = "nav_logs";
+
+/**
+ * transaction-level advisory lock that serializes NAV ledger writes and
+ * read-before-write updates.
+ */
+export async function nav_lock(tx: DbOrTx): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${NAV_LOCK_KEY}, 0))`
+  );
+}
+
+/**
+ * ensures a new `nav_logs.date` sorts strictly after `prev_date` when a
+ * concurrent writer committed at the same or later millisecond while this
+ * transaction waited on `nav_lock`.
+ */
+export function next_nav_date(requested: string, prev_date: string): string {
+  const prev_ms = Date.parse(prev_date);
+  const req_ms = Date.parse(requested);
+  if (
+    Number.isFinite(prev_ms) &&
+    Number.isFinite(req_ms) &&
+    req_ms <= prev_ms
+  ) {
+    return new Date(prev_ms + 1).toISOString();
+  }
+  return requested;
+}
 
 /**
  * append a new nav_logs row by cloning the prior snapshot and applying deltas.
@@ -254,6 +283,8 @@ export async function nav_log_append(
   }
 
   await db.transaction(async (tx) => {
+    await nav_lock(tx);
+
     // prior snapshot (head of nav_logs)
     const [prev] = await tx
       .select({
@@ -275,9 +306,11 @@ export async function nav_log_append(
       );
     }
 
+    const row_date = next_nav_date(date, prev.date);
+
     // 1) parent: clone units+price, apply units delta
     await tx.insert(nav_logs).values({
-      date,
+      date: row_date,
       reason,
       units: prev.units + units_delta_total,
       price: prev.price,
@@ -290,7 +323,7 @@ export async function nav_log_append(
     await tx.execute(sql`
       insert into ${nav_log_positions} (date, ticker, qty, price, value, price_date)
       select
-        ${date}::timestamptz,
+        ${row_date}::timestamptz,
         ticker,
         case when ticker = 'CASH' then qty + ${cash_delta}::numeric(38,18) else qty end,
         price,
@@ -304,7 +337,7 @@ export async function nav_log_append(
     if (holder_deltas.length === 0) {
       await tx.execute(sql`
         insert into ${nav_holders} (date, npo_id, units)
-        select ${date}::timestamptz, npo_id, units
+        select ${row_date}::timestamptz, npo_id, units
         from ${nav_holders}
         where date = ${prev.date}
       `);
@@ -318,12 +351,12 @@ export async function nav_log_append(
       await tx.execute(sql`
         with deltas(npo_id, units_delta) as (values ${values_sql})
         insert into ${nav_holders} (date, npo_id, units)
-        select ${date}::timestamptz, h.npo_id, h.units + coalesce(d.units_delta, 0)
+        select ${row_date}::timestamptz, h.npo_id, h.units + coalesce(d.units_delta, 0)
         from ${nav_holders} h
         left join deltas d on d.npo_id = h.npo_id
         where h.date = ${prev.date}
         union all
-        select ${date}::timestamptz, d.npo_id, d.units_delta
+        select ${row_date}::timestamptz, d.npo_id, d.units_delta
         from deltas d
         where not exists (
           select 1 from ${nav_holders} h2
@@ -340,6 +373,8 @@ export async function nav_log_put(db: DbOrTx, data: ILog, series?: ISeries) {
   if (!positions.length) return;
 
   await db.transaction(async (tx) => {
+    await nav_lock(tx);
+
     await tx.insert(nav_logs).values({
       date: data.date,
       reason: data.reason,

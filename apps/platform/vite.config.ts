@@ -248,6 +248,7 @@ export default defineConfig((config) => {
           "ANVIL_TEST_MODE",
           "ANVIL_FSA_2026_TEMPLATE_ID",
           "COOKIE_CONSENT",
+          "ROBOTS_NOINDEX",
           "NOWPAYMENTS_SIMULATE",
           "PAYPAL_SDK_ENV",
           "PAYPAL_WEB_URL",
