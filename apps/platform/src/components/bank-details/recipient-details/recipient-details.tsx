@@ -1,4 +1,5 @@
 import { Info, LoadingStatus, Select } from "@better-giving/ui";
+import { CircleAlert } from "lucide-react";
 import { memo, useState } from "react";
 import type { IFormButtons, OnSubmit } from "../types";
 import { RecipientDetailsForm } from "./recipient-details-form";
@@ -37,59 +38,70 @@ function _RecipientDetails({
     set_picked(requirements[0]?.type ?? null);
   }
 
-  if (isLoading) {
-    return (
-      <LoadingStatus classes="text-primary text-sm">
-        Loading requirements…
-      </LoadingStatus>
-    );
-  }
-
-  if (amount === 0) {
-    return (
-      <Info classes="text-sm">Please enter expected donation amount.</Info>
-    );
-  }
-
-  if (requirements.length === 0 || error) {
-    return (
-      <Info classes="text-sm">
-        Target currency <span className="font-bold">{currency}</span> is not
-        supported. Please use a bank account with a different currency.
-      </Info>
-    );
-  }
+  const show_error = !isLoading && amount !== 0 && !!error;
 
   return (
-    <>
-      {isValidating && (
-        <LoadingStatus classes="text-primary text-xs">
-          Refreshing requirements..
+    <div>
+      <div
+        role="alert"
+        className={
+          show_error
+            ? "flex items-start gap-2 text-sm text-destructive-subtle-fg"
+            : ""
+        }
+      >
+        {show_error && (
+          <>
+            <span className="flex h-lh shrink-0 items-center">
+              <CircleAlert className="icon-sm" aria-hidden />
+            </span>
+            <span>Couldn't load bank details. Try again later.</span>
+          </>
+        )}
+      </div>
+      {isLoading ? (
+        <LoadingStatus classes="text-primary text-sm">
+          Loading requirements…
         </LoadingStatus>
-      )}
-      <Select
-        label="Transfer type"
-        required
-        value={req_idx.toString()}
-        onChange={(value) => set_picked(requirements[+value].type)}
-        options={requirements.map((_, i) => i.toString())}
-        option_disp={(x) => requirements[+x].title}
-        disabled={disabled || isValidating}
-        classes={{ options: "text-sm" }}
-      />
+      ) : amount === 0 ? (
+        <Info classes="text-sm">Please enter expected donation amount.</Info>
+      ) : error ? null : requirements.length === 0 ? (
+        <Info classes="text-sm">
+          Target currency <span className="font-bold">{currency}</span> is not
+          supported. Please use a bank account with a different currency.
+        </Info>
+      ) : (
+        <div className="grid gap-6">
+          {isValidating && (
+            <LoadingStatus classes="text-primary text-xs">
+              Refreshing requirements..
+            </LoadingStatus>
+          )}
+          <Select
+            label="Transfer type"
+            required
+            value={req_idx.toString()}
+            onChange={(value) => set_picked(requirements[+value].type)}
+            options={requirements.map((_, i) => i.toString())}
+            option_disp={(x) => requirements[+x].title}
+            disabled={disabled || isValidating}
+            classes={{ options: "text-sm" }}
+          />
 
-      <RecipientDetailsForm
-        verified={verified}
-        disabled={disabled}
-        quoteId={req.data?.quoteId ?? ""}
-        type={requirements[req_idx].type}
-        currency={currency}
-        amount={amount}
-        fields={requirements[req_idx]?.fields.flatMap((f) => f.group) || []}
-        FormButtons={FormButtons}
-        onSubmit={onSubmit}
-      />
-    </>
+          <RecipientDetailsForm
+            verified={verified}
+            disabled={disabled}
+            quoteId={req.data?.quoteId ?? ""}
+            type={requirements[req_idx].type}
+            currency={currency}
+            amount={amount}
+            fields={requirements[req_idx]?.fields.flatMap((f) => f.group) || []}
+            FormButtons={FormButtons}
+            onSubmit={onSubmit}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
