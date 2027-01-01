@@ -204,6 +204,14 @@ describe("with_security_headers", () => {
   test("omits X-Robots-Tag by default and adds noindex, nofollow to every response when ROBOTS_NOINDEX=on", () => {
     expect(apply("/compare/paypal").headers.has("x-robots-tag")).toBe(false);
 
+    vi.stubEnv("ROBOTS_NOINDEX", "off");
+    expect(apply("/compare/paypal").headers.has("x-robots-tag")).toBe(false);
+    expect(
+      apply("/login/reset", {
+        headers: { "x-robots-tag": "noindex" },
+      }).headers.get("x-robots-tag")
+    ).toBe("noindex");
+
     vi.stubEnv("ROBOTS_NOINDEX", "on");
     expect(apply("/compare/paypal").headers.get("x-robots-tag")).toBe(
       "noindex, nofollow"

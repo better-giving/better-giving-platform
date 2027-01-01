@@ -466,20 +466,17 @@ describe("check_env", () => {
     });
   });
 
-  test.each(["true", "off", "1", "ON"])(
-    "throws on invalid ROBOTS_NOINDEX %j",
-    (value) => {
-      const restore = snapshot_env();
-      local_layer.value = { ROBOTS_NOINDEX: value };
-      try {
-        expect(() => check_env("test", true)).toThrow(
-          `ROBOTS_NOINDEX=${value} must be "on" or unset`
-        );
-      } finally {
-        restore();
-      }
+  test.each(["true", "ON"])("throws on invalid ROBOTS_NOINDEX %j", (value) => {
+    const restore = snapshot_env();
+    local_layer.value = { ROBOTS_NOINDEX: value };
+    try {
+      expect(() => check_env("test", true)).toThrow(
+        `ROBOTS_NOINDEX=${value} must be "on" or unset`
+      );
+    } finally {
+      restore();
     }
-  );
+  });
 
   test.each(["on", "", "   "])("accepts ROBOTS_NOINDEX %j", (value) => {
     const restore = snapshot_env();

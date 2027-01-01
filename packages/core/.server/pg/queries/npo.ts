@@ -246,6 +246,25 @@ export async function npo_get_locked(
   return row_to_npo(row);
 }
 
+/**
+ * locks every distinct npo row in ascending id order before any later
+ * `nav_lock` so multi-member fund settlements keep the global
+ * `npos (asc id) -> nav_lock` lock order.
+ */
+export async function npo_lock_many(
+  tx: DbOrTx,
+  ids: readonly number[]
+): Promise<void> {
+  const unique = [...new Set(ids)].sort((a, b) => a - b);
+  if (unique.length === 0) return;
+  await tx
+    .select({ id: npos.id })
+    .from(npos)
+    .where(inArray(npos.id, unique))
+    .orderBy(asc(npos.id))
+    .for("no key update");
+}
+
 export function npo_slug_owner(slug: string) {
   const key = slug.toLowerCase();
   return (

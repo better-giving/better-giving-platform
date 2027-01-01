@@ -41,7 +41,11 @@ export default defineConfig((config) => {
         command: "cf build",
         // the stage and the commit cloudflare.config.ts builds for: a build for
         // one must never serve a cache hit for another
-        extra_env: ["CLOUDFLARE_ENV", "WORKERS_CI_COMMIT_SHA"],
+        extra_env: [
+          "CLOUDFLARE_ENV",
+          "WORKERS_CI_COMMIT_SHA",
+          "ROBOTS_NOINDEX",
+        ],
       }),
       "task:test": test_task({ command: "vp test run --bail 1" }),
       "task:typecheck": typecheck_task({ command: "tsc --noEmit" }),

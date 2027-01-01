@@ -133,23 +133,33 @@ describe("nav ledger transaction locking", () => {
     );
   });
 
-  test("two overlapping writers targeting the same npo at the exact same timestamp keep both deltas", async () => {
+  test("two overlapping writers targeting the same npo at the exact same timestamp lock before reading and keep both deltas", async () => {
     await seed_nav({ cash: 1000, units: 100, price: 10 });
     const same_ts = "2026-12-01T00:00:02.000Z";
+    const trace = trace_nav_txs();
 
-    await Promise.all([
-      nav_log_append(as_db(test_db.db), {
-        reason: "settlement",
-        date: same_ts,
-        cash_delta: 300,
-        holder_deltas: [{ npo_id: 1, units_delta: 30 }],
-      }),
-      nav_log_append(as_db(test_db.db), {
-        reason: "refund",
-        date: same_ts,
-        cash_delta: -50,
-        holder_deltas: [{ npo_id: 1, units_delta: -5 }],
-      }),
+    try {
+      await Promise.all([
+        nav_log_append(as_db(test_db.db), {
+          reason: "settlement",
+          date: same_ts,
+          cash_delta: 300,
+          holder_deltas: [{ npo_id: 1, units_delta: 30 }],
+        }),
+        nav_log_append(as_db(test_db.db), {
+          reason: "refund",
+          date: same_ts,
+          cash_delta: -50,
+          holder_deltas: [{ npo_id: 1, units_delta: -5 }],
+        }),
+      ]);
+    } finally {
+      trace.restore();
+    }
+
+    expect(trace.txs).toEqual([
+      ["lock:nav_logs", "select_nav_logs", "insert_nav_logs"],
+      ["lock:nav_logs", "select_nav_logs", "insert_nav_logs"],
     ]);
 
     const head = await nav_ltd(as_db(test_db.db));

@@ -17,7 +17,7 @@ import {
   rebalance_logs,
 } from "../schema/liquid";
 import { nav_holders, nav_log_positions, nav_logs } from "../schema/nav";
-import type { DbOrTx, IPage } from "./helpers";
+import type { DbOrTx, IPage, Tx } from "./helpers";
 import { decode_date_cursor, encode_date_cursor } from "./helpers";
 
 // -- nav log --
@@ -232,7 +232,7 @@ const NAV_LOCK_KEY = "nav_logs";
  * transaction-level advisory lock that serializes NAV ledger writes and
  * read-before-write updates.
  */
-export async function nav_lock(tx: DbOrTx): Promise<void> {
+export async function nav_lock(tx: Tx): Promise<void> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${NAV_LOCK_KEY}, 0))`
   );
@@ -367,6 +367,11 @@ export async function nav_log_append(
   });
 }
 
+/**
+ * writes a full nav_logs snapshot with positions and holders.
+ * callers that read `nav_ltd` first take `nav_lock(tx)` in the same
+ * transaction before their read and stamp `data.date` via `next_nav_date`.
+ */
 export async function nav_log_put(db: DbOrTx, data: ILog, series?: ISeries) {
   // parent without positions would trip the deferred ≥1-child trigger.
   const positions = Object.values(data.composition || {});

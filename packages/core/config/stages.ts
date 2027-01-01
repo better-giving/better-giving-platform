@@ -233,7 +233,7 @@ const STAGING_VARS = {
   WISE_API_URL: "https://api.wise-sandbox.com",
   WISE_BALANCE_ID_USD: "345855",
   WISE_PROFILE_ID: "29814520",
-};
+} as const satisfies Record<string, string> & { ROBOTS_NOINDEX?: "on" };
 
 // test.better.giving: where a change headed to `main` is checked before it
 // merges. it takes staging's sandbox services with its own address, storage
@@ -252,7 +252,7 @@ const TEST_VARS = {
   // (developers.cloudflare.com/turnstile/troubleshooting/testing/)
   TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   UPLOADS_PUBLIC_URL: "https://pub-4e6bd7d052cf435481240dbdb2446a89.r2.dev",
-};
+} as const satisfies Record<string, string> & { ROBOTS_NOINDEX?: "on" };
 
 // production carries no sandbox host: a production deploy that fell back to
 // one would take real money against a sandbox. OWED_DEDUCTIONS is on here only
@@ -297,7 +297,7 @@ const PRODUCTION_VARS = {
   WISE_API_URL: "https://api.wise.com",
   WISE_BALANCE_ID_USD: "69725376",
   WISE_PROFILE_ID: "45012460",
-};
+} as const satisfies Record<string, string> & { ROBOTS_NOINDEX?: "on" };
 
 // the first 8 characters of the commit the build runs on: Workers Builds sets
 // WORKERS_CI_COMMIT_SHA (developers.cloudflare.com/workers/ci-cd/builds/configuration/).

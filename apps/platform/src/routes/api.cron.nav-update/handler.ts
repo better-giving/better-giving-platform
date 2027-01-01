@@ -79,7 +79,11 @@ export async function index() {
       ),
     };
 
-    await nav_log_put(tx, updated_ltd, { day: true, week: isMonday(now) });
+    const commit_now = new Date(timestamp);
+    await nav_log_put(tx, updated_ltd, {
+      day: true,
+      week: isMonday(commit_now),
+    });
     return { statusCode: 200 as const, updated_ltd };
   });
 

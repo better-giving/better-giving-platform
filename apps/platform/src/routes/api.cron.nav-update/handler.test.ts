@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -30,10 +31,48 @@ vi.mock("./update-tickers", () => ({
   update_tickers: update_tickers_mock,
 }));
 
-import { nav_log_append, nav_ltd } from "$/pg/queries/nav";
+import { nav_log_append, nav_log_put, nav_ltd } from "$/pg/queries/nav";
 import { index } from "./handler";
 
 const db = () => test_db.current!.db;
+const YESTERDAY = "2026-12-01T12:00:00.000Z";
+const TODAY = "2026-12-02T12:00:00.000Z";
+
+async function seed_yesterday() {
+  // 500 CASH ($1) + 5 IVV ($100) = $1000 across 100 units ($10/unit)
+  await db().transaction(async (tx) => {
+    await tx.insert(nav_logs).values({
+      date: YESTERDAY,
+      reason: "seed",
+      units: 100,
+      price: 10,
+      price_updated: YESTERDAY,
+    });
+    await tx.insert(nav_log_positions).values([
+      {
+        date: YESTERDAY,
+        ticker: "CASH",
+        qty: 500,
+        price: 1,
+        value: 500,
+        price_date: YESTERDAY,
+      },
+      {
+        date: YESTERDAY,
+        ticker: "IVV",
+        qty: 5,
+        price: 100,
+        value: 500,
+        price_date: YESTERDAY,
+      },
+    ]);
+    await tx.insert(nav_holders).values({
+      date: YESTERDAY,
+      npo_id: 1,
+      units: 100,
+    });
+  });
+}
 
 beforeAll(async () => {
   test_db.current = await create_test_db();
@@ -44,62 +83,34 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(TODAY));
   update_tickers_mock.mockReset();
   await db().delete(nav_holders);
   await db().delete(nav_log_positions);
   await db().delete(nav_logs);
 });
 
-describe("daily nav update locking", () => {
-  test("locks before its transactional read and keeps units appended while quotes were fetched", async () => {
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
-    // 500 CASH ($1) + 5 IVV ($100) = $1000 across 100 units ($10/unit)
-    await db().transaction(async (tx) => {
-      await tx.insert(nav_logs).values({
-        date: yesterday,
-        reason: "seed",
-        units: 100,
-        price: 10,
-        price_updated: yesterday,
-      });
-      await tx.insert(nav_log_positions).values([
-        {
-          date: yesterday,
-          ticker: "CASH",
-          qty: 500,
-          price: 1,
-          value: 500,
-          price_date: yesterday,
-        },
-        {
-          date: yesterday,
-          ticker: "IVV",
-          qty: 5,
-          price: 100,
-          value: 500,
-          price_date: yesterday,
-        },
-      ]);
-      await tx.insert(nav_holders).values({
-        date: yesterday,
-        npo_id: 1,
-        units: 100,
-      });
-    });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-    const quote_date = new Date().toISOString();
+describe("daily nav update locking", () => {
+  test("locks before its transactional read, keeps in-flight units, and advances past a same-ms head", async () => {
+    await seed_yesterday();
+
     update_tickers_mock.mockImplementation(async (tickers: ITicker[]) => {
-      // Simulate an overlapping web request appending units while Finnhub/CoinGecko quotes run.
+      // Simulate an overlapping web request appending units at the exact same timestamp while quotes run.
       await nav_log_append(db() as any, {
         reason: "in-flight-settlement",
-        date: quote_date,
+        date: TODAY,
         cash_delta: 200,
         holder_deltas: [{ npo_id: 2, units_delta: 20 }],
       });
       return tickers.map((t) =>
         t.id === "IVV"
-          ? { ...t, price: 120, value: t.qty * 120, price_date: quote_date }
-          : { ...t, price_date: quote_date }
+          ? { ...t, price: 120, value: t.qty * 120, price_date: TODAY }
+          : { ...t, price_date: TODAY }
       );
     });
 
@@ -148,5 +159,32 @@ describe("daily nav update locking", () => {
     expect(head.composition.IVV.value).toBe(600);
     expect(head.value).toBe(1300);
     expect(head.price).toBeCloseTo(1300 / 120, 10);
+    expect(head.date).toBe("2026-12-02T12:00:00.001Z");
+  });
+
+  test("returns 202 without writing a duplicate row when another daily update commits while quotes run", async () => {
+    await seed_yesterday();
+
+    update_tickers_mock.mockImplementation(async (tickers: ITicker[]) => {
+      const current = await nav_ltd(db() as any);
+      await nav_log_put(
+        db() as any,
+        {
+          ...current,
+          date: TODAY,
+          price_updated: TODAY,
+          reason: "concurrent-daily-update",
+        },
+        { day: true, week: false }
+      );
+      return tickers;
+    });
+
+    const res = await index();
+
+    expect(res.statusCode).toBe(202);
+    const rows = await db().select().from(nav_logs);
+    expect(rows).toHaveLength(2);
+    expect((await nav_ltd(db() as any)).reason).toBe("concurrent-daily-update");
   });
 });
