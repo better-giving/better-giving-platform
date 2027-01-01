@@ -389,7 +389,7 @@ describe("applications — status filter", () => {
       .toHaveAttribute("href", "/platform/applications/reg-project");
   });
 
-  it("shows incomplete registrations with progress and links to /register", async () => {
+  it("shows incomplete registrations with progress and links to the review page", async () => {
     const screen = await render_applications("?status=01");
 
     await expect
@@ -403,11 +403,13 @@ describe("applications — status filter", () => {
       .toBeInTheDocument();
     await expect.element(screen.getByTitle("Org: pending")).toBeInTheDocument();
 
-    // details link points to registration flow, not platform review
     const link = screen.getByRole("link", { name: /application details/i });
     await expect
       .element(link)
-      .toHaveAttribute("href", "/register/reg-incomplete");
+      .toHaveAttribute(
+        "href",
+        "/platform/applications/reg-incomplete?status=01"
+      );
   });
 
   it("does not show progress for non-incomplete statuses", async () => {

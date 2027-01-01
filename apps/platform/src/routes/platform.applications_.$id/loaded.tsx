@@ -1,4 +1,4 @@
-import { Actions, Badge, ExtLink } from "@better-giving/ui";
+import { Actions, Badge, Button, ExtLink } from "@better-giving/ui";
 import { Check, SquareArrowOutUpRight } from "lucide-react";
 import { type PropsWithChildren, type ReactNode, useRef } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
@@ -191,7 +191,21 @@ export default function Loaded(
       </div>
 
       <DocsToSign reg={props} approvable={props.approvable} />
-      <Container title="nonprofit application">
+      <Container
+        title="nonprofit application"
+        action={
+          props.status !== "03" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              to={href("/register/:reg_id", { reg_id: props.id })}
+              nav
+            >
+              Inspect application
+            </Button>
+          )
+        }
+      >
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           {props.o_type && (
             <Row label="Organization type">{org_type_labels[props.o_type]}</Row>

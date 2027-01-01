@@ -1412,3 +1412,39 @@ describe("u.s. fiscal sponsorship applications", () => {
     ).toBeNull();
   });
 });
+
+describe("inspect application link", () => {
+  it.each([
+    ["an incomplete", "01"],
+    ["an under-review", "02"],
+    ["a rejected", "04"],
+  ] as const)(
+    "links %s application to its registration steps",
+    async (_, status) => {
+      const id = await seed_reg({
+        status,
+        ...(status === "04" && { status_rejected_reason: "missing docs" }),
+      });
+      const screen = await render_review(id);
+
+      await expect
+        .element(screen.getByRole("link", { name: "Inspect application" }))
+        .toHaveAttribute("href", `/register/${id}`);
+    }
+  );
+
+  it("omits Inspect application on an approved application", async () => {
+    const id = await seed_reg({
+      status: "03",
+      status_approved_npo_id: 99,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("link", { name: /Endowment ID: 99/ }))
+      .toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Inspect application" }).query()
+    ).toBeNull();
+  });
+});
