@@ -48,7 +48,7 @@ export function Partners({
                 <img
                   key={partner.id}
                   src={partner.url}
-                  alt={`Partner ${partner.id}`}
+                  alt=""
                   width={80}
                   height={80}
                   className="object-contain"

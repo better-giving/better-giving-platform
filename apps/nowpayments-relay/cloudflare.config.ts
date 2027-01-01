@@ -39,11 +39,12 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     // the worker logs a line with no query for each request it forwards, once
-    // the container answers (headers back); the body may still be streaming.
-    // one whose caller has gone may leave none. redactQueryString keeps the
-    // request url's query out of the stored logs. traces stay off because each
-    // request's single structured log line already carries method, path,
-    // status and duration without storing headers or bodies
+    // a response is back (for a forwarded call, headers back; the body may
+    // still be streaming); one whose caller has gone may leave none.
+    // redactQueryString keeps the request url's query out of the stored logs.
+    // traces stay off to keep telemetry volume low because each request's
+    // single structured log line already carries method, path, status and
+    // duration (traces never record auth headers or bodies)
     observability: {
       enabled: true,
       redactQueryString: true,

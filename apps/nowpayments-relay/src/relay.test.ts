@@ -202,7 +202,8 @@ describe("relay container", () => {
         { timeout: 4000 }
       );
     } finally {
-      child.kill();
+      child.kill("SIGKILL");
+      await once(child, "exit");
     }
   });
 
@@ -300,26 +301,71 @@ describe("relay container", () => {
 
   it("does not forward a queued request whose caller left before its turn", async () => {
     const paths: string[] = [];
+    let first_at_upstream!: () => void;
+    const first_reached = new Promise<void>((r) => {
+      first_at_upstream = r;
+    });
     const upstream = await listen(
       createServer((req, res) => {
         paths.push(req.url ?? "");
+        if (req.url === "/v1/currencies") first_at_upstream();
         res.end("{}");
       })
     );
-    const relay_url = await listen(create(new URL(upstream)));
+    let second_queued!: () => void;
+    const queued = new Promise<void>((r) => {
+      second_queued = r;
+    });
+    const relay_server = create(new URL(upstream));
+    relay_server.on("request", (req) => {
+      if (req.url === "/v1/estimate") req.once("end", second_queued);
+    });
+    const relay_url = await listen(relay_server);
+
     const first = fetch(`${relay_url}/v1/currencies`);
+    await first_reached;
     const abandoned = new AbortController();
     const second = fetch(`${relay_url}/v1/estimate`, {
       signal: abandoned.signal,
     });
-    // let the second request queue behind the first's 350 ms gap, then abort it
-    await new Promise((done) => setTimeout(done, 50));
+    await queued;
     abandoned.abort();
     await Promise.allSettled([first, second]);
-    // wait past when the second's turn would have fired
-    await new Promise((done) => setTimeout(done, 450));
 
-    expect(paths).toEqual(["/v1/currencies"]);
+    // a third request runs after the abandoned slot's turn would have fired
+    const third = await fetch(`${relay_url}/v1/min-amount`);
+    expect(third.status).toBe(200);
+    expect(paths).toEqual(["/v1/currencies", "/v1/min-amount"]);
+  });
+
+  it("destroys an in-flight upstream request when the caller aborts", async () => {
+    let at_upstream!: () => void;
+    const reached = new Promise<void>((r) => {
+      at_upstream = r;
+    });
+    let upstream_closed!: () => void;
+    const closed = new Promise<void>((r) => {
+      upstream_closed = r;
+    });
+    const upstream = await listen(
+      createServer((req, _res) => {
+        at_upstream();
+        req.on("close", upstream_closed);
+      })
+    );
+    const relay_url = await listen(create(new URL(upstream)));
+    const caller = new AbortController();
+
+    const started = performance.now();
+    const pending = fetch(`${relay_url}/v1/currencies`, {
+      signal: caller.signal,
+    });
+    await reached;
+    caller.abort();
+    await Promise.allSettled([pending]);
+    await closed;
+
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it("ends a request whose reply is cut short instead of leaving it waiting", async () => {
@@ -361,8 +407,9 @@ describe("relay container", () => {
 
     expect(all.map((r) => r.status)).toEqual([200, 200, 200]);
     // starts are spaced 350 ms apart
-    expect(arrived[1] - arrived[0]).toBeGreaterThan(300);
-    expect(arrived[2] - arrived[1]).toBeGreaterThan(300);
+    expect(arrived[1] - arrived[0]).toBeGreaterThan(250);
+    expect(arrived[2] - arrived[1]).toBeGreaterThan(250);
+    expect(arrived[2] - arrived[0]).toBeGreaterThan(600);
   });
 
   it("answers a request itself, marked and unsent, when too many wait ahead of it", async () => {

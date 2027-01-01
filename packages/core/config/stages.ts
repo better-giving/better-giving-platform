@@ -357,7 +357,7 @@ const STAGES = {
   },
 } as const;
 
-const resolve_stage = (env: string | undefined): keyof typeof STAGES => {
+export const resolve_stage = (env: string | undefined): keyof typeof STAGES => {
   if (!env || env === "staging") return "staging";
   if (env === "production" || env === "test") return env;
   throw new Error(

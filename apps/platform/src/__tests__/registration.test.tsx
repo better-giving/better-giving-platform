@@ -1817,14 +1817,12 @@ describe("E2E: start screen", () => {
     expect(
       screen.getByRole("option", { name: /United States$/ }).query()
     ).toBeNull();
-    // @zag-js/combobox runs syncInputValue (inputEl.value = ...) in a passive
-    // useEffect after the filtered list commits; if that lands between
-    // Playwright fill()'s select-all and insertText, the new query appends to
-    // the previous text instead of replacing it.
-    await vi.waitFor(async () => {
-      await country.fill("Kenya");
-      expect((country.element() as HTMLInputElement).value).toBe("Kenya");
-    });
+    // @zag-js/combobox runs syncInputValue in a passive useEffect after the
+    // filtered list commits; clearing first ensures the second fill starts
+    // from an empty box instead of appending to the prior query.
+    await country.clear();
+    await expect.element(country).toHaveValue("");
+    await country.fill("Kenya");
     await expect
       .element(screen.getByRole("option", { name: /Kenya/i }).nth(0))
       .toBeVisible();

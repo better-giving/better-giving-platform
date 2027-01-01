@@ -98,6 +98,7 @@ describe("nowpayments client", () => {
     const err = await via_relay.currencies().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(NowpaymentsRelayError);
     expect((err as NowpaymentsRelayError).http_status).toBe(200);
+    expect((err as NowpaymentsRelayError).cause).toBeInstanceOf(SyntaxError);
     expect(is_coin_refusal(err)).toBe(false);
     await expect(via_relay.find_payment(777)).rejects.toBeInstanceOf(
       NowpaymentsRelayError

@@ -27,7 +27,10 @@ declare module "cloudflare:workers" {
   }
 
   export class DurableObject<TEnv = unknown> {
-    ctx: { container?: IContainer };
+    ctx: {
+      container?: IContainer;
+      waitUntil(promise: Promise<unknown>): void;
+    };
     env: TEnv;
     constructor(ctx: DurableObject["ctx"], env: TEnv);
   }

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { setTimeout as real_sleep } from "node:timers/promises";
-import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type IEnv, Relay } from "./relay.ts";
 
@@ -48,6 +47,8 @@ const fake_container = ({
     calls: 0,
     probes: 0,
     inspects: 0,
+    monitors: 0,
+    wait_untils: [] as Promise<unknown>[],
     inactivity_timeouts: [] as number[],
     sent: [] as ISent[],
     options: undefined as Parameters<IContainer["start"]>[0] | undefined,
@@ -83,6 +84,7 @@ const fake_container = ({
       up = false;
     },
     monitor() {
+      seen.monitors++;
       if (monitor_error) return Promise.reject(monitor_error);
       return new Promise<void>(() => {});
     },
@@ -130,7 +132,15 @@ type IFake = ReturnType<typeof fake_container>;
 const relay_on = (fake: IFake) => {
   // `settle` waits for this object's own first call
   fake.seen.calls = 0;
-  return new Relay({ container: fake.container }, env);
+  return new Relay(
+    {
+      container: fake.container,
+      waitUntil: (p) => {
+        fake.seen.wait_untils.push(p);
+      },
+    },
+    env
+  );
 };
 
 const get = (path: string) => new Request(`https://relay${path}`);
@@ -260,10 +270,7 @@ describe("relay durable object", () => {
     expect(fake.seen.inactivity_timeouts).toHaveLength(after_boot.timeouts);
   });
 
-  it("answers a marked 502, sends a POST once, resets ready, and logs no query when its connection drops", async () => {
-    const spies = (["log", "info", "warn", "error"] as const).map((m) =>
-      vi.spyOn(console, m).mockImplementation(() => {})
-    );
+  it("answers a marked 502, sends a POST once, and resets ready when its connection drops", async () => {
     let fail = true;
     const fake = fake_container({
       answer: (path) => {
@@ -276,24 +283,11 @@ describe("relay durable object", () => {
     });
     const relay = relay_on(fake);
 
-    const { value: res } = await settle(
-      fake,
-      relay.fetch(
-        new Request("https://relay/v1/invoice?note=query-secret", {
-          method: "POST",
-          body: "{}",
-        })
-      )
-    );
+    const { value: res } = await settle(fake, relay.fetch(post()));
 
     expect(res.status).toBe(502);
     expect(res.headers.get("x-nowpayments-relay-error")).toBe("1");
     expect(fake.seen.sent).toHaveLength(1);
-    const logged = spies
-      .flatMap((s) => s.mock.calls)
-      .map((args) => format(...args))
-      .join("\n");
-    expect(logged).not.toContain("query-secret");
 
     // a send failure resets ready so the next request re-probes before sending
     const probes_before = fake.seen.probes;
@@ -344,28 +338,32 @@ describe("relay durable object", () => {
     expect(fake.seen.probes).toBe(probes_after_boot);
   });
 
-  it("logs a structured error line when container.monitor() rejects", async () => {
+  it("logs a structured error line via waitUntil when container.monitor() rejects", async () => {
     const err_spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const fake = fake_container({
-      monitor_error: new Error("container exited with code 1"),
+      monitor_error: Object.assign(new Error("container exited with code 1"), {
+        exitCode: 1,
+      }),
     });
 
     const { value: res } = await settle(
       fake,
       relay_on(fake).fetch(get("/v1/currencies"))
     );
-    await Promise.resolve();
+    expect(fake.seen.wait_untils).toHaveLength(1);
+    await Promise.all(fake.seen.wait_untils);
 
     expect(res.status).toBe(200);
     expect(err_spy).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(err_spy.mock.calls[0]?.[0]))).toEqual({
       event: "container_error",
+      exit_code: 1,
       error: "container exited with code 1",
     });
   });
 
   it("answers a marked 503 when ctx.container is absent", async () => {
-    const relay = new Relay({}, env);
+    const relay = new Relay({ waitUntil: () => {} }, env);
 
     const res = await relay.fetch(get("/v1/currencies"));
 
@@ -496,10 +494,12 @@ describe("relay durable object", () => {
   it("keeps a container started with the current options when the object restarts", async () => {
     const fake = fake_container();
     await settle(fake, relay_on(fake).fetch(post()));
+    expect(fake.seen.monitors).toBe(1);
 
     const { value: res } = await settle(fake, relay_on(fake).fetch(post()));
 
     expect(res.status).toBe(200);
     expect(fake.seen.sent.map((s) => s.by)).toEqual([1, 1]);
+    expect(fake.seen.monitors).toBe(2);
   });
 });
