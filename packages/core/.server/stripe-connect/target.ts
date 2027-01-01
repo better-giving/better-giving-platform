@@ -30,12 +30,13 @@ export type TTargetAccess =
        * account that disconnected us is held but no longer live */
       replaces: boolean;
     }
-  | { ok: false; status: 403 | 404 };
+  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 302; location: string };
 
 /** whether `actor` may connect an account to `t`, and the account it holds now.
  * registration: its applicant or an admin, while it is still editable; an
  * account stripe refuses us is dropped from it here. one set to manual wire
- * takes no account, so this throws a redirect to its banking step.
+ * takes no account, so this returns a redirect to its banking step.
  * npo: a member or an admin. */
 export async function target_access(
   actor: IConnectActor,
@@ -52,8 +53,11 @@ export async function target_access(
     // refused before stripe links an account that would then be stored nowhere
     if (!EDITABLE.includes(reg.status)) return { ok: false, status: 403 };
     if (is_wired(reg)) {
-      const location = `/register/${reg.id}/${steps.banking}`;
-      throw new Response(null, { status: 302, headers: { location } });
+      return {
+        ok: false,
+        status: 302,
+        location: `/register/${reg.id}/${steps.banking}`,
+      };
     }
     const held = reg.o_stripe_account_id ?? null;
     if (held === null) return { ok: true, acct: null, replaces: false };

@@ -67,15 +67,20 @@ export const action = async ({ request, params }: Route.ActionArgs) => {
   const b = safeParse(payout, await request.json().catch(() => undefined));
   if (b.issues) throw resp.status(400, b.issues[0].message);
 
+  let row: Awaited<ReturnType<typeof reg_update_from>>["row"];
   try {
-    const { won } = await reg_update_from(db, p.output, EDITABLE, b.output);
-    if (won) return null;
+    const res = await reg_update_from(db, p.output, EDITABLE, b.output);
+    if (res.won) return null;
+    row = res.row;
   } catch (err) {
     report_error(err, { reg_id: p.output, during: "set payout method" });
     return resp.fail(500, "That didn't work. Try again later.");
   }
+  if (!row) return resp.fail(404, "Registration not found.");
   return resp.fail(
     409,
-    "The applicant has submitted this application. Reload the page."
+    row.status === "03"
+      ? "This application has already been approved. Reload the page."
+      : "The applicant has submitted this application. Reload the page."
   );
 };

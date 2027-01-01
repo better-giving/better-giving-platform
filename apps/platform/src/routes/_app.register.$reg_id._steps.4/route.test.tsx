@@ -1082,6 +1082,7 @@ describe("registration step 4: set to manual wire", () => {
       holder_address: "1 Main St, Austin",
     });
 
+    await cleanup();
     const reopened = await render_step_4(id);
     await expect
       .element(field(reopened, "Account holder"))
@@ -1089,6 +1090,51 @@ describe("registration step 4: set to manual wire", () => {
     expect(
       reopened.getByText("We couldn't read this statement.").query()
     ).toBeNull();
+  });
+
+  it("a fiscally sponsored project sees its own upload hint and mismatch wording", async () => {
+    const id = await seed_wired();
+    await test_db
+      .current!.db.update(registrations)
+      .set({
+        o_type: "us-model-c",
+        o_ein: null,
+        o_responsible_individuals: [
+          {
+            name: "Maria Santos",
+            role: "Treasurer",
+            email: "maria@example.com",
+            id_doc: "r2://private/docs/test-user-id/id.pdf",
+          },
+        ],
+        o_budget_amount: 48000,
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Santos",
+      })
+      .where(eq(registrations.id, id));
+    const upload_screen = await render_step_4(id);
+    await expect
+      .element(
+        upload_screen.getByText(
+          "Should be in the name Maria Santos and show the account number and bank details."
+        )
+      )
+      .toBeVisible();
+
+    await seed_statement(id, {
+      ...matched,
+      name_sent: "Maria Santos",
+      name_matches: false,
+    });
+    await cleanup();
+    const form_screen = await render_step_4(id);
+    await expect
+      .element(
+        form_screen.getByText(
+          "Warning: This doesn't match the name the account must be in, Maria Santos."
+        )
+      )
+      .toBeVisible();
   });
 
   it("a confirmed statement that is replaced is no longer confirmed", async () => {

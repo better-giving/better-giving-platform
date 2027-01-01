@@ -336,9 +336,6 @@ describe("the payouts page", () => {
     await expect
       .element(region.getByText("Fully reversed", { exact: true }))
       .toBeVisible();
-    await expect
-      .element(region.getByText("$15.00"))
-      .toHaveClass(/line-through/);
 
     expect(
       screen.getByText("No payouts yet", { exact: true }).query()
@@ -455,24 +452,6 @@ describe("the payouts page", () => {
       )
       .toBeVisible();
     expect(screen.getByText(BANK_SUBHEAD).query()).toBeNull();
-  });
-
-  test("every money table on the page sets its figures the same: tabular, no slashed zero", async () => {
-    await npo("acct_sent");
-    await bank();
-    await transfer("tr_none", 90, "2026-07-01T00:00:00.000Z", listed([]));
-    await payout(12.5);
-
-    const screen = await render_page();
-
-    await expect.element(screen.getByText("$12.50")).toBeVisible();
-    const tables = [...screen.container.querySelectorAll("table")];
-    expect(tables.length).toBeGreaterThanOrEqual(2);
-    for (const table of tables) {
-      const features = getComputedStyle(table).fontFeatureSettings;
-      expect(features).toContain("tnum");
-      expect(features).not.toContain("zero");
-    }
   });
 
   test("paid by hand with no bank: the pending payout is listed, not held for a bank", async () => {

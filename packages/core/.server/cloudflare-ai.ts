@@ -81,15 +81,31 @@ async function read_response_text(
   }
 }
 
+export const error_codes_of = (text: string): string => {
+  const json_codes = [
+    ...text.matchAll(/"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})\b/g),
+  ].map((m) => m[1]);
+  const plain_codes = [...text.matchAll(/\b([1-9]\d{3,4})\b/g)].map(
+    (m) => m[1]
+  );
+  return [...new Set([...json_codes, ...plain_codes])].join(" ");
+};
+
 export async function http_gateway_error(
   model: string,
   res: Response,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  confidential = false
 ): Promise<AiGatewayError> {
   let detail = "";
   try {
-    const text = await read_response_text(res, signal, 200);
-    if (text) detail = `: ${text}`;
+    const text = await read_response_text(
+      res,
+      signal,
+      confidential ? 2000 : 200
+    );
+    const shown = confidential ? error_codes_of(text) : text;
+    if (shown) detail = `: ${shown}`;
   } catch (err) {
     if (signal?.aborted) throw err;
     // ignore body read error
@@ -106,7 +122,8 @@ const is_record = (value: unknown): value is Record<string, unknown> =>
 export function unwrap_gateway_json(
   model: string,
   body: unknown,
-  status?: number
+  status?: number,
+  confidential = false
 ): unknown {
   if (!is_record(body)) return body;
   if (body.name === "AiGatewayError" || body.success === false) {
@@ -116,14 +133,26 @@ export function unwrap_gateway_json(
         ? body.error
         : [];
     const detail = errors
-      .map((e) =>
-        is_record(e) && typeof e.message === "string" ? e.message : null
-      )
+      .map((e) => {
+        if (!is_record(e)) return null;
+        const code =
+          typeof e.code === "number" || typeof e.code === "string"
+            ? String(e.code)
+            : null;
+        if (confidential) return code;
+        const msg = typeof e.message === "string" ? e.message : null;
+        return code && msg ? `${code}: ${msg}` : (code ?? msg);
+      })
       .filter(Boolean)
       .join("; ");
+    const err_status =
+      status !== undefined && status >= 400 ? status : undefined;
     throw new AiGatewayError(
       detail ? `${model}: ${detail}` : `${model} gateway error`,
-      { status, retryable: status !== undefined && is_retryable_status(status) }
+      {
+        status: err_status,
+        retryable: err_status !== undefined && is_retryable_status(err_status),
+      }
     );
   }
   if (body.success === true && "result" in body) return body.result;
@@ -157,7 +186,9 @@ export async function run_gateway_json(
   opts: {
     timeout_ms: number;
     runtime?: { ai: IAiBinding; gateway_id: string };
-    /** keeps the input and the answer out of the gateway's log and cache */
+    /** sets `collectLog: false, skipCache: true` and keeps raw upstream error text
+     * out of thrown messages; Unified Billing metadata, Logpush, and ZDR are
+     * governed by gateway settings */
     confidential?: boolean;
   }
 ): Promise<unknown> {
@@ -165,10 +196,11 @@ export async function run_gateway_json(
   if (!runtime) {
     throw new AiGatewayError("Cloudflare AI binding or AI_GATEWAY_ID not set");
   }
+  const confidential = !!opts.confidential;
   const run_opts: IAiRunOptions = {
     gateway: {
       id: runtime.gateway_id,
-      ...(opts.confidential && { collectLog: false, skipCache: true }),
+      ...(confidential && { collectLog: false, skipCache: true }),
     },
     returnRawResponse: true,
   };
@@ -181,12 +213,13 @@ export async function run_gateway_json(
         void raw.body?.cancel(signal.reason).catch(() => {});
         throw signal.reason;
       }
-      if (!raw.ok) throw await http_gateway_error(model, raw, signal);
+      if (!raw.ok)
+        throw await http_gateway_error(model, raw, signal, confidential);
       const body = JSON.parse(await read_response_text(raw, signal));
-      return unwrap_gateway_json(model, body, raw.status);
+      return unwrap_gateway_json(model, body, raw.status, confidential);
     }
 
     if (signal.aborted) throw signal.reason;
-    return unwrap_gateway_json(model, raw);
+    return unwrap_gateway_json(model, raw, undefined, confidential);
   });
 }

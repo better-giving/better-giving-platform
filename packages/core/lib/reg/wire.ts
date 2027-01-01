@@ -46,21 +46,23 @@ const one_of = (list: string[]) =>
     v.check((x) => list.includes(x), "Choose one from the list")
   );
 
+const wire_fields = v.object({
+  account_holder: text,
+  /** a name in `countries` */
+  bank_country: one_of(country_names),
+  currency: one_of(wire_currencies),
+  bank_name: text,
+  /** the swift code, or the routing number where `is_routed` */
+  bank_code: v.pipe(text, v.transform(clean_code)),
+  /** the account number, or the iban where the country uses one */
+  account_number: text,
+  holder_address: text,
+});
+
 /** the bank account an applicant confirms for a manual wire. every value is
  * required: staff type them into the bank that sends it */
 export const wire_details = v.pipe(
-  v.object({
-    account_holder: text,
-    /** a name in `countries` */
-    bank_country: one_of(country_names),
-    currency: one_of(wire_currencies),
-    bank_name: text,
-    /** the swift code, or the routing number where `is_routed` */
-    bank_code: v.pipe(text, v.transform(clean_code)),
-    /** the account number, or the iban where the country uses one */
-    account_number: text,
-    holder_address: text,
-  }),
+  wire_fields,
   v.forward(
     v.partialCheck(
       [["bank_country"], ["bank_code"]],
@@ -75,9 +77,7 @@ export const wire_details = v.pipe(
 );
 export interface IWireDetails extends v.InferOutput<typeof wire_details> {}
 export type TWireKey = keyof IWireDetails;
-export const wire_keys = Object.keys(
-  wire_details.pipe[0].entries
-) as TWireKey[];
+export const wire_keys = Object.keys(wire_fields.entries) as TWireKey[];
 
 /** the same values as ai read them; null for one the statement doesn't print */
 export type IWireRead = { [K in TWireKey]: string | null };

@@ -1,6 +1,6 @@
 import { Dialog } from "@ark-ui/react/dialog";
 import { Button, Modal, ModalFoot } from "@better-giving/ui";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import type { IReg } from "@/reg";
 import { is_wired } from "@/reg/schema";
@@ -22,20 +22,19 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
   const [is_open, set_open] = useState(false);
 
   const mark_button = useRef<HTMLButtonElement>(null);
+  const err_id = useId();
   const [was_wired, set_was_wired] = useState(wired);
   if (was_wired !== wired) {
     set_was_wired(wired);
     set_open(false);
   }
-  const first = useRef(true);
+  const prev_wired = useRef(wired);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    const changed = prev_wired.current !== wired;
+    prev_wired.current = wired;
     // the button that was pressed is gone. marking closes a dialog, which
     // moves focus itself
-    if (!wired) mark_button.current?.focus();
+    if (changed && !wired) mark_button.current?.focus();
   }, [wired]);
 
   const set = (payout_method: "wise" | "manual_wire") =>
@@ -53,11 +52,12 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
           variant="secondary"
           size="sm"
           is_loading={busy}
+          aria-describedby={failure ? err_id : undefined}
           onClick={() => set("wise")}
         >
           {stripe_only ? "Switch back to Stripe only" : "Switch back to Wise"}
         </Button>
-        <p role="alert" className="field-err empty:hidden">
+        <p id={err_id} role="alert" className="text-xs text-destructive-11">
           {failure}
         </p>
       </div>
@@ -95,7 +95,11 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
               ? "Their saved bank details will no longer be used."
               : null}
         </Dialog.Description>
-        <p role="alert" className="field-err mt-3 empty:hidden">
+        <p
+          id={err_id}
+          role="alert"
+          className={failure ? "mt-3 text-sm text-destructive-11" : "sr-only"}
+        >
           {failure}
         </p>
         <ModalFoot>
@@ -105,6 +109,7 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
           <Button
             variant="primary"
             is_loading={busy}
+            aria-describedby={failure ? err_id : undefined}
             onClick={() => set("manual_wire")}
           >
             Mark as manual wire

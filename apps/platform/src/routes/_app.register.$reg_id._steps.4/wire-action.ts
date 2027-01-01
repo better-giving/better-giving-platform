@@ -6,7 +6,7 @@ import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { msg } from "@/queue";
 import { steps } from "@/reg/routes";
-import { reg_id } from "@/reg/schema";
+import { EDITABLE, is_wired, reg_id } from "@/reg/schema";
 import { type IWireDetails, wire_details, wire_legal_name } from "@/reg/wire";
 import { FOREIGN_DOC, may_store_doc } from "$/doc-access";
 import { enqueue } from "$/kit/queue";
@@ -50,7 +50,7 @@ export const wire_action = async ({
   const p1 = v.safeParse(reg_id, params.reg_id);
   if (p1.issues) throw resp.status(400, p1.issues[0].message);
   const id = p1.output;
-  const p2 = v.safeParse(body, await request.json());
+  const p2 = v.safeParse(body, await request.json().catch(() => undefined));
   if (p2.issues) return resp.fail(400, p2.issues[0].message);
   const sent = p2.output;
 
@@ -66,6 +66,7 @@ export const wire_action = async ({
   }
 
   if (sent.intent === "read") {
+    if (!EDITABLE.includes(reg.status) || !is_wired(reg)) return reload();
     const { statement } = sent;
     const held = await reg_wire(id);
     if (!may_store_doc(user.id, statement, held?.statement_url)) {

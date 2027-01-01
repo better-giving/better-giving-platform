@@ -142,7 +142,7 @@ describe("dashboard Payout", () => {
       await expect
         .element(screen.getByText(/until your bank account is approved/i))
         .toBeVisible();
-      expect(screen.getByText(/no way to get paid/i).query()).toBeNull();
+      expect(screen.getByText(/no way to receive grants/i).query()).toBeNull();
       expect(
         screen.getByRole("link", { name: "add a bank account" }).query()
       ).toBeNull();

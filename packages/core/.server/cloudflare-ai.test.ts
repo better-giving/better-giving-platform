@@ -112,7 +112,7 @@ describe("run_gateway_json", () => {
     });
   });
 
-  it("rejects Cloudflare AI Gateway error envelopes", async () => {
+  it("rejects Cloudflare AI Gateway error envelopes without treating HTTP 200 as an error status", async () => {
     state.ai!.run.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -123,9 +123,36 @@ describe("run_gateway_json", () => {
       )
     );
 
-    await expect(
-      run_gateway_json("@cf/cloudflare/clef-2", {}, { timeout_ms: 800 })
-    ).rejects.toThrow(/gateway not found/);
+    const err = await run_gateway_json(
+      "@cf/cloudflare/clef-2",
+      {},
+      { timeout_ms: 800 }
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(AiGatewayError);
+    expect(err.message).toContain("2001");
+    expect(err.message).toContain("gateway not found");
+    expect(err.status).toBeUndefined();
+  });
+
+  it("keeps raw error text out of AiGatewayError when confidential is set", async () => {
+    state.ai!.run.mockResolvedValueOnce(
+      new Response(
+        '{"type":"error","error":{"type":"billing_error","message":"secret-acct-999"}}',
+        {
+          status: 402,
+        }
+      )
+    );
+
+    const err = await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(AiGatewayError);
+    expect(err.status).toBe(402);
+    expect(err.message).toContain("billing_error");
+    expect(err.message).not.toContain("secret-acct-999");
   });
 
   it("enforces timeout even if the binding ignores AbortSignal", async () => {

@@ -2,7 +2,11 @@ import * as v from "valibot";
 import { report_error } from "@/errors/report";
 import { type IRegWire, wire_read_of } from "@/reg/wire";
 import { get_private } from "./blob-store";
-import { AiGatewayError, ai_runtime, run_gateway_json } from "./cloudflare-ai";
+import {
+  AiGatewayError,
+  error_codes_of,
+  run_gateway_json,
+} from "./cloudflare-ai";
 
 /** cloudflare's id for it: the gateway pays anthropic, so no key is held here */
 const MODEL = "anthropic/claude-sonnet-5.6";
@@ -110,10 +114,11 @@ export async function read_statement(
 }
 
 async function ask(ref: string, legal_name: string | undefined) {
-  const runtime = ai_runtime();
-  if (!runtime) throw new Error("no AI binding or AI_GATEWAY_ID");
   const doc = await get_private(ref);
   if (!doc) throw new Error("bank statement not found in storage");
+  if (doc.blob.contentType !== "application/pdf") {
+    throw new Error("bank statement is not a PDF");
+  }
   const bytes = await new Response(doc.stream).arrayBuffer();
 
   const input = {
@@ -143,7 +148,6 @@ async function ask(ref: string, legal_name: string | undefined) {
     ],
   };
   const body = await run_gateway_json(MODEL, input, {
-    runtime,
     // the applicant waits on this
     timeout_ms: 60_000,
     confidential: true,
@@ -158,18 +162,17 @@ async function ask(ref: string, legal_name: string | undefined) {
   return answer_of(content.find((b) => b.type === "text")?.text ?? "");
 }
 
-/** what went wrong, without the error's own words: they can quote the
- * statement. no `status` either, which `report_error` would take for the
- * visitor's own mistake */
+/** what went wrong, without upstream prose that could echo the statement */
 function failure_codes(err: unknown): string {
   if (!(err instanceof Error)) return "unknown";
-  const status = err instanceof AiGatewayError ? err.status : undefined;
-  const codes = err.message.matchAll(
-    /"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})\b/g
-  );
-  return [err.name, status, ...new Set([...codes].map((m) => m[1]))]
-    .filter(Boolean)
-    .join(" ");
+  if (err instanceof AiGatewayError) {
+    // confidential gateway calls put only safe error codes after ": "
+    const detail = err.message.includes(": ")
+      ? err.message.slice(err.message.indexOf(": ") + 2)
+      : "";
+    return [err.name, err.status, detail].filter(Boolean).join(" ");
+  }
+  return [err.name, error_codes_of(err.message)].filter(Boolean).join(" ");
 }
 
 function answer_of(text: string) {

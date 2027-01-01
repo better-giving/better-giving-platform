@@ -237,13 +237,43 @@ describe("stripe connect start", () => {
   test("a registration set to manual wire goes back to its banking step", async () => {
     const reg_id = await seed_reg("wired@reg.test", {
       payout_method: "manual_wire",
+      o_stripe_account_id: "acct_prior",
     });
     session.user = { id: "u-wire", email: "wired@reg.test", role: "user" };
 
-    const res = await call(`kind=reg&reg_id=${reg_id}`).catch((r) => r);
+    const res = await call(`kind=reg&reg_id=${reg_id}`);
 
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  test("a stripe connect callback after staff marks manual wire goes back without exchanging the code", async () => {
+    const reg_id = await seed_reg("wired-cb@reg.test");
+    session.user = { id: "u-wcb", email: "wired-cb@reg.test", role: "user" };
+
+    const started = await call(`kind=reg&reg_id=${reg_id}`);
+    const state = new URL(started.headers.get("location")!).searchParams.get(
+      "state"
+    )!;
+    await db()
+      .update(registrations)
+      .set({ payout_method: "manual_wire" })
+      .where(eq(registrations.id, reg_id));
+
+    const res = (await (callback as any)({
+      ...doc_args(
+        new Request(
+          `https://app.test/api/stripe-connect/callback?${new URLSearchParams({ code: "ac_wired", state })}`
+        )
+      ),
+      params: {},
+      context: {},
+    })) as Response;
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
+    expect(token).not.toHaveBeenCalled();
   });
 
   test("someone else's registration is refused", async () => {

@@ -168,6 +168,15 @@ describe("read_statement", () => {
       "a statement storage doesn't have",
       () => get_private.mockResolvedValue(null),
     ],
+    [
+      "a stored file that isn't a pdf",
+      () =>
+        get_private.mockResolvedValue({
+          statusCode: 200,
+          stream: new Response("png").body,
+          blob: { contentType: "image/png" },
+        }),
+    ],
   ])(
     "%s is unread, and reported without a status of its own",
     async (_, given) => {
@@ -189,6 +198,15 @@ describe("read_statement", () => {
     const [err] = report_error.mock.calls[0];
     expect(err.message).toContain("400");
     expect(err.message).toContain("invalid_request_error");
+    expect(err.message).not.toContain(NAME);
+  });
+
+  it("keeps plain-text numeric binding error codes while omitting upstream prose", async () => {
+    run.mockRejectedValue(new Error(`7003: User Input Error ${NAME}`));
+
+    expect(await read_statement(REF, NAME)).toEqual(UNREAD);
+    const [err] = report_error.mock.calls[0];
+    expect(err.message).toContain("7003");
     expect(err.message).not.toContain(NAME);
   });
 });

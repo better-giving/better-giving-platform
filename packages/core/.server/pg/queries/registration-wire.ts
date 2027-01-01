@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull } from "drizzle-orm";
 import { EDITABLE } from "@/reg/schema";
 import type { IRegWire, IWireDetails } from "@/reg/wire";
 import { db } from "../db";
@@ -63,8 +63,9 @@ export const reg_wire_start = (id: string, statement_url: string) =>
     return true;
   });
 
-/** what a reading ended with. a statement replaced, removed or read in the
- * meantime keeps what it has */
+/** what a reading ended with. a statement replaced, removed, read in the
+ * meantime, or belonging to a registration no longer editable as manual wire
+ * keeps what it has */
 export const reg_wire_read = (
   id: string,
   statement_url: string,
@@ -78,7 +79,19 @@ export const reg_wire_read = (
       and(
         eq(details.registration_id, id),
         eq(details.statement_url, statement_url),
-        isNull(details.read_at)
+        isNull(details.read_at),
+        exists(
+          db
+            .select({ id: registrations.id })
+            .from(registrations)
+            .where(
+              and(
+                eq(registrations.id, id),
+                eq(registrations.payout_method, "manual_wire"),
+                inArray(registrations.status, [...EDITABLE])
+              )
+            )
+        )
       )
     );
 };

@@ -42,7 +42,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const { user } = await get_session(request);
   if (!user || user.id !== uid) return fail("forbidden");
   const access = await target_access(user, t);
-  if (!access.ok) return fail("forbidden");
+  if (!access.ok) {
+    return access.status === 302
+      ? redirect(access.location)
+      : fail("forbidden");
+  }
   if (access.replaces && !replace) return fail("replace_unconfirmed");
 
   const code = url.searchParams.get("code");

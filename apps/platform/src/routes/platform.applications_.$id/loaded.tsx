@@ -498,10 +498,10 @@ function WireRows({ wire, legal_name }: IWireRows) {
               Organization name: {legal_name}
             </span>
           )}
-          {is_changed && (
+          {is_changed && read?.[key] && (
             <span className="text-gray-11">
               Read from the statement as{" "}
-              <span className={cls}>{read?.[key]}</span>
+              <span className={cls}>{shown(read[key])}</span>
             </span>
           )}
         </span>

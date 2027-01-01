@@ -57,8 +57,12 @@ applicant corrects the values and confirms them. Every value is required.
 `registration_wire_details` holds the statement, what was read and what was
 confirmed, one row per application.
 
-Claude is called through the stage's Cloudflare AI Gateway (`AI_GATEWAY_ID`) and
-paid for with the Cloudflare account's AI Gateway credits, so the app holds no
-Anthropic key. With no credits left, every statement counts as unread and files
-an error report. The call asks the gateway to log and cache nothing of the
-statement.
+`read_statement` calls `anthropic/claude-sonnet-5.6` through the Worker `AI`
+binding and the stage's Cloudflare AI Gateway (`AI_GATEWAY_ID` in `stages.ts`),
+paid from Cloudflare Unified Billing credits so the app holds no Anthropic key
+(Unified Billing allows up to 200 requests per 60 seconds). With no credits
+left, every statement counts as unread and files an error report. Each request
+sets `collectLog: false` and `skipCache: true` so request and response bodies
+stay out of gateway logs and cache (Unified Billing metadata and billing records
+remain); each stage gateway keeps `collect_logs: false`, `logpush: false`,
+`zdr: true`, and no BYOK Anthropic key so Zero Data Retention applies.

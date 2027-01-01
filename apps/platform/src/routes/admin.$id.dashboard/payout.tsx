@@ -103,7 +103,7 @@ function Held({ to, bank_pending }: IHeld) {
       <p className="text-sm">
         {bank_pending
           ? "Your bank account is under review."
-          : "You have no way to get paid right now."}{" "}
+          : "You have no way to receive grants right now."}{" "}
         Donations wait in your Better Giving balance until {add_bank}. Nothing
         is lost.
       </p>

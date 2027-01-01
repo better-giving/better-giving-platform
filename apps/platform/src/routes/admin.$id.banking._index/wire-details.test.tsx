@@ -72,7 +72,7 @@ test("the copied confirmation clears after a moment", async () => {
     .element(screen.getByText("Copied to clipboard"))
     .toBeInTheDocument();
   await expect
-    .element(screen.getByText("Copied to clipboard"), { timeout: 3000 })
+    .element(screen.getByText("Copied to clipboard"), { timeout: 3500 })
     .not.toBeInTheDocument();
 });
 

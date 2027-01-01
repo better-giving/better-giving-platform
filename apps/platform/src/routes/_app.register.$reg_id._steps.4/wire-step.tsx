@@ -303,6 +303,7 @@ function WireForm({
       : `This doesn't match your nonprofit's name, ${legal_name}.`
     : undefined;
 
+  const [save_seq, set_save_seq] = useState(0);
   const title = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (takes_focus) title.current?.focus();
@@ -310,7 +311,7 @@ function WireForm({
   const notice = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (failure) notice.current?.focus();
-  }, [failure]);
+  }, [failure, save_seq]);
 
   const uid = useId();
   const unread_id = `${uid}unread`;
@@ -319,6 +320,7 @@ function WireForm({
 
   const submit = handleSubmit((details) => {
     sent.current = true;
+    set_save_seq((n) => n + 1);
     saving.submit(
       ...post({ intent: "confirm", statement: statement_url, details })
     );
@@ -559,6 +561,7 @@ interface IPickFile {
 /** a button that opens the picker for another statement */
 function PickFile({ label, name, disabled, on_pick, error }: IPickFile) {
   const input = useRef<HTMLInputElement>(null);
+  const err_id = useId();
   const [refused, set_refused] = useState<string>();
   const message = refused ?? error;
   return (
@@ -584,12 +587,17 @@ function PickFile({ label, name, disabled, on_pick, error }: IPickFile) {
         size="sm"
         disabled={disabled}
         aria-label={name}
+        aria-describedby={message ? err_id : undefined}
         onClick={() => input.current?.click()}
-        classes="relative after:absolute after:inset-x-0 after:top-1/2 after:h-6 pointer-coarse:after:h-11 after:-translate-y-1/2"
+        classes="relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
       >
         {label}
       </Button>
-      <p role="alert" className="field-err empty:hidden wrap-anywhere">
+      <p
+        id={err_id}
+        role="alert"
+        className="text-xs text-destructive-11 wrap-anywhere"
+      >
         {message}
       </p>
     </div>

@@ -19,6 +19,7 @@ import {
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
+import { npo_wire_details } from "$/pg/schema/payout";
 import {
   registration_wire_details,
   registrations,
@@ -100,7 +101,7 @@ import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
-import Page, { clientAction, clientLoader } from "../route";
+import Page from "../route";
 
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "admin@example.com";
@@ -134,6 +135,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await cleanup();
   await test_db.current!.db.delete(user_npo_memberships);
+  await test_db.current!.db.delete(npo_wire_details);
   await test_db.current!.db.delete(banking_apps);
   await test_db.current!.db.delete(registrations);
   await test_db.current!.db.delete(npos);
@@ -237,30 +239,10 @@ const test_loader: LoaderFunction = async ({ params }) => {
   };
 };
 
-// the route's real client cache in front of a server loader, as the framework
-// wires them. the cache is module-wide and keyed by url; ids are unique
-const through_cache =
-  (server_loader: LoaderFunction): LoaderFunction =>
-  (args) =>
-    clientLoader({
-      ...args,
-      serverLoader: async () => server_loader(args),
-    } as unknown as Parameters<typeof clientLoader>[0]);
-
-// the route's clientAction gets the body the server answered with. the router
-// still sees the answer's status, and doesn't reload the page on a 4xx or 5xx
 const live_action: ActionFunction = async (args) => {
-  let status: number | undefined;
-  const answer = await clientAction({
-    ...args,
-    serverAction: async () => {
-      const res = await review_action(args as any);
-      if (!res) return res;
-      status = res.status;
-      return res.json();
-    },
-  } as unknown as Parameters<typeof clientAction>[0]);
-  return data(answer, status);
+  const res = await review_action(args as any);
+  if (!res) return res;
+  return data(await res.json(), res.status);
 };
 
 async function render_review(id: string, sub = "") {
@@ -270,7 +252,7 @@ async function render_review(id: string, sub = "") {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: through_cache(test_loader),
+      loader: test_loader,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
         { path: "success", Component: SuccessPrompt },
@@ -295,7 +277,7 @@ async function render_review_live(
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: through_cache(server_loader),
+      loader: server_loader,
       action: live_action,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
@@ -422,7 +404,7 @@ async function render_review_from_list(id: string, sub = "") {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: through_cache(test_loader),
+      loader: test_loader,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
         { path: "success", Component: SuccessPrompt },

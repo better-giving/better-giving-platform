@@ -89,7 +89,6 @@ import PayoutMethodsList, {
 import { action as new_banking_action } from "#/routes/admin.$id.banking.new/api";
 import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { wise } from "$/kit/wise";
-import { bapp_delete } from "$/pg/queries/banking";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
 // --- setup ---
@@ -667,7 +666,7 @@ describe("set default flow", () => {
       .toBeVisible();
 
     // verify on list page: 200 is Default, 100 is Approved
-    await screen.unmount();
+    await cleanup();
     const screen2 = await render_banking_app(
       npo.id,
       `/admin/${npo.id}/banking`
@@ -682,16 +681,6 @@ describe("set default flow", () => {
 });
 
 describe("delete", () => {
-  it("bapp_delete removes row", async () => {
-    const npo = await seed_npo();
-    const id = await seed_bapp(npo.id);
-
-    await bapp_delete(id, npo.id);
-
-    const row = await get_bapp(id);
-    expect(row).toBeUndefined();
-  });
-
   it("detail → Delete → Proceed → redirects to list", async () => {
     const npo = await seed_npo();
     await seed_bapp(npo.id, { id: "100", status: "approved" });

@@ -1671,7 +1671,9 @@ describe("dashboard — payout strip during a return hold", () => {
     const screen = await render_dashboard(npo.id);
 
     await expect
-      .element(screen.getByText(/You have no way to get paid right now\./))
+      .element(
+        screen.getByText(/You have no way to receive grants right now\./)
+      )
       .toBeVisible();
     expect(hold_sentence(screen).query()).toBeNull();
   });

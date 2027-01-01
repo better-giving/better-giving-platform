@@ -74,7 +74,7 @@ function CopyValue({ label, value, mono }: CopyProps) {
   );
   useEffect(() => {
     if (state !== "copied") return;
-    const timer = setTimeout(() => set_state("idle"), 700);
+    const timer = setTimeout(() => set_state("idle"), 2000);
     return () => clearTimeout(timer);
   }, [state]);
 
@@ -90,7 +90,7 @@ function CopyValue({ label, value, mono }: CopyProps) {
 
   return (
     <>
-      <div className="flex items-start gap-2 max-md:pr-2">
+      <div className="flex items-start gap-2">
         <span
           className={
             mono
@@ -106,7 +106,6 @@ function CopyValue({ label, value, mono }: CopyProps) {
             icon={<Copy aria-hidden />}
             size="xs-plus"
             tip={false}
-            classes="after:top-1/2 after:left-1/2 after:size-6 after:-translate-x-1/2 after:-translate-y-1/2 max-md:after:size-11 max-md:after:ml-2"
             aria-busy={state === "pending"}
             aria-disabled={state === "pending"}
             is_done={state === "copied"}
