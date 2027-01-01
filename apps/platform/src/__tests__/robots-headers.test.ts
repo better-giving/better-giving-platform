@@ -1,8 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import {
-  ROBOTS_HEADERS_CONTENT,
-  robots_headers,
-} from "../../plugins/robots-headers";
+import { robots_headers } from "../../plugins/robots-headers";
 
 describe("robots_headers vite plugin", () => {
   test("returns false when disabled", () => {
@@ -27,8 +24,7 @@ describe("robots_headers vite plugin", () => {
     expect(emitFile).toHaveBeenCalledExactlyOnceWith({
       type: "asset",
       fileName: "_headers",
-      source: ROBOTS_HEADERS_CONTENT,
+      source: "/*\n  X-Robots-Tag: noindex, nofollow\n",
     });
-    expect(ROBOTS_HEADERS_CONTENT).toContain("X-Robots-Tag: noindex, nofollow");
   });
 });

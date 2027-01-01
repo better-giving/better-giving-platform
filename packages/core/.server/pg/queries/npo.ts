@@ -252,7 +252,7 @@ export async function npo_get_locked(
  * `npos (asc id) -> nav_lock` lock order.
  */
 export async function npo_lock_many(
-  tx: DbOrTx,
+  tx: Tx,
   ids: readonly number[]
 ): Promise<void> {
   const unique = [...new Set(ids)].sort((a, b) => a - b);

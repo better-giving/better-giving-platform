@@ -528,6 +528,49 @@ describe("settlement create — a match for a gift that went to a fund", () => {
     expect(send_email).toHaveBeenCalledTimes(1);
   });
 
+  test("pre-locks all destination npos in ascending id order before any nav_lock on lock-allocating fund matches", async () => {
+    await test_db
+      .current!.db.update(npos)
+      .set({ allocation: { cash: 0, liq: 50, lock: 50 } });
+    const { id: gift } = await seed_fund_gift([other_npo_id, npo_id]);
+
+    const steps: string[] = [];
+    const client = test_db.current!.client;
+    const orig = client.transaction.bind(client);
+    const spy = vi.spyOn(client, "transaction").mockImplementation((work) =>
+      orig((tx) => {
+        const query = tx.query.bind(tx);
+        tx.query = ((text: string, params?: any[], options?: any) => {
+          if (/order by "npos"\."id" asc for no key update/i.test(text)) {
+            steps.push(`prelock_npos:${JSON.stringify(params)}`);
+          } else if (/pg_advisory_xact_lock\(/.test(text)) {
+            steps.push(`lock:${params?.[0]}`);
+          }
+          return query(text, params, options);
+        }) as typeof tx.query;
+        return work(tx);
+      })
+    );
+
+    let res: unknown;
+    try {
+      res = await settle({
+        from: "match",
+        for_donation_id: gift,
+        npo_id: "",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(res).toEqual({ ok: true });
+    const sorted = [npo_id, other_npo_id].sort((a, b) => a - b);
+    expect(steps[0]).toBe(`prelock_npos:${JSON.stringify(sorted)}`);
+    expect(steps.filter((s) => s === "lock:nav_logs").length).toBeGreaterThan(
+      0
+    );
+  });
+
   test("a fund with no active members is refused, and writes nothing", async () => {
     const { id: gift } = await seed_fund_gift([npo_id, other_npo_id]);
     await test_db.current!.db.update(npos).set({ active: false });

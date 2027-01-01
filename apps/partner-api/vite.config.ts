@@ -39,8 +39,9 @@ export default defineConfig((config) => {
     ...define_tasks({
       "task:build": build_task({
         command: "cf build",
-        // the stage and the commit cloudflare.config.ts builds for: a build for
-        // one must never serve a cache hit for another
+        // CLOUDFLARE_ENV selects stage.vars and WORKERS_CI_COMMIT_SHA sets
+        // RELEASE in cloudflare.config.ts; ROBOTS_NOINDEX is forwarded for
+        // build-time check_env validation
         extra_env: [
           "CLOUDFLARE_ENV",
           "WORKERS_CI_COMMIT_SHA",

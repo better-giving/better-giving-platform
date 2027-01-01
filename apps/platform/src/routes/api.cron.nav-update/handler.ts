@@ -44,8 +44,13 @@ export async function index() {
       return { statusCode: 201 as const };
     }
 
-    if (now_day_num === YYYYMMDD(current.price_updated)) {
-      console.info(`No updates needed for day ${now_day_num}`);
+    const timestamp = next_nav_date(new Date().toISOString(), current.date);
+    const commit_now = new Date(timestamp);
+    const commit_day_num = YYYYMMDD(commit_now);
+    const current_day_num = YYYYMMDD(current.price_updated);
+
+    if (now_day_num === current_day_num || commit_day_num <= current_day_num) {
+      console.info(`No updates needed for day ${commit_day_num}`);
       return { statusCode: 202 as const };
     }
 
@@ -65,7 +70,6 @@ export async function index() {
       0
     );
 
-    const timestamp = next_nav_date(new Date().toISOString(), current.date);
     const updated_ltd: ILog = {
       ...current,
       reason: "daily price update",
@@ -79,7 +83,6 @@ export async function index() {
       ),
     };
 
-    const commit_now = new Date(timestamp);
     await nav_log_put(tx, updated_ltd, {
       day: true,
       week: isMonday(commit_now),
