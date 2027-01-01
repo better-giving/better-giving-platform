@@ -321,8 +321,11 @@ describe("Crypto form: price estimate after a token pick", () => {
     );
 
     const screen = await render(<Form type="crypto" step="form" />);
-    const live = screen.container.querySelector('[aria-live="polite"]');
+    const live = screen.container.querySelector(
+      '[aria-live="polite"][aria-atomic="true"]'
+    );
     expect(live).not.toBeNull();
+    // omit role="status" so donation forms keep a single status region
     expect(live?.getAttribute("role")).toBeNull();
 
     await pick_btc(screen);

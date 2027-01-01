@@ -71,16 +71,26 @@ afterEach(async () => {
 });
 
 describe("step 2 countries field", () => {
-  test("names the countries combobox by its label", async () => {
-    const { screen } = await render_step(vi.fn());
+  test("selects countries via the labelled combobox and sends them on Continue", async () => {
+    let body: unknown;
+    const action = vi.fn(async ({ request }: { request: Request }) => {
+      body = await request.json();
+      return null;
+    });
+    const { screen } = await render_step(action);
 
-    await expect
-      .element(
-        screen.getByRole("combobox", {
-          name: "Select the countries your organization is active in",
-        })
-      )
-      .toBeVisible();
+    const countries = screen.getByRole("combobox", {
+      name: "Select the countries your organization is active in",
+    });
+    await countries.fill("Kenya");
+    await screen.getByRole("option", { name: "Kenya", exact: true }).click();
+    await continue_(screen);
+
+    await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(body).toMatchObject({
+      update_type: "org",
+      o_active_in_countries: ["Kenya"],
+    });
   });
 });
 

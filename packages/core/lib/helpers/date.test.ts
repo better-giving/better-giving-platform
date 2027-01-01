@@ -60,6 +60,9 @@ describe("iso_date", () => {
 
   test.each([
     "2026-02-30",
+    "2026-02-30T12:00:00Z",
+    "2026-03-20T24:00:00Z",
+    "2026-03-20T12:00:00+25:00",
     "20260101",
     "2026-W10",
     "2026-069",
@@ -83,6 +86,14 @@ describe("iso_date", () => {
     const future = v.safeParse(iso_date(endOfDay), "2026-03-21");
     expect(future.success).toBe(false);
     expect(future.issues?.[0]?.message).toBe("can't be later than today");
+
+    process.env.TZ = "UTC";
+    const future_iso = v.safeParse(
+      iso_date(endOfDay),
+      "2026-03-22T06:59:59.999Z"
+    );
+    expect(future_iso.success).toBe(false);
+    expect(future_iso.issues?.[0]?.message).toBe("can't be later than today");
 
     expect(v.parse(iso_date(startOfDay), "")).toBe("");
     const missing = v.safeParse(iso_date(startOfDay, "required"), "");

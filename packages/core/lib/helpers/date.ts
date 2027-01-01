@@ -11,8 +11,9 @@ export function toPP(date: string | Date) {
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIMESTAMP =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
-const MAX_TZ_OFFSET_MS = 14 * 3_600_000;
+  /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+// local end-of-day stays within 25h ahead of UTC now, including DST fall-back
+const MAX_LOCAL_DAY_MS = 25 * 3_600_000;
 
 export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
   v.lazy((x) => {
@@ -36,9 +37,9 @@ export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
       v.check(
         (p) =>
           p.date <=
-          endOfDay(
-            p.date_only ? new Date() : new Date(Date.now() + MAX_TZ_OFFSET_MS)
-          ),
+          (p.date_only
+            ? endOfDay(new Date())
+            : new Date(Date.now() + MAX_LOCAL_DAY_MS)),
         "can't be later than today"
       ),
       // a date-only input picks a local calendar day; a full ISO timestamp

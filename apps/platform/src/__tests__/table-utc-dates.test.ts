@@ -27,6 +27,7 @@ describe("admin and staff list tables format timestamps in UTC", () => {
   // 20:00 UTC is already Jul 5 in Manila (+08:00), so local formatting shifts
   // the calendar day across SSR (UTC) and non-UTC browsers
   const LATE_UTC = "2026-07-04T20:00:00.000Z";
+  const OTHER_DAY = "2026-06-01T12:00:00.000Z";
 
   test("applications, staff banking, and nonprofit banking tables stay on the UTC day in Manila time", () => {
     process.env.TZ = "Asia/Manila";
@@ -39,7 +40,7 @@ describe("admin and staff list tables format timestamps in UTC", () => {
       status: "02",
       o_name: "Harbor Relief",
       o_hq_country: "Philippines",
-      created_at: LATE_UTC,
+      created_at: OTHER_DAY,
       updated_at: LATE_UTC,
     } as IReg;
     const apps_html = render_in_router(
@@ -51,6 +52,7 @@ describe("admin and staff list tables format timestamps in UTC", () => {
     );
     expect(apps_html).toContain("Jul 4, 2026");
     expect(apps_html).not.toContain("Jul 5, 2026");
+    expect(apps_html).not.toContain("Jun 1, 2026");
 
     const bapp = {
       id: "1001",
@@ -59,7 +61,7 @@ describe("admin and staff list tables format timestamps in UTC", () => {
       bank_summary: "USD account ending in 1234",
       bank_statement_url: "https://example.com/stmt.pdf",
       rejection_reason: "",
-      date_created: LATE_UTC,
+      date_created: OTHER_DAY,
       updated_at: LATE_UTC,
     } as IBapp;
 
@@ -72,11 +74,15 @@ describe("admin and staff list tables format timestamps in UTC", () => {
     );
     expect(staff_banking_html).toContain("Jul 4, 2026");
     expect(staff_banking_html).not.toContain("Jul 5, 2026");
+    expect(staff_banking_html).not.toContain("Jun 1, 2026");
 
     const npo_banking_html = render_in_router(
-      createElement(NpoBankingTable, { methods: [bapp] })
+      createElement(NpoBankingTable, {
+        methods: [{ ...bapp, date_created: LATE_UTC, updated_at: OTHER_DAY }],
+      })
     );
     expect(npo_banking_html).toContain("Jul 4, 2026");
     expect(npo_banking_html).not.toContain("Jul 5, 2026");
+    expect(npo_banking_html).not.toContain("Jun 1, 2026");
   });
 });

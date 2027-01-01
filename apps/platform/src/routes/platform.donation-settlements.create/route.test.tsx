@@ -1208,17 +1208,14 @@ describe("settlement create — second preview", () => {
 
     await vi.waitFor(() => expect(loads).toBe(1));
     press(screen, "Back");
-    await expect
-      .element(screen.getByRole("button", { name: "Continue", exact: true }))
-      .toBeVisible();
+    const cont = screen.getByRole("button", { name: "Continue", exact: true });
+    await expect.element(cont).toBeVisible();
+    // Continue stays disabled until the in-flight preview fetcher finishes
+    await expect.element(cont).toBeDisabled();
 
     release();
-    // let the resolved fetcher settle, then confirm we stayed on Step 1
-    await vi.waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Continue", exact: true }).element()
-      ).toBeVisible()
-    );
+    // once Continue re-enables, the fetcher has settled and effects have run
+    await expect.element(cont).toBeEnabled();
     expect(
       screen.getByRole("heading", { name: "Confirm settlement" }).query()
     ).toBeNull();
