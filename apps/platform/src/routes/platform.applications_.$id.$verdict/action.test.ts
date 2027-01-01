@@ -841,6 +841,69 @@ describe("approve", () => {
       expect(await test_db.current!.db.select().from(npos)).toEqual([]);
       expect((await reg_get(RID))?.status).toBe("02");
     });
+
+    test("hosting on: files the wire details, reserves the site and schedules its provision without a bank notice", async () => {
+      hosting.on = true;
+      const db = test_db.current!.db;
+      await wired();
+      await confirm_wire();
+
+      const res = await verdict("approved");
+
+      expect(res.status).toBe(302);
+      const [npo] = await db.select().from(npos);
+      expect(npo?.payout_method).toBe("manual_wire");
+      expect(await db.select().from(npo_wire_details)).toMatchObject([
+        { npo_id: npo!.id, account_holder: WIRE.account_holder },
+      ]);
+      expect(
+        await db
+          .select({
+            npo_id: hosted_sites.npo_id,
+            from_application: hosted_sites.from_application,
+            opened_at: hosted_sites.opened_at,
+          })
+          .from(hosted_sites)
+      ).toEqual([{ npo_id: npo!.id, from_application: true, opened_at: null }]);
+      expect(await db.select().from(banking_apps)).toEqual([]);
+      expect(enqueued.map((m) => m.id)).toEqual(["reg-updated"]);
+      expect(
+        scheduled
+          .filter((m) => m.id === "hosted-site-provision")
+          .map((m) => [m.payload, m.dedupe])
+      ).toEqual([[{ npo_id: npo!.id }, `hosted-site.provision_${npo!.id}`]]);
+    });
+
+    test("hosting on: a site that can't be recorded rolls back the wire details and approves nothing", async () => {
+      hosting.on = true;
+      const { client, db } = test_db.current!;
+      await wired();
+      await confirm_wire();
+      await client.exec(`
+        create function refuse_site() returns trigger language plpgsql
+          as $$ begin raise exception 'site refused'; end $$;
+        create trigger refuse_site before insert on hosted_sites
+          for each row execute function refuse_site();
+      `);
+
+      try {
+        await expect(verdict("approved")).rejects.toThrow(
+          /insert into "hosted_sites"/
+        );
+      } finally {
+        await client.exec(`
+          drop trigger refuse_site on hosted_sites;
+          drop function refuse_site();
+        `);
+      }
+
+      expect(await db.select().from(npos)).toEqual([]);
+      expect(await db.select().from(npo_wire_details)).toEqual([]);
+      expect(await db.select().from(hosted_sites)).toEqual([]);
+      expect((await reg_get(RID))?.status).toBe("02");
+      expect(enqueued).toEqual([]);
+      expect(scheduled).toEqual([]);
+    });
   });
 
   describe("hosted site", () => {

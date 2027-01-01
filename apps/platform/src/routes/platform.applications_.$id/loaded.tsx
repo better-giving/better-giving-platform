@@ -103,7 +103,11 @@ export default function Loaded(
         <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
       )}
       {props.wire?.confirmed ? (
-        <WireRows wire={props.wire} legal_name={wire_legal_name(props)} />
+        <WireRows
+          wire={props.wire}
+          legal_name={wire_legal_name(props)}
+          project={model_c}
+        />
       ) : (
         <Row label="Bank statement document">Waiting for the applicant</Row>
       )}
@@ -485,11 +489,12 @@ function Agreement(props: IReg) {
 interface IWireRows {
   wire: IRegWire;
   legal_name: string | undefined;
+  project: boolean;
 }
 
 /** the bank details an applicant confirmed for a manual wire, each against
  * what ai read in the statement */
-function WireRows({ wire, legal_name }: IWireRows) {
+function WireRows({ wire, legal_name, project }: IWireRows) {
   const { read, confirmed } = wire;
   if (!confirmed) return null;
   const changed = wire_changes(read, confirmed);
@@ -527,7 +532,7 @@ function WireRows({ wire, legal_name }: IWireRows) {
           </span>
           {name_off && (
             <span className="text-gray-11 wrap-anywhere">
-              Organization name: {legal_name}
+              {project ? "Expected holder" : "Organization name"}: {legal_name}
             </span>
           )}
           {is_changed && read?.[key] && (

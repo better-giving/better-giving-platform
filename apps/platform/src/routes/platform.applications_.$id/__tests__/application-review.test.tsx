@@ -1010,6 +1010,30 @@ describe("manual wire", () => {
       .toBeVisible();
   });
 
+  it("labels a fiscally sponsored project's person holder as Expected holder, not Organization name", async () => {
+    const id = await seed_wire(
+      {
+        o_type: "us-model-c",
+        o_payout_holder_type: "person",
+        o_payout_holder_name: "Maria Santos",
+      },
+      {
+        confirmed: { ...CONFIRMED, account_holder: "Rahim Uddin" },
+        name_sent: "Maria Santos",
+        name_matches: false,
+      }
+    );
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("Name differs")).toBeVisible();
+    await expect
+      .element(screen.getByText("Expected holder: Maria Santos"))
+      .toBeVisible();
+    expect(
+      screen.getByText(/Organization name: Maria Santos/).query()
+    ).toBeNull();
+  });
+
   it("says the applicant typed the details of a statement that wasn't read", async () => {
     const id = await seed_wire(
       {},
