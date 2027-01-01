@@ -635,6 +635,38 @@ describe("RecipientDetailsForm", () => {
       .toHaveAccessibleDescription("invalid, e.g. 40-30-20");
   });
 
+  test("an upstream failure on an async validator asks the user to try again later instead of blaming the input", async () => {
+    mswWorker.use(
+      http.get("/api/wise/v1/validators/sort-code", () =>
+        HttpResponse.json(
+          { status: 502, message: "Upstream service error" },
+          { status: 502 }
+        )
+      )
+    );
+    const { screen } = await render_form(
+      with_fields({
+        sortCode: {
+          validationAsync: {
+            url: "https://api.wise.com/v1/validators/sort-code",
+            params: [
+              { key: "sortCode", parameterName: "sortCode", required: true },
+            ],
+          },
+        },
+      })
+    );
+    await fill_all(screen);
+
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect
+      .element(screen.getByLabelText("Sort code"))
+      .toHaveAccessibleDescription(
+        "Couldn't validate this field. Try again later."
+      );
+  });
+
   test("a requirements refresh the visitor's connection drops is reported as degraded, not left to reject", async () => {
     reported.length = 0;
     mswWorker.use(

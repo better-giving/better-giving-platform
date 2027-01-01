@@ -1,9 +1,21 @@
 import type { ActionFunction, LoaderFunction } from "react-router";
 import { get_session } from "#/.server/auth";
 import { sign_recipient } from "#/.server/wise-grant";
-import { report_error } from "@/errors/report";
+import { report_degraded, report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { wise } from "$/env";
+
+const JSON_CONTENT_TYPE = /^application\/(?:[\w.+-]+\+)?json\b/i;
+
+function report_upstream(
+  status: number,
+  message: string,
+  context: Record<string, unknown>
+) {
+  const report =
+    status === 429 || status >= 500 ? report_degraded : report_error;
+  report(new Error(message), context);
+}
 
 /** what the bank-details form is allowed to ask Wise, and nothing else.
  *
@@ -76,19 +88,72 @@ async function handle_request(
       headers: h,
     });
 
-    const json = await res.json();
+    const content_type = res.headers.get("content-type") ?? "";
+    if (!JSON_CONTENT_TYPE.test(content_type.trim())) {
+      await res.body?.cancel();
+      report_upstream(
+        res.status,
+        `Wise returned non-JSON response (${res.status})`,
+        {
+          method: METHOD,
+          path: params["*"],
+          status: res.status,
+          content_type,
+        }
+      );
+      return resp.fail(502, "Upstream service error");
+    }
+
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      report_upstream(
+        res.status,
+        `Wise returned invalid JSON (${res.status})`,
+        {
+          method: METHOD,
+          path: params["*"],
+          status: res.status,
+          content_type,
+        }
+      );
+      return resp.fail(502, "Upstream service error");
+    }
+
+    if (
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === 429 ||
+      res.status >= 500
+    ) {
+      report_upstream(res.status, `Wise returned ${res.status}`, {
+        method: METHOD,
+        path: params["*"],
+        status: res.status,
+      });
+      return resp.fail(502, "Upstream service error");
+    }
 
     // a created recipient carries proof of who created it — see `wise-grant`.
     // additive, so a browser running older js just ignores the extra key.
-    if (res.ok && path === "v1/accounts" && typeof json?.id === "number") {
+    if (
+      res.ok &&
+      path === "v1/accounts" &&
+      json &&
+      typeof json === "object" &&
+      "id" in json &&
+      typeof (json as { id: unknown }).id === "number"
+    ) {
+      const id = (json as { id: number }).id;
       return resp.json(
-        { ...json, bg_grant: await sign_recipient(user_id, json.id) },
+        { ...json, bg_grant: await sign_recipient(user_id, id) },
         res.status
       );
     }
-    return resp.json(json, res.status);
-  } catch (err: any) {
-    report_error(err, { path: params["*"] });
+    return resp.json(json as object, res.status);
+  } catch (err: unknown) {
+    report_error(err, { method: METHOD, path: params["*"] });
     return resp.status(500);
   }
 }

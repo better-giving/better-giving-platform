@@ -1,4 +1,5 @@
 import { Info, LoadingStatus, Select } from "@better-giving/ui";
+import { CircleAlert } from "lucide-react";
 import { memo, useState } from "react";
 import type { IFormButtons, OnSubmit } from "../types";
 import { RecipientDetailsForm } from "./recipient-details-form";
@@ -51,7 +52,21 @@ function _RecipientDetails({
     );
   }
 
-  if (requirements.length === 0 || error) {
+  if (error) {
+    return (
+      <p
+        role="alert"
+        className="flex items-start gap-2 text-sm text-destructive-subtle-fg"
+      >
+        <span className="flex h-lh shrink-0 items-center">
+          <CircleAlert className="icon-sm" aria-hidden />
+        </span>
+        <span>Couldn't load bank details. Try again later.</span>
+      </p>
+    );
+  }
+
+  if (requirements.length === 0) {
     return (
       <Info classes="text-sm">
         Target currency <span className="font-bold">{currency}</span> is not

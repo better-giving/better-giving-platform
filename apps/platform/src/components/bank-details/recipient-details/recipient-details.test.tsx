@@ -247,4 +247,51 @@ describe("RecipientDetails", () => {
     await expect.element(trigger).toMatchTextContent("IBAN");
     await expect.element(screen.getByLabelText("IBAN number")).toBeVisible();
   });
+
+  test("a failed quote or requirements request tells the user to try again later instead of blaming the currency", async () => {
+    mswWorker.use(
+      http.post("/api/wise/v3/profiles/:profile/quotes", () =>
+        HttpResponse.json(
+          { status: 502, message: "Upstream service error" },
+          { status: 502 }
+        )
+      )
+    );
+    const screen = await render_details();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Couldn't load bank details. Try again later.");
+    expect(screen.getByText(/is not supported/i).query()).toBeNull();
+  });
+
+  test("a rate-limited requirements request tells the user to try again later", async () => {
+    mswWorker.use(
+      http.post(
+        "/api/wise/v3/profiles/:profile/quotes",
+        () => new HttpResponse("Too many requests.", { status: 429 })
+      )
+    );
+    const screen = await render_details();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Couldn't load bank details. Try again later.");
+    expect(screen.getByText(/is not supported/i).query()).toBeNull();
+  });
+
+  test("an empty requirements list reports that the target currency is not supported", async () => {
+    quote_answers([]);
+    const screen = await render_details();
+
+    await expect
+      .element(
+        screen.getByText(
+          "Target currency GBP is not supported. Please use a bank account with a different currency.",
+          { exact: true }
+        )
+      )
+      .toBeVisible();
+    expect(screen.getByRole("alert").query()).toBeNull();
+  });
 });
