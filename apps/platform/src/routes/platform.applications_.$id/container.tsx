@@ -25,8 +25,8 @@ export function Container({
     <div
       className={`w-full bg-card rounded-card border border-hairline divide-y divide-hairline ${classes}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
-        <div className="flex items-center gap-x-3">
+      <div className="@container flex flex-wrap items-center justify-between gap-x-3 gap-y-5 p-3">
+        <div className="flex min-w-0 items-center gap-x-3">
           {children && (
             <button
               type="button"
@@ -49,7 +49,7 @@ export function Container({
             {title}
           </p>
         </div>
-        {action && <div>{action}</div>}
+        {action && <div className="min-w-0">{action}</div>}
       </div>
       {is_open && children}
     </div>
