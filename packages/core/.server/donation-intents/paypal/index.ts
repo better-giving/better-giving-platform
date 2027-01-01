@@ -81,8 +81,10 @@ export const paypal_create = async ({
       tx_id = await create_order({
         order_id: don.id,
         currency: don.currency,
+        to,
         npo_name: to.to_name,
         charge,
+        via_extra,
       });
     } else {
       tx_id = await create_subs({
