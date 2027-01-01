@@ -1,1 +1,0 @@
-ALTER TABLE "partner_payments" ADD COLUMN "gift_url" text;

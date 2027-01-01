@@ -1,5 +1,5 @@
 {
-  "id": "5c1696d0-d902-48ed-bd54-af6a58b31337",
+  "id": "d40cb75a-cb9e-4015-83d9-906f97d9c5a8",
   "prevId": "1c2529bf-c9ba-45ea-8e90-5cb36870ce9e",
   "version": "7",
   "dialect": "postgresql",
@@ -3193,6 +3193,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "notif_by_action": {
+          "name": "notif_by_action",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -7606,12 +7613,6 @@
         "contribution_row": {
           "name": "contribution_row",
           "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gift_url": {
-          "name": "gift_url",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

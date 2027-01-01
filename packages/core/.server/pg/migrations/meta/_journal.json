@@ -859,43 +859,15 @@
     {
       "idx": 122,
       "version": "7",
-      "when": 1798273484848,
-      "tag": "0122_partner_gift_url",
+      "when": 1798615833475,
+      "tag": "0122_tribute_notification_source",
       "breakpoints": true
     },
     {
       "idx": 123,
       "version": "7",
-      "when": 1798275210377,
-      "tag": "0123_partner_pledges",
-      "breakpoints": true
-    },
-    {
-      "idx": 124,
-      "version": "7",
-      "when": 1798344056937,
-      "tag": "0124_connector_app",
-      "breakpoints": true
-    },
-    {
-      "idx": 125,
-      "version": "7",
-      "when": 1798351034892,
-      "tag": "0125_donation_stock",
-      "breakpoints": true
-    },
-    {
-      "idx": 126,
-      "version": "7",
-      "when": 1798488273826,
-      "tag": "0126_partner_check_pledges",
-      "breakpoints": true
-    },
-    {
-      "idx": 127,
-      "version": "7",
-      "when": 1798637928785,
-      "tag": "0127_tribute_notification_source",
+      "when": 1798764747952,
+      "tag": "0123_hosted_sites_schema",
       "breakpoints": true
     }
   ]
