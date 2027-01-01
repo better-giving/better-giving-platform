@@ -97,8 +97,8 @@ describe("nav ledger transaction locking", () => {
     const trace = trace_nav_txs();
 
     try {
-      // Writer B carries an earlier timestamp than Writer A to prove the second
-      // writer advances past the committed head instead of colliding or sorting behind it.
+      // writer B carries an earlier timestamp than writer A to prove the second
+      // writer advances past the committed head instead of colliding or sorting behind it
       await Promise.all([
         nav_log_append(as_db(test_db.db), {
           reason: "writer-a",

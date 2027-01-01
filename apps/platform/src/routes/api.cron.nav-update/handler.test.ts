@@ -100,7 +100,7 @@ describe("daily nav update locking", () => {
     await seed_yesterday();
 
     update_tickers_mock.mockImplementation(async (tickers: ITicker[]) => {
-      // Simulate an overlapping web request appending units at the exact same timestamp while quotes run.
+      // simulate an overlapping web request appending units at the exact same timestamp while quotes run
       await nav_log_append(db() as any, {
         reason: "in-flight-settlement",
         date: TODAY,
@@ -144,7 +144,7 @@ describe("daily nav update locking", () => {
     }
 
     expect(res.statusCode).toBe(200);
-    // First tx is the in-flight nav_log_append; second tx is nav-update's locked read + put.
+    // first tx is the in-flight nav_log_append; second tx is nav-update's locked read + put
     expect(tx_steps).toEqual([
       ["lock:nav_logs", "select_nav_logs", "insert_nav_logs"],
       ["lock:nav_logs", "select_nav_logs", "lock:nav_logs", "insert_nav_logs"],

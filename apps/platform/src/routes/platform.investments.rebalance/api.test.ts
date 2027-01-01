@@ -160,7 +160,7 @@ describe("rebalance", () => {
   });
 
   it("locks nav_logs before reading nav_ltd, writes rebalance + nav snapshot, and advances past a same-ms head", async () => {
-    // Seed head at the exact current timestamp to verify next_nav_date avoids 23505 collision.
+    // seed head at NOW so next_nav_date must advance past a same-ms collision
     await seed_nav({ units: 100, cash: 100, date: NOW });
 
     const tx_steps: string[][] = [];

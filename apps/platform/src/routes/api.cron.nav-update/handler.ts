@@ -28,8 +28,8 @@ export async function index() {
     return { statusCode: 202 };
   }
 
-  // Fetch market quotes outside the DB transaction, then lock and re-read
-  // the latest NAV snapshot so units and cash added in flight are kept.
+  // fetch market quotes outside the DB transaction, then lock and re-read
+  // the latest NAV snapshot so units and cash added in flight are kept
   const updated_tickers = await update_tickers(
     Object.values(latest.composition)
   );

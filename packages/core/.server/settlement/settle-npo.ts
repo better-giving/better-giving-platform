@@ -257,6 +257,7 @@ export async function settle_npo(db: DbOrTx, i: IInput) {
     await commission_put(db, plan.commission);
   }
 
+  // a dispute or refund recorded before this dist existed owed nothing for it;
   // run before book_pooled so any dist lock in owe_takes is taken before
   // nav_lock inside nav_log_append, matching process_refund's lock order
   await owe_takes(db, i.prnt.id, new Date().toISOString());

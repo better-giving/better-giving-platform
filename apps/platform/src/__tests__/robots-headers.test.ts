@@ -11,16 +11,15 @@ describe("robots_headers vite plugin", () => {
     expect(plugin).not.toBe(false);
     if (!plugin) return;
 
-    const emitFile = vi.fn();
-    const hook = plugin.generateBundle as (this: {
-      environment: { name: string };
-      emitFile: typeof emitFile;
-    }) => void;
+    const hook = plugin.generateBundle;
+    expect(typeof hook).toBe("function");
+    if (typeof hook !== "function") return;
 
-    hook.call({ environment: { name: "ssr" }, emitFile });
+    const emitFile = vi.fn();
+    Reflect.apply(hook, { environment: { name: "ssr" }, emitFile }, []);
     expect(emitFile).not.toHaveBeenCalled();
 
-    hook.call({ environment: { name: "client" }, emitFile });
+    Reflect.apply(hook, { environment: { name: "client" }, emitFile }, []);
     expect(emitFile).toHaveBeenCalledExactlyOnceWith({
       type: "asset",
       fileName: "_headers",

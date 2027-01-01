@@ -311,7 +311,6 @@ describe("redeem request verdict", () => {
         spy.mockRestore();
       }
 
-      // First four steps establish global lock order before reading nav_logs.
       expect(steps.slice(0, 4)).toEqual([
         "lock_bal_tx",
         "lock_npo",

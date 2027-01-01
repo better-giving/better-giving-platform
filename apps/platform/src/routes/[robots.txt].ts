@@ -15,8 +15,8 @@ export const loader: LoaderFunction = async ({ url }) => {
     "Disallow: /api/",
   ];
 
-  // Keep crawling open so search engines see X-Robots-Tag: noindex, nofollow
-  // on already-indexed URLs, while stopping discovery via the sitemap.
+  // keep crawling open so search engines see X-Robots-Tag: noindex, nofollow
+  // on already-indexed URLs, while stopping discovery via the sitemap
   if (!robots_noindex()) {
     lines.push("", `Sitemap: ${base_url}/sitemap.xml`);
   }
