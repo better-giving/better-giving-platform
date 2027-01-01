@@ -278,7 +278,9 @@ export default function Loaded(
             {props.o_active_in_countries?.join(", ") ?? "N/A"}
           </Row>
           <Row label="Contact name">
-            {`${props.r_first_name} ${props.r_last_name}`}
+            {[props.r_first_name, props.r_last_name]
+              .filter(Boolean)
+              .join(" ") || "N/A"}
           </Row>
           <Row label="Contact email">{props.r_id}</Row>
           {props.r_proof_of_identity && (

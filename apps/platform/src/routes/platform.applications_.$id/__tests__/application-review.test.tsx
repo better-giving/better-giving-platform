@@ -1447,4 +1447,19 @@ describe("inspect application link", () => {
       screen.getByRole("link", { name: "Inspect application" }).query()
     ).toBeNull();
   });
+
+  it("shows N/A instead of null for an incomplete application with no contact name yet", async () => {
+    const id = await seed_reg({
+      status: "01",
+      o_name: null,
+      r_first_name: null,
+      r_last_name: null,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("link", { name: "Inspect application" }))
+      .toHaveAttribute("href", `/register/${id}`);
+    expect(screen.getByText(/null/).query()).toBeNull();
+  });
 });

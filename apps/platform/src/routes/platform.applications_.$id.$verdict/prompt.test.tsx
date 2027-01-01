@@ -52,8 +52,8 @@ const resubmitted = {
  * module-wide and keyed by url */
 const reopen_from_cache = async (id: string, latest: Promise<IReg>) => {
   const posted = vi.fn();
-  const server_loader = vi.fn(async () => ({ reg: await latest }));
-  server_loader.mockResolvedValueOnce({ reg: first_answers });
+  const server_loader = vi.fn(async () => ({ reg: { ...(await latest), id } }));
+  server_loader.mockResolvedValueOnce({ reg: { ...first_answers, id } });
   const client_loader = createClientLoaderCache();
   const Stub = createRoutesStub([
     {

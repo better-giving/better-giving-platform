@@ -8,7 +8,9 @@ import Loaded from "./loaded";
 export const meta: Route.MetaFunction = ({ loaderData: d }) => {
   if (!d?.reg) return [];
   return metas({
-    title: `Application review - ${d.reg.o_name}`,
+    title: d.reg.o_name
+      ? `Application review - ${d.reg.o_name}`
+      : "Application review",
   });
 };
 
