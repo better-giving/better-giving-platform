@@ -100,12 +100,27 @@ export class Relay extends DurableObject<IEnv> {
   private starting: Promise<void> | null = null;
   private readonly script = script_id(this.env.UPSTREAM);
 
+  private container() {
+    const c = this.ctx.container;
+    if (!c) throw new Error("container binding missing");
+    return c;
+  }
+
   private start_container(script: string) {
+    const c = this.container();
     // `running` turns true before the new process listens
     this.ready = false;
-    this.ctx.container.start({
+    c.start({
       ...start_options(this.env.UPSTREAM),
       labels: { script },
+    });
+    c.monitor().catch((err: unknown) => {
+      console.error(
+        JSON.stringify({
+          event: "container_error",
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
     });
   }
 
@@ -114,7 +129,7 @@ export class Relay extends DurableObject<IEnv> {
     const left = () => deadline - Date.now();
     while (left() > 0) {
       try {
-        const r = await this.ctx.container
+        const r = await this.container()
           .getTcpPort(PORT)
           .fetch("http://relay/_ready", {
             signal: AbortSignal.timeout(Math.min(1000, left())),
@@ -130,16 +145,16 @@ export class Relay extends DurableObject<IEnv> {
     return false;
   }
 
-  /** whether the running container was started with this identity (script,
-   * host, image, instance, port) */
+  /** whether the running container was started with the options this version
+   * starts one with (start_options) */
   private async is_current(script: string, deadline: number) {
-    const info = await within(deadline, this.ctx.container.inspect());
+    const info = await within(deadline, this.container().inspect());
     if (!info) return false;
     return info.labels.script === script;
   }
 
   private async boot() {
-    const c = this.ctx.container;
+    const c = this.container();
     const began = Date.now();
     const deadline = began + START_TIMEOUT_MS;
     const script = await within(deadline, this.script);
@@ -151,7 +166,7 @@ export class Relay extends DurableObject<IEnv> {
       (await this.probe(began + RUNNING_TIMEOUT_MS)) &&
       (await this.is_current(script, deadline));
     if (!keep) {
-      // silent (hung, or still starting) or running another script. the
+      // silent (hung, or still starting) or started with other options. the
       // request that got here has not been sent on, so no POST repeats, but
       // one the old container is still answering is cut off
       if (c.running) await within(deadline, c.destroy());
@@ -175,7 +190,8 @@ export class Relay extends DurableObject<IEnv> {
     const body =
       request.method === "POST" ? await request.arrayBuffer() : undefined;
     try {
-      if (!this.ctx.container.running || !this.ready) {
+      const c = this.container();
+      if (!c.running || !this.ready) {
         this.starting ??= this.boot().finally(() => {
           this.starting = null;
         });
@@ -185,14 +201,15 @@ export class Relay extends DurableObject<IEnv> {
       return relay_error(503, "relay: not ready");
     }
     try {
-      return await this.ctx.container
+      return await this.container()
         .getTcpPort(PORT)
         .fetch(`http://relay${pathname}${search}`, {
           method: request.method,
           headers,
           body,
-          // what's left of the request's 9 s after boot ends the call: the
-          // container's own 6 s limit normally ends it first
+          // the caller leaving ends the call, and so does what's left of the
+          // request's 9 s after boot: the container's own 6 s limit normally
+          // ends it before that
           signal: AbortSignal.any([
             request.signal,
             AbortSignal.timeout(
@@ -201,7 +218,7 @@ export class Relay extends DurableObject<IEnv> {
           ]),
         });
     } catch {
-      this.ready = false;
+      if (!request.signal.aborted) this.ready = false;
       return relay_error(502, "relay: container unreachable");
     }
   }

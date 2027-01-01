@@ -20,13 +20,14 @@ declare module "cloudflare:workers" {
     } | null>;
     setInactivityTimeout(ms: number): Promise<void>;
     destroy(): Promise<void>;
+    monitor(): Promise<void>;
     getTcpPort(port: number): {
       fetch(url: string, init?: RequestInit): Promise<Response>;
     };
   }
 
   export class DurableObject<TEnv = unknown> {
-    ctx: { container: IContainer };
+    ctx: { container?: IContainer };
     env: TEnv;
     constructor(ctx: DurableObject["ctx"], env: TEnv);
   }

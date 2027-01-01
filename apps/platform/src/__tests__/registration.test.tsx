@@ -1805,11 +1805,10 @@ describe("E2E: start screen", () => {
     const screen = await render_start();
 
     await screen.getByText("Another country", { exact: true }).click();
-    await expect
-      .element(screen.getByPlaceholder("Select a country"))
-      .toBeVisible();
+    const country = screen.getByPlaceholder("Select a country");
+    await expect.element(country).toBeVisible();
 
-    await screen.getByPlaceholder("Select a country").fill("United States");
+    await country.fill("United States");
     await expect
       .element(
         screen.getByRole("option", { name: /United States Virgin Islands/ })
@@ -1818,7 +1817,14 @@ describe("E2E: start screen", () => {
     expect(
       screen.getByRole("option", { name: /United States$/ }).query()
     ).toBeNull();
-    await screen.getByPlaceholder("Select a country").fill("Kenya");
+    // @zag-js/combobox runs syncInputValue (inputEl.value = ...) in a passive
+    // useEffect after the filtered list commits; if that lands between
+    // Playwright fill()'s select-all and insertText, the new query appends to
+    // the previous text instead of replacing it.
+    await vi.waitFor(async () => {
+      await country.fill("Kenya");
+      expect((country.element() as HTMLInputElement).value).toBe("Kenya");
+    });
     await expect
       .element(screen.getByRole("option", { name: /Kenya/i }).nth(0))
       .toBeVisible();

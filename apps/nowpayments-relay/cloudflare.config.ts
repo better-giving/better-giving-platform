@@ -7,11 +7,13 @@
 // relay, production has the live one. CLOUDFLARE_ENV picks it, as it does the
 // stage of the other workers (packages/core/config/stages.ts).
 //
-// deployed on its own (`pnpm --filter nowpayments-relay run deploy`), never by
-// the platform's deploy scripts: a worker that binds a relay fails to deploy
-// until the relay exists. the container runs on through a deploy; the first
-// request to the redeployed Durable Object replaces it if anything it was
-// started with changed (src/relay.ts).
+// deployed on its own (`pnpm --filter nowpayments-relay run deploy` for the
+// sandbox relay, `CLOUDFLARE_ENV=production pnpm --filter nowpayments-relay
+// run deploy` for the live relay), never by the platform's deploy scripts: a
+// worker that binds a relay fails to deploy until the relay exists. the
+// container runs on through a deploy; the first request to the redeployed
+// Durable Object replaces it if anything it was started with changed
+// (src/relay.ts).
 // the worker holds no secret: the caller's NOWPAYMENTS_API_KEY passes through.
 import { bindings, defineConfig, defineContainer, exports } from "cf/config";
 import { stage } from "../../packages/core/config/stages.ts";
@@ -37,8 +39,11 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     // the worker logs a line with no query for each request it forwards, once
-    // the answer is back, so one whose caller has gone may leave none.
-    // redactQueryString keeps the request url's query out of the stored logs
+    // the container answers (headers back); the body may still be streaming.
+    // one whose caller has gone may leave none. redactQueryString keeps the
+    // request url's query out of the stored logs. traces stay off because each
+    // request's single structured log line already carries method, path,
+    // status and duration without storing headers or bodies
     observability: {
       enabled: true,
       redactQueryString: true,

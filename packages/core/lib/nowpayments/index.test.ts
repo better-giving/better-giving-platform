@@ -83,6 +83,27 @@ describe("nowpayments client", () => {
     expect(is_coin_refusal(err)).toBe(true);
   });
 
+  it("a truncated 200 body surfaces as NowpaymentsRelayError", async () => {
+    no_global_fetch();
+    const via_relay = new Nowpayments({
+      baseUrl: "https://np.invalid/v1",
+      apiToken: "key",
+      fetch: async () =>
+        new Response('{"currencies":["btc"', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+
+    const err = await via_relay.currencies().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NowpaymentsRelayError);
+    expect((err as NowpaymentsRelayError).http_status).toBe(200);
+    expect(is_coin_refusal(err)).toBe(false);
+    await expect(via_relay.find_payment(777)).rejects.toBeInstanceOf(
+      NowpaymentsRelayError
+    );
+  });
+
   it("a disabled currency is an error carrying the status and body", async () => {
     fetch_mock().mockResolvedValueOnce(
       new Response('{"message":"currency disabled"}', { status: 400 })

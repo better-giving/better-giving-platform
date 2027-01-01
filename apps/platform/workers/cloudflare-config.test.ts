@@ -122,7 +122,7 @@ describe("cloudflare.config.ts stages", () => {
     const staging = await load();
     expect(staging.name).toBe("bg-platform-staging");
     expect(texts(staging).STAGE).toBe("staging");
-    expect((await load("preview")).name).toBe("bg-platform-staging");
+    await expect(load("preview")).rejects.toThrow("CLOUDFLARE_ENV");
     const production = await load("production");
     expect(production.name).toBe("better-giving-platform");
     expect(texts(production).STAGE).toBe("production");
@@ -265,6 +265,7 @@ describe("cloudflare.config.ts stages", () => {
       "apps/platform/jobs",
       "apps/partner-api/src",
       "apps/partner-api/workers",
+      "apps/nowpayments-relay/src",
       "packages/core/lib",
       "packages/core/.server",
     ];
