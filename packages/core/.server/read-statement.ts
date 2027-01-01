@@ -1,11 +1,11 @@
-import Anthropic from "@anthropic-ai/sdk";
 import * as v from "valibot";
 import { report_error } from "@/errors/report";
 import { type IRegWire, wire_read_of } from "@/reg/wire";
 import { get_private } from "./blob-store";
-import { anthropic as anthropic_env } from "./env";
+import { AiGatewayError, ai_runtime, run_gateway_json } from "./cloudflare-ai";
 
-const MODEL = "claude-haiku-5-5";
+/** cloudflare's id for it: the gateway pays anthropic, so no key is held here */
+const MODEL = "anthropic/claude-sonnet-5.6";
 
 const text_or_null = (description: string) => ({
   anyOf: [{ type: "string" }, { type: "null" }],
@@ -66,6 +66,14 @@ const answer = v.object({
   name_matches: v.nullable(v.boolean()),
 });
 
+/** the parts of an anthropic message read here */
+const message = v.object({
+  stop_reason: v.nullable(v.string()),
+  content: v.array(
+    v.object({ type: v.string(), text: v.optional(v.string()) })
+  ),
+});
+
 const SYSTEM = `You read a bank statement that a nonprofit uploaded and copy out the details needed to send a wire to its account.
 
 Give the country and the currency as codes. Work out the country from the bank's address, and the currency from its name or symbol. Use null for either one the document leaves open: a bare "$" with no country is open.
@@ -96,45 +104,21 @@ export async function read_statement(
       name_matches: compared ? name_matches : null,
     };
   } catch (err) {
-    // a status on the error would have a refused key or a rate limit dropped
-    // as the visitor's own mistake
-    const api_err = err instanceof Anthropic.APIError ? err : null;
-    report_error(
-      api_err
-        ? new Error(
-            [
-              "claude:",
-              api_err.status ?? "no answer",
-              api_err.type,
-              api_err.errorCode,
-            ]
-              .filter(Boolean)
-              .join(" ")
-          )
-        : err,
-      // the id is new on every call, and the tracker may group by message
-      { during: "read bank statement", request_id: api_err?.requestID }
-    );
+    report_error(err, { during: "read bank statement" });
     return { read: null, name_sent: null, name_matches: null };
   }
 }
 
 async function ask(ref: string, legal_name: string | undefined) {
-  if (!anthropic_env.api_key) throw new Error("ANTHROPIC_API_KEY is not set");
+  const runtime = ai_runtime();
+  if (!runtime) throw new Error("no AI binding or AI_GATEWAY_ID");
   const doc = await get_private(ref);
   if (!doc) throw new Error("bank statement not found in storage");
   const bytes = await new Response(doc.stream).arrayBuffer();
 
-  const client = new Anthropic({
-    apiKey: anthropic_env.api_key,
-    // the applicant waits on this
-    timeout: 60_000,
-    maxRetries: 1,
-  });
-  const res = await client.messages.create({
-    model: MODEL,
+  const input = {
     max_tokens: 8000,
-    output_config: { effort: "low", format },
+    output_config: { effort: "medium", format },
     system: SYSTEM,
     messages: [
       {
@@ -157,9 +141,42 @@ async function ask(ref: string, legal_name: string | undefined) {
         ],
       },
     ],
+  };
+  const body = await run_gateway_json(MODEL, input, {
+    runtime,
+    // the applicant waits on this
+    timeout_ms: 60_000,
+    confidential: true,
+  }).catch((err) => {
+    throw new Error(`${MODEL} failed: ${failure_codes(err)}`);
   });
-  if (res.stop_reason !== "end_turn")
-    throw new Error(`claude stopped: ${res.stop_reason}`);
-  const text = res.content.find((b) => b.type === "text")?.text ?? "";
-  return v.parse(answer, JSON.parse(text));
+  const res = v.safeParse(message, body);
+  if (!res.success) throw new Error(`${MODEL} sent no message`);
+  const { stop_reason, content } = res.output;
+  if (stop_reason !== "end_turn")
+    throw new Error(`${MODEL} stopped: ${stop_reason}`);
+  return answer_of(content.find((b) => b.type === "text")?.text ?? "");
+}
+
+/** what went wrong, without the error's own words: they can quote the
+ * statement. no `status` either, which `report_error` would take for the
+ * visitor's own mistake */
+function failure_codes(err: unknown): string {
+  if (!(err instanceof Error)) return "unknown";
+  const status = err instanceof AiGatewayError ? err.status : undefined;
+  const codes = err.message.matchAll(
+    /"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})\b/g
+  );
+  return [err.name, status, ...new Set([...codes].map((m) => m[1]))]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function answer_of(text: string) {
+  try {
+    return v.parse(answer, JSON.parse(text));
+  } catch {
+    // the parser's own message can quote the statement
+    throw new Error(`${MODEL} didn't answer in the form's terms`);
+  }
 }

@@ -41,8 +41,8 @@ was rejected. Switching it back finds the bank account or the confirmed wire
 details it had.
 
 On a marked application the banking step asks for one PDF bank statement.
-`read_statement` sends it to the Claude API with the organization's legal name.
-The answer prefills the form and says whether the account is in that name. The
+`read_statement` sends it to Claude with the organization's legal name. The
+answer prefills the form and says whether the account is in that name. The
 applicant corrects the values and confirms them. Every value is required.
 
 - A statement that can't be read leaves the form empty for the applicant to
@@ -55,6 +55,10 @@ applicant corrects the values and confirms them. Every value is required.
   leaves a bank account saved before them unused.
 
 `registration_wire_details` holds the statement, what was read and what was
-confirmed, one row per application. The Worker config declares
-`ANTHROPIC_API_KEY`, so set it on every stage's Worker before deploying.
-Without it every statement counts as unread and files an error report.
+confirmed, one row per application.
+
+Claude is called through the stage's Cloudflare AI Gateway (`AI_GATEWAY_ID`) and
+paid for with the Cloudflare account's AI Gateway credits, so the app holds no
+Anthropic key. With no credits left, every statement counts as unread and files
+an error report. The call asks the gateway to log and cache nothing of the
+statement.

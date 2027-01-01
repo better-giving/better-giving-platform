@@ -265,6 +265,8 @@ function WireForm({
     formState: { errors, isSubmitted },
   } = useForm<IWireDetails>({
     resolver: valibotResolver(wire_details),
+    // else the bank code isn't judged until every other field is right
+    criteriaMode: "all",
     defaultValues: drafts.get(statement_url) ?? on_file,
   });
   // a refused Confirm focuses the first error in the order fields register, and
@@ -400,11 +402,7 @@ function WireForm({
           onChange={(x) => {
             country.onChange(x);
             // the code's rule goes by the country
-            if (isSubmitted) {
-              setValue("bank_code", getValues("bank_code"), {
-                shouldValidate: true,
-              });
-            }
+            if (isSubmitted) void trigger("bank_code");
           }}
           options={country_names}
           option_disp={(x) => <span className="truncate">{x}</span>}

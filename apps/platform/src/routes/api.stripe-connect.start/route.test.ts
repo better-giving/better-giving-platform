@@ -95,7 +95,11 @@ const member_of_npo = async (tag: string) => {
 
 const seed_reg = async (
   r_id: string,
-  o: { o_stripe_account_id?: string; status?: "01" | "02" | "03" | "04" } = {}
+  o: {
+    o_stripe_account_id?: string;
+    status?: "01" | "02" | "03" | "04";
+    payout_method?: "manual_wire";
+  } = {}
 ) => {
   const id = crypto.randomUUID();
   await db()
@@ -227,6 +231,19 @@ describe("stripe connect start", () => {
     const res = await call(`kind=reg&reg_id=${reg_id}`);
 
     expect(res.status).toBe(403);
+  });
+
+  // staff can set it while the applicant has the connect button open
+  test("a registration set to manual wire goes back to its banking step", async () => {
+    const reg_id = await seed_reg("wired@reg.test", {
+      payout_method: "manual_wire",
+    });
+    session.user = { id: "u-wire", email: "wired@reg.test", role: "user" };
+
+    const res = await call(`kind=reg&reg_id=${reg_id}`).catch((r) => r);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
   });
 
   test("someone else's registration is refused", async () => {

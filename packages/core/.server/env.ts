@@ -49,12 +49,6 @@ export const ai_gateway = {
   id: process.env.AI_GATEWAY_ID?.trim() || undefined,
 } as const;
 
-/** optional: without it a manual wire's bank statement isn't read, and the
- * applicant types its details */
-export const anthropic = {
-  api_key: process.env.ANTHROPIC_API_KEY?.trim() || undefined,
-} as const;
-
 export const anvil = {
   api_key: process.env.ANVIL_API_KEY,
   /** fiscal sponsorship template for international (`other`) applicants.

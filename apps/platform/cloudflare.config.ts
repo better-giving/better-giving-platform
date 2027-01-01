@@ -53,9 +53,6 @@ const SECRETS = [
   "STRIPE_WEBHOOK_SECRET",
   "PAYPAL_CLIENT_SECRET",
   "WISE_API_TOKEN",
-  // $/read-statement.ts. @/env.ts OPTIONAL_KEYS, but declared here, so set it
-  // on every stage's worker before this config deploys
-  "ANTHROPIC_API_KEY",
   "ANVIL_API_KEY",
   "ANVIL_WEBHOOK_TOKEN",
   "CHARIOT_API_KEY",

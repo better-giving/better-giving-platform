@@ -55,6 +55,21 @@ describe("run_gateway_json", () => {
     );
   });
 
+  it("keeps a confidential call out of the gateway's log and cache", async () => {
+    state.ai!.run.mockResolvedValueOnce(Response.json({ ok: 1 }));
+
+    await run_gateway_json(
+      "anthropic/claude-sonnet-5.6",
+      {},
+      { timeout_ms: 800, confidential: true }
+    );
+    expect(state.ai!.run.mock.calls[0][2].gateway).toEqual({
+      id: "bg-platform-staging",
+      collectLog: false,
+      skipCache: true,
+    });
+  });
+
   it("throws AiGatewayError when AI binding or AI_GATEWAY_ID is missing", async () => {
     state.ai = undefined;
     await expect(

@@ -2,7 +2,7 @@ import { worker_bindings } from "./cloudflare";
 import { ai_gateway } from "./env";
 
 export interface IAiRunOptions {
-  gateway?: { id: string };
+  gateway?: { id: string; collectLog?: boolean; skipCache?: boolean };
   returnRawResponse?: boolean;
   signal?: AbortSignal;
 }
@@ -157,6 +157,8 @@ export async function run_gateway_json(
   opts: {
     timeout_ms: number;
     runtime?: { ai: IAiBinding; gateway_id: string };
+    /** keeps the input and the answer out of the gateway's log and cache */
+    confidential?: boolean;
   }
 ): Promise<unknown> {
   const runtime = opts.runtime ?? ai_runtime();
@@ -164,7 +166,10 @@ export async function run_gateway_json(
     throw new AiGatewayError("Cloudflare AI binding or AI_GATEWAY_ID not set");
   }
   const run_opts: IAiRunOptions = {
-    gateway: { id: runtime.gateway_id },
+    gateway: {
+      id: runtime.gateway_id,
+      ...(opts.confidential && { collectLog: false, skipCache: true }),
+    },
     returnRawResponse: true,
   };
 

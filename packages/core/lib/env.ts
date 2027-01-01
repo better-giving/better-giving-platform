@@ -30,7 +30,6 @@ export const SERVER_KEYS = [
   "WISE_API_URL",
   "WISE_PROFILE_ID",
   "WISE_BALANCE_ID_USD",
-  "ANTHROPIC_API_KEY",
   "ANVIL_API_KEY",
   "ANVIL_FSA_TEMPLATE_ID",
   "ANVIL_FSA_2026_TEMPLATE_ID",
@@ -150,9 +149,6 @@ export const OPTIONAL_KEYS = [
   // opens the subject of mail that goes to staff alone; absent, the subject goes
   // as written
   "STAFF_SUBJECT_PREFIX",
-  // reads the bank statement of a manual wire; absent, the applicant types the
-  // details ($/read-statement.ts)
-  "ANTHROPIC_API_KEY",
   // set to "on" to send Anvil Etch and Weld requests with isTest: true
   "ANVIL_TEST_MODE",
   // absent, the loaders withhold an unsigned U.S. fiscal sponsorship packet;

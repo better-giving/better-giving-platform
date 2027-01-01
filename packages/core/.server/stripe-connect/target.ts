@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { steps } from "@/reg/routes";
-import { EDITABLE } from "@/reg/schema";
+import { EDITABLE, is_wired } from "@/reg/schema";
 import {
   CONNECT_REASON_PARAM,
   CONNECT_RESULT_PARAM,
@@ -34,7 +34,8 @@ export type TTargetAccess =
 
 /** whether `actor` may connect an account to `t`, and the account it holds now.
  * registration: its applicant or an admin, while it is still editable; an
- * account stripe refuses us is dropped from it here.
+ * account stripe refuses us is dropped from it here. one set to manual wire
+ * takes no account, so this throws a redirect to its banking step.
  * npo: a member or an admin. */
 export async function target_access(
   actor: IConnectActor,
@@ -50,6 +51,10 @@ export async function target_access(
     // in review or decided, the write is refused anyway — refused here, it is
     // refused before stripe links an account that would then be stored nowhere
     if (!EDITABLE.includes(reg.status)) return { ok: false, status: 403 };
+    if (is_wired(reg)) {
+      const location = `/register/${reg.id}/${steps.banking}`;
+      throw new Response(null, { status: 302, headers: { location } });
+    }
     const held = reg.o_stripe_account_id ?? null;
     if (held === null) return { ok: true, acct: null, replaces: false };
     if ((await account_status_live(held)) !== "disconnected") {
