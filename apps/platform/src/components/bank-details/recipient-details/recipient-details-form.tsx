@@ -358,7 +358,11 @@ export function RecipientDetailsForm({
                             `/api/wise/${path.slice(1)}?${params[0].key}=${v}`
                           );
 
-                          return res.ok || (suggest(f.example) ?? "invalid");
+                          if (res.ok) return true;
+                          if (res.status === 400 || res.status === 422) {
+                            return suggest(f.example) ?? "invalid";
+                          }
+                          return "Couldn't validate this field. Try again later.";
                         } catch (err) {
                           report_error(err);
                           return "Validation of banking details failed unexpectedly";
