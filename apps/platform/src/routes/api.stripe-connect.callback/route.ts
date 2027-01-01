@@ -1,10 +1,11 @@
-import { type AnyColumn, eq, isNull } from "drizzle-orm";
+import { and, type AnyColumn, eq, isNull, ne } from "drizzle-orm";
 import { redirect } from "react-router";
 import Stripe from "stripe";
 import { consume, get_session } from "#/.server/auth";
 import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
-import { EDITABLE } from "@/reg/schema";
+import { steps } from "@/reg/routes";
+import { EDITABLE, is_wired } from "@/reg/schema";
 import type { TConnectErrorReason } from "@/stripe-connect/return";
 import { stripe } from "$/kit/stripe";
 import { db } from "$/pg/db";
@@ -78,7 +79,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const held_as_read = (col: AnyColumn) =>
     access.acct ? eq(col, access.acct) : isNull(col);
 
-  let claim: "connected" | TConnectErrorReason;
+  let claim: "connected" | "wired" | TConnectErrorReason;
   try {
     claim = await db.transaction(async (tx) => {
       await lock_acct(tx, acct);
@@ -93,12 +94,16 @@ export async function loader({ request, url }: Route.LoaderArgs) {
             o_stripe_account_id: acct,
             o_stripe_connected_at: new Date().toISOString(),
           },
-          held_as_read(registrations.o_stripe_account_id)
+          and(
+            held_as_read(registrations.o_stripe_account_id),
+            ne(registrations.payout_method, "manual_wire")
+          )
         );
         if (won) {
           await release_rejected(acct, t, tx);
           return "connected";
         }
+        if (row && is_wired(row)) return "wired";
         // submitted between target_access above and this write
         return row?.status && EDITABLE.includes(row.status)
           ? "replace_unconfirmed"
@@ -124,7 +129,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
     }
     throw err;
   }
-  if (claim !== "connected") return fail(claim);
+  if (claim === "wired" && t.kind === "reg") {
+    return redirect(`/register/${t.reg_id}/${steps.banking}`);
+  }
+  if (claim !== "connected")
+    return fail(claim === "wired" ? "forbidden" : claim);
   if (t.kind === "reg") return redirect(return_path(t, "connected"));
 
   try {

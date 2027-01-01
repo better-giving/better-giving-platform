@@ -59,9 +59,12 @@ application.
 binding and the stage's Cloudflare AI Gateway (`AI_GATEWAY_ID` in
 `packages/core/config/stages.ts`),
 paid from Cloudflare Unified Billing credits so the app holds no Anthropic key
-(Unified Billing allows up to 200 requests per 60 seconds). With no credits
+(Unified Billing allows up to 200 requests per 60 seconds per account across
+all gateways). With no credits
 left, every statement counts as unread and files an error report. Each request
 sets `collectLog: false` and `skipCache: true` so request and response bodies
 stay out of gateway logs and cache (Unified Billing metadata and billing records
-remain); each stage gateway keeps `collect_logs: false`, `logpush: false`,
-`zdr: true`, and no BYOK Anthropic key so Zero Data Retention applies.
+remain); each stage gateway (configured in Cloudflare outside
+`cloudflare.config.ts`) keeps `collect_logs: false`, `logpush: false`,
+`zdr: true`, no OpenTelemetry (`otel`) exporter, and no BYOK Anthropic key so
+Zero Data Retention applies.

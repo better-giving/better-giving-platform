@@ -25,7 +25,7 @@ export function Container({
     <div
       className={`w-full bg-card rounded-card border border-hairline divide-y divide-hairline ${classes}`}
     >
-      <div className="flex items-center gap-x-3 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
         {children && (
           <button
             type="button"

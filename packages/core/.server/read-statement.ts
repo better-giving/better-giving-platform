@@ -117,6 +117,7 @@ async function ask(ref: string, legal_name: string | undefined) {
   const doc = await get_private(ref);
   if (!doc) throw new Error("bank statement not found in storage");
   if (doc.blob.contentType !== "application/pdf") {
+    await doc.stream.cancel().catch(() => {});
     throw new Error("bank statement is not a PDF");
   }
   const bytes = await new Response(doc.stream).arrayBuffer();
@@ -166,11 +167,7 @@ async function ask(ref: string, legal_name: string | undefined) {
 function failure_codes(err: unknown): string {
   if (!(err instanceof Error)) return "unknown";
   if (err instanceof AiGatewayError) {
-    // confidential gateway calls put only safe error codes after ": "
-    const detail = err.message.includes(": ")
-      ? err.message.slice(err.message.indexOf(": ") + 2)
-      : "";
-    return [err.name, err.status, detail].filter(Boolean).join(" ");
+    return [err.name, err.status, err.safe_code].filter(Boolean).join(" ");
   }
   return [err.name, error_codes_of(err.message)].filter(Boolean).join(" ");
 }

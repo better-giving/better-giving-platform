@@ -1453,7 +1453,7 @@ const D_BANK_IN_REVIEW = {
 const D_BY_HAND = {
   type: "boolean",
   description:
-    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. These payouts need no bank in `methods` (`GET /dashboard/banking`): staff wire to the account on file for them. Referral commissions still go to the default bank. Read a missing value as false.",
+    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. These payouts need no bank in `methods` (`GET /dashboard/banking`): staff wire to the account on file for them (manual-wire details are not returned by `/dashboard/banking`). Referral commissions still go to the default bank. Read a missing value as false.",
 };
 
 const D_METHOD_PROPS = {
@@ -1717,12 +1717,12 @@ const PARTNER_DASHBOARD = {
     bounced: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer bounced and is neither delivered, refunded, nor charged back; `latest_date` is when the latest transfer was sent. Null when none.",
+        "Payouts whose transfer bounced and is neither delivered, refunded, nor charged back; `latest_date` is when the latest transfer was sent. Still reported while `by_hand` is true (with `hold` null). Null when none.",
     },
     hold: {
       type: ["object", "null"],
       description:
-        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` or `charged_back` appears only while that transfer is the latest unresolved return on the current bank.",
+        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` or `charged_back` appears only until a newer default bank account replaces it.",
       required: ["kind"],
       properties: {
         kind: {

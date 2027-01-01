@@ -54,7 +54,7 @@ export function WireDetails({ wire }: IProps) {
       {wire.staff && wire.note && (
         <div className="col-span-full grid min-w-0 md:grid-cols-subgrid">
           <dt className="text-gray-11">Staff note</dt>
-          <dd className="wrap-anywhere">{wire.note}</dd>
+          <dd className="wrap-anywhere whitespace-pre-wrap">{wire.note}</dd>
         </div>
       )}
     </dl>

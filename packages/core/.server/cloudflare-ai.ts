@@ -19,15 +19,23 @@ export interface IAiBinding {
 export class AiGatewayError extends Error {
   readonly status?: number;
   readonly retryable: boolean;
+  /** error code/type safe to log without upstream prose */
+  readonly safe_code?: string;
 
   constructor(
     message: string,
-    opts?: { status?: number; retryable?: boolean; cause?: unknown }
+    opts?: {
+      status?: number;
+      retryable?: boolean;
+      safe_code?: string;
+      cause?: unknown;
+    }
   ) {
     super(message, { cause: opts?.cause });
     this.name = "AiGatewayError";
     this.status = opts?.status;
     this.retryable = opts?.retryable ?? false;
+    this.safe_code = opts?.safe_code;
   }
 }
 
@@ -83,12 +91,12 @@ async function read_response_text(
 
 export const error_codes_of = (text: string): string => {
   const json_codes = [
-    ...text.matchAll(/"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})\b/g),
+    ...text.matchAll(
+      /"(?:type|code|error_code)":\s*"?([a-z_]+|\d{1,5})(?=["\s,}])/g
+    ),
   ].map((m) => m[1]);
-  const plain_codes = [...text.matchAll(/\b([1-9]\d{3,4})\b/g)].map(
-    (m) => m[1]
-  );
-  return [...new Set([...json_codes, ...plain_codes])].join(" ");
+  const leading = text.match(/^\s*([1-9]\d{3})\s*:/)?.[1];
+  return [...new Set([...json_codes, ...(leading ? [leading] : [])])].join(" ");
 };
 
 export async function http_gateway_error(
@@ -98,13 +106,16 @@ export async function http_gateway_error(
   confidential = false
 ): Promise<AiGatewayError> {
   let detail = "";
+  let safe_code: string | undefined;
   try {
     const text = await read_response_text(
       res,
       signal,
       confidential ? 2000 : 200
     );
-    const shown = confidential ? error_codes_of(text) : text;
+    const codes = error_codes_of(text);
+    if (codes) safe_code = codes;
+    const shown = confidential ? codes : text;
     if (shown) detail = `: ${shown}`;
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -113,6 +124,7 @@ export async function http_gateway_error(
   return new AiGatewayError(`${model} ${res.status}${detail}`, {
     status: res.status,
     retryable: is_retryable_status(res.status),
+    safe_code,
   });
 }
 
@@ -132,13 +144,17 @@ export function unwrap_gateway_json(
       : Array.isArray(body.error)
         ? body.error
         : [];
+    const safe_codes: string[] = [];
     const detail = errors
       .map((e) => {
         if (!is_record(e)) return null;
-        const code =
+        const raw_code =
           typeof e.code === "number" || typeof e.code === "string"
             ? String(e.code)
             : null;
+        const code =
+          raw_code && /^([a-z_]+|\d{1,5})$/.test(raw_code) ? raw_code : null;
+        if (code) safe_codes.push(code);
         if (confidential) return code;
         const msg = typeof e.message === "string" ? e.message : null;
         return code && msg ? `${code}: ${msg}` : (code ?? msg);
@@ -147,11 +163,14 @@ export function unwrap_gateway_json(
       .join("; ");
     const err_status =
       status !== undefined && status >= 400 ? status : undefined;
+    const safe_code =
+      safe_codes.length > 0 ? safe_codes.join(" ") : "gateway_error";
     throw new AiGatewayError(
       detail ? `${model}: ${detail}` : `${model} gateway error`,
       {
         status: err_status,
         retryable: err_status !== undefined && is_retryable_status(err_status),
+        safe_code,
       }
     );
   }
@@ -194,7 +213,9 @@ export async function run_gateway_json(
 ): Promise<unknown> {
   const runtime = opts.runtime ?? ai_runtime();
   if (!runtime) {
-    throw new AiGatewayError("Cloudflare AI binding or AI_GATEWAY_ID not set");
+    throw new AiGatewayError("Cloudflare AI binding or AI_GATEWAY_ID not set", {
+      safe_code: "no_gateway",
+    });
   }
   const confidential = !!opts.confidential;
   const run_opts: IAiRunOptions = {
@@ -215,7 +236,18 @@ export async function run_gateway_json(
       }
       if (!raw.ok)
         throw await http_gateway_error(model, raw, signal, confidential);
-      const body = JSON.parse(await read_response_text(raw, signal));
+      const raw_text = await read_response_text(raw, signal);
+      let body: unknown;
+      try {
+        body = JSON.parse(raw_text);
+      } catch (err) {
+        if (confidential) {
+          throw new AiGatewayError(`${model} invalid JSON response`, {
+            safe_code: "invalid_json",
+          });
+        }
+        throw err;
+      }
       return unwrap_gateway_json(model, body, raw.status, confidential);
     }
 

@@ -202,11 +202,24 @@ describe("read_statement", () => {
   });
 
   it("keeps plain-text numeric binding error codes while omitting upstream prose", async () => {
-    run.mockRejectedValue(new Error(`7003: User Input Error ${NAME}`));
+    run.mockRejectedValue(
+      new Error(`7003: User Input Error ${NAME} ZIP 90210`)
+    );
 
     expect(await read_statement(REF, NAME)).toEqual(UNREAD);
     const [err] = report_error.mock.calls[0];
     expect(err.message).toContain("7003");
     expect(err.message).not.toContain(NAME);
+    expect(err.message).not.toContain("90210");
+  });
+
+  it("leaves bank_country null when AI returns null instead of matching an empty country code", async () => {
+    run.mockResolvedValue(
+      message(
+        JSON.stringify({ ...ANSWER, bank_country: null, bank_code: null })
+      )
+    );
+    const res = await read_statement(REF, NAME);
+    expect(res.read?.bank_country).toBeNull();
   });
 });

@@ -34,6 +34,10 @@ import { type IWireStep, WireStep } from "./wire-step";
 
 export { ErrorBoundary } from "#/components/error";
 
+export const headers: Route.HeadersFunction = () => ({
+  "Cache-Control": "private, no-store",
+});
+
 const reg_step = step_loader(4);
 export const loader = async (args: Route.LoaderArgs) => {
   const reg = await reg_step(args);

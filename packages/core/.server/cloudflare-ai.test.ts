@@ -129,15 +129,16 @@ describe("run_gateway_json", () => {
       { timeout_ms: 800 }
     ).catch((e) => e);
     expect(err).toBeInstanceOf(AiGatewayError);
+    if (!(err instanceof AiGatewayError)) throw err;
     expect(err.message).toContain("2001");
     expect(err.message).toContain("gateway not found");
     expect(err.status).toBeUndefined();
   });
 
-  it("keeps raw error text out of AiGatewayError when confidential is set", async () => {
+  it("keeps raw error text and embedded numbers out of AiGatewayError when confidential is set", async () => {
     state.ai!.run.mockResolvedValueOnce(
       new Response(
-        '{"type":"error","error":{"type":"billing_error","message":"secret-acct-999"}}',
+        '{"type":"error","error":{"type":"billing_error","message":"secret-acct-999 ZIP 90210"}}',
         {
           status: 402,
         }
@@ -150,9 +151,11 @@ describe("run_gateway_json", () => {
       { timeout_ms: 800, confidential: true }
     ).catch((e) => e);
     expect(err).toBeInstanceOf(AiGatewayError);
+    if (!(err instanceof AiGatewayError)) throw err;
     expect(err.status).toBe(402);
     expect(err.message).toContain("billing_error");
     expect(err.message).not.toContain("secret-acct-999");
+    expect(err.message).not.toContain("90210");
   });
 
   it("enforces timeout even if the binding ignores AbortSignal", async () => {

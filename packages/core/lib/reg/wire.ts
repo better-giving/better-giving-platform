@@ -98,7 +98,9 @@ export interface IRegWire {
 }
 
 const COUNTRY_BY_CODE = new Map(
-  Object.entries(countries).map(([name, c]) => [c.code, name])
+  Object.entries(countries)
+    .filter(([, c]) => c.code)
+    .map(([name, c]) => [c.code, name])
 );
 /** what ai answered, held to what the form takes: a value it can't take is one
  * that wasn't read. null when nothing was */

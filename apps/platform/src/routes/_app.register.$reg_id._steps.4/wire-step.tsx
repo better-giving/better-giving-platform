@@ -230,6 +230,11 @@ const GROWS = {
   input:
     "field-sizing-content supports-[field-sizing:content]:resize-none not-supports-[field-sizing:content]:min-h-16",
 };
+/** starts at two lines even when `field-sizing: content` is supported */
+const GROWS_MULTILINE = {
+  input:
+    "min-h-16 field-sizing-content supports-[field-sizing:content]:resize-none",
+};
 /** a line break has no place in these, so Enter submits as it does elsewhere */
 const enter_submits = (e: KeyboardEvent<HTMLTextAreaElement>) => {
   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -344,7 +349,7 @@ function WireForm({
             <ExtLink href={file.href} className="link min-w-0 text-sm">
               <span className="wrap-anywhere">{file.name}</span>
               <SquareArrowOutUpRight
-                className="inline relative bottom-px ml-1.5 icon-sm"
+                className="inline relative bottom-px ms-1.5 icon-sm"
                 aria-hidden
               />
               <span className="sr-only">, opens in a new tab</span>
@@ -470,7 +475,7 @@ function WireForm({
             {...register("holder_address")}
             type="textarea"
             rows={2}
-            classes={GROWS}
+            classes={GROWS_MULTILINE}
             label="Account holder address"
             required
             disabled={is_saving}
@@ -530,20 +535,19 @@ function WireNotice() {
   return (
     <section
       aria-labelledby={title_id}
-      className="rounded-card border border-accent-6 bg-secondary p-6 max-sm:p-4"
+      className="flex items-start gap-3 rounded-card border border-accent-6 bg-secondary p-6 max-sm:p-4"
     >
-      <p
-        id={title_id}
-        className="flex items-start gap-3 font-display text-base font-semibold"
-      >
-        <span className="flex h-lh shrink-0 items-center text-accent-11">
-          <Info className="icon-md" aria-hidden />
-        </span>
-        We'll send your grants by wire
-      </p>
-      <p className="mt-1 text-sm text-gray-11">
-        Please confirm that these details are correct.
-      </p>
+      <span className="flex h-6 shrink-0 items-center text-accent-11">
+        <Info className="icon-md" aria-hidden />
+      </span>
+      <div className="grid gap-1">
+        <p id={title_id} className="font-display text-base font-semibold">
+          We'll send your grants by wire
+        </p>
+        <p className="text-sm text-gray-11">
+          Please confirm that these details are correct.
+        </p>
+      </div>
     </section>
   );
 }
@@ -565,7 +569,7 @@ function PickFile({ label, name, disabled, on_pick, error }: IPickFile) {
   const [refused, set_refused] = useState<string>();
   const message = refused ?? error;
   return (
-    <div className="grid justify-items-start gap-1">
+    <div className="grid justify-items-start">
       <input
         ref={input as Ref<HTMLInputElement>}
         type="file"
@@ -589,14 +593,13 @@ function PickFile({ label, name, disabled, on_pick, error }: IPickFile) {
         aria-label={name}
         aria-describedby={message ? err_id : undefined}
         onClick={() => input.current?.click()}
-        classes="relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
       >
         {label}
       </Button>
       <p
         id={err_id}
         role="alert"
-        className="text-xs text-destructive-11 wrap-anywhere"
+        className="mt-1 empty:m-0 text-xs text-destructive-11 wrap-anywhere"
       >
         {message}
       </p>

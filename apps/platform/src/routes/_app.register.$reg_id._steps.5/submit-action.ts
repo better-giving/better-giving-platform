@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { type ActionFunctionArgs, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { get_session, to_auth } from "#/.server/auth";
@@ -54,10 +54,16 @@ export const submit_action = async ({
 
   //reset previous review
   const to_review = { status: "02", status_rejected_reason: null } as const;
+  const payout_guard = is_wired(reg)
+    ? and(
+        eq(registrations.payout_method, "manual_wire"),
+        isNotNull(registrations.wire_confirmed_at)
+      )
+    : eq(registrations.payout_method, reg.payout_method);
   const acct = r.o_stripe_account_id;
   const res = acct
-    ? await submit_holding(r.id, acct, to_review)
-    : await reg_update_from(db, r.id, EDITABLE, to_review);
+    ? await submit_holding(r.id, acct, to_review, payout_guard)
+    : await reg_update_from(db, r.id, EDITABLE, to_review, payout_guard);
   if ("refusal" in res) return resp.fail(409, res.refusal);
   const { won, row } = res;
   // in review on a miss too: an earlier press committed this submit. inside
@@ -106,7 +112,8 @@ const not_ready = (reg: IReg, prog: Progress) => {
 const submit_holding = (
   id: string,
   acct: string,
-  attrs: TRegAttrs
+  attrs: TRegAttrs,
+  payout_guard: ReturnType<typeof and> | ReturnType<typeof eq>
 ): Promise<TRegCas | { refusal: string }> =>
   db.transaction(async (tx) => {
     await lock_acct(tx, acct);
@@ -121,7 +128,7 @@ const submit_holding = (
       id,
       EDITABLE,
       attrs,
-      eq(registrations.o_stripe_account_id, acct)
+      and(eq(registrations.o_stripe_account_id, acct), payout_guard)
     );
     // still editable, so the account moved off this row since it was read
     if (!res.won && res.row?.status && EDITABLE.includes(res.row.status)) {

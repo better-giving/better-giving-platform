@@ -46,7 +46,7 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
   if (wired) {
     const stripe_only = !reg.o_bank_id && !!reg.o_stripe_account_id;
     return (
-      <div className="grid justify-items-end gap-1">
+      <div className="grid justify-items-end">
         <Button
           key="unmark"
           variant="secondary"
@@ -57,7 +57,11 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
         >
           {stripe_only ? "Switch back to Stripe only" : "Switch back to Wise"}
         </Button>
-        <p id={err_id} role="alert" className="text-xs text-destructive-11">
+        <p
+          id={err_id}
+          role="alert"
+          className="mt-1 empty:m-0 text-xs text-destructive-11"
+        >
           {failure}
         </p>
       </div>
