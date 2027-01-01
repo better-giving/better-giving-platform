@@ -1,6 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 
 vi.mock("remix-client-cache", () => ({
   CacheRoute: (Component: any) => Component,
@@ -98,5 +99,33 @@ describe("donations table — method cell", () => {
     await expect.element(row).toBeVisible();
     const method = row.element().children[5];
     expect(method.textContent).toBe(label);
+  });
+});
+
+describe("donations table — date cell", () => {
+  it("prints the UTC calendar day for both donation date and match stamps in a western time zone", async () => {
+    const at = "2026-11-30T03:00:00.000Z";
+    await with_timezone("America/Los_Angeles", async () => {
+      expect(
+        new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+          new Date(at)
+        )
+      ).toBe("Nov 29, 2026");
+
+      const screen = await render_list([
+        {
+          ...base,
+          created_at: at,
+          match_event_id: "evt_utc",
+          match_pack_sent_at: at,
+        },
+      ]);
+
+      const row = screen.getByRole("row").nth(1);
+      await expect
+        .element(row.getByRole("cell").first())
+        .toHaveTextContent("Nov 30, 2026");
+      await expect.element(row.getByText("pack Nov 30")).toBeVisible();
+    });
   });
 });

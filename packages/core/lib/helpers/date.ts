@@ -61,6 +61,14 @@ export const to_utc_day = (date: string | Date) =>
     timeZone: "UTC",
   }).format(new Date(date));
 
+/** month and day in UTC, e.g. "Nov 30" */
+export const to_utc_month_day = (date: string | Date) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(date));
+
 export const to_pretty_utc = (date: string | Date) => {
   const iso = new Date(date).toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, 19)} (UTC)`;

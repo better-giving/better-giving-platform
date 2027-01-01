@@ -13,7 +13,7 @@ import {
 } from "vitest";
 import { seed_fund } from "$/__tests__/fixtures/funds";
 import { user } from "$/pg/schema/auth";
-import { campaigns } from "$/pg/schema/campaign";
+import { campaigns, supporter_campaigns } from "$/pg/schema/campaign";
 import { npo_media, npos } from "$/pg/schema/npo";
 import { programs } from "$/pg/schema/program";
 import type { TestDb } from "$/pg/test-utils/pglite";
@@ -127,7 +127,11 @@ const pt = (...paras: string[]) =>
     }))
   );
 
-async function seed_campaign(owner_npo_id: number, id: string) {
+async function seed_campaign(
+  owner_npo_id: number,
+  id: string,
+  supporter = false
+) {
   const creator = await seed_creator();
   await db()
     .insert(campaigns)
@@ -140,6 +144,15 @@ async function seed_campaign(owner_npo_id: number, id: string) {
       status: "live",
       description_pt: "[]",
     });
+  if (supporter) {
+    await db().insert(supporter_campaigns).values({
+      id,
+      npo_id: owner_npo_id,
+      supporter_id: creator.id,
+      state: "approved",
+      page: null,
+    });
+  }
 }
 
 describe("layout review rows", () => {
@@ -156,6 +169,7 @@ describe("layout review rows", () => {
     await seed_npo({ name: "Closed Org", active: false });
     await seed_campaign(npo.id, "review-cmp-1");
     await seed_campaign(npo.id, "review-cmp-2");
+    await seed_campaign(npo.id, "review-sc-1", true);
     const creator = await seed_creator();
     const fund = { npo_owner: npo.id, creator_id: creator.id, published: true };
     await seed_fund(db(), { ...fund, id: "review-fund-open" });
@@ -212,10 +226,10 @@ describe("layout review rows", () => {
         has_banner: true,
         has_logo: false,
         campaigns: 2,
-        supporters: 1,
+        supporters: 2,
         programs: 1,
         videos: 2,
-        items_total: 6,
+        items_total: 7,
         threshold: "hub",
         clef: null,
         error: null,

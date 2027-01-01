@@ -87,6 +87,7 @@ export const campaign_columns = {
   owner_image: npos.image,
   owner_logo: npos.logo,
   creator_name: sql<string>`${user.first_name} || ' ' || ${user.last_name}`,
+  is_supporter: sql<boolean>`EXISTS (SELECT 1 FROM ${supporter_campaigns} AS sc WHERE sc.id = ${campaigns.id})`,
 };
 
 function campaign_query() {
@@ -115,6 +116,7 @@ export function present(
     owner_image: row.owner_image,
     owner_logo: row.owner_logo,
     creator_name: row.creator_name,
+    is_supporter: Boolean(row.is_supporter),
     hero: rest.banner ?? row.owner_image,
     mark: rest.logo ?? row.owner_logo,
   };
