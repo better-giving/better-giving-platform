@@ -248,7 +248,7 @@ describe("RecipientDetails", () => {
     await expect.element(screen.getByLabelText("IBAN number")).toBeVisible();
   });
 
-  test("a failed quote or requirements request tells the user to try again later instead of blaming the currency", async () => {
+  test("a failed quote request tells the user to try again later instead of blaming the currency", async () => {
     mswWorker.use(
       http.post("/api/wise/v3/profiles/:profile/quotes", () =>
         HttpResponse.json(
@@ -265,10 +265,13 @@ describe("RecipientDetails", () => {
     expect(screen.getByText(/is not supported/i).query()).toBeNull();
   });
 
-  test("a rate-limited requirements request tells the user to try again later", async () => {
+  test("a rate-limited account-requirements request tells the user to try again later", async () => {
     mswWorker.use(
-      http.post(
-        "/api/wise/v3/profiles/:profile/quotes",
+      http.post("/api/wise/v3/profiles/:profile/quotes", () =>
+        HttpResponse.json({ id: "quote-1" })
+      ),
+      http.get(
+        "/api/wise/v1/quotes/:quote/account-requirements",
         () => new HttpResponse("Too many requests.", { status: 429 })
       )
     );
@@ -292,6 +295,6 @@ describe("RecipientDetails", () => {
         )
       )
       .toBeVisible();
-    expect(screen.getByRole("alert").query()).toBeNull();
+    await expect.element(screen.getByRole("alert")).toBeEmptyDOMElement();
   });
 });

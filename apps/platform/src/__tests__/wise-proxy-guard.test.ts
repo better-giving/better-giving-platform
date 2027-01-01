@@ -221,10 +221,10 @@ describe("wise proxy", () => {
     });
   });
 
-  it("reports invalid JSON bodies without throwing SyntaxError and answers 502", async () => {
+  it("reports invalid JSON on a 200 response without throwing SyntaxError and answers 502", async () => {
     upstream.mockResolvedValue(
       new Response("not-json", {
-        status: 503,
+        status: 200,
         headers: { "content-type": "application/json" },
       })
     );
@@ -235,24 +235,26 @@ describe("wise proxy", () => {
     });
 
     expect(res.status).toBe(502);
-    expect(reported.degraded).toHaveBeenCalledOnce();
-    const [err, ctx] = reported.degraded.mock.calls[0]!;
+    expect(await res.json()).toEqual({
+      status: 502,
+      message: "Upstream service error",
+    });
+    expect(reported.error).toHaveBeenCalledOnce();
+    expect(reported.degraded).not.toHaveBeenCalled();
+    const [err, ctx] = reported.error.mock.calls[0]!;
     expect(err).toBeInstanceOf(Error);
     expect(err.name).not.toBe("SyntaxError");
     expect(ctx).toEqual({
       method: "GET",
       path: "v1/currencies",
-      status: 503,
+      status: 200,
       content_type: "application/json",
     });
   });
 
-  it("reports JSON 403 responses from Wise and answers 502", async () => {
+  it("reports a 200 response with missing or non-JSON content-type and answers 502", async () => {
     upstream.mockResolvedValue(
-      new Response(JSON.stringify({ message: "Forbidden" }), {
-        status: 403,
-        headers: { "content-type": "application/json" },
-      })
+      new Response("<html>challenge</html>", { status: 200 })
     );
 
     const res = await call_route(proxy_loader, {
@@ -261,13 +263,68 @@ describe("wise proxy", () => {
     });
 
     expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      status: 502,
+      message: "Upstream service error",
+    });
     expect(reported.error).toHaveBeenCalledOnce();
+    expect(reported.degraded).not.toHaveBeenCalled();
     expect(reported.error.mock.calls[0]![1]).toEqual({
       method: "GET",
       path: "v1/currencies",
-      status: 403,
+      status: 200,
+      content_type: "text/plain;charset=UTF-8",
     });
   });
+
+  it.each([
+    [401, "error"],
+    [403, "error"],
+    [409, "error"],
+    [429, "degraded"],
+    [500, "degraded"],
+    [503, "degraded"],
+  ] as const)(
+    "reports JSON %i responses from Wise via %s and answers 502",
+    async (status, channel) => {
+      upstream.mockResolvedValue(
+        new Response(JSON.stringify({ message: "upstream failure" }), {
+          status,
+          headers: { "content-type": "application/json" },
+        })
+      );
+
+      const res = await call_route(proxy_loader, {
+        ...doc_args(new Request("https://app.test/api/wise/v1/currencies")),
+        params: { "*": "v1/currencies" },
+      });
+
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        status: 502,
+        message: "Upstream service error",
+      });
+      if (channel === "error") {
+        expect(reported.error).toHaveBeenCalledOnce();
+        expect(reported.degraded).not.toHaveBeenCalled();
+        expect(reported.error.mock.calls[0]![1]).toEqual({
+          method: "GET",
+          path: "v1/currencies",
+          status,
+          content_type: "application/json",
+        });
+      } else {
+        expect(reported.degraded).toHaveBeenCalledOnce();
+        expect(reported.error).not.toHaveBeenCalled();
+        expect(reported.degraded.mock.calls[0]![1]).toEqual({
+          method: "GET",
+          path: "v1/currencies",
+          status,
+          content_type: "application/json",
+        });
+      }
+    }
+  );
 
   it("passes through Wise 422 JSON validation errors without reporting", async () => {
     const body = {

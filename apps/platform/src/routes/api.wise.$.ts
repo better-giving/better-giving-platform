@@ -5,7 +5,10 @@ import { report_degraded, report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { wise } from "$/env";
 
-const JSON_CONTENT_TYPE = /^application\/(?:[\w.+-]+\+)?json\b/i;
+const JSON_CONTENT_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i;
+
+const is_passthrough_status = (res: Response) =>
+  res.ok || res.status === 400 || res.status === 404 || res.status === 422;
 
 function report_upstream(
   status: number,
@@ -89,49 +92,41 @@ async function handle_request(
     });
 
     const content_type = res.headers.get("content-type") ?? "";
-    if (!JSON_CONTENT_TYPE.test(content_type.trim())) {
-      await res.body?.cancel();
-      report_upstream(
-        res.status,
-        `Wise returned non-JSON response (${res.status})`,
-        {
-          method: METHOD,
-          path: params["*"],
-          status: res.status,
-          content_type,
-        }
-      );
+    const is_json = JSON_CONTENT_TYPE.test(content_type.trim());
+
+    if (!is_passthrough_status(res) || !is_json) {
+      await res.body?.cancel().catch(() => {});
+      const message = is_json
+        ? `Wise returned ${res.status}`
+        : `Wise returned non-JSON response (${res.status})`;
+      report_upstream(res.status, message, {
+        method: METHOD,
+        path: params["*"],
+        status: res.status,
+        content_type,
+      });
       return resp.fail(502, "Upstream service error");
     }
 
     let json: unknown;
     try {
       json = await res.json();
-    } catch {
-      report_upstream(
-        res.status,
-        `Wise returned invalid JSON (${res.status})`,
-        {
-          method: METHOD,
-          path: params["*"],
-          status: res.status,
-          content_type,
-        }
-      );
-      return resp.fail(502, "Upstream service error");
-    }
-
-    if (
-      res.status === 401 ||
-      res.status === 403 ||
-      res.status === 429 ||
-      res.status >= 500
-    ) {
-      report_upstream(res.status, `Wise returned ${res.status}`, {
+    } catch (err: unknown) {
+      const ctx = {
         method: METHOD,
         path: params["*"],
         status: res.status,
-      });
+        content_type,
+      };
+      if (err instanceof SyntaxError) {
+        report_upstream(
+          res.status,
+          `Wise returned invalid JSON (${res.status})`,
+          ctx
+        );
+      } else {
+        report_degraded(err, ctx);
+      }
       return resp.fail(502, "Upstream service error");
     }
 
