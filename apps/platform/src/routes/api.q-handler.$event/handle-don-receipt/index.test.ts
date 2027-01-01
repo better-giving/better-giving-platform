@@ -840,19 +840,22 @@ describe("send_receipts - a gift to a nonprofit", () => {
     ]);
   });
 
-  test("a tipped chariot gift carries no receipt number of ours on either mail", async () => {
-    // the daf issues the donor's tax receipt for a grant
-    await handle_don_receipt({
-      ...don(),
-      via: "chariot",
-      amount: { base: 100, tip: 5, fee_allowance: 0 },
-    });
+  test.each(["chariot", "daf", "match"] as const)(
+    "a tipped %s gift carries no receipt number of ours on either mail",
+    async (via) => {
+      // daf grants are receipted by the daf, and employer matches come from the employer
+      await handle_don_receipt({
+        ...don(),
+        via,
+        amount: { base: 100, tip: 5, fee_allowance: 0 },
+      });
 
-    expect(mailed().map((r) => r.tax_receipt_id)).toEqual([
-      undefined,
-      undefined,
-    ]);
-  });
+      expect(mailed().map((r) => r.tax_receipt_id)).toEqual([
+        undefined,
+        undefined,
+      ]);
+    }
+  );
 });
 
 describe("send_receipts - who it goes to", () => {

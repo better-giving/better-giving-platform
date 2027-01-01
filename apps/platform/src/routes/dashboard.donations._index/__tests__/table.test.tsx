@@ -1,6 +1,7 @@
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import type { IRow } from "../helpers";
 import { Table } from "../table";
 
@@ -31,11 +32,43 @@ async function render_table(items: IRow[]) {
 }
 
 describe("my donations — the row's receipt control", () => {
-  test("a settled row links to its receipt", async () => {
-    const screen = await render_table([row({ status: "settled" })]);
-    await expect
-      .element(screen.getByRole("link", { name: "View receipt" }))
-      .toBeInTheDocument();
+  test.each(["stripe:card", "chariot"] as const)(
+    "a settled %s row links to its receipt",
+    async (via_id) => {
+      const screen = await render_table([row({ status: "settled", via_id })]);
+      await expect
+        .element(screen.getByRole("link", { name: "View receipt" }))
+        .toBeInTheDocument();
+    }
+  );
+
+  test.each(["daf", "match"] as const)(
+    "a settled %s row hides the receipt control",
+    async (via_id) => {
+      const screen = await render_table([row({ status: "settled", via_id })]);
+      await expect.element(screen.getByText("Test NPO")).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "View receipt" }).query()
+      ).toBeNull();
+    }
+  );
+
+  test("dates a row by its UTC calendar day in a western time zone", async () => {
+    const at = "2026-11-30T03:00:00.000Z";
+    await with_timezone("America/Los_Angeles", async () => {
+      expect(
+        new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+          new Date(at)
+        )
+      ).toBe("Nov 29, 2026");
+
+      const screen = await render_table([row({ date: at })]);
+      await expect
+        .element(
+          screen.getByRole("cell", { name: "Nov 30, 2026", exact: true })
+        )
+        .toBeVisible();
+    });
   });
 
   test.each(["refunded", "refunded_loss"] as const)(
