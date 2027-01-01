@@ -179,6 +179,7 @@ export function WireStep({ wire, legal_name, project, back_to }: IProps) {
               accept={bank_statement_spec.types}
               max_size={bank_statement_spec.max_size}
               file={upload.stored ? { name: upload.name, href } : null}
+              classes="max-sm:[&_[data-part='dropzone']>svg]:size-3.5"
               on_select={(file) => void upload.send(file)}
               on_remove={() => {
                 set_value("");
@@ -314,6 +315,7 @@ function WireForm({
   const uid = useId();
   const unread_id = `${uid}unread`;
   const mismatch_id = `${uid}mismatch`;
+  const unread_notice = !read && !confirmed;
 
   const submit = handleSubmit((details) => {
     sent.current = true;
@@ -329,7 +331,7 @@ function WireForm({
           ref={title}
           tabIndex={-1}
           aria-describedby={
-            !read ? unread_id : mismatch ? mismatch_id : undefined
+            unread_notice ? unread_id : mismatch ? mismatch_id : undefined
           }
           className="-mb-1 rounded text-sm font-semibold outline-offset-2 focus-visible:outline-2 outline-ring"
         >
@@ -358,7 +360,7 @@ function WireForm({
             />
           )}
         </div>
-        {!read && (
+        {unread_notice && (
           <div id={unread_id} className="text-sm">
             <p className="font-semibold">We couldn't read this statement.</p>
             <p className="text-gray-11">
@@ -533,7 +535,7 @@ function WireNotice() {
         className="flex items-start gap-3 font-display text-base font-semibold"
       >
         <span className="flex h-lh shrink-0 items-center text-accent-11">
-          <Info className="icon-xl" aria-hidden />
+          <Info className="icon-md" aria-hidden />
         </span>
         We'll send your grants by wire
       </p>

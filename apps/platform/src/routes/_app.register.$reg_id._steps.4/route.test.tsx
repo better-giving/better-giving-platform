@@ -1081,6 +1081,14 @@ describe("registration step 4: set to manual wire", () => {
       account_number: "000123456789",
       holder_address: "1 Main St, Austin",
     });
+
+    const reopened = await render_step_4(id);
+    await expect
+      .element(field(reopened, "Account holder"))
+      .toHaveValue("Test Org");
+    expect(
+      reopened.getByText("We couldn't read this statement.").query()
+    ).toBeNull();
   });
 
   it("a confirmed statement that is replaced is no longer confirmed", async () => {
