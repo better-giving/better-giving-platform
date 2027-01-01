@@ -272,7 +272,9 @@ describe("cloudflare.config.ts stages", () => {
     const files = roots.flatMap((root) =>
       readdirSync(new URL(root, repo), { recursive: true, encoding: "utf8" })
         .filter(
-          (f) => /\.(?:[cm]?js|tsx?)$/.test(f) && !/\.test\.tsx?$/.test(f)
+          (f) =>
+            /\.(?:[cm]?js|tsx?)$/.test(f) &&
+            !/\.test\.(?:[cm]?js|tsx?)$/.test(f)
         )
         .map((f) => `${root}/${f}`)
     );

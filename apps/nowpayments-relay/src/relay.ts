@@ -95,9 +95,25 @@ const script_id = async (upstream: string) => {
   ).join("");
 };
 
+const log_container_error = (err: unknown) => {
+  const exit_code =
+    typeof err === "object" &&
+    err !== null &&
+    "exitCode" in err &&
+    typeof err.exitCode === "number"
+      ? err.exitCode
+      : undefined;
+  console.error(
+    JSON.stringify({
+      event: "container_error",
+      ...(exit_code !== undefined ? { exit_code } : {}),
+      error: err instanceof Error ? err.message : String(err),
+    })
+  );
+};
+
 export class Relay extends DurableObject<IEnv> {
   private ready = false;
-  private monitoring = false;
   private starting: Promise<void> | null = null;
   private readonly script = script_id(this.env.UPSTREAM);
 
@@ -107,32 +123,16 @@ export class Relay extends DurableObject<IEnv> {
     return c;
   }
 
+  /** watches a newly started container for start failures or early crashes.
+   * attached only on start (not when keeping an already-running container),
+   * because a pending monitor() pins the Durable Object in memory for up to
+   * 15 minutes and would keep it pinned across periodic cron traffic */
   private watch_container(c: ReturnType<Relay["container"]>) {
-    if (this.monitoring) return;
-    this.monitoring = true;
-    this.ctx.waitUntil(
-      c
-        .monitor()
-        .catch((err: unknown) => {
-          const exit_code =
-            typeof err === "object" &&
-            err !== null &&
-            "exitCode" in err &&
-            typeof err.exitCode === "number"
-              ? err.exitCode
-              : undefined;
-          console.error(
-            JSON.stringify({
-              event: "container_error",
-              ...(exit_code !== undefined ? { exit_code } : {}),
-              error: err instanceof Error ? err.message : String(err),
-            })
-          );
-        })
-        .finally(() => {
-          this.monitoring = false;
-        })
-    );
+    try {
+      this.ctx.waitUntil(c.monitor().catch(log_container_error));
+    } catch (err) {
+      log_container_error(err);
+    }
   }
 
   private start_container(script: string) {
@@ -193,8 +193,6 @@ export class Relay extends DurableObject<IEnv> {
       // one the old container is still answering is cut off
       if (c.running) await within(deadline, c.destroy());
       this.start_container(script);
-    } else {
-      this.watch_container(c);
     }
     await within(deadline, c.setInactivityTimeout(Number(this.env.IDLE_MS)));
     if (!keep && !(await this.probe(deadline))) {

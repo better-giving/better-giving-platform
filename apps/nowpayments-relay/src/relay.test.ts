@@ -202,8 +202,10 @@ describe("relay container", () => {
         { timeout: 4000 }
       );
     } finally {
-      child.kill("SIGKILL");
-      await once(child, "exit");
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+        await once(child, "exit");
+      }
     }
   });
 
@@ -324,18 +326,25 @@ describe("relay container", () => {
 
     const first = fetch(`${relay_url}/v1/currencies`);
     await first_reached;
+    // a second live request pushes the queue two slots ahead (~700 ms) so
+    // the abandoned request has ample wait headroom before its turn
+    const filler = fetch(`${relay_url}/v1/currencies`);
     const abandoned = new AbortController();
     const second = fetch(`${relay_url}/v1/estimate`, {
       signal: abandoned.signal,
     });
     await queued;
     abandoned.abort();
-    await Promise.allSettled([first, second]);
+    await Promise.allSettled([first, filler, second]);
 
-    // a third request runs after the abandoned slot's turn would have fired
-    const third = await fetch(`${relay_url}/v1/min-amount`);
-    expect(third.status).toBe(200);
-    expect(paths).toEqual(["/v1/currencies", "/v1/min-amount"]);
+    // a trailing request runs after the abandoned slot's turn would have fired
+    const trailing = await fetch(`${relay_url}/v1/min-amount`);
+    expect(trailing.status).toBe(200);
+    expect(paths).toEqual([
+      "/v1/currencies",
+      "/v1/currencies",
+      "/v1/min-amount",
+    ]);
   });
 
   it("destroys an in-flight upstream request when the caller aborts", async () => {

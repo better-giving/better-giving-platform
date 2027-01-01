@@ -29,6 +29,8 @@ interface IOptions {
   answer?: (path: string, init?: RequestInit) => Response | Promise<Response>;
   /** if set, `monitor()` rejects with this error after `start()` */
   monitor_error?: Error;
+  /** if set, `monitor()` throws synchronously instead of returning a promise */
+  monitor_sync_error?: Error;
 }
 
 /** `ctx.container` as Cloudflare documents it
@@ -38,6 +40,7 @@ const fake_container = ({
   start_ms = 0,
   answer = (path) => Response.json({ path }),
   monitor_error,
+  monitor_sync_error,
 }: IOptions = {}) => {
   let up = !!running;
   let listens_at = running?.silent ? Number.POSITIVE_INFINITY : 0;
@@ -85,6 +88,7 @@ const fake_container = ({
     },
     monitor() {
       seen.monitors++;
+      if (monitor_sync_error) throw monitor_sync_error;
       if (monitor_error) return Promise.reject(monitor_error);
       return new Promise<void>(() => {});
     },
@@ -362,6 +366,26 @@ describe("relay durable object", () => {
     });
   });
 
+  it("logs and finishes boot if container.monitor() throws synchronously", async () => {
+    const err_spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = fake_container({
+      monitor_sync_error: new Error("no container active"),
+    });
+
+    const { value: res } = await settle(
+      fake,
+      relay_on(fake).fetch(get("/v1/currencies"))
+    );
+
+    expect(res.status).toBe(200);
+    expect(fake.seen.inactivity_timeouts).toEqual([1_200_000]);
+    expect(err_spy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(err_spy.mock.calls[0]?.[0]))).toEqual({
+      event: "container_error",
+      error: "no container active",
+    });
+  });
+
   it("answers a marked 503 when ctx.container is absent", async () => {
     const relay = new Relay({ waitUntil: () => {} }, env);
 
@@ -463,7 +487,7 @@ describe("relay durable object", () => {
     }
   );
 
-  it("starts again for the request after a start that ran out of time", async () => {
+  it("recovers for the next request after a start that ran out of time", async () => {
     const fake = fake_container({ start_ms: 5000 });
     const relay = relay_on(fake);
 
@@ -478,6 +502,7 @@ describe("relay durable object", () => {
     );
 
     expect([first.status, second.status]).toEqual([503, 200]);
+    expect(fake.seen.starts).toBe(1);
   });
 
   it("replaces a container started with other options before sending the request", async () => {
@@ -489,6 +514,7 @@ describe("relay durable object", () => {
 
     expect(res.status).toBe(200);
     expect(fake.seen.sent.map((s) => s.by)).toEqual([1]);
+    expect(fake.seen.monitors).toBe(1);
   });
 
   it("keeps a container started with the current options when the object restarts", async () => {
@@ -500,6 +526,7 @@ describe("relay durable object", () => {
 
     expect(res.status).toBe(200);
     expect(fake.seen.sent.map((s) => s.by)).toEqual([1, 1]);
-    expect(fake.seen.monitors).toBe(2);
+    // keeping a running container skips monitor() so cron traffic does not pin the DO
+    expect(fake.seen.monitors).toBe(1);
   });
 });
