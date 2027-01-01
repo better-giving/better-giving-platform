@@ -8,9 +8,6 @@ const create_order_mock = vi.hoisted(() => vi.fn());
 vi.mock("$/kit/paypal", () => ({
   paypal: { create_order: create_order_mock },
 }));
-vi.mock("$/env", () => ({
-  base_url: "https://bg.test",
-}));
 
 const { create_order } = await import("./create-order");
 
@@ -23,7 +20,6 @@ const unit_for = async (
   await create_order({
     order_id: "don-1",
     currency,
-    to: { to_id: "1", to_type: "npo" },
     npo_name: "Acme",
     charge: paypal_charge(
       { base, tip, fee_allowance },
@@ -98,74 +94,5 @@ describe("create_order purchase unit", () => {
       item_total: "1620",
       items: ["1500", "75", "45"],
     });
-  });
-});
-
-describe("create_order payment_source", () => {
-  it("sends PayPal NO_SHIPPING experience_context with PAY_NOW and NPO return/cancel URLs", async () => {
-    await create_order({
-      order_id: "don-1",
-      currency: "USD",
-      to: { to_id: "1", to_type: "npo" },
-      npo_name: "Acme",
-      charge: paypal_charge({ base: 25, tip: 0, fee_allowance: 0 }, 2),
-      via_extra: "",
-    });
-
-    const req = create_order_mock.mock.calls[0]![0];
-    expect(req.payment_source).toStrictEqual({
-      paypal: {
-        experience_context: {
-          shipping_preference: "NO_SHIPPING",
-          user_action: "PAY_NOW",
-          return_url: "https://bg.test/donations/don-1",
-          cancel_url: "https://bg.test/donate/1",
-        },
-      },
-    });
-    expect(req).not.toHaveProperty("application_context");
-  });
-
-  it("uses /donate-fund/:id as the cancel URL for a fund donation", async () => {
-    await create_order({
-      order_id: "don-2",
-      currency: "USD",
-      to: { to_id: "fund-9", to_type: "fund" },
-      npo_name: "Relief Fund",
-      charge: paypal_charge({ base: 25, tip: 0, fee_allowance: 0 }, 2),
-      via_extra: "",
-    });
-
-    expect(create_order_mock.mock.calls[0]![0].payment_source).toStrictEqual({
-      paypal: {
-        experience_context: {
-          shipping_preference: "NO_SHIPPING",
-          user_action: "PAY_NOW",
-          return_url: "https://bg.test/donations/don-2",
-          cancel_url: "https://bg.test/donate-fund/fund-9",
-        },
-      },
-    });
-  });
-
-  it("sends Venmo NO_SHIPPING experience_context without paypal or redirect URLs", async () => {
-    await create_order({
-      order_id: "don-3",
-      currency: "USD",
-      to: { to_id: "1", to_type: "npo" },
-      npo_name: "Acme",
-      charge: paypal_charge({ base: 25, tip: 0, fee_allowance: 0 }, 2),
-      via_extra: "venmo",
-    });
-
-    const req = create_order_mock.mock.calls[0]![0];
-    expect(req.payment_source).toStrictEqual({
-      venmo: {
-        experience_context: {
-          shipping_preference: "NO_SHIPPING",
-        },
-      },
-    });
-    expect(req).not.toHaveProperty("application_context");
   });
 });

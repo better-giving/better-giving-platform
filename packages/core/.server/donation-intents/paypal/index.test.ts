@@ -201,28 +201,18 @@ describe("paypal_intent binds paypal's object to the donation", () => {
 });
 
 describe("paypal_intent one-time payment_source", () => {
-  it.each([
-    ["npo", "https://bg.test/donate/1"],
-    ["fund", "https://bg.test/donate-fund/1"],
-  ])(
-    "asks PayPal for no shipping, immediate PAY_NOW, and %s return/cancel URLs",
-    async (to_type, cancel_url) => {
-      const c = ctx();
-      await paypal_intent({ ...c, to: { ...c.to, to_type } } as Ctx);
-      const don_id = donation_put_mock.mock.calls[0]![1].id;
+  it("asks PayPal for no shipping and PAY_NOW", async () => {
+    await paypal_intent(ctx());
 
-      expect(create_order_mock.mock.calls[0]![0].payment_source).toStrictEqual({
-        paypal: {
-          experience_context: {
-            shipping_preference: "NO_SHIPPING",
-            user_action: "PAY_NOW",
-            return_url: `https://bg.test/donations/${don_id}`,
-            cancel_url,
-          },
+    expect(create_order_mock.mock.calls[0]![0].payment_source).toStrictEqual({
+      paypal: {
+        experience_context: {
+          shipping_preference: "NO_SHIPPING",
+          user_action: "PAY_NOW",
         },
-      });
-    }
-  );
+      },
+    });
+  });
 
   it("asks Venmo for no shipping without setting payment_source.paypal", async () => {
     await paypal_intent(ctx({}, "venmo"));

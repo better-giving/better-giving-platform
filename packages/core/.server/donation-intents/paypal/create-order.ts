@@ -2,15 +2,12 @@ import type {
   CreateOrderRequest,
   PurchaseUnitsRequest,
 } from "@better-giving/paypal";
-import type { ITo } from "@/donations";
 import { fmt_minor, type ICharge } from "@/donations/paypal-charge";
-import { base_url } from "$/env";
 import { paypal } from "$/kit/paypal";
 
 interface IInput {
   order_id: string;
   currency: string;
-  to: Pick<ITo, "to_id" | "to_type">;
   npo_name: string;
   charge: ICharge;
   via_extra?: string;
@@ -21,7 +18,6 @@ type Item = NonNullable<PurchaseUnitsRequest["items"]>[number];
 export const create_order = async ({
   order_id,
   currency: c,
-  to,
   npo_name,
   charge: { minor, total, scale },
   via_extra,
@@ -48,13 +44,11 @@ export const create_order = async ({
     items,
   };
 
-  const donate_path = to.to_type === "fund" ? "donate-fund" : "donate";
   const payment_source: CreateOrderRequest["payment_source"] =
     via_extra === "venmo"
       ? {
           venmo: {
             experience_context: {
-              // venmo_wallet_experience_context has no return_url/cancel_url
               shipping_preference: "NO_SHIPPING",
             },
           },
@@ -63,11 +57,8 @@ export const create_order = async ({
           paypal: {
             experience_context: {
               shipping_preference: "NO_SHIPPING",
-              // approval captures immediately with no post-return review step
+              // shows "Pay Now" instead of "Continue" because we capture on approval
               user_action: "PAY_NOW",
-              // fallback URLs for redirect/app-switch, matching create_subs
-              return_url: `${base_url}/donations/${order_id}`,
-              cancel_url: `${base_url}/${donate_path}/${to.to_id}`,
             },
           },
         };
