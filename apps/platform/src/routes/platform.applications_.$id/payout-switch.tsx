@@ -46,7 +46,7 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
   if (wired) {
     const stripe_only = !reg.o_bank_id && !!reg.o_stripe_account_id;
     return (
-      <div className="grid justify-items-end">
+      <div className="grid justify-items-start @lg:justify-items-end">
         <Button
           key="unmark"
           variant="secondary"
@@ -60,7 +60,7 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
         <p
           id={err_id}
           role="alert"
-          className="mt-1 empty:m-0 text-xs text-destructive-11"
+          className="mt-1 empty:m-0 text-xs text-destructive-11 @lg:text-end"
         >
           {failure}
         </p>

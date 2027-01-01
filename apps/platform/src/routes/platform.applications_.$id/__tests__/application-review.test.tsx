@@ -10,12 +10,13 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 import {
   clear_queue_events,
   get_queue_events,
 } from "#/__tests__/fixtures/queue";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
@@ -101,7 +102,7 @@ import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
-import Page from "../route";
+import Page, { meta } from "../route";
 
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "admin@example.com";
@@ -1410,5 +1411,103 @@ describe("u.s. fiscal sponsorship applications", () => {
     expect(
       screen.getByText("Account must be in the name of").query()
     ).toBeNull();
+  });
+});
+
+describe("inspect application link", () => {
+  it.each([
+    ["an incomplete", "01"],
+    ["an under-review", "02"],
+    ["a rejected", "04"],
+  ] as const)(
+    "links %s application to its registration steps",
+    async (_, status) => {
+      const id = await seed_reg({
+        status,
+        ...(status === "04" && { status_rejected_reason: "missing docs" }),
+      });
+      const screen = await render_review(id);
+
+      const link = screen.getByRole("link", { name: "Inspect application" });
+      await expect.element(link).toBeVisible();
+      await expect.element(link).toHaveAttribute("href", `/register/${id}`);
+    }
+  );
+
+  it("links Inspect application at both desktop and mobile widths", async () => {
+    const id = await seed_reg({ status: "01" });
+    try {
+      await page.viewport(1440, 900);
+      const screen = await render_review(id);
+      const desktop_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(desktop_link).toBeVisible();
+      await expect
+        .element(desktop_link)
+        .toHaveAttribute("href", `/register/${id}`);
+
+      await page.viewport(375, 812);
+      const mobile_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(mobile_link).toBeVisible();
+      await expect
+        .element(mobile_link)
+        .toHaveAttribute("href", `/register/${id}`);
+    } finally {
+      await reset_viewport();
+    }
+  });
+
+  it("omits Inspect application on an approved application", async () => {
+    const id = await seed_reg({
+      status: "03",
+      status_approved_npo_id: 99,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("link", { name: /Endowment ID: 99/ }))
+      .toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Inspect application" }).query()
+    ).toBeNull();
+  });
+
+  it("shows N/A instead of null for an incomplete application with no contact or org name yet", async () => {
+    const id = await seed_reg({
+      status: "01",
+      o_name: null,
+      r_first_name: null,
+      r_last_name: null,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toHaveTextContent("Application review");
+    let contact_dd = screen
+      .getByText("Contact name", { exact: true })
+      .element().nextElementSibling;
+    while (contact_dd && contact_dd.tagName !== "DD") {
+      contact_dd = contact_dd.nextElementSibling;
+    }
+    expect(contact_dd?.textContent).toBe("N/A");
+    expect(screen.getByText(/null/).query()).toBeNull();
+  });
+
+  it("formats the document title with or without an organization name", () => {
+    const with_name = meta({
+      loaderData: { reg: { o_name: "RISE Foundation" } },
+    } as any);
+    const without_name = meta({
+      loaderData: { reg: { o_name: null } },
+    } as any);
+
+    expect(with_name).toContainEqual({
+      title: "Application review - RISE Foundation",
+    });
+    expect(without_name).toContainEqual({ title: "Application review" });
   });
 });

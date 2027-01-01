@@ -25,29 +25,31 @@ export function Container({
     <div
       className={`w-full bg-card rounded-card border border-hairline divide-y divide-hairline ${classes}`}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
-        {children && (
-          <button
-            type="button"
-            onClick={() => set_open((prev) => !prev)}
-            className="btn btn-sm btn-icon btn-secondary"
-            aria-label="toggle section content's visibility"
+      <div className="@container flex flex-wrap items-center justify-between gap-x-3 gap-y-5 p-3">
+        <div className="flex min-w-0 items-center gap-x-3">
+          {children && (
+            <button
+              type="button"
+              onClick={() => set_open((prev) => !prev)}
+              className="btn btn-sm btn-icon btn-secondary"
+              aria-label="toggle section content's visibility"
+            >
+              {is_open ? (
+                <Minus className="icon-lg" />
+              ) : (
+                <Plus className="icon-lg" />
+              )}
+            </button>
+          )}
+          <p
+            ref={title_ref}
+            tabIndex={title_ref ? -1 : undefined}
+            className="rounded text-sm font-bold first-letter:uppercase outline-ring outline-offset-2 focus-visible:outline-2"
           >
-            {is_open ? (
-              <Minus className="icon-lg" />
-            ) : (
-              <Plus className="icon-lg" />
-            )}
-          </button>
-        )}
-        <p
-          ref={title_ref}
-          tabIndex={title_ref ? -1 : undefined}
-          className="rounded text-sm font-bold first-letter:uppercase outline-ring outline-offset-2 focus-visible:outline-2"
-        >
-          {title}
-        </p>
-        {action && <div className="ms-auto">{action}</div>}
+            {title}
+          </p>
+        </div>
+        {action && <div className="flex min-w-0 items-center">{action}</div>}
       </div>
       {is_open && children}
     </div>

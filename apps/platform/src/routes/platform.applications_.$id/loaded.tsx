@@ -1,5 +1,11 @@
-import { Actions, Badge, ExtLink } from "@better-giving/ui";
-import { Check, SquareArrowOutUpRight } from "lucide-react";
+import {
+  Actions,
+  Badge,
+  BareIconButton,
+  Button,
+  ExtLink,
+} from "@better-giving/ui";
+import { Check, FileSearch, SquareArrowOutUpRight } from "lucide-react";
 import { type PropsWithChildren, type ReactNode, useRef } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
 import { list_url } from "#/routes/platform.applications/list-url";
@@ -191,7 +197,31 @@ export default function Loaded(
       </div>
 
       <DocsToSign reg={props} approvable={props.approvable} />
-      <Container title="nonprofit application">
+      <Container
+        title="nonprofit application"
+        action={
+          props.status !== "03" && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                nav
+                classes="@max-sm:hidden"
+              >
+                Inspect application
+              </Button>
+              <BareIconButton
+                aria-label="Inspect application"
+                icon={<FileSearch aria-hidden="true" />}
+                size="xs-plus"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                classes="@sm:hidden"
+              />
+            </>
+          )
+        }
+      >
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           {props.o_type && (
             <Row label="Organization type">{org_type_labels[props.o_type]}</Row>
@@ -264,7 +294,9 @@ export default function Loaded(
             {props.o_active_in_countries?.join(", ") ?? "N/A"}
           </Row>
           <Row label="Contact name">
-            {`${props.r_first_name} ${props.r_last_name}`}
+            {[props.r_first_name, props.r_last_name]
+              .filter(Boolean)
+              .join(" ") || "N/A"}
           </Row>
           <Row label="Contact email">{props.r_id}</Row>
           {props.r_proof_of_identity && (
