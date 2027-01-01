@@ -101,7 +101,7 @@ import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
-import Page from "../route";
+import Page, { meta } from "../route";
 
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "admin@example.com";
@@ -1448,7 +1448,7 @@ describe("inspect application link", () => {
     ).toBeNull();
   });
 
-  it("shows N/A instead of null for an incomplete application with no contact name yet", async () => {
+  it("shows N/A instead of null for an incomplete application with no contact or org name yet", async () => {
     const id = await seed_reg({
       status: "01",
       o_name: null,
@@ -1458,8 +1458,28 @@ describe("inspect application link", () => {
     const screen = await render_review(id);
 
     await expect
-      .element(screen.getByRole("link", { name: "Inspect application" }))
-      .toHaveAttribute("href", `/register/${id}`);
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toHaveTextContent("Application review");
+    const contact_dt = screen
+      .getByText("Contact name", { exact: true })
+      .element();
+    expect(contact_dt.nextElementSibling?.nextElementSibling?.textContent).toBe(
+      "N/A"
+    );
     expect(screen.getByText(/null/).query()).toBeNull();
+  });
+
+  it("formats the document title with or without an organization name", () => {
+    const with_name = meta({
+      loaderData: { reg: { o_name: "RISE Foundation" } },
+    } as any);
+    const without_name = meta({
+      loaderData: { reg: { o_name: null } },
+    } as any);
+
+    expect(with_name).toContainEqual({
+      title: "Application review - RISE Foundation",
+    });
+    expect(without_name).toContainEqual({ title: "Application review" });
   });
 });
