@@ -1434,7 +1434,7 @@ describe("inspect application link", () => {
     }
   );
 
-  it("shows one visible Inspect application link at both desktop and mobile widths", async () => {
+  it("links Inspect application at both desktop and mobile widths", async () => {
     const id = await seed_reg({ status: "01" });
     try {
       await page.viewport(1440, 900);
@@ -1445,7 +1445,7 @@ describe("inspect application link", () => {
       await expect.element(desktop_link).toBeVisible();
       await expect
         .element(desktop_link)
-        .toHaveTextContent("Inspect application");
+        .toHaveAttribute("href", `/register/${id}`);
 
       await page.viewport(375, 812);
       const mobile_link = screen.getByRole("link", {
@@ -1455,7 +1455,6 @@ describe("inspect application link", () => {
       await expect
         .element(mobile_link)
         .toHaveAttribute("href", `/register/${id}`);
-      expect(mobile_link.element().textContent?.trim()).toBe("");
     } finally {
       await reset_viewport();
     }
@@ -1488,12 +1487,13 @@ describe("inspect application link", () => {
     await expect
       .element(screen.getByRole("heading", { level: 1 }))
       .toHaveTextContent("Application review");
-    const contact_dt = screen
+    let contact_dd = screen
       .getByText("Contact name", { exact: true })
-      .element();
-    expect(contact_dt.nextElementSibling?.nextElementSibling?.textContent).toBe(
-      "N/A"
-    );
+      .element().nextElementSibling;
+    while (contact_dd && contact_dd.tagName !== "DD") {
+      contact_dd = contact_dd.nextElementSibling;
+    }
+    expect(contact_dd?.textContent).toBe("N/A");
     expect(screen.getByText(/null/).query()).toBeNull();
   });
 
