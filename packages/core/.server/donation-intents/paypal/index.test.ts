@@ -200,6 +200,33 @@ describe("paypal_intent binds paypal's object to the donation", () => {
   });
 });
 
+describe("paypal_intent one-time payment_source", () => {
+  it("asks PayPal for no shipping and PAY_NOW", async () => {
+    await paypal_intent(ctx());
+
+    expect(create_order_mock.mock.calls[0]![0].payment_source).toStrictEqual({
+      paypal: {
+        experience_context: {
+          shipping_preference: "NO_SHIPPING",
+          user_action: "PAY_NOW",
+        },
+      },
+    });
+  });
+
+  it("asks Venmo for no shipping without setting payment_source.paypal", async () => {
+    await paypal_intent(ctx({}, "venmo"));
+
+    expect(create_order_mock.mock.calls[0]![0].payment_source).toStrictEqual({
+      venmo: {
+        experience_context: {
+          shipping_preference: "NO_SHIPPING",
+        },
+      },
+    });
+  });
+});
+
 describe("paypal_intent recurring", () => {
   /** the plan's one cycle, at this gift's own price, until it is cancelled */
   const priced = (currency_code: string, value: string) => ({
