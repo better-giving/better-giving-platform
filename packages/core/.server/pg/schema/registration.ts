@@ -187,7 +187,7 @@ export const registration_wire_details = pgTable("registration_wire_details", {
   registration_id: text("registration_id")
     .primaryKey()
     .references(() => registrations.id, { onDelete: "cascade" }),
-  /** the same storage reference as `registrations.o_bank_statement` */
+  /** same storage reference format as `registrations.o_bank_statement` */
   statement_url: text("statement_url").notNull(),
   read: jsonb("read").$type<IWireRead>(),
   read_at: timestamptz("read_at"),

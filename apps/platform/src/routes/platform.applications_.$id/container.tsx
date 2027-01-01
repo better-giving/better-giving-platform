@@ -5,7 +5,7 @@ interface Props {
   title: string;
   /** at the end of the heading */
   action?: ReactNode;
-  /** focuses the title, which holds a tab stop only while focused */
+  /** focuses the title programmatically; not in the tab order */
   title_ref?: Ref<HTMLParagraphElement>;
   classes?: string;
   /** none: the heading stands alone, with nothing to open */
@@ -47,7 +47,6 @@ export function Container({
         >
           {title}
         </p>
-        {/* narrows to its button, so a message under the button wraps */}
         {action && <div className="ms-auto">{action}</div>}
       </div>
       {is_open && children}

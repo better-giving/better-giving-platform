@@ -5,7 +5,7 @@ import { type IReg, payout_holder_name } from "./schema";
 
 /** the currencies an account can hold, iso 4217, a to z */
 export const wire_currencies = [
-  // XCG: Curaçao and Sint Maarten banks print it, or ANG, the code before it
+  // XCG: Curaçao and Sint Maarten banks print either XCG or ANG
   ...new Set([...Object.values(country_to_currency), "XCG"]),
 ].sort();
 

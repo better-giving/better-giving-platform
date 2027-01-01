@@ -88,12 +88,11 @@ export function PayoutSwitch({ reg, heading }: IPayoutSwitch) {
       >
         <h2 className="font-display text-lg font-bold">Mark as manual wire?</h2>
         <Dialog.Description className="mt-1 text-sm text-gray-11">
-          The applicant will only need to upload a bank statement.{" "}
           {reg.wire_confirmed_at
             ? "Their confirmed bank statement will be used again."
             : reg.o_bank_id
-              ? "Their saved bank details will no longer be used."
-              : null}
+              ? "The applicant will only need to upload a bank statement. Their saved bank details will no longer be used."
+              : "The applicant will only need to upload a bank statement."}
         </Dialog.Description>
         <p
           id={err_id}
