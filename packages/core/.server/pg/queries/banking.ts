@@ -193,9 +193,9 @@ export async function bapp_put(db: DbOrTx, data: BappInsert) {
 
 /**
  * update `id`'s status only while it is still `under-review`: a verdict that
- * committed earlier stands. returns the row's prior status (`"under-review"`
- * when the update applied, otherwise the current row's status), or undefined
- * when `id` does not exist.
+ * committed earlier stands. returns `{ id, status: "under-review" }` when the
+ * update applied, the current row when it did not, or undefined when `id` does
+ * not exist.
  */
 export async function bapp_update_status(
   id: string,

@@ -29,7 +29,18 @@ describe("admin and staff list tables format timestamps in UTC", () => {
   const LATE_UTC = "2026-07-04T20:00:00.000Z";
   const OTHER_DAY = "2026-06-01T12:00:00.000Z";
 
-  test("applications, staff banking, and nonprofit banking tables stay on the UTC day in Manila time", () => {
+  const base_bapp = {
+    id: "1001",
+    npo_id: 7,
+    status: "under-review",
+    bank_summary: "USD account ending in 1234",
+    bank_statement_url: "https://example.com/stmt.pdf",
+    rejection_reason: "",
+    date_created: OTHER_DAY,
+    updated_at: LATE_UTC,
+  } as IBapp;
+
+  test("applications table stays on the UTC day in Manila time", () => {
     process.env.TZ = "Asia/Manila";
     // pin that the zone took: local formatting would print the next day
     expect(toPP(LATE_UTC)).toBe("Jul 5, 2026");
@@ -53,21 +64,15 @@ describe("admin and staff list tables format timestamps in UTC", () => {
     expect(apps_html).toContain("Jul 4, 2026");
     expect(apps_html).not.toContain("Jul 5, 2026");
     expect(apps_html).not.toContain("Jun 1, 2026");
+  });
 
-    const bapp = {
-      id: "1001",
-      npo_id: 7,
-      status: "under-review",
-      bank_summary: "USD account ending in 1234",
-      bank_statement_url: "https://example.com/stmt.pdf",
-      rejection_reason: "",
-      date_created: OTHER_DAY,
-      updated_at: LATE_UTC,
-    } as IBapp;
+  test("staff banking table stays on the UTC day in Manila time", () => {
+    process.env.TZ = "Asia/Manila";
+    expect(toPP(LATE_UTC)).toBe("Jul 5, 2026");
 
     const staff_banking_html = render_in_router(
       createElement(StaffBankingTable, {
-        items: [{ ...bapp, npo_name: "Harbor Relief" }],
+        items: [{ ...base_bapp, npo_name: "Harbor Relief" }],
         disabled: false,
         loading: false,
       })
@@ -75,10 +80,17 @@ describe("admin and staff list tables format timestamps in UTC", () => {
     expect(staff_banking_html).toContain("Jul 4, 2026");
     expect(staff_banking_html).not.toContain("Jul 5, 2026");
     expect(staff_banking_html).not.toContain("Jun 1, 2026");
+  });
+
+  test("nonprofit banking table stays on the UTC day in Manila time", () => {
+    process.env.TZ = "Asia/Manila";
+    expect(toPP(LATE_UTC)).toBe("Jul 5, 2026");
 
     const npo_banking_html = render_in_router(
       createElement(NpoBankingTable, {
-        methods: [{ ...bapp, date_created: LATE_UTC, updated_at: OTHER_DAY }],
+        methods: [
+          { ...base_bapp, date_created: LATE_UTC, updated_at: OTHER_DAY },
+        ],
       })
     );
     expect(npo_banking_html).toContain("Jul 4, 2026");

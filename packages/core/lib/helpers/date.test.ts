@@ -73,6 +73,7 @@ describe("iso_date", () => {
     process.env.TZ = "UTC";
     const res = v.safeParse(iso_date(startOfDay), raw);
     expect(res.success).toBe(false);
+    expect(res.issues).toHaveLength(1);
     expect(res.issues?.[0]?.message).toBe("invalid date");
   });
 

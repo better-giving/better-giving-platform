@@ -185,7 +185,7 @@ describe("endowUpdate registration_number collision", () => {
     expect(res.data).toEqual({
       ok: false,
       error:
-        "Another organization already uses this number. If it's yours, write to hi@better.giving.",
+        "Another organization already uses this number. If it's yours, email hi@better.giving.",
     });
     const [saved] = await db()
       .select({ registration_number: npos.registration_number })

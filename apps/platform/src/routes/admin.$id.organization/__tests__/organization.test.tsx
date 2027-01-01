@@ -525,7 +525,7 @@ describe("organization — server refusal", () => {
     await expect
       .element(
         screen.getByText(
-          "Another organization already uses this number. If it's yours, write to hi@better.giving."
+          "Another organization already uses this number. If it's yours, email hi@better.giving."
         )
       )
       .toBeVisible();

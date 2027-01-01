@@ -325,8 +325,9 @@ describe("Crypto form: price estimate after a token pick", () => {
       '[aria-live="polite"][aria-atomic="true"]'
     );
     expect(live).not.toBeNull();
-    // omit role="status" so donation forms keep a single status region
+    // no role="status" on the field wrapper so shared donation forms keep their own status region first
     expect(live?.getAttribute("role")).toBeNull();
+    expect(screen.getByRole("status").query()).toBeNull();
 
     await pick_btc(screen);
 

@@ -92,7 +92,7 @@ export const endowUpdate =
         return data(
           {
             ok: false,
-            error: `Another organization already uses this number. If it's yours, write to ${emails.hi}.`,
+            error: `Another organization already uses this number. If it's yours, email ${emails.hi}.`,
           },
           { status: 400 }
         );

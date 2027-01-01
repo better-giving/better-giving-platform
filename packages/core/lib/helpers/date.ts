@@ -36,10 +36,11 @@ export const iso_date = (formatter: typeof endOfDay, required?: "required") =>
       v.check((p) => !Number.isNaN(p.date.getTime()), "invalid date"),
       v.check(
         (p) =>
+          Number.isNaN(p.date.getTime()) ||
           p.date <=
-          (p.date_only
-            ? endOfDay(new Date())
-            : new Date(Date.now() + MAX_LOCAL_DAY_MS)),
+            (p.date_only
+              ? endOfDay(new Date())
+              : new Date(Date.now() + MAX_LOCAL_DAY_MS)),
         "can't be later than today"
       ),
       // a date-only input picks a local calendar day; a full ISO timestamp

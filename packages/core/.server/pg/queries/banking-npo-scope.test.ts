@@ -154,7 +154,7 @@ describe("bapp_approve", () => {
 describe("bapp_update_status", () => {
   const OLD_UPDATED_AT = "2024-01-01T00:00:00.000Z";
 
-  test("rejects an application under review and returns its prior state", async () => {
+  test("rejects an application under review and reports under-review", async () => {
     await test_db
       .current!.db.update(banking_apps)
       .set({ updated_at: OLD_UPDATED_AT })
