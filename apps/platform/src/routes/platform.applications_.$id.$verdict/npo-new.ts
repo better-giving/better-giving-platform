@@ -5,9 +5,11 @@ import * as v from "valibot";
 import { referral_id } from "#/helpers/referral";
 import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
+import type { PayoutMethod } from "@/payouts";
 import { msg } from "@/queue";
 import type { Progress, TStatus } from "@/reg";
-import { paid_by_hand } from "@/reg/schema";
+import { is_wired, paid_by_hand } from "@/reg/schema";
+import { type IWireDetails, is_routed } from "@/reg/wire";
 import { org_slug } from "@/schemas";
 import { hosting_client } from "$/hosting/client";
 import { get_site, reserve_site } from "$/hosting/registry";
@@ -22,10 +24,12 @@ import {
   set_npo_audit_context,
 } from "$/pg/queries/npo";
 import { reg_update, reg_update_from } from "$/pg/queries/registration";
+import { reg_wire } from "$/pg/queries/registration-wire";
 import { userxnpo_put } from "$/pg/queries/user";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
+import { npo_wire_details } from "$/pg/schema/payout";
 import { sync_npo_account } from "$/stripe-connect/sync";
 import { held_elsewhere, lock_acct } from "$/stripe-connect/target";
 
@@ -53,8 +57,9 @@ export type EndowContentFromReg = Pick<
  * route's `IReg` and by a drizzle row alike */
 interface IApprovedRow {
   id: string;
-  /** a stripe-only approval files no bank, so announces none */
+  /** an approval that files no bank announces none */
   o_bank_id?: string | null;
+  payout_method?: PayoutMethod;
   status: TStatus | null;
   updated_at: string | null;
   status_approved_npo_id?: number | null;
@@ -93,7 +98,8 @@ export async function announce_approval(row: IApprovedRow | null) {
     const site = await get_site(db, npo_id);
     const hosted = !!site?.from_application;
     await enqueue(
-      ...(row.o_bank_id && !hosted
+      // a manual wire leaves the bank saved before it unused
+      ...(row.o_bank_id && !hosted && !is_wired(row)
         ? [await bank_added(npo_id, row.o_bank_id)]
         : []),
       msg("reg-updated", row)
@@ -112,6 +118,23 @@ export async function announce_approval(row: IApprovedRow | null) {
   }
   return npo_id;
 }
+
+/** the confirmed details as the nonprofit's own wire instructions */
+const npo_wire_of = (
+  npo_id: number,
+  x: IWireDetails
+): typeof npo_wire_details.$inferInsert => ({
+  npo_id,
+  account_holder: x.account_holder,
+  holder_address: x.holder_address,
+  account_number: x.account_number,
+  currency: x.currency,
+  bank_name: x.bank_name,
+  bank_address: x.bank_country,
+  ...(is_routed(x.bank_country)
+    ? { routing_number: x.bank_code }
+    : { swift_bic: x.bank_code }),
+});
 
 /** a slug a nonprofit holds by now, case aside (applications don't reserve
  * one), leaves the new nonprofit without: staff can set one in Manage, and so
@@ -160,7 +183,7 @@ export const npo_new = async (
     referral_id: rid,
     stripe_account_id: r.o_stripe_account_id,
     // the grants run skips a manual wire, so nothing goes out before staff send it
-    payout_method: paid_by_hand(r.o_type) ? "manual_wire" : "wise",
+    payout_method: paid_by_hand(r) ? "manual_wire" : "wise",
   };
 
   if (r.rm === "referral" && r.rm_referral_code) {
@@ -267,6 +290,12 @@ export const npo_new = async (
       if (!(await bapp_put(tx, bank_new))) {
         throw resp.status(409, `bank ${bank.id} is already registered`);
       }
+    }
+    if (is_wired(r)) {
+      const wire = await reg_wire(r.id, tx);
+      if (!wire?.confirmed)
+        throw resp.status(409, "The applicant hasn't confirmed bank details.");
+      await tx.insert(npo_wire_details).values(npo_wire_of(id, wire.confirmed));
     }
     const held_slug = slug ? await slug_put(tx, id, slug) : null;
     await userxnpo_put(tx, id, registrant_id);

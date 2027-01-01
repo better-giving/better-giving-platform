@@ -260,38 +260,108 @@ describe("GET /dashboard", () => {
     });
   });
 
-  test("a returned transfer shows as returned payouts and the dashboard's hold", async () => {
-    const id = await hosted();
-    await db().insert(banking_apps).values({
-      id: "old",
-      npo_id: id,
-      status: "default",
-      date_created: "2026-06-01T00:00:00.000Z",
-      updated_at: "2026-11-10T00:00:00.000Z",
-    });
-    await settlement(id, 1, {
-      status: "returned",
-      recipient_id: "old",
-      date: "2026-11-01T00:00:00.000Z",
-      amount: 100,
-    });
-    await payout(id, 1, {
-      type: "returned",
-      amount: 100,
-      date: "2026-10-01T00:00:00.000Z",
-      settled_id: `s-${id}-1`,
-      settled_date: "2026-11-01T00:00:00.000Z",
-    });
+  test.each([
+    ["wise", { kind: "returned" }],
+    ["manual_wire", null],
+  ] as const)(
+    "a returned transfer stays visible but only holds Wise payouts (%s)",
+    async (payout_method, hold) => {
+      const id = await hosted({ payout_method });
+      await db().insert(banking_apps).values({
+        id: "old",
+        npo_id: id,
+        status: "default",
+        date_created: "2026-06-01T00:00:00.000Z",
+        updated_at: "2026-11-10T00:00:00.000Z",
+      });
+      await settlement(id, 1, {
+        status: "returned",
+        recipient_id: "old",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 100,
+      });
+      await payout(id, 1, {
+        type: "returned",
+        amount: 100,
+        date: "2026-10-01T00:00:00.000Z",
+        settled_id: `s-${id}-1`,
+        settled_date: "2026-11-01T00:00:00.000Z",
+      });
 
-    const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
 
-    expect(r.body.returned).toEqual({
-      count: 1,
-      total_minor: 10000,
-      latest_date: "2026-10-01T00:00:00.000Z",
-    });
-    expect(r.body.hold).toEqual({ kind: "returned" });
-  });
+      expect(r.body.returned).toEqual({
+        count: 1,
+        total_minor: 10000,
+        latest_date: "2026-10-01T00:00:00.000Z",
+      });
+      expect(r.body.hold).toEqual(hold);
+    }
+  );
+
+  test.each([
+    ["wise", { kind: "bounced" }],
+    ["manual_wire", null],
+  ] as const)(
+    "a bounced transfer holds Wise payouts only (%s)",
+    async (payout_method, hold) => {
+      const id = await hosted({ payout_method });
+      await db().insert(banking_apps).values({
+        id: "old",
+        npo_id: id,
+        status: "default",
+        date_created: "2026-06-01T00:00:00.000Z",
+        updated_at: "2026-11-10T00:00:00.000Z",
+      });
+      await settlement(id, 1, {
+        status: "bounced_back",
+        recipient_id: "old",
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 100,
+      });
+      await payout(id, 1, {
+        type: "bounced",
+        amount: 100,
+        date: "2026-10-01T00:00:00.000Z",
+        settled_id: `s-${id}-1`,
+      });
+
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+      expect(r.body.hold).toEqual(hold);
+    }
+  );
+
+  test.each([
+    ["awaiting_repair", "awaiting_repair", false],
+    ["charged_back", "charged_back", true],
+  ] as const)(
+    "manual wire: a %s transfer still reports its hold",
+    async (status, kind, bounced) => {
+      const id = await hosted({ payout_method: "manual_wire" });
+      await settlement(id, 1, {
+        status,
+        date: "2026-11-01T00:00:00.000Z",
+        amount: 100,
+      });
+      if (bounced) {
+        await payout(id, 1, {
+          type: "bounced",
+          amount: 100,
+          date: "2026-10-01T00:00:00.000Z",
+          settled_id: `s-${id}-1`,
+        });
+      }
+
+      const r = await json(await dashboard.loader(site_get(id, "/dashboard")));
+
+      expect(r.body.hold).toEqual({
+        kind,
+        amount_minor: 10000,
+        date: "2026-11-01T00:00:00.000Z",
+      });
+    }
+  );
 
   test.each([
     [

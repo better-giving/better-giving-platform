@@ -869,6 +869,13 @@
       "when": 1798764747952,
       "tag": "0123_hosted_sites_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798809108103,
+      "tag": "0124_manual_wire_banking",
+      "breakpoints": true
     }
   ]
 }

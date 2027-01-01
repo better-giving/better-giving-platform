@@ -10,16 +10,21 @@ import {
   vi,
 } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
-import { userEvent } from "vitest/browser";
-import { layer_ready } from "#/__tests__/fixtures/layer-ready";
+import { page, userEvent } from "vitest/browser";
+import { layer_ready, settle_frames } from "#/__tests__/fixtures/layer-ready";
 import {
   clear_queue_events,
   get_queue_events,
 } from "#/__tests__/fixtures/queue";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import { user } from "$/pg/schema/auth";
 import { banking_apps } from "$/pg/schema/banking";
 import { npos } from "$/pg/schema/npo";
-import { registrations } from "$/pg/schema/registration";
+import { npo_wire_details } from "$/pg/schema/payout";
+import {
+  registration_wire_details,
+  registrations,
+} from "$/pg/schema/registration";
 import { user_npo_memberships } from "$/pg/schema/user";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
@@ -64,11 +69,6 @@ vi.mock("$/kit/wise", () => ({
   },
 }));
 
-vi.mock("remix-client-cache", () => ({
-  CacheRoute: (Component: any) => Component,
-  createClientLoaderCache: () => undefined,
-}));
-
 vi.mock("#/.server/auth", async () =>
   (await import("$/auth/test-utils")).make_auth_mock({ session: true })
 );
@@ -77,7 +77,12 @@ vi.mock("#/.server/toast", () => ({
   dataWithSuccess: vi.fn((_data: unknown, msg: string) => ({ toast: msg })),
 }));
 
-import { type LoaderFunction, useLocation } from "react-router";
+import {
+  type ActionFunction,
+  data,
+  type LoaderFunction,
+  useLocation,
+} from "react-router";
 import { get_session } from "#/.server/auth";
 import { ErrorModal } from "#/components/error";
 import { step_loader } from "#/pages/registration/data/step-loader";
@@ -90,12 +95,14 @@ import Prompt, {
 } from "#/routes/platform.applications_.$id.$verdict/route";
 import SuccessPrompt from "#/routes/platform.applications_.$id.success/route";
 import type { V2RecipientAccount } from "#/types/bank-details";
+import { doc_href } from "@/docs";
+import type { IWireDetails } from "@/reg/wire";
 import { wise } from "$/kit/wise";
 import { reg_get, reg_put } from "$/pg/queries/registration";
 import { create_test_db } from "$/pg/test-utils/pglite";
-import { loader as review_loader } from "../api";
+import { action as review_action, loader as review_loader } from "../api";
 import { is_approvable } from "../approvable";
-import Page from "../route";
+import Page, { meta } from "../route";
 
 const mock_get_session = vi.mocked(get_session);
 const TEST_EMAIL = "admin@example.com";
@@ -129,6 +136,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await cleanup();
   await test_db.current!.db.delete(user_npo_memberships);
+  await test_db.current!.db.delete(npo_wire_details);
   await test_db.current!.db.delete(banking_apps);
   await test_db.current!.db.delete(registrations);
   await test_db.current!.db.delete(npos);
@@ -227,8 +235,15 @@ const test_loader: LoaderFunction = async ({ params }) => {
     reg,
     wacc: MOCK_WACC,
     wacc_unavailable: false,
+    wire: null,
     approvable: is_approvable(reg, MOCK_WACC),
   };
+};
+
+const live_action: ActionFunction = async (args) => {
+  const res = await review_action(args as any);
+  if (!res) return res;
+  return data(await res.json(), res.status);
 };
 
 async function render_review(id: string, sub = "") {
@@ -251,20 +266,27 @@ async function render_review(id: string, sub = "") {
 }
 
 // the outage cases need the real loader — the flag is what it derives
-async function render_review_live(id: string) {
+async function render_review_live(
+  id: string,
+  {
+    search = "",
+    server_loader = review_loader as unknown as LoaderFunction,
+  } = {}
+) {
   const Stub = createRoutesStub([
     {
       path: "/platform/applications/:id",
       Component: Page,
       HydrateFallback: () => null,
-      loader: review_loader as any,
+      loader: server_loader,
+      action: live_action,
       children: [
         { path: ":verdict", Component: Prompt, action: action as any },
       ],
     },
   ]);
   return await render(
-    <Stub initialEntries={[`/platform/applications/${id}`]} />
+    <Stub initialEntries={[`/platform/applications/${id}${search}`]} />
   );
 }
 
@@ -748,6 +770,268 @@ describe("wise outage", () => {
   });
 });
 
+describe("manual wire", () => {
+  const STATEMENT = "r2://private/docs/u1/statement.pdf";
+  const CONFIRMED: IWireDetails = {
+    account_holder: "Test Org",
+    bank_country: "Bangladesh",
+    currency: "BDT",
+    bank_name: "BRAC Bank",
+    bank_code: "BRAKBDDH",
+    account_number: "1501202033445566",
+    holder_address: "12 Lake Road, Dhaka",
+  };
+  const NO_BANK = { o_bank_id: null, o_bank_statement: null };
+  const DRAFT = { ...ALL_FIELDS, ...NO_BANK, status: "01" as const };
+
+  const seed_wire = async (
+    reg: Partial<typeof registrations.$inferInsert> = {},
+    wire: Partial<typeof registration_wire_details.$inferInsert> = {}
+  ) => {
+    const at = "2026-12-30T00:00:00.000Z";
+    const id = await seed_reg({
+      ...ALL_FIELDS,
+      ...NO_BANK,
+      payout_method: "manual_wire",
+      wire_confirmed_at: at,
+      ...reg,
+    });
+    await test_db.current!.db.insert(registration_wire_details).values({
+      registration_id: id,
+      statement_url: STATEMENT,
+      read: CONFIRMED,
+      read_at: at,
+      name_sent: "Test Org",
+      name_matches: true,
+      confirmed: CONFIRMED,
+      ...wire,
+    });
+    return id;
+  };
+
+  const mark = (screen: Awaited<ReturnType<typeof render>>) =>
+    screen.getByRole("button", { name: "Mark as manual wire" });
+
+  it("staff mark an application with nothing on file, once they confirm, and can switch it back", async () => {
+    const id = await seed_reg(DRAFT);
+    const screen = await render_review_live(id);
+    const title = screen.getByText("Banking details");
+
+    await expect.element(title).toBeVisible();
+    await mark(screen).click();
+    const dialog = screen.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(
+          "The applicant will only need to upload a bank statement."
+        )
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(screen.getByText("Manual wire", { exact: true }).query()).toBeNull();
+
+    await mark(screen).click();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+    await expect.element(title).toHaveFocus();
+
+    await screen.getByRole("button", { name: "Switch back to Wise" }).click();
+    await expect.element(mark(screen)).toHaveFocus();
+    expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
+  });
+
+  it("keeps the pressed button busy until the page shows the new method, both ways", async () => {
+    const id = await seed_reg(DRAFT);
+    let held: Promise<void> | undefined;
+    let release = () => {};
+    const hold = () => {
+      held = new Promise((r) => {
+        release = r;
+      });
+    };
+    const server_loader = vi.fn<LoaderFunction>(async (args) => {
+      await held;
+      return review_loader(args as any);
+    });
+    const screen = await render_review_live(id, {
+      search: VIEW,
+      server_loader,
+    });
+    const dialog = screen.getByRole("dialog");
+    const pressed = screen.getByRole("button", { name: "Submitting..." });
+
+    await mark(screen).click();
+    hold();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    // saved, and the page's reload is waiting for the server
+    await vi.waitFor(() => expect(server_loader).toHaveBeenCalledTimes(2));
+    await settle_frames();
+    await expect.element(pressed).toHaveAttribute("aria-busy", "true");
+    await expect
+      .element(dialog.getByRole("button", { name: "Cancel" }))
+      .toBeDisabled();
+    release();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+
+    hold();
+    await screen.getByRole("button", { name: "Switch back to Wise" }).click();
+    await vi.waitFor(() => expect(server_loader).toHaveBeenCalledTimes(3));
+    await settle_frames();
+    await expect.element(pressed).toHaveAttribute("aria-busy", "true");
+    release();
+    await expect.element(mark(screen)).toBeVisible();
+    expect(screen.getByText("Waiting for the applicant").query()).toBeNull();
+  });
+
+  it("marks a rejected application, saying its saved bank will no longer be used", async () => {
+    const id = await seed_reg({ ...ALL_FIELDS, status: "04" });
+    const screen = await render_review_live(id);
+
+    await mark(screen).click();
+    await expect
+      .element(screen.getByText(/saved bank details will no longer be used/))
+      .toBeVisible();
+
+    const dialog = screen.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Waiting for the applicant"))
+      .toBeVisible();
+    expect(await reg_get(id)).toMatchObject({
+      payout_method: "manual_wire",
+      status: "04",
+    });
+  });
+
+  it("marking again after switching back brings the confirmed statement back", async () => {
+    const id = await seed_wire({
+      status: "01",
+      o_stripe_account_id: "acct_only123",
+    });
+    const screen = await render_review_live(id);
+
+    await screen
+      .getByRole("button", { name: "Switch back to Stripe only" })
+      .click();
+    await mark(screen).click();
+    const dialog = screen.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(/Their confirmed bank statement will be used again\./)
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText(CONFIRMED.account_number))
+      .toBeVisible();
+  });
+
+  it("doesn't mark an application submitted meanwhile, and says so", async () => {
+    const id = await seed_reg(DRAFT);
+    const screen = await render_review_live(id);
+    await mark(screen).click();
+    await test_db.current!.db.update(registrations).set({ status: "02" });
+
+    const dialog = screen.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Mark as manual wire" }).click();
+
+    await expect
+      .element(dialog.getByText(/has submitted this application/))
+      .toBeVisible();
+    expect((await reg_get(id))?.payout_method).toBe("wise");
+  });
+
+  it.each(["02", "03"] as const)(
+    "offers no switch on an application at %s",
+    async (status) => {
+      const id = await seed_wire({ status });
+      const screen = await render_review_live(id);
+
+      await expect.element(screen.getByText("BRAC Bank")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: /manual wire|switch back/i }).query()
+      ).toBeNull();
+    }
+  );
+
+  it("shows the confirmed details, and approval says it sends no money", async () => {
+    await seed_user();
+    const id = await seed_wire();
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("Statement, confirmed by the applicant"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(CONFIRMED.account_number))
+      .toBeVisible();
+    await expect.element(screen.getByText("SWIFT code")).toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: /statement\.pdf/ }))
+      .toHaveAttribute("href", doc_href(STATEMENT));
+    expect(
+      screen.getByText(/corrected|name differs|stripe disconnected/i).query()
+    ).toBeNull();
+
+    await screen.getByRole("link", { name: /approve/i }).click();
+    await expect
+      .element(screen.getByText(/no money is sent when you approve/i))
+      .toBeVisible();
+  });
+
+  it("points out a value the applicant changed, and a holder that isn't the organization", async () => {
+    const id = await seed_wire(
+      {},
+      {
+        read: { ...CONFIRMED, account_number: "1501202033445560" },
+        confirmed: { ...CONFIRMED, account_holder: "Rahim Uddin" },
+        name_matches: false,
+      }
+    );
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("Corrected")).toBeVisible();
+    await expect
+      .element(screen.getByText("Read from the statement as 1501202033445560"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Name differs")).toBeVisible();
+    await expect
+      .element(screen.getByText("Organization name: Test Org"))
+      .toBeVisible();
+  });
+
+  it("says the applicant typed the details of a statement that wasn't read", async () => {
+    const id = await seed_wire(
+      {},
+      { read: null, name_sent: null, name_matches: null }
+    );
+    const screen = await render_review_live(id);
+
+    await expect
+      .element(screen.getByText("Typed by the applicant"))
+      .toBeVisible();
+    expect(screen.getByText("Corrected").query()).toBeNull();
+  });
+
+  it("keeps a connected Stripe account in view beside the wire", async () => {
+    const id = await seed_wire({ o_stripe_account_id: "acct_only123" });
+    const screen = await render_review_live(id);
+
+    await expect.element(screen.getByText("acct_only123")).toBeVisible();
+    expect(screen.getByText(/stripe only/i).query()).toBeNull();
+  });
+});
+
 describe("stripe-only application", () => {
   it("says it is stripe-only, shows the stripe account, and allows Approve", async () => {
     const id = await seed_reg({
@@ -1127,5 +1411,103 @@ describe("u.s. fiscal sponsorship applications", () => {
     expect(
       screen.getByText("Account must be in the name of").query()
     ).toBeNull();
+  });
+});
+
+describe("inspect application link", () => {
+  it.each([
+    ["an incomplete", "01"],
+    ["an under-review", "02"],
+    ["a rejected", "04"],
+  ] as const)(
+    "links %s application to its registration steps",
+    async (_, status) => {
+      const id = await seed_reg({
+        status,
+        ...(status === "04" && { status_rejected_reason: "missing docs" }),
+      });
+      const screen = await render_review(id);
+
+      const link = screen.getByRole("link", { name: "Inspect application" });
+      await expect.element(link).toBeVisible();
+      await expect.element(link).toHaveAttribute("href", `/register/${id}`);
+    }
+  );
+
+  it("links Inspect application at both desktop and mobile widths", async () => {
+    const id = await seed_reg({ status: "01" });
+    try {
+      await page.viewport(1440, 900);
+      const screen = await render_review(id);
+      const desktop_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(desktop_link).toBeVisible();
+      await expect
+        .element(desktop_link)
+        .toHaveAttribute("href", `/register/${id}`);
+
+      await page.viewport(375, 812);
+      const mobile_link = screen.getByRole("link", {
+        name: "Inspect application",
+      });
+      await expect.element(mobile_link).toBeVisible();
+      await expect
+        .element(mobile_link)
+        .toHaveAttribute("href", `/register/${id}`);
+    } finally {
+      await reset_viewport();
+    }
+  });
+
+  it("omits Inspect application on an approved application", async () => {
+    const id = await seed_reg({
+      status: "03",
+      status_approved_npo_id: 99,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("link", { name: /Endowment ID: 99/ }))
+      .toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Inspect application" }).query()
+    ).toBeNull();
+  });
+
+  it("shows N/A instead of null for an incomplete application with no contact or org name yet", async () => {
+    const id = await seed_reg({
+      status: "01",
+      o_name: null,
+      r_first_name: null,
+      r_last_name: null,
+    });
+    const screen = await render_review(id);
+
+    await expect
+      .element(screen.getByRole("heading", { level: 1 }))
+      .toHaveTextContent("Application review");
+    let contact_dd = screen
+      .getByText("Contact name", { exact: true })
+      .element().nextElementSibling;
+    while (contact_dd && contact_dd.tagName !== "DD") {
+      contact_dd = contact_dd.nextElementSibling;
+    }
+    expect(contact_dd?.textContent).toBe("N/A");
+    expect(screen.getByText(/null/).query()).toBeNull();
+  });
+
+  it("formats the document title with or without an organization name", () => {
+    const with_name = meta({
+      loaderData: { reg: { o_name: "RISE Foundation" } },
+    } as any);
+    const without_name = meta({
+      loaderData: { reg: { o_name: null } },
+    } as any);
+
+    expect(with_name).toContainEqual({
+      title: "Application review - RISE Foundation",
+    });
+    expect(without_name).toContainEqual({ title: "Application review" });
   });
 });

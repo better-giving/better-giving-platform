@@ -95,7 +95,11 @@ const member_of_npo = async (tag: string) => {
 
 const seed_reg = async (
   r_id: string,
-  o: { o_stripe_account_id?: string; status?: "01" | "02" | "03" | "04" } = {}
+  o: {
+    o_stripe_account_id?: string;
+    status?: "01" | "02" | "03" | "04";
+    payout_method?: "manual_wire";
+  } = {}
 ) => {
   const id = crypto.randomUUID();
   await db()
@@ -227,6 +231,97 @@ describe("stripe connect start", () => {
     const res = await call(`kind=reg&reg_id=${reg_id}`);
 
     expect(res.status).toBe(403);
+  });
+
+  // staff can set it while the applicant has the connect button open
+  test("a registration set to manual wire goes back to its banking step", async () => {
+    const reg_id = await seed_reg("wired@reg.test", {
+      payout_method: "manual_wire",
+      o_stripe_account_id: "acct_prior",
+    });
+    session.user = { id: "u-wire", email: "wired@reg.test", role: "user" };
+
+    const res = await call(`kind=reg&reg_id=${reg_id}`);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  test("a stripe connect callback after staff marks manual wire goes back without exchanging the code", async () => {
+    const reg_id = await seed_reg("wired-cb@reg.test");
+    session.user = { id: "u-wcb", email: "wired-cb@reg.test", role: "user" };
+
+    const started = await call(`kind=reg&reg_id=${reg_id}`);
+    const state = new URL(started.headers.get("location")!).searchParams.get(
+      "state"
+    )!;
+    await db()
+      .update(registrations)
+      .set({ payout_method: "manual_wire" })
+      .where(eq(registrations.id, reg_id));
+
+    const res = (await (callback as any)({
+      ...doc_args(
+        new Request(
+          `https://app.test/api/stripe-connect/callback?${new URLSearchParams({ code: "ac_wired", state })}`
+        )
+      ),
+      params: {},
+      context: {},
+    })) as Response;
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
+    expect(token).not.toHaveBeenCalled();
+  });
+
+  test("a stripe connect callback switched to manual wire mid-exchange redirects without linking or releasing a rejected holder", async () => {
+    const reg_id = await seed_reg("wired-race@reg.test");
+    const rejected_id = await seed_reg("rejected-holder@reg.test", {
+      status: "04",
+      o_stripe_account_id: "acct_race_wire",
+    });
+    session.user = {
+      id: "u-wrace",
+      email: "wired-race@reg.test",
+      role: "user",
+    };
+
+    const started = await call(`kind=reg&reg_id=${reg_id}`);
+    const state = new URL(started.headers.get("location")!).searchParams.get(
+      "state"
+    )!;
+    token.mockImplementationOnce(async () => {
+      await db()
+        .update(registrations)
+        .set({ payout_method: "manual_wire" })
+        .where(eq(registrations.id, reg_id));
+      return { stripe_user_id: "acct_race_wire" };
+    });
+
+    const res = (await (callback as any)({
+      ...doc_args(
+        new Request(
+          `https://app.test/api/stripe-connect/callback?${new URLSearchParams({ code: "ac_race", state })}`
+        )
+      ),
+      params: {},
+      context: {},
+    })) as Response;
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/register/${reg_id}/4`);
+    const [r] = await db()
+      .select({ acct: registrations.o_stripe_account_id })
+      .from(registrations)
+      .where(eq(registrations.id, reg_id));
+    expect(r!.acct).toBeNull();
+    const [rej] = await db()
+      .select({ acct: registrations.o_stripe_account_id })
+      .from(registrations)
+      .where(eq(registrations.id, rejected_id));
+    expect(rej!.acct).toBe("acct_race_wire");
   });
 
   test("someone else's registration is refused", async () => {

@@ -2,11 +2,20 @@ import { createRoutesStub, Outlet } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
-import DeletePrompt from "./route";
+import { admin_ctx } from "$/auth/test-utils";
+import DeletePrompt, { loader } from "./route";
+
+vi.mock("#/.server/auth", async () =>
+  (await import("$/auth/test-utils")).make_auth_mock()
+);
+vi.mock("$/pg/db", () => ({ db: {} }));
+vi.mock("$/pg/queries/manual-wire", () => ({
+  npo_payout_method: async () => "manual_wire",
+}));
 
 vi.mock("#/pages/admin/banking/delete-action", () => ({
   delete_action: vi.fn(),
-  delete_loader: vi.fn(),
+  delete_loader: async () => ({ is_default: true, is_guarded: false }),
 }));
 
 /** an action held open until the test lets every call so far answer */
@@ -33,6 +42,35 @@ const press_escape = () =>
   );
 
 describe("delete payout method prompt", () => {
+  test("a manual wire nonprofit can remove the last account without a warning that payouts will stop", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/admin/:id/banking/:bank_id/delete",
+        Component: DeletePrompt,
+        loader: loader as any,
+        middleware: [
+          async ({ context }, next) => {
+            context.set(admin_ctx, 1);
+            return next();
+          },
+        ],
+        HydrateFallback: () => null,
+      },
+    ]);
+    const screen = await render(
+      <Stub initialEntries={["/admin/1/banking/7/delete"]} />
+    );
+    await expect.element(screen.getByRole("dialog")).toBeVisible();
+    expect(
+      screen.getByText(/must have at least one banking connection/).query()
+    ).toBeNull();
+    await expect
+      .element(
+        screen.getByText("Are you sure you want to delete this payment method?")
+      )
+      .toBeVisible();
+  });
+
   test("opens named, holds Escape and the Close link while the delete is in flight, and closes on Escape once idle", async () => {
     const { action, release } = held_action();
     const Stub = createRoutesStub([

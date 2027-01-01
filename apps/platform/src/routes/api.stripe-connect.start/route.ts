@@ -26,7 +26,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const t = p.output;
 
   const access = await target_access(user, t);
-  if (!access.ok) return resp.status(access.status);
+  if (!access.ok) {
+    return access.status === 302
+      ? redirect(access.location)
+      : resp.status(access.status);
+  }
 
   // the ui asks before replacing, and says so with replace=1
   const replace = url.searchParams.get("replace") === "1";

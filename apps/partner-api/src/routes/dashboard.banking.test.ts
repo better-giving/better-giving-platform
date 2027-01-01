@@ -231,6 +231,21 @@ describe("GET /dashboard/banking", () => {
     }
   );
 
+  test("paid by manual wire with no bank: nothing waits for one", async () => {
+    const id = await hosted({
+      payout_method: "manual_wire",
+      stripe_account_id: "acct_site",
+      stripe_deauthorized_at: "2026-11-01T00:00:00.000Z",
+    });
+    await seed_held(db(), id, 100);
+
+    const r = await json(
+      await banking.loader(site_get(id, "/dashboard/banking"))
+    );
+
+    expect(r.body.held).toBeNull();
+  });
+
   test("a member without money access gets 403; a write is 404", async () => {
     const id = await no_money();
     const r = await json(

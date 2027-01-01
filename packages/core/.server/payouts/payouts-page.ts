@@ -24,7 +24,8 @@ export interface IPayoutsStanding {
   /** staff send its payouts by hand, on no schedule */
   by_hand: boolean;
   /** the held card speaks of stripe, so it is for a nonprofit with no bank
-   * that linked stripe instead (`stripe_standing`). null for any other */
+   * that linked stripe instead (`stripe_standing`). null for any other, and
+   * for one paid by hand: a wire needs no default bank */
   held_rails: HeldRails | null;
 }
 
@@ -37,13 +38,18 @@ export async function payouts_standing(
     npo_bapp_in_review(npo_id),
   ]);
   const stripe = stripe_standing(npo);
+  const by_hand = npo?.payout_method === "manual_wire";
   return {
     has_bank: !!bank,
     bank_pending: !bank && in_review,
     bank_in_review: in_review,
-    by_hand: npo?.payout_method === "manual_wire",
+    by_hand,
     held_rails:
-      bank || !stripe ? null : stripe === "linked" ? "stripe" : "none",
+      bank || by_hand || !stripe
+        ? null
+        : stripe === "linked"
+          ? "stripe"
+          : "none",
   };
 }
 

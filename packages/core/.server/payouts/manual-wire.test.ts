@@ -73,7 +73,7 @@ const { grant_run_deductions } = await import("../pg/queries/owed-history");
 const { create_test_db } = await import("../pg/test-utils/pglite");
 const { banking_apps } = await import("../pg/schema/banking");
 const { npos } = await import("../pg/schema/npo");
-const { payouts, settlements, manual_wires } =
+const { npo_wire_details, payouts, settlements, manual_wires } =
   await import("../pg/schema/payout");
 const { donations } = await import("../pg/schema/donation");
 const { user } = await import("../pg/schema/auth");
@@ -108,6 +108,7 @@ beforeEach(async () => {
   await db().delete(payouts);
   await db().delete(manual_wires);
   await db().delete(settlements);
+  await db().delete(npo_wire_details);
   await db().delete(npos);
 });
 
@@ -720,4 +721,31 @@ describe("payout.settled of a manual wire", () => {
       });
     }
   );
+
+  test("reads the currency of the saved wire details, not the default bank's", async () => {
+    const npo = await seed_npo({ cash: 1000 });
+    await seed_payout(npo, "p-1", 100);
+    await seed_partner(db(), { npo_id: npo, donation_id: "d-1" });
+    await db().insert(banking_apps).values({
+      id: "bank-1",
+      npo_id: npo,
+      status: "default",
+      bank_summary: "USD account ending in 0412",
+    });
+    await db().insert(npo_wire_details).values({
+      npo_id: npo,
+      account_holder: "Wire NPO",
+      account_number: "3000",
+      currency: "EUR",
+      bank_name: "Test Bank",
+      swift_bic: "TESTNL2A",
+    });
+
+    await mark(npo, { amount_sent: 75, wire_fee: 25 });
+
+    expect(await told(npo)).toMatchObject({
+      arrived_amount: null,
+      arrived_currency: null,
+    });
+  });
 });

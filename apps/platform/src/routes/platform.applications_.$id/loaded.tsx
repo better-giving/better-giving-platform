@@ -1,6 +1,12 @@
-import { Actions, Badge, ExtLink } from "@better-giving/ui";
-import { Check, SquareArrowOutUpRight } from "lucide-react";
-import type { PropsWithChildren } from "react";
+import {
+  Actions,
+  Badge,
+  BareIconButton,
+  Button,
+  ExtLink,
+} from "@better-giving/ui";
+import { Check, FileSearch, SquareArrowOutUpRight } from "lucide-react";
+import { type PropsWithChildren, type ReactNode, useRef } from "react";
 import { href, NavLink, Outlet, useLocation } from "react-router";
 import { list_url } from "#/routes/platform.applications/list-url";
 import type { V2RecipientAccount } from "#/types/bank-details";
@@ -11,15 +17,27 @@ import { agreement_of } from "@/reg/agreement";
 import { Progress } from "@/reg/progress";
 import {
   all_signed,
+  EDITABLE,
   is_fs_type,
+  is_wired,
   org_type_labels,
   payout_holder_name,
   sign_docs,
   signing_status,
   type TSignDoc,
 } from "@/reg/schema";
+import {
+  bank_code_label,
+  currency_name,
+  type IRegWire,
+  name_differs,
+  type TWireKey,
+  wire_changes,
+  wire_legal_name,
+} from "@/reg/wire";
 import { is_stripe_only, lost_payout } from "./approvable";
 import { Container } from "./container";
+import { PayoutSwitch } from "./payout-switch";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -32,6 +50,8 @@ export default function Loaded(
     bank: V2RecipientAccount | null;
     /** wise was unreachable; the account may still exist */
     bank_unavailable: boolean;
+    /** what the applicant confirmed for a manual wire, once they have */
+    wire: IRegWire | null;
     /** `is_approvable`, judged on the server */
     approvable: boolean;
   }
@@ -67,6 +87,70 @@ export default function Loaded(
       </span>
     </Row>
   );
+
+  const can_mark = EDITABLE.includes(props.status);
+  const banking_title = useRef<HTMLParagraphElement>(null);
+  const statement_row = (
+    <Row label="Bank statement document">
+      <MaybeDoc url={props.o_bank_statement} />
+    </Row>
+  );
+  const payout_rows: ReactNode = is_wired(props) ? (
+    <Rows>
+      {holder_row}
+      <Row label="Payout method">Manual wire</Row>
+      {!props.o_bank_id && props.o_stripe_account_id && (
+        <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
+      )}
+      {props.wire?.confirmed ? (
+        <WireRows wire={props.wire} legal_name={wire_legal_name(props)} />
+      ) : (
+        <Row label="Bank statement document">Waiting for the applicant</Row>
+      )}
+    </Rows>
+  ) : props.bank ? (
+    <Rows>
+      {holder_row}
+      {holder && (
+        <Row label="Name on the bank account">{props.bank.name.fullName}</Row>
+      )}
+      {props.bank.displayFields.map((f) => (
+        <Row key={f.label} label={f.label}>
+          {f.value}
+        </Row>
+      ))}
+      {statement_row}
+    </Rows>
+  ) : props.bank_unavailable ? (
+    <>
+      <Rows>
+        {/* our own registration data — it outlives a wise outage */}
+        {holder_row}
+        {statement_row}
+      </Rows>
+      <p className="p-3 text-sm text-gray-11">
+        Bank account details couldn't be loaded from the payout provider.
+      </p>
+    </>
+  ) : is_stripe_only(props) ? (
+    <Rows>
+      {holder_row}
+      <Row label="Payout method">Stripe only, no bank account</Row>
+      <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
+    </Rows>
+  ) : lost_payout(props) ? (
+    <>
+      <Rows>
+        {holder_row}
+        <Row label="Payout method">None on file (Stripe disconnected)</Row>
+      </Rows>
+      <p className="p-3 text-sm text-gray-11">
+        The applicant disconnected their Stripe account after submitting, so
+        this application can't be approved. Reject it so the applicant can add a
+        bank account or connect Stripe again, then resubmit.
+      </p>
+    </>
+  ) : null;
 
   return (
     <>
@@ -113,7 +197,31 @@ export default function Loaded(
       </div>
 
       <DocsToSign reg={props} approvable={props.approvable} />
-      <Container title="nonprofit application">
+      <Container
+        title="nonprofit application"
+        action={
+          props.status !== "03" && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                nav
+                classes="@max-sm:hidden"
+              >
+                Inspect application
+              </Button>
+              <BareIconButton
+                aria-label="Inspect application"
+                icon={<FileSearch aria-hidden="true" />}
+                size="xs-plus"
+                to={href("/register/:reg_id", { reg_id: props.id })}
+                classes="@sm:hidden"
+              />
+            </>
+          )
+        }
+      >
         <dl className="grid sm:grid-cols-[auto_auto_1fr]">
           {props.o_type && (
             <Row label="Organization type">{org_type_labels[props.o_type]}</Row>
@@ -186,7 +294,9 @@ export default function Loaded(
             {props.o_active_in_countries?.join(", ") ?? "N/A"}
           </Row>
           <Row label="Contact name">
-            {`${props.r_first_name} ${props.r_last_name}`}
+            {[props.r_first_name, props.r_last_name]
+              .filter(Boolean)
+              .join(" ") || "N/A"}
           </Row>
           <Row label="Contact email">{props.r_id}</Row>
           {props.r_proof_of_identity && (
@@ -205,68 +315,19 @@ export default function Loaded(
       {is_fs_type(props.o_type) && props.o_legal_entity_type && (
         <Agreement {...props} />
       )}
-      {props.bank && (
-        <Container title="Banking details">
-          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
-            {holder_row}
-            {holder && (
-              <Row label="Name on the bank account">
-                {props.bank.name.fullName}
-              </Row>
-            )}
-            {props.bank.displayFields.map((f) => (
-              <Row key={f.label} label={f.label}>
-                {f.value}
-              </Row>
-            ))}
-            <Row label="Bank statement document">
-              {props.o_bank_statement ? (
-                <DocLink url={props.o_bank_statement} />
-              ) : (
-                "N/A"
-              )}
-            </Row>
-          </dl>
-        </Container>
-      )}
-      {is_stripe_only(props) && (
-        <Container title="Payout">
-          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
-            {holder_row}
-            <Row label="Payout method">Stripe only, no bank account</Row>
-            <Row label="Stripe account ID">{props.o_stripe_account_id}</Row>
-          </dl>
-        </Container>
-      )}
-      {lost_payout(props) && (
-        <Container title="Payout">
-          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
-            {holder_row}
-            <Row label="Payout method">None on file (Stripe disconnected)</Row>
-          </dl>
-          <p className="p-3 text-sm text-gray-11">
-            The applicant disconnected their Stripe account after submitting, so
-            this application can't be approved. Reject it so the applicant can
-            add a bank account or connect Stripe again, then resubmit.
-          </p>
-        </Container>
-      )}
-      {props.bank_unavailable && (
-        <Container title="Banking details">
-          <dl className="grid sm:grid-cols-[auto_auto_1fr]">
-            {/* our own registration data — it outlives a wise outage */}
-            {holder_row}
-            <Row label="Bank statement document">
-              {props.o_bank_statement ? (
-                <DocLink url={props.o_bank_statement} />
-              ) : (
-                "N/A"
-              )}
-            </Row>
-          </dl>
-          <p className="p-3 text-sm text-gray-11">
-            Bank account details couldn't be loaded from the payout provider.
-          </p>
+      {(payout_rows || can_mark) && (
+        <Container
+          title={
+            is_stripe_only(props) || lost_payout(props)
+              ? "Payout"
+              : "Banking details"
+          }
+          title_ref={banking_title}
+          action={
+            can_mark && <PayoutSwitch reg={props} heading={banking_title} />
+          }
+        >
+          {payout_rows}
         </Container>
       )}
       <Actions>
@@ -286,8 +347,8 @@ export default function Loaded(
         {!draft && (
           <NavLink
             // approval reads a bank account on file, so wise unreachable
-            // disables it; so does having neither a bank nor stripe, or a
-            // document still unsigned
+            // disables it; so does having no way to be paid, or a document
+            // still unsigned
             aria-disabled={!props.approvable || !all_signed(props)}
             to={{ pathname: "approved", search }}
             className="min-w-24 btn btn-success"
@@ -421,6 +482,90 @@ function Agreement(props: IReg) {
   );
 }
 
+interface IWireRows {
+  wire: IRegWire;
+  legal_name: string | undefined;
+}
+
+/** the bank details an applicant confirmed for a manual wire, each against
+ * what ai read in the statement */
+function WireRows({ wire, legal_name }: IWireRows) {
+  const { read, confirmed } = wire;
+  if (!confirmed) return null;
+  const changed = wire_changes(read, confirmed);
+  const differs = name_differs(wire, confirmed.account_holder, legal_name);
+
+  const row = (key: TWireKey, label: string, mono = false) => {
+    const is_changed = changed.includes(key);
+    const name_off = key === "account_holder" && differs;
+    const cls = `wrap-anywhere${mono ? " font-mono" : ""}`;
+    const shown = (x: string) =>
+      key === "currency" ? (
+        <>
+          {x} <span className="text-gray-11">{currency_name(x)}</span>
+        </>
+      ) : (
+        x
+      );
+    if (!is_changed && !name_off) {
+      return (
+        <Row label={label}>
+          <span className={cls}>{shown(confirmed[key])}</span>
+        </Row>
+      );
+    }
+    return (
+      <Row label={label} top>
+        <span className="grid gap-1">
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className={cls}>{shown(confirmed[key])}</span>
+            {name_off ? (
+              <Badge variant="warning">Name differs</Badge>
+            ) : (
+              <Badge>Corrected</Badge>
+            )}
+          </span>
+          {name_off && (
+            <span className="text-gray-11 wrap-anywhere">
+              Organization name: {legal_name}
+            </span>
+          )}
+          {is_changed && read?.[key] && (
+            <span className="text-gray-11">
+              Read from the statement as{" "}
+              <span className={cls}>{shown(read[key])}</span>
+            </span>
+          )}
+        </span>
+      </Row>
+    );
+  };
+
+  return (
+    <>
+      <Row label="Source">
+        {read
+          ? "Statement, confirmed by the applicant"
+          : "Typed by the applicant"}
+      </Row>
+      {row("account_holder", "Account holder")}
+      {row("bank_country", "Bank country")}
+      {row("currency", "Currency")}
+      {row("bank_name", "Bank")}
+      {row("bank_code", bank_code_label(confirmed.bank_country), true)}
+      {row("account_number", "Account number", true)}
+      {row("holder_address", "Account holder address")}
+      <Row label="Bank statement document">
+        <DocLink url={wire.statement_url} />
+      </Row>
+    </>
+  );
+}
+
+const Rows = ({ children }: PropsWithChildren) => (
+  <dl className="grid sm:grid-cols-[auto_auto_1fr]">{children}</dl>
+);
+
 interface IMaybeDoc {
   url?: string | null;
 }
@@ -449,11 +594,15 @@ function DocLink({ url, label, direct }: IDocLink) {
 
 type Props = PropsWithChildren<{
   label: string;
+  /** the value has more than one line: its label stands at the first */
+  top?: boolean;
 }>;
 function Row(props: Props) {
   return (
     <>
-      <dt className="px-3 max-sm:pt-3 sm:p-3 flex items-center text-sm font-semibold text-gray-11">
+      <dt
+        className={`px-3 max-sm:pt-3 sm:p-3 flex text-sm font-semibold text-gray-11 ${props.top ? "items-start" : "items-center"}`}
+      >
         {props.label}
       </dt>
       <div

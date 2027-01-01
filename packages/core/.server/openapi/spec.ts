@@ -1468,7 +1468,7 @@ const D_HELD_RAIL = {
 const D_HELD = {
   type: ["object", "null"],
   description:
-    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`). Null otherwise.",
+    "Pending payouts with no default bank to receive them, for a nonprofit whose Stripe account is still linked (`rails`: `stripe`) or has since been disconnected (`rails`: `none`); returns zeroed totals and empty lists when nothing is pending yet. Null otherwise, and while `by_hand` is true.",
   required: ["total_minor", "by_rail", "items", "rails"],
   properties: {
     total_minor: D_INT,
@@ -1605,7 +1605,7 @@ const D_BANK_IN_REVIEW = {
 const D_BY_HAND = {
   type: "boolean",
   description:
-    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. Read a missing value as false.",
+    "Better Giving staff send this nonprofit's payouts by hand, on no schedule, so don't promise it a payout date. These payouts need no bank in `methods` (`GET /dashboard/banking`): staff wire to the account on file for them (manual-wire details are not returned by `/dashboard/banking`). Referral commissions still go to the default bank. Read a missing value as false.",
 };
 
 const D_METHOD_PROPS = {
@@ -1849,7 +1849,7 @@ const PARTNER_DASHBOARD = {
             stripe: true,
             none: true,
           }),
-          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. ${D_MAY_GROW}`,
+          description: `\`bank\`: the default bank. \`stripe\`: the linked Stripe account, which takes Stripe donations only. \`none\`: nowhere until a bank is added. While \`by_hand\` is true, \`kind\` does not say where a manual wire goes, and \`none\` does not mean a bank is needed for one. Staff wire to the account on file for these payouts, which can differ from \`bank\`. ${D_MAY_GROW}`,
         },
         summary: { type: "string", description: "On `bank` only." },
         ready: {
@@ -1864,17 +1864,17 @@ const PARTNER_DASHBOARD = {
     returned: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer the bank sent back, waiting for a different bank account to be approved or made the default; `latest_date` is the latest such payout's own `date`. Null when none.",
+        "Payouts the bank sent back. For automatic payouts, a different bank account must be approved or made the default before another attempt. While `by_hand` is true, the money goes back to pending for the next wire and no new bank is needed. `latest_date` is the latest such payout's own `date`. Null when none.",
     },
     bounced: {
       ...D_RETURNED,
       description:
-        "Payouts whose transfer bounced and is neither delivered nor refunded; `latest_date` is when the latest transfer was sent. Null when none.",
+        "Payouts whose transfer bounced and is neither delivered, refunded, nor charged back; `latest_date` is when the latest transfer was sent. Still reported while `by_hand` is true, without setting a `bounced` hold. Null when none.",
     },
     hold: {
       type: ["object", "null"],
       description:
-        "Why payouts are held after a transfer came back. Null when they are not.",
+        "Why automatic payouts are held after a transfer came back. Null when no hold applies. While `by_hand` is true, no earlier transfer holds the next wire: `hold` is null for a `returned` or `bounced` one, and `awaiting_repair` or `charged_back` appears only while that transfer is the latest unresolved return and no different default bank has been approved or made default since it was sent (it still appears with no default bank on file, when the default bank is the same recipient, or when the transfer's recipient was not recorded).",
       required: ["kind"],
       properties: {
         kind: {
@@ -4830,7 +4830,7 @@ function dash_banking_ops(): IOperation[] {
         operationId: "set_dashboard_default_bank",
         summary: "Make a filed bank account the default payout method",
         description:
-          "Makes the account the one payouts go to, as the banking page's Set Default does, and the nonprofit is sent the notice the page sends. Only an approved account can be the default: any other is 422 `unprocessable` whose `detail` is the page's message. One that already is the default answers the same 200 and sends nothing, so a retry is safe without a key. Another nonprofit's account, or an id that is not one, is 404 `not_found`. No body is read.",
+          "Sets the default bank account for automatic payouts (and referral commissions) and sends the nonprofit the same notice as Set Default on the banking page. Manual wires can go to a different account. Only an approved account can be the default. Any other is 422 `unprocessable` whose `detail` is the page's message. One that already is the default answers the same 200 and sends nothing, so a retry is safe without a key. Another nonprofit's account, or an id that is not one, is 404 `not_found`. No body is read.",
         parameters: [MEMBER_HEADER_PARAM, BANK_ID_PARAM],
         responses: {
           200: dash_bank_ok(

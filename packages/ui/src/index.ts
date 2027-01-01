@@ -67,6 +67,7 @@ export {
   MenuScroller,
   MenuSeparator,
 } from "./components/menu";
+// not in the published set: a part of `Modal`, not a card of its own.
 export { ModalFoot } from "./components/modal";
 export { type NavGroup, type NavItem, NavList } from "./components/nav-list";
 export { type PageAction, PageHeader } from "./components/page-header";
@@ -104,6 +105,9 @@ export type { StatusProps } from "./components/status/types";
 export { Tab, TabList, TabPanel } from "./components/tabs";
 export type { ITarget, TTarget } from "./components/target";
 export { smart_next, to_target } from "./components/target";
+// the registry's text button; design-sync does not publish it until it is
+// added to its `entry.tsx` and `config.json`.
+export { TextButton } from "./components/text-button";
 export { clear_toasts, show_toast } from "./components/toaster";
 export { RouteProgress, TopBar } from "./components/top-bar";
 export * from "./design-system";

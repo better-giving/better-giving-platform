@@ -25,7 +25,8 @@ export interface IManualWireRow {
   net: number;
   /** the npo's own payout minimum, else the platform's */
   minimum: number;
-  /** the default bank account's summary, or "No bank account on file" */
+  /** the saved wire account's summary, falling back to the default bank
+   * account's summary or "No bank account on file" */
   bank: string;
   /** oldest first */
   payouts: IWirePayout[];

@@ -52,12 +52,12 @@ vi.mock("#/.server/auth", async () =>
 
 import { seed_npo } from "$/__tests__/fixtures/funds";
 import { seed_held, seed_owed } from "$/__tests__/fixtures/owed";
-import { admin_ctx } from "$/auth/test-utils";
+import { admin_ctx, user_ctx } from "$/auth/test-utils";
 import { dists } from "$/pg/schema/dist";
 import { donations } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
 import { owed_amounts, owed_notices } from "$/pg/schema/owed";
-import { payouts } from "$/pg/schema/payout";
+import { npo_wire_details, payouts } from "$/pg/schema/payout";
 import { create_test_db } from "$/pg/test-utils/pglite";
 import { loader } from "./api";
 
@@ -81,6 +81,7 @@ beforeEach(async () => {
   await db().delete(payouts);
   await db().delete(dists);
   await db().delete(donations);
+  await db().delete(npo_wire_details);
   await db().delete(npos);
   // stripe disconnected by the npo, no bank: stripe stands in for one, so
   // the loader reads what is held
@@ -96,10 +97,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function load() {
+async function load(role = "user") {
   return loader({
     ...doc_args(new Request(`https://app.test/admin/${npo_id}/banking`)),
-    context: { get: (k: unknown) => (k === admin_ctx ? npo_id : undefined) },
+    context: {
+      get: (k: unknown) =>
+        k === admin_ctx ? npo_id : k === user_ctx ? { role } : undefined,
+    },
   } as any);
 }
 
@@ -114,6 +118,73 @@ describe("banking loader — payouts by hand", () => {
   });
 });
 
+describe("banking loader — wire details", () => {
+  const details = {
+    account_holder: "Island Rescue",
+    account_number: "0012 3456-78 90",
+    currency: "USD",
+    bank_name: "Island Bank",
+    holder_address: "12 Ocean Lane",
+    bank_address: null,
+    swift_bic: "ISLBSXSX",
+    routing_number: "000001234",
+    intermediary_bank: null,
+  };
+  const note = "Statement received by email";
+
+  beforeEach(async () => {
+    await db()
+      .update(npos)
+      .set({ payout_method: "manual_wire" })
+      .where(eq(npos.id, npo_id));
+  });
+
+  test("only staff get the full account and internal note, even on the same Banking URL", async () => {
+    await db()
+      .insert(npo_wire_details)
+      .values({ npo_id, ...details, note });
+    expect((await load("admin")).wire).toEqual({
+      ...details,
+      staff: true,
+      note,
+    });
+    const member = await load();
+    expect(member.wire).toEqual({
+      ...details,
+      staff: false,
+      account_number: "Ending in 7890",
+    });
+    expect(JSON.stringify(member)).not.toContain(details.account_number);
+    expect(JSON.stringify(member)).not.toContain(note);
+  });
+
+  test("never reveals an entire short identifier to a member", async () => {
+    await db()
+      .insert(npo_wire_details)
+      .values({ npo_id, ...details, account_number: "01-2 3" });
+    expect((await load()).wire?.account_number).toBe("On file");
+  });
+
+  test("no wire details when only another nonprofit has them", async () => {
+    const other = await seed_npo(db(), { payout_method: "manual_wire" });
+    await db()
+      .insert(npo_wire_details)
+      .values({ ...details, npo_id: other.id });
+    expect((await load("admin")).wire).toBeNull();
+  });
+
+  test("switching back to Wise hides saved wire details from the Banking page", async () => {
+    await db()
+      .insert(npo_wire_details)
+      .values({ npo_id, ...details, note });
+    await db()
+      .update(npos)
+      .set({ payout_method: "wise" })
+      .where(eq(npos.id, npo_id));
+    expect((await load("admin")).wire).toBeNull();
+  });
+});
+
 describe("banking loader — held money", () => {
   test("the held card is net of what the npo owes", async () => {
     deductions.on = true;
@@ -124,5 +195,15 @@ describe("banking loader — held money", () => {
 
     expect(data.held?.total).toBe(100);
     expect(data.held?.net).toBe(69.5);
+  });
+
+  test("nothing is held for a bank when staff wire the payouts by hand", async () => {
+    await db()
+      .update(npos)
+      .set({ payout_method: "manual_wire" })
+      .where(eq(npos.id, npo_id));
+    await seed_held(db(), npo_id, 100);
+
+    expect((await load()).held).toBeNull();
   });
 });

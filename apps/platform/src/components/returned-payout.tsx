@@ -4,6 +4,12 @@ import { CircleAlertIcon } from "lucide-react";
 import type { IPayout } from "@/payouts";
 import { CHARGED_BACK, grant_state } from "@/payouts/wise-path";
 
+const RETURN_FACTS = {
+  bounced:
+    "Your bank didn't accept this payout, and the money is on its way back to your balance.",
+  returned: "Your bank sent this back, and the money is in your balance.",
+};
+
 const TIPS = {
   bounced_charged:
     "This payout was reversed after it was sent, and it hasn't come back to your balance. We're sorting it out by hand, so you don't need to chase it.",
@@ -11,14 +17,12 @@ const TIPS = {
     "This grant was reversed after it was sent, so it isn't counted in your grant totals, and it hasn't come back to your balance. We're sorting it out by hand.",
   sending:
     "This payout is on its way to your bank. It counts as Settled once it has been sent. Nothing is needed from you.",
-  bounced:
-    "Your bank didn't accept this payout, and the money is on its way back to your balance. It goes out again once it's back and new bank details are approved.",
+  bounced: `${RETURN_FACTS.bounced} It goes out again once it's back and new bank details are approved.`,
   grant_sending:
     "On its way to your bank, so not counted in your grant totals yet. It counts once it has been sent.",
   grant_bounced:
     "Your bank didn't accept this grant, so it isn't counted in your grant totals. The money is on its way back to your balance. Once it's sent again, it's listed as a new grant.",
-  returned:
-    "Your bank sent this back, and the money is in your balance. It goes out again once new bank details are approved.",
+  returned: `${RETURN_FACTS.returned} It goes out again once new bank details are approved.`,
   void: "Not counted as a grant.",
   grant:
     "Your bank sent this grant back, so it isn't counted in your grant totals. Once the money is sent again, it's listed as a new grant.",
@@ -38,12 +42,17 @@ const NAMES = {
 
 interface IStatusTip {
   kind: keyof typeof TIPS;
+  by_hand?: boolean;
 }
 
 /** the (!) beside a status that needs explaining: opens on hover, focus and tap */
-function StatusTip({ kind }: IStatusTip) {
+function StatusTip({ kind, by_hand }: IStatusTip) {
+  const tip =
+    by_hand && (kind === "bounced" || kind === "returned")
+      ? RETURN_FACTS[kind]
+      : TIPS[kind];
   return (
-    <Tooltip tip={<Content className="text-sm max-w-xs">{TIPS[kind]}</Content>}>
+    <Tooltip tip={<Content className="text-sm max-w-xs">{tip}</Content>}>
       <span className="inline-flex">
         <CircleAlertIcon className="text-gray-11 icon-sm" />
         <span className="sr-only">{NAMES[kind]}</span>
@@ -54,10 +63,11 @@ function StatusTip({ kind }: IStatusTip) {
 
 interface IPayoutStatusCell {
   payout: IPayout;
+  by_hand?: boolean;
 }
 
 /** a payout's status, with its explanation for the ones that need it; nothing extra for the rest */
-export function PayoutStatusCell({ payout }: IPayoutStatusCell) {
+export function PayoutStatusCell({ payout, by_hand }: IPayoutStatusCell) {
   const kind =
     payout.type === "processing"
       ? "sending"
@@ -72,7 +82,7 @@ export function PayoutStatusCell({ payout }: IPayoutStatusCell) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <PayoutStatus type={payout.type} />
-      <StatusTip kind={kind} />
+      <StatusTip kind={kind} by_hand={by_hand} />
     </span>
   );
 }
