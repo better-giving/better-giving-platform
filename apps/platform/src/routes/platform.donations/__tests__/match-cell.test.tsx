@@ -100,3 +100,15 @@ describe("donations table — method cell", () => {
     expect(method.textContent).toBe(label);
   });
 });
+
+describe("donations table — date cell", () => {
+  it("prints the UTC calendar day", async () => {
+    const screen = await render_list([
+      { ...base, created_at: "2026-11-30T03:00:00.000Z" },
+    ]);
+
+    const row = screen.getByRole("row").nth(1);
+    await expect.element(row).toBeVisible();
+    expect(row.element().children[0]?.textContent).toBe("Nov 30, 2026");
+  });
+});

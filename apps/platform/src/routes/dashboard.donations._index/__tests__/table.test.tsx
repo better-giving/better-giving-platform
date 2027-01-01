@@ -38,6 +38,26 @@ describe("my donations — the row's receipt control", () => {
       .toBeInTheDocument();
   });
 
+  test.each(["daf", "match"] as const)(
+    "a settled %s row hides the receipt control",
+    async (via_id) => {
+      const screen = await render_table([row({ status: "settled", via_id })]);
+      await expect.element(screen.getByText("Test NPO")).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "View receipt" }).query()
+      ).toBeNull();
+    }
+  );
+
+  test("dates a row by its UTC calendar day", async () => {
+    const screen = await render_table([
+      row({ date: "2026-11-30T03:00:00.000Z" }),
+    ]);
+    await expect
+      .element(screen.getByRole("cell", { name: "Nov 30, 2026", exact: true }))
+      .toBeVisible();
+  });
+
   test.each(["refunded", "refunded_loss"] as const)(
     "a %s row offers no receipt, and no bank verification from its old intent",
     async (status) => {

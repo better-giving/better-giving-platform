@@ -104,6 +104,16 @@ export const bank_transfer_name = (via: string): string | undefined => {
   if (via === "wire") return "wire transfer";
 };
 
+/** why a gift's payment method never gets a donor tax receipt; undefined when eligible */
+export const no_tax_receipt_reason = (via: string): string | undefined => {
+  if (via === "daf") {
+    return "DAF grants don't receive a tax receipt, because the tax deduction is issued when you contribute to your DAF.";
+  }
+  if (via === "match") {
+    return "Employer matching gifts don't receive a donor tax receipt, because the gift comes from your employer.";
+  }
+};
+
 export const via_name = (via: string): string => {
   if (via.startsWith("crypto")) return "Crypto";
   if (via.startsWith("chariot") || via === "daf") return "DAF";

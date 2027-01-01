@@ -213,3 +213,15 @@ describe("where a donation's net went", () => {
     ).toEqual({ flow: "$14.32- Not sent to Stripe", struck: true });
   });
 });
+
+describe("a donation row's date", () => {
+  test("prints the UTC calendar day", async () => {
+    const screen = await mount({
+      ...refunded,
+      status: "settled",
+      date: "2026-11-30T03:00:00.000Z",
+    });
+    const date_cell = screen.getByRole("cell").first();
+    await expect.element(date_cell).toHaveTextContent("Nov 30, 2026");
+  });
+});

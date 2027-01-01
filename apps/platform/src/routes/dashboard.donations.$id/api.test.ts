@@ -480,3 +480,28 @@ describe("send_receipts - resending a bank gift's receipt", () => {
     expect(send_email_or_throw).not.toHaveBeenCalled();
   });
 });
+
+describe("resending a DAF grant or employer match", () => {
+  beforeEach(() => {
+    send_email_or_throw.mockClear();
+    store.refund_statuses = [];
+    store.receipt_sent = true;
+  });
+
+  test.each([
+    ["daf", /DAF/i],
+    ["match", /employer/i],
+  ] as const)(
+    "a settled %s gift mails nothing and explains why",
+    async (via, pattern) => {
+      store.don = { ...fund_don([]), via } as IDonation;
+
+      const res = await resend();
+
+      expect(send_email_or_throw).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        error: expect.stringMatching(pattern),
+      });
+    }
+  );
+});

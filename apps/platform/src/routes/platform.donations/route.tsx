@@ -8,6 +8,7 @@ import { use_live_params } from "#/hooks/use-live-params";
 import { use_table } from "#/hooks/use-table";
 import type { IPaginator } from "#/types/components";
 import { via_name } from "@/donations/helpers";
+import { to_utc_day } from "@/helpers/date";
 import type { Route } from "./+types/route";
 import type { PaymentRow } from "./api";
 import {
@@ -225,9 +226,7 @@ function Row({ payment: c }: { payment: PaymentRow }) {
   const tag = donation_tag(c.status, c.via);
   return (
     <tr className="text-sm">
-      <td className="whitespace-nowrap">
-        {format(new Date(c.created_at), "MMM d, yyyy")}
-      </td>
+      <td className="whitespace-nowrap">{to_utc_day(c.created_at)}</td>
       <td>
         <Badge variant={tag.variant}>{tag.label}</Badge>
       </td>

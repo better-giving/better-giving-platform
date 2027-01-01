@@ -108,4 +108,24 @@ describe("a donor's reversed gifts' note", () => {
       expect(screen.container.textContent).not.toMatch(/Cancelled/);
     }
   );
+
+  test("dates a gift by its UTC calendar day", async () => {
+    const Stub = createRoutesStub([
+      {
+        path: "/",
+        Component: () => (
+          <GiftsTable
+            dists={[
+              dist("d-utc", 11, { sttl_date: "2026-11-30T03:00:00.000Z" }),
+            ]}
+            subs={[]}
+          />
+        ),
+      },
+    ]);
+    const screen = await render(<Stub initialEntries={["/"]} />);
+    await expect
+      .element(screen.getByRole("cell", { name: "Nov 30, 2026", exact: true }))
+      .toBeVisible();
+  });
 });

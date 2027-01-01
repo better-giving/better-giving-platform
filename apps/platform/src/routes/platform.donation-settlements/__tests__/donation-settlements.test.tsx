@@ -528,4 +528,41 @@ describe("settle donation — full flow", () => {
       .element(screen.getByText("Confirm settlement"), { timeout: 5000 })
       .toBeInTheDocument();
   });
+
+  it("dates a settlement row by its UTC calendar day", async () => {
+    const id = "sttl-utc-day";
+    await test_db.current!.db.insert(donations).values({
+      id,
+      upusd: 1,
+      status: "settled",
+      amount_base: 500,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "wire",
+      via_extra: "WIRE-UTC-30",
+      created_at: "2026-11-30T03:00:00.000Z",
+    });
+    await test_db.current!.db.insert(donation_recipients).values({
+      donation_id: id,
+      npo_id: npo_id.value,
+      name: "Freegan Food Foundation",
+      type: "npo",
+    });
+    await test_db.current!.db.insert(donation_donors).values({
+      donation_id: id,
+      email: "utc@test.com",
+      name: "UTC Wire Donor",
+    });
+
+    const screen = await render_app();
+    await expect.element(screen.getByText("WIRE-UTC-30")).toBeVisible();
+    const row = screen
+      .getByRole("row")
+      .elements()
+      .find((r) => r.textContent?.includes("WIRE-UTC-30"));
+    expect(row?.querySelector("td")?.textContent).toBe("Nov 30, 2026");
+  });
 });

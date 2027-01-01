@@ -125,6 +125,15 @@ describe("campaign as a give item", () => {
       "with Acme"
     );
   });
+
+  it("marks an approved supporter campaign as a supporter item with its creator's byline", () => {
+    expect(
+      campaign_give({ ...campaign, supporter_name: "Maren Osei" })
+    ).toMatchObject({
+      kind: "supporter",
+      byline: "by Maren Osei",
+    });
+  });
 });
 
 describe("org credential", () => {
@@ -409,5 +418,25 @@ describe("the Campaigns list order", () => {
       now: NOW,
     });
     expect(lists.give[0]?.byline).toBe("by Jane Doe");
+  });
+
+  it("places approved supporter campaigns after the nonprofit's own campaigns and counts them as supporters", () => {
+    const lists = layout_lists({
+      npo: { id: NPO_ID, slug: "acme" },
+      campaigns: [{ ...own("sc1"), supporter_name: "Maren Osei" }, own("c1")],
+      funds: ok([supporter("f1")]),
+      programs: ok([]),
+      media: ok([]),
+      now: NOW,
+    });
+    expect(lists.give.map((g) => [g.kind, g.id, g.byline])).toEqual([
+      ["campaign", "c1", null],
+      ["supporter", "sc1", "by Maren Osei"],
+      ["supporter", "f1", "by Jane Doe"],
+    ]);
+    expect(shape_counts(lists)).toMatchObject({
+      campaigns: 1,
+      supporters: 2,
+    });
   });
 });

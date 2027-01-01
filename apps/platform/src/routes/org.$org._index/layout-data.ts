@@ -31,13 +31,15 @@ interface ICampaignIn {
   target?: string;
   /** the owner's name, on a campaign this org joined but doesn't run */
   with_org: string | null;
+  /** the supporter's name, on an approved supporter campaign */
+  supporter_name?: string | null;
   ends_at: string | null;
   excerpt: string;
 }
 
 export function campaign_give(c: ICampaignIn): IGiveItem {
   return {
-    kind: "campaign",
+    kind: c.supporter_name ? "supporter" : "campaign",
     id: c.id,
     title: c.name,
     to: c.to,
@@ -45,7 +47,11 @@ export function campaign_give(c: ICampaignIn): IGiveItem {
     raised: c.raised,
     goal: goal_amount(c.target, c.raised),
     ends_at: c.ends_at,
-    byline: c.with_org ? `with ${c.with_org}` : null,
+    byline: c.supporter_name
+      ? `by ${c.supporter_name}`
+      : c.with_org
+        ? `with ${c.with_org}`
+        : null,
     excerpt: c.excerpt,
   };
 }
@@ -143,14 +149,18 @@ export function layout_lists({
 > {
   const read = <T>(r: PromiseSettledResult<T[]>) =>
     r.status === "fulfilled" ? r.value : [];
+  const give_campaigns = campaigns.map(campaign_give);
   return {
     // campaigns are their own read: a failed fund read flags the list but keeps them
     give: give_order({
       featured_id: npo.featured_campaign_id ?? npo.featured_fund_id ?? null,
-      own: campaigns.map(campaign_give),
-      supporters: read(funds)
-        .filter((f) => fund_item_is_open(f, now))
-        .map((f) => fund_give(f, npo.id)),
+      own: give_campaigns.filter((g) => g.kind === "campaign"),
+      supporters: [
+        ...give_campaigns.filter((g) => g.kind === "supporter"),
+        ...read(funds)
+          .filter((f) => fund_item_is_open(f, now))
+          .map((f) => fund_give(f, npo.id)),
+      ],
     }),
     programs: read(programs).map((p): IProgramItem => ({
       kind: "program",

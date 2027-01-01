@@ -4,7 +4,7 @@ import { seed_fund } from "$/__tests__/fixtures/funds";
 import { doc_args } from "$/__tests__/fixtures/route-args";
 import { encode_date_cursor } from "$/pg/queries/helpers";
 import { user } from "$/pg/schema/auth";
-import { campaigns } from "$/pg/schema/campaign";
+import { campaigns, supporter_campaigns } from "$/pg/schema/campaign";
 import { dists } from "$/pg/schema/dist";
 import { donation_donors, donations } from "$/pg/schema/donation";
 import { donation_messages } from "$/pg/schema/donation-message";
@@ -466,6 +466,55 @@ describe("public npo profile loader", () => {
         excerpt: "Clean water for every village.",
       }),
     ]);
+  });
+
+  it("sets 'by <name>' on an approved supporter campaign and keeps the nonprofit's own campaigns without a byline", async () => {
+    const npo = await seed_npo();
+    await seed_campaign(npo.id, "cmp-own-byline", [], {
+      created_at: hours_ago(2),
+    });
+    const supporter = await db()
+      .insert(user)
+      .values({
+        id: "supporter-byline",
+        name: "Maren Osei",
+        email: "maren-byline@example.com",
+        emailVerified: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        first_name: "Maren",
+        last_name: "Osei",
+      })
+      .returning()
+      .then((r) => r[0]!);
+    await db()
+      .insert(campaigns)
+      .values({
+        id: "cmp-supporter-byline",
+        owner_npo_id: npo.id,
+        creator_id: supporter.id,
+        name: "Maren's run",
+        slug: "marens-run",
+        status: "live",
+        description_pt: "[]",
+        created_at: hours_ago(1),
+      });
+    await db().insert(supporter_campaigns).values({
+      id: "cmp-supporter-byline",
+      npo_id: npo.id,
+      supporter_id: supporter.id,
+      state: "approved",
+      page: null,
+    });
+
+    const d = await load(npo.slug!);
+    await Promise.all([d.funds, d.media, d.programs]);
+
+    expect(d.lists.give.map((g) => [g.kind, g.id, g.byline])).toEqual([
+      ["campaign", "cmp-own-byline", null],
+      ["supporter", "cmp-supporter-byline", "by Maren Osei"],
+    ]);
+    expect(d.shape).toMatchObject({ campaigns: 1, supporters: 1 });
   });
 
   it("lists a slugless org's live campaign under the org's id", async () => {
