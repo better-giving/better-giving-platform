@@ -191,24 +191,30 @@ export async function bapp_put(db: DbOrTx, data: BappInsert) {
   return inserted.length > 0;
 }
 
+/**
+ * update `id`'s status only while it is still `under-review`: a verdict that
+ * committed earlier stands. returns `{ id, status: "under-review" }` when the
+ * update applied, the current row when it did not, or undefined when `id` does
+ * not exist.
+ */
 export async function bapp_update_status(
   id: string,
   update: { status: TStatus; rejection_reason?: string }
 ) {
-  const [prev] = await db
-    .select()
-    .from(banking_apps)
-    .where(eq(banking_apps.id, id));
-  await db
+  const updated = await db
     .update(banking_apps)
     .set({
       status: update.status,
       rejection_reason: update.rejection_reason ?? "",
       updated_at: new Date().toISOString(),
     })
-    .where(eq(banking_apps.id, id));
+    .where(
+      and(eq(banking_apps.id, id), eq(banking_apps.status, "under-review"))
+    )
+    .returning({ id: banking_apps.id });
 
-  return prev;
+  if (updated.length > 0) return { id, status: "under-review" as const };
+  return bapp_get(id);
 }
 
 /**

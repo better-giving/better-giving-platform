@@ -9,7 +9,7 @@ import { href, NavLink } from "react-router";
 import { use_sort } from "#/hooks/use-sort";
 import type { IPaginator } from "#/types/components";
 import type { IBapp, TStatus } from "@/banking";
-import { toPP } from "@/helpers/date";
+import { to_utc_day } from "@/helpers/date";
 
 export interface IBappRow extends IBapp {
   /** absent when the npo row is gone */
@@ -68,7 +68,9 @@ export function Table({
           ) : (
             sorted.map((row) => (
               <tr key={row.id} className="text-sm">
-                <td className="whitespace-nowrap">{toPP(row.updated_at)}</td>
+                <td className="whitespace-nowrap">
+                  {to_utc_day(row.updated_at)}
+                </td>
                 <td>
                   {row.npo_name ?? (
                     <span className="font-mono whitespace-nowrap">
