@@ -2,6 +2,7 @@ import {
   type IAllocation,
   is_cancelled_duplicate,
   is_reversed,
+  settled_gross_usd,
 } from "@/donations";
 import { via_name } from "@/donations/helpers";
 import { routed_kind, type TRoutedKind } from "@/stripe-connect/sent";
@@ -123,8 +124,17 @@ export const to_csv_row = (x: INpoDonation): IRow => {
 
 export const to_row = (x: INpoDonation): IRow => {
   const base = to_csv_row(x);
+  const gross_usd = settled_gross_usd({
+    net: x.net,
+    settled_net: x.settled_net,
+    fee_base: x.fee_base,
+    fee_fsa: x.fee_fsa,
+    fee_processing: x.fee_processing,
+    fee_allowance: x.fee_allowance,
+  });
   return {
     ...base,
+    amount_usd: gross_usd ?? base.amount_usd,
     donation_origin: x.source,
     program_id: x.program_id ?? "",
     recipient_id: x.to_id ?? 0,

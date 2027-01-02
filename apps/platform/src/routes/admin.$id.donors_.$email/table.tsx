@@ -5,7 +5,11 @@ import { useMemo } from "react";
 import { cancelled_note } from "#/components/cancelled-note";
 import { Money } from "#/components/money";
 import { app_name } from "@/constants/env";
-import { is_cancelled_duplicate } from "@/donations";
+import {
+  deducted_fee_cents,
+  is_cancelled_duplicate,
+  settled_gross_usd,
+} from "@/donations";
 import { to_utc_day } from "@/helpers/date";
 import { humanize } from "@/helpers/decimal";
 import type { ISub } from "@/subscriptions";
@@ -96,8 +100,20 @@ export function GiftsTable({ dists, subs }: IProps) {
         )}
         {dists.map((d) => {
           const m = d.subscription_id ? meta[d.subscription_id] : undefined;
-          const total_fees =
-            (d.fee_base ?? 0) + (d.fee_fsa ?? 0) + (d.fee_processing ?? 0);
+          const total_fees = deducted_fee_cents(d) / 100;
+          const has_any_fee =
+            (d.fee_base ?? 0) > 0 ||
+            (d.fee_fsa ?? 0) > 0 ||
+            (d.fee_processing ?? 0) > 0;
+          const gross_usd =
+            settled_gross_usd({
+              net: d.net,
+              settled_net: d.settled_net,
+              fee_base: d.fee_base,
+              fee_fsa: d.fee_fsa,
+              fee_processing: d.fee_processing,
+              fee_allowance: d.fee_allowance,
+            }) ?? d.amount_usd;
           // the donor's own list marks a refunded gift the same way
           const refunded =
             d.status === "refunded" || d.status === "refunded_loss";
@@ -129,12 +145,12 @@ export function GiftsTable({ dists, subs }: IProps) {
                 )}
               </td>
               <td>
-                {d.amount != null && d.amount_usd != null ? (
+                {d.amount != null && gross_usd != null ? (
                   <Money
                     classes={strike}
                     amount={+d.amount}
                     currency={d.amount_denom}
-                    amount_usd={+d.amount_usd}
+                    amount_usd={gross_usd}
                     chips={[
                       d.amount_tip_usd != null && d.amount_tip_usd > 0 && (
                         <Tooltip
@@ -170,32 +186,36 @@ export function GiftsTable({ dists, subs }: IProps) {
                         ),
                     ]}
                   />
-                ) : d.amount_usd != null ? (
-                  <span className={strike}>${humanize(d.amount_usd, 2)}</span>
+                ) : gross_usd != null ? (
+                  <span className={strike}>${humanize(gross_usd, 2)}</span>
                 ) : (
                   "—"
                 )}
               </td>
               <td>
-                <Tooltip
-                  tip={
-                    <Content>
-                      <Fees
-                        base={d.fee_base ?? 0}
-                        fsa={d.fee_fsa ?? 0}
-                        processing={d.fee_processing ?? 0}
-                        processing_allowance={d.fee_allowance ?? 0}
-                      />
-                      <Arrow />
-                    </Content>
-                  }
-                >
-                  <span
-                    className={`cursor-help ${strike || "underline decoration-dotted"}`}
+                {has_any_fee ? (
+                  <Tooltip
+                    tip={
+                      <Content>
+                        <Fees
+                          base={d.fee_base ?? 0}
+                          fsa={d.fee_fsa ?? 0}
+                          processing={d.fee_processing ?? 0}
+                          processing_allowance={d.fee_allowance ?? 0}
+                        />
+                        <Arrow />
+                      </Content>
+                    }
                   >
-                    ${humanize(total_fees, 2)}
-                  </span>
-                </Tooltip>
+                    <span
+                      className={`cursor-help ${strike || "underline decoration-dotted"}`}
+                    >
+                      ${humanize(total_fees, 2)}
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <span className={strike}>$0.00</span>
+                )}
               </td>
               <td>
                 {d.net != null ? (
