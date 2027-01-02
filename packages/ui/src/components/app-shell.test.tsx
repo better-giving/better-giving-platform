@@ -104,6 +104,7 @@ describe("AppShell's bar", () => {
       </>
     );
     window.scrollTo(0, 500);
+    expect(window.scrollY).toBeGreaterThan(0);
     const line = screen.getByRole("progressbar", { name: "Loading page" });
     await expect.element(line).toBeVisible();
     const box = line.element().getBoundingClientRect();

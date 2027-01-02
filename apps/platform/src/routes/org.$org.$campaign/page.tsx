@@ -329,7 +329,7 @@ function Notice(props: ICampaignPage) {
           <Link
             to={props.thanks.receipt}
             discover="none"
-            className="link text-sm font-semibold"
+            className="link self-start text-sm font-semibold"
           >
             View your receipt
           </Link>

@@ -157,6 +157,7 @@ describe("Hero CTA link to CtaForm", () => {
       "",
       window.location.pathname + window.location.search
     );
+    window.scrollTo(0, 0);
   });
 
   it("focuses the EIN input and replaces the hash without adding a history entry", async () => {

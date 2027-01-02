@@ -115,7 +115,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             here is otherwise a dead end with no link out of it */}
         <p className="text-center text-xs sm:text-sm text-gray-11 mt-3">
           Wrong address?{" "}
-          <NavLink to={href("/signup")} className="link">
+          <NavLink to={href("/signup")} className="link font-medium">
             Start over
           </NavLink>
         </p>

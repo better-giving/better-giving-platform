@@ -159,6 +159,7 @@ describe("Hero CTA link to EligibilityForm", () => {
       "",
       window.location.pathname + window.location.search
     );
+    window.scrollTo(0, 0);
   });
 
   test("focuses the Organization name input and replaces the hash without adding a history entry", async () => {

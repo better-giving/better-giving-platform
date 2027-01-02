@@ -48,9 +48,13 @@ describe("the link utility", () => {
     await expect.element(link).toHaveFocus();
     expect(getComputedStyle(el).outlineStyle).toBe("none");
 
+    // move the pointer off the link so keyboard-focus underline cannot pass via :hover
+    await link.unhover();
     (
       screen.getByRole("button", { name: "Before" }).element() as HTMLElement
     ).focus();
+    expect(getComputedStyle(el).textDecorationLine).toBe("none");
+
     await userEvent.tab();
     await expect.element(link).toHaveFocus();
     expect(getComputedStyle(el).textDecorationLine).toBe("underline");
