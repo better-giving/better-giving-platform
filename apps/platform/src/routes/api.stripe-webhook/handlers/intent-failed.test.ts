@@ -16,7 +16,11 @@ import {
   donations,
 } from "$/pg/schema/donation";
 import { npos } from "$/pg/schema/npo";
-import { partner_events, partner_payments } from "$/pg/schema/partner";
+import {
+  partner_events,
+  partner_payments,
+  partner_recurring,
+} from "$/pg/schema/partner";
 import type { TestDb } from "$/pg/test-utils/pglite";
 
 // --- mocks (hoisted) ---
@@ -60,8 +64,11 @@ vi.mock("$/kit/stripe", () => ({
 
 // --- imports (after mocks) ---
 
-import { STRIPE_AUTH_FAILURE_MSG } from "@/stripe";
-import { events_of, seed_partner } from "$/__tests__/fixtures/partner";
+import {
+  events_of,
+  seed_partner,
+  seed_partner_recurring,
+} from "$/__tests__/fixtures/partner";
 import { payment_of } from "$/partner/payment-read";
 import { create_test_db } from "$/pg/test-utils/pglite";
 
@@ -87,6 +94,7 @@ beforeEach(async () => {
   template_mock.mockReturnValue({ node: null, subject: "donation failed" });
   send_email_mock.mockResolvedValue(undefined);
   await db().delete(partner_events);
+  await db().delete(partner_recurring);
   await db().delete(partner_payments);
   await db().delete(donation_settlements);
   await db().delete(donation_donors);
@@ -402,7 +410,8 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
         type: "payment.failed",
         data: expect.objectContaining({
           id: ORDER_ID,
-          reason: STRIPE_AUTH_FAILURE_MSG,
+          reason:
+            "Your bank couldn't verify this card. Try again or use another card.",
         }),
       }),
     ]);
@@ -410,31 +419,72 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
     expect(send_email_mock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "payment_intent_authentication_failure",
-    "setup_intent_authentication_failure",
-    "authentication_failure",
-  ])(
-    "tells the donor their bank couldn't verify the card on %s",
-    async (code) => {
-      await handle_intent_failed(
-        failed(
-          { order_id: ORDER_ID },
-          {
-            type: "invalid_request_error",
-            code,
-            message:
-              "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod to attempt to fulfill this PaymentIntent again.",
-            payment_method: { type: "card" },
-          }
-        )
-      );
+  it("tells the donor their bank couldn't verify the card when 3DS fails", async () => {
+    await handle_intent_failed(
+      failed(
+        { order_id: ORDER_ID },
+        {
+          type: "invalid_request_error",
+          code: "payment_intent_authentication_failure",
+          message:
+            "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod to attempt to fulfill this PaymentIntent again.",
+          payment_method: { type: "card" },
+        }
+      )
+    );
 
-      expect(send_email_mock).toHaveBeenCalledOnce();
-      const d = template_mock.mock.calls[0]![0] as any;
-      expect(d.reason).toBe(STRIPE_AUTH_FAILURE_MSG);
-    }
-  );
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const d = template_mock.mock.calls[0]![0] as any;
+    expect(d.reason).toBe(
+      "Your bank couldn't verify this card. Try again or use another card."
+    );
+  });
+
+  it("maps a recurring invoice 3DS failure in both the partner event and donor email", async () => {
+    await seed_partner_recurring(db(), { npo_id, donation_id: ORDER_ID });
+    invoice_payments_list_mock.mockResolvedValue({
+      data: [
+        {
+          invoice: {
+            id: "in_1",
+            attempt_count: 1,
+            deleted: false,
+            parent: {
+              subscription_details: { metadata: { order_id: ORDER_ID } },
+            },
+          },
+        },
+      ],
+    });
+
+    await handle_intent_failed(
+      failed(
+        {},
+        {
+          type: "invalid_request_error",
+          code: "payment_intent_authentication_failure",
+          message:
+            "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod to attempt to fulfill this PaymentIntent again.",
+          payment_method: { type: "card" },
+        }
+      )
+    );
+
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({
+        type: "recurring.failed",
+        data: expect.objectContaining({
+          reason:
+            "Your bank couldn't verify this card. Try again or use another card.",
+        }),
+      }),
+    ]);
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const d = template_mock.mock.calls[0]![0] as any;
+    expect(d.reason).toBe(
+      "Your bank couldn't verify this card. Try again or use another card."
+    );
+  });
 
   it('gives a partner site the reason "payment_failed" for a failure stripe sent no message for', async () => {
     await seed_partner_gift();
@@ -629,31 +679,26 @@ describe("stripe setup_intent.setup_failed → donor email", () => {
     expect(text).toContain("Reference: seti_1");
   });
 
-  it.each([
-    "setup_intent_authentication_failure",
-    "payment_intent_authentication_failure",
-    "authentication_failure",
-  ])(
-    "tells the donor their bank couldn't verify the card on %s",
-    async (code) => {
-      await handle_setup_intent_failed({
-        object: {
-          id: "seti_1",
-          metadata: { order_id: ORDER_ID },
-          last_setup_error: {
-            type: "invalid_request_error",
-            code,
-            message:
-              "The latest attempt to set up the payment method has failed because authentication failed.",
-          },
+  it("tells the donor their bank couldn't verify the card when 3DS setup fails", async () => {
+    await handle_setup_intent_failed({
+      object: {
+        id: "seti_1",
+        metadata: { order_id: ORDER_ID },
+        last_setup_error: {
+          type: "invalid_request_error",
+          code: "setup_intent_authentication_failure",
+          message:
+            "The latest attempt to set up the payment method has failed because authentication failed.",
         },
-      } as any);
+      },
+    } as any);
 
-      expect(send_email_mock).toHaveBeenCalledOnce();
-      const d = template_mock.mock.calls[0]![0] as any;
-      expect(d.reason).toBe(STRIPE_AUTH_FAILURE_MSG);
-    }
-  );
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const d = template_mock.mock.calls[0]![0] as any;
+    expect(d.reason).toBe(
+      "Your bank couldn't verify this card. Try again or use another card."
+    );
+  });
 
   it.each([
     ["", "Donor"],

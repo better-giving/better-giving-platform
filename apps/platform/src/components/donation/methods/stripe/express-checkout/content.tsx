@@ -13,6 +13,7 @@ import type {
 } from "@/donations";
 import { report_degraded, report_error } from "@/errors/report";
 import { from_full } from "@/helpers/name";
+import { is_auth_failure, stripe_error_reason } from "@/stripe";
 import { apply_campaign } from "../../../apply-campaign";
 import { post_intent } from "../../../common/post-intent";
 import { use_donation_redirect } from "../../../common/redirect";
@@ -196,9 +197,9 @@ export function Content({
       });
 
       if (error) {
-        report_error(error);
+        if (!is_auth_failure(error.code)) report_error(error);
         ev.paymentFailed({ reason: "fail" });
-        return on_error(error.message || GENERIC_ERROR_MESSAGE);
+        return on_error(stripe_error_reason(error) || GENERIC_ERROR_MESSAGE);
       }
 
       // charged. said before the redirect is attempted, not after it gives up:
