@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
 import { from_full } from "@/helpers/name";
-import type { IMetadata } from "@/stripe";
+import { type IMetadata, stripe_error_reason } from "@/stripe";
 import { send_email } from "$/email";
 import { stripe } from "$/kit/stripe";
 import { push_events } from "$/partner/events";
@@ -110,7 +110,9 @@ async function tell_partner(
     const msgs = await emit_payment_event(tx, {
       donation_id: order_id,
       type: "payment.failed",
-      reason: ev.data.object.last_payment_error?.message ?? "payment_failed",
+      reason:
+        stripe_error_reason(ev.data.object.last_payment_error) ??
+        "payment_failed",
     });
     // a write that failed is reported and answers [], as a repeat does
     if (msgs.length === 0 && !(await failed_on_record(tx, npo_id, order_id))) {
@@ -164,7 +166,7 @@ export async function handle_intent_failed(ev: FailedEvent) {
             ? fromUnixTime(inv.next_payment_attempt).toISOString()
             : null,
           failed_at: new Date().toISOString(),
-          reason: err?.message ?? "payment_failed",
+          reason: stripe_error_reason(err) ?? "payment_failed",
         });
         await push_events(msgs);
       }
@@ -187,7 +189,7 @@ export async function handle_intent_failed(ev: FailedEvent) {
   const x: email.IData = {
     recipient_name: order.to_name,
     donor_first_name: from_full(order.from_name).fn ?? "Donor",
-    reason: err?.message ?? "Our payment processor gave no reason.",
+    reason: stripe_error_reason(err) ?? "Our payment processor gave no reason.",
     reference: data.object.id,
   };
   const { node, subject } = email.template(x);
