@@ -4,7 +4,6 @@ import { safeParse } from "valibot";
 import { admin_ctx, user_ctx } from "#/.server/auth";
 import { dataWithSuccess } from "#/.server/toast";
 import { emails } from "@/constants/common";
-import type { INpoUpdate } from "@/npo";
 import { npo_update } from "@/npo/schema";
 import { db } from "$/pg/db";
 import { is_unique_violation } from "$/pg/errors";
@@ -22,8 +21,19 @@ export const endowUpdate =
   (next: Next): ActionFunction =>
   async (args) => {
     const id = args.context.get(admin_ctx);
+    const done = () =>
+      "success" in next
+        ? dataWithSuccess({ ok: true }, next.success)
+        : redirect(next.redirect);
 
-    const update: INpoUpdate = await args.request.json();
+    const raw: unknown = await args.request.json();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return data(
+        { ok: false, error: "Invalid update payload" },
+        { status: 400 }
+      );
+    }
+    const update: Record<string, unknown> = { ...raw };
     // a repeated stored slug is not a new assignment, so a value that now
     // fails `segment` still lets the other columns through
     if (typeof update.slug === "string") {
@@ -33,15 +43,14 @@ export const endowUpdate =
         .where(eq(npos.id, id));
       if (row?.slug && update.slug === row.slug) delete update.slug;
     }
-    if (Object.keys(update).length === 0) {
-      if ("success" in next) return dataWithSuccess({ ok: true }, next.success);
-      return redirect(next.redirect);
-    }
     const p = safeParse(npo_update, update);
-    if (p.issues) {
+    if (!p.success) {
       return data({ ok: false, error: p.issues[0].message }, { status: 400 });
     }
     const { target, ...rest } = p.output;
+    if (target === undefined && Object.keys(rest).length === 0) {
+      return done();
+    }
 
     // the npo's own slug, spelled as stored, is already dropped above
     if (rest.slug && (await npo_slug_taken(rest.slug))) {
@@ -100,9 +109,5 @@ export const endowUpdate =
       throw err;
     }
 
-    if ("success" in next) {
-      return dataWithSuccess({ ok: true }, next.success);
-    }
-
-    return redirect(next.redirect);
+    return done();
   };
