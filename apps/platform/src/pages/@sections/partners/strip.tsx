@@ -1,10 +1,7 @@
 import { Marquee } from "@ark-ui/react/marquee";
-import { static_url } from "@/constants/urls";
+import { partner_logos } from "./logos";
 
-const partners = Array.from({ length: 16 }, (_, i) => ({
-  id: i + 1,
-  url: static_url(`partners/${i + 1}.webp`),
-}));
+const partners = partner_logos(16);
 
 interface IPartnersStrip {
   classes?: string;

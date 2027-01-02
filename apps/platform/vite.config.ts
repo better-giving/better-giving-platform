@@ -221,9 +221,9 @@ export default defineConfig((config) => {
           "ASSETS_S3_ACCESS_KEY_ID",
           "ASSETS_S3_SECRET_ACCESS_KEY",
           // which stage cloudflare.config.ts builds the worker for:
-          // "production" and "test" pick their stages, and unset or any other
-          // value picks staging. a build for one must never serve a cache hit
-          // for another.
+          // "production", "test", and "staging" (or unset/empty) pick their
+          // stages; any other value throws at build time. a build for one must
+          // never serve a cache hit for another.
           "CLOUDFLARE_ENV",
           // A preview omits scheduled triggers and the live consumer.
           "CF_PREVIEW",

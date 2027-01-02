@@ -52,15 +52,17 @@ export class NowpaymentsError extends Error {
 }
 
 /** the relay in front of nowpayments failed on its own (an unknown route, its
- * container down, nowpayments unreachable or too slow). it says nothing about
- * the coin or the key, and a POST may still have reached nowpayments */
+ * container down, nowpayments unreachable or too slow, or a 2xx body that
+ * could not be read as valid JSON). it says nothing about the coin or the key,
+ * and a POST may still have reached nowpayments */
 export class NowpaymentsRelayError extends Error {
   constructor(
     readonly http_status: number,
     readonly body: string,
-    path: string
+    path: string,
+    options?: ErrorOptions
   ) {
-    super(`nowpayments relay ${path} ${http_status}: ${body}`);
+    super(`nowpayments relay ${path} ${http_status}: ${body}`, options);
     this.name = "NowpaymentsRelayError";
   }
 }
@@ -117,7 +119,12 @@ export class Nowpayments {
       }
       throw new NowpaymentsError(res.status, body, path);
     }
-    return res.json();
+    try {
+      return await res.json();
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new NowpaymentsRelayError(res.status, detail, path, { cause: err });
+    }
   }
 
   /** the lowercase code of every coin the account can be paid in now; throws

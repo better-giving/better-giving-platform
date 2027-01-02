@@ -50,7 +50,7 @@ describe("where np sends a request", () => {
     expect(global_fetch).not.toHaveBeenCalled();
   });
 
-  test("through the global fetch where no worker binds a relay", async () => {
+  test("through the global fetch where there are no worker bindings at all", async () => {
     const global_fetch = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation((input) => codes(input as Request));
