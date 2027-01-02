@@ -1,6 +1,7 @@
 import { donation_error as email } from "emails";
 import type { IDonation } from "@/donations";
 import { report_error } from "@/errors/report";
+import { ru_amount } from "@/helpers/decimal";
 import { from_full } from "@/helpers/name";
 import { checkout_min } from "@/nowpayments/min";
 import type { NP } from "@/nowpayments/types";
@@ -44,13 +45,15 @@ export async function handle_failed(
   // which never emails
   const pay = await np.min_amount(payment.pay_currency);
   const currency = payment.pay_currency.toUpperCase();
+  const min = checkout_min(pay).min;
+  const min_usd = pay.min > 0 ? (min / pay.min) * pay.min_usd : 0;
   const failure: Pick<email.IData, "reason" | "below_minimum"> =
     payment.actually_paid < pay.min
       ? {
           reason: "The amount paid is less than the minimum we can process.",
           below_minimum: {
             paid: { value: payment.actually_paid, currency },
-            minimum: { value: checkout_min(pay).min, currency },
+            minimum: { value: +ru_amount(min, min_usd, currency), currency },
           },
         }
       : { reason: "Unknown error occurred" };

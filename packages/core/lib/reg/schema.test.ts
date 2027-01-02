@@ -219,51 +219,76 @@ describe("international registration number agreement across application and org
 
   const valid = [
     "1234567",
-    "ngo-98765",
-    "NGO-98765",
+    " NGO-98765 ",
     "OP.218/051/20-123/4567",
     "12345 6789 RR0001",
     "E-1234 (M)",
     "NGO_123",
+    "İST-123",
+    "a".repeat(100),
   ];
 
-  const invalid = [
-    "",
-    "   ",
-    "---",
-    "...",
-    "/",
-    "ngo@98765",
-    "project:550e8400-e29b-41d4-a716-446655440000",
-    "a".repeat(101),
-    "line1\nline2",
+  const invalid: [string, string][] = [
+    ["", "Enter your registration number."],
+    ["   ", "Enter your registration number."],
+    ["---", "Include a letter or number"],
+    ["ngo@98765", "Use only letters, numbers, spaces, and - / . ( ) _"],
+    [
+      "project:550e8400-e29b-41d4-a716-446655440000",
+      "Use only letters, numbers, spaces, and - / . ( ) _",
+    ],
+    ["a".repeat(101), "Use 100 characters or fewer"],
+    ["line1\nline2", "Use only letters, numbers, spaces, and - / . ( ) _"],
   ];
 
   it.each(valid)(
-    "application intake and Manage -> Organization both accept %j",
+    "application intake and Manage -> Organization both accept %j with expected normalization",
     (value) => {
-      expect(safeParse(reg_start_fv, intl_start(value)).success).toBe(true);
-      expect(
-        safeParse(reg_new, { r_id: "a@example.com", ...intl_start(value) })
-          .success
-      ).toBe(true);
-      expect(
-        safeParse(fsa_docs_fv, {
-          o_legal_entity_type: "Trust",
-          o_registration_number: value,
-        }).success
-      ).toBe(true);
-      expect(safeParse(reg_number, value).success).toBe(true);
-      expect(
-        safeParse(npo_update, { registration_number: value }).success
-      ).toBe(true);
+      const trimmed = value.trim();
+      const lower = trimmed.toLowerCase();
+
+      const start = safeParse(reg_start_fv, intl_start(value));
+      expect(start.success).toBe(true);
+      if (start.success) expect(start.output.o_registration_number).toBe(lower);
+
+      const created = safeParse(reg_new, {
+        r_id: "a@example.com",
+        ...intl_start(value),
+      });
+      expect(created.success).toBe(true);
+      if (created.success && created.output.o_type === "other") {
+        expect(created.output.o_registration_number).toBe(lower);
+      }
+
+      const fsa = safeParse(fsa_docs_fv, {
+        o_legal_entity_type: "Trust",
+        o_registration_number: value,
+      });
+      expect(fsa.success).toBe(true);
+      if (fsa.success) expect(fsa.output.o_registration_number).toBe(lower);
+
+      const rn = safeParse(reg_number, value);
+      expect(rn.success).toBe(true);
+      if (rn.success) expect(rn.output).toBe(trimmed);
+
+      const upd = safeParse(npo_update, { registration_number: value });
+      expect(upd.success).toBe(true);
+      if (upd.success) expect(upd.output.registration_number).toBe(trimmed);
     }
   );
 
   it.each(invalid)(
     "application intake and Manage -> Organization both reject %j",
-    (value) => {
-      expect(safeParse(reg_start_fv, intl_start(value)).success).toBe(false);
+    (value, expected_msg) => {
+      const start = safeParse(reg_start_fv, intl_start(value));
+      expect(start.success).toBe(false);
+      if (!start.success) {
+        expect(
+          flatten<typeof reg_start_fv>(start.issues).nested
+            ?.o_registration_number
+        ).toEqual([expected_msg]);
+      }
+
       expect(
         safeParse(reg_new, { r_id: "a@example.com", ...intl_start(value) })
           .success
@@ -272,6 +297,37 @@ describe("international registration number agreement across application and org
       expect(
         safeParse(npo_update, { registration_number: value }).success
       ).toBe(false);
+
+      if (value.trim()) {
+        expect(
+          safeParse(fsa_docs_fv, {
+            o_legal_entity_type: "Trust",
+            o_registration_number: value,
+          }).success
+        ).toBe(false);
+      }
     }
   );
+
+  it("fsa_docs_fv allows blank or omitted o_registration_number", () => {
+    expect(
+      safeParse(fsa_docs_fv, {
+        o_legal_entity_type: "Trust",
+        o_registration_number: "   ",
+      }).success
+    ).toBe(true);
+    expect(
+      safeParse(fsa_docs_fv, { o_legal_entity_type: "Trust" }).success
+    ).toBe(true);
+  });
+
+  it("reg_start_fv ignores invalid o_registration_number on U.S. types", () => {
+    expect(
+      safeParse(reg_start_fv, {
+        o_type: "501c3",
+        o_ein: "12-3456789",
+        o_registration_number: "ngo@98765",
+      }).success
+    ).toBe(true);
+  });
 });

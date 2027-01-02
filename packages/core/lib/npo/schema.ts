@@ -80,8 +80,8 @@ const alnum_reg_number = v.pipe(
 
 // a miss on the first branch ends untyped (its transform), so the union
 // answers with `alnum_reg_number`'s own issue
-/** a registration number, or a dashed US EIN read as its nine digits, as
- * `/api/npos/ein/{id}` reads it */
+/** an alphanumeric registration number, or a dashed US EIN read as its nine
+ * digits, as `/api/npos/ein/{id}` reads it */
 export const ein_ref = v.union([
   v.pipe(
     $,

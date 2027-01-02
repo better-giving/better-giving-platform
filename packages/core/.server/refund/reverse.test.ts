@@ -1768,24 +1768,30 @@ describe("reverse_charge — the match event a reversal voids", () => {
     expect(text).toContain("Entered by the donor");
   });
 
-  test("shows 'Not given' with no donor note when the donor never named an employer", async () => {
-    const { id } = await seed("stripe:card");
-    await with_match_event(id, true);
-    await test_db
-      .current!.db.update(donation_donors)
-      .set({ company_name: null })
-      .where(eq(donation_donors.donation_id, id));
+  test.each([null, "   "])(
+    "shows 'Not given' with no donor note when company_name is %j",
+    async (company_name) => {
+      const { id } = await seed("stripe:card");
+      await with_match_event(id, true);
+      await test_db
+        .current!.db.update(donation_donors)
+        .set({ company_name })
+        .where(eq(donation_donors.donation_id, id));
 
-    await refund_whole(id);
+      await refund_whole(id);
 
-    expect(send_email).toHaveBeenCalledTimes(1);
-    const sent = send_email.mock.calls[0]![0];
-    expect(sent.node.props.employer_name).toBeUndefined();
-    const text = await render_text(sent.node);
-    expect(text).toContain("Employer: Not given");
-    expect(text).not.toContain("Entered by the donor");
-    expect(text).toContain("with their employer");
-  });
+      expect(send_email).toHaveBeenCalledTimes(1);
+      const sent = send_email.mock.calls[0]![0];
+      expect(sent.node.props.employer_name).toBeUndefined();
+      const text = await render_text(sent.node);
+      expect(text).toContain("Employer: Not given");
+      expect(text).not.toContain("Entered by the donor");
+      expect(text).toContain("claim for it with their employer");
+      expect(text).toContain("open with their employer");
+      expect(text).toContain("When their employer");
+      expect(text).toContain("Nothing here confirms their employer");
+    }
+  );
 
   test("says nothing when the claim was never filed", async () => {
     // the pack went out and the donor never came back — there is no claim

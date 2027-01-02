@@ -346,7 +346,7 @@ export const reg_start_fv = v.pipe(
       ""
     ),
     o_hq_country: v.optional($, ""),
-    o_registration_number: v.optional(v.pipe($, v.toLowerCase()), ""),
+    o_registration_number: v.optional($, ""),
   }),
   v.forward(
     v.partialCheck(
@@ -381,10 +381,14 @@ export const reg_start_fv = v.pipe(
         v.is(reg_number_format, i.o_registration_number),
       ({ input }) =>
         v.safeParse(reg_number_format, input.o_registration_number).issues?.[0]
-          ?.message ?? "Enter a valid registration number."
+          ?.message ?? "invalid format"
     ),
     ["o_registration_number"]
-  )
+  ),
+  v.transform((i) => ({
+    ...i,
+    o_registration_number: i.o_registration_number.toLowerCase(),
+  }))
 );
 export interface IRegStartFv extends v.InferOutput<typeof reg_start_fv> {}
 

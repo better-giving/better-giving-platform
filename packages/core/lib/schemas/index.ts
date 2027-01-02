@@ -178,49 +178,34 @@ export const slug = lazy((x) => (x ? segment_shape : $));
 export const org_slug = lazy((x) => (x ? segment : $));
 
 const REG_NUMBER_MAX = 100;
-const REG_NUMBER_CHARS = /^[\p{L}\p{N} ./()_-]+$/u;
+const REG_NUMBER_CHARS = /^[\p{L}\p{M}\p{N} ./()_-]+$/u;
 const REG_NUMBER_ALNUM = /[\p{L}\p{N}]/u;
 const REG_NUMBER_MAX_MSG = ({ requirement: r }: { requirement: number }) =>
   `Use ${r} characters or fewer`;
 const REG_NUMBER_CHARS_MSG =
   "Use only letters, numbers, spaces, and - / . ( ) _";
-const REG_NUMBER_ALNUM_MSG = "Must include a letter or number";
+const REG_NUMBER_ALNUM_MSG = "Include a letter or number";
+
+const reg_number_checks = [
+  maxLength<string, number, typeof REG_NUMBER_MAX_MSG>(
+    REG_NUMBER_MAX,
+    REG_NUMBER_MAX_MSG
+  ),
+  regex(REG_NUMBER_CHARS, REG_NUMBER_CHARS_MSG),
+  regex(REG_NUMBER_ALNUM, REG_NUMBER_ALNUM_MSG),
+] as const;
 
 /** character and length bounds shared by registration intake and org updates */
-export const reg_number_format = pipe(
-  $,
-  maxLength(REG_NUMBER_MAX, REG_NUMBER_MAX_MSG),
-  regex(REG_NUMBER_CHARS, REG_NUMBER_CHARS_MSG),
-  regex(REG_NUMBER_ALNUM, REG_NUMBER_ALNUM_MSG)
-);
+export const reg_number_format = pipe($, ...reg_number_checks);
 
 /** a nonprofit registration number outside the u.s. ein rule */
-export const reg_number = pipe(
-  $,
-  nonEmpty("required"),
-  maxLength(REG_NUMBER_MAX, REG_NUMBER_MAX_MSG),
-  regex(REG_NUMBER_CHARS, REG_NUMBER_CHARS_MSG),
-  regex(REG_NUMBER_ALNUM, REG_NUMBER_ALNUM_MSG)
-);
+export const reg_number = pipe($, nonEmpty("required"), ...reg_number_checks);
 
 /** lowercased registration number for application intake */
 export const reg_number_lower = (empty_msg?: string) =>
   empty_msg
-    ? pipe(
-        $,
-        nonEmpty(empty_msg),
-        maxLength(REG_NUMBER_MAX, REG_NUMBER_MAX_MSG),
-        regex(REG_NUMBER_CHARS, REG_NUMBER_CHARS_MSG),
-        regex(REG_NUMBER_ALNUM, REG_NUMBER_ALNUM_MSG),
-        toLowerCase()
-      )
-    : pipe(
-        $,
-        maxLength(REG_NUMBER_MAX, REG_NUMBER_MAX_MSG),
-        regex(REG_NUMBER_CHARS, REG_NUMBER_CHARS_MSG),
-        regex(REG_NUMBER_ALNUM, REG_NUMBER_ALNUM_MSG),
-        toLowerCase()
-      );
+    ? pipe($, nonEmpty(empty_msg), ...reg_number_checks, toLowerCase())
+    : pipe($, ...reg_number_checks, toLowerCase());
 
 export const increment_label_max_chars = 60;
 export const MAX_NUM_INCREMENTS = 4;

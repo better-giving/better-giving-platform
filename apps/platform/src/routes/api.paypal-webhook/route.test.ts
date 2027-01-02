@@ -1162,6 +1162,60 @@ describe("PAYMENT.SALE.COMPLETED", () => {
     expect(await settlements()).toHaveLength(1);
   });
 
+  it("lowercases and trims subscriber email on donation and subscription when sale creates the subscription", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: PLACEHOLDER_EMAIL,
+    });
+    get_subscription_mock.mockResolvedValueOnce({
+      id: SUBS_ID,
+      plan_id: "P-1",
+      status: "ACTIVE",
+      custom_id: ORDER_ID,
+      create_time: "2026-01-01T00:00:00.000Z",
+      update_time: "2026-01-01T00:00:00.000Z",
+      subscriber: {
+        email_address: "  Sale.Sub@Test.COM  ",
+        name: { given_name: "J" },
+      },
+      billing_info: { next_billing_time: "2026-02-01T00:00:00.000Z" },
+    });
+
+    const res = await deliver(sale_ev());
+
+    expect(res.status).toBe(200);
+    expect((await db().select().from(subscriptions))[0]!.from_id).toBe(
+      "sale.sub@test.com"
+    );
+    expect((await donation_get(ORDER_ID))!.from_email).toBe(
+      "sale.sub@test.com"
+    );
+  });
+
+  it("treats a whitespace-only subscriber email as unroutable on sale completion", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: PLACEHOLDER_EMAIL,
+    });
+    get_subscription_mock.mockResolvedValueOnce({
+      id: SUBS_ID,
+      plan_id: "P-1",
+      status: "ACTIVE",
+      custom_id: ORDER_ID,
+      create_time: "2026-01-01T00:00:00.000Z",
+      update_time: "2026-01-01T00:00:00.000Z",
+      subscriber: { email_address: "   ", name: { given_name: "J" } },
+      billing_info: { next_billing_time: "2026-02-01T00:00:00.000Z" },
+    });
+
+    const res = await deliver(sale_ev());
+
+    expect(res.status).toBe(200);
+    expect(await settlements()).toHaveLength(0);
+    expect(await db().select().from(subscriptions)).toHaveLength(0);
+    expect(report_error_mock).toHaveBeenCalled();
+  });
+
   it("re-queues a settled sale's messages on redelivery", async () => {
     await seed_donation({ frequency: "monthly" });
     await deliver(sale_ev());
@@ -1350,6 +1404,10 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
   it.each([
     ["no payment source", {}],
     ["a payer with no email", { payment_source: { venmo: {} } }],
+    [
+      "a whitespace-only email",
+      { payment_source: { paypal: { email_address: "   " } } },
+    ],
   ])(
     "schedules the capture check for an order approved with %s, keeping the donor it has",
     async (_, payer) => {
@@ -1365,6 +1423,17 @@ describe("CHECKOUT.ORDER.APPROVED", () => {
       expect((await donation_get(ORDER_ID))!.from_email).toBe("donor@test.com");
     }
   );
+
+  it("lowercases and trims payer email on order approval", async () => {
+    await seed_donation({ from_email: "anon@x.com" });
+    const ev = approved_ev();
+    ev.resource.payment_source.paypal.email_address = "  Payer@Test.COM  ";
+
+    const res = await deliver(ev);
+
+    expect(res.status).toBe(200);
+    expect((await donation_get(ORDER_ID))!.from_email).toBe("payer@test.com");
+  });
 
   it("asks for redelivery while the check can't be scheduled", async () => {
     await seed_donation();
@@ -3348,6 +3417,26 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
     expect((await donation_get(ORDER_ID))!.from_email).toBe(
       "subscriber@test.com"
     );
+  });
+
+  it("treats a whitespace-only subscriber email as unroutable on activation", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: PLACEHOLDER_EMAIL,
+    });
+
+    const res = await deliver(
+      activated_ev({
+        subscriber: {
+          email_address: "   ",
+          name: { given_name: "Sub", surname: "Scriber" },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(await sub_rows()).toHaveLength(0);
+    expect(report_error_mock).toHaveBeenCalled();
   });
 
   it("cancels an approval that lands after the partner site ended its gift", async () => {

@@ -67,12 +67,12 @@ function Jsx(d: IData) {
         The claim was filed under {LEGAL_NAME}, so it may still be open with{" "}
         {employer_prose} against a donation that no longer exists. If they
         approve it, they pay {APP_NAME} for a gift that has already gone back to
-        the donor — and {APP_NAME} is who they would reclaim it from once they
+        the donor, and {APP_NAME} is who they would reclaim it from once they
         find out.
       </Text>
       <Text>
-        When {employer_prose} — or a platform like Benevity, YourCause or Bright
-        Funds acting for them — writes to verify this donation,{" "}
+        When {employer_prose} (or a platform like Benevity, YourCause or Bright
+        Funds acting for them) writes to verify this donation,{" "}
         <strong>tell them it was refunded</strong> so the claim is withdrawn
         before it pays. If the verification has already been answered, it is
         worth reaching out rather than waiting.

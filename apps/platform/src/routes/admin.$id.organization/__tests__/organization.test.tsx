@@ -971,6 +971,25 @@ describe("organization — registration number", () => {
       );
       expect(sent).toEqual([{ street_address: "456 New Ave" }]);
       expect((await npo_get(npo.id))?.registration_number).toBe(saved_reg);
+
+      if (saved_reg === "ngo@98765") {
+        await number.fill("ngo#98765");
+        await screen.getByRole("button", { name: "Save organization" }).click();
+        await expect
+          .element(
+            screen.getByText(
+              "Use only letters, numbers, spaces, and - / . ( ) _"
+            )
+          )
+          .toBeVisible();
+
+        await number.fill("");
+        await screen.getByRole("button", { name: "Save organization" }).click();
+        await expect
+          .element(screen.getByText(/required/i).first())
+          .toBeVisible();
+        expect((await npo_get(npo.id))?.registration_number).toBe(saved_reg);
+      }
     }
   );
 
