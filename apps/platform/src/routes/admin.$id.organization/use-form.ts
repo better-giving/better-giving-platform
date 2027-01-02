@@ -12,11 +12,11 @@ import {
 import * as v from "valibot";
 import { to_text } from "#/components/rich-text";
 import { json_ok } from "@/helpers/https";
-import { ein_ref } from "@/npo/schema";
 import { US_COUNTRY } from "@/reg/schema";
 import {
   type FV,
   fields,
+  org_reg_number,
   type ProfileFV,
   profile_schema,
   schema,
@@ -34,14 +34,14 @@ const page_fields = [
 ] as const satisfies (keyof ProfileFV)[];
 
 const ein_number = v.pipe(
-  ein_ref,
+  org_reg_number,
   v.regex(/^\d{9}$/, "9 digits, like 12-3456789")
 );
 
 /** a number in the form it is saved in: an EIN as its nine digits, any other
  * trimmed. one the schema refuses comes back as it is */
 const bare_ein = (x: string) => {
-  const p = v.safeParse(ein_ref, x);
+  const p = v.safeParse(org_reg_number, x);
   return p.success ? p.output : x;
 };
 
@@ -129,13 +129,13 @@ export function use_organization_form(
     /^(\d{0,9}|\d{2}-\d{7})$/.test(carried_number);
 
   const schema_for = (country: string) => {
-    const number = takes_ein(country) ? ein_number : ein_ref;
+    const number = takes_ein(country) ? ein_number : org_reg_number;
     return v.object({
       ...schema.entries,
-      // a project can have no public registration number, so the field may stay
-      // empty until one is saved. a saved one can be changed and never cleared
-      registration_number:
-        saved_number === "" ? v.union([v.literal(""), number]) : number,
+      // an empty project field or an untouched saved number stays valid as-is
+      // so edits to other fields are never blocked. a saved one can be changed
+      // and never cleared
+      registration_number: v.union([v.literal(saved_number), number]),
     });
   };
 

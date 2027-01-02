@@ -33,7 +33,7 @@ export interface IData {
   donor_name: string;
   donor_email: string;
   /** the donor's own input, echoed back — never a resolved employer */
-  employer_name: string;
+  employer_name?: string;
   donation: { id: string; amount: IAmount };
   /** iso — when the donor told us they filed the claim */
   filed_at: string;
@@ -46,6 +46,8 @@ export interface IData {
 function Jsx(d: IData) {
   const gap = format_gap(d.filed_at, d.refunded_at);
   const lost = d.void_reason === "refunded_loss";
+  const employer = d.employer_name?.trim() || undefined;
+  const employer_prose = employer ?? "their employer";
 
   return (
     <PlatformLayout>
@@ -56,21 +58,21 @@ function Jsx(d: IData) {
           currency={d.donation.amount.currency}
         />{" "}
         donation to {d.to_name} has been refunded. They had told us they filed a
-        matching-gift claim for it with {d.employer_name} {gap} before the
+        matching-gift claim for it with {employer_prose} {gap} before the
         refund.
       </Text>
 
       <SectionHeading>Why this needs a look</SectionHeading>
       <Text style={{ marginTop: 4 }}>
         The claim was filed under {LEGAL_NAME}, so it may still be open with{" "}
-        {d.employer_name} against a donation that no longer exists. If they
+        {employer_prose} against a donation that no longer exists. If they
         approve it, they pay {APP_NAME} for a gift that has already gone back to
         the donor — and {APP_NAME} is who they would reclaim it from once they
         find out.
       </Text>
       <Text>
-        When {d.employer_name} — or a platform like Benevity, YourCause or
-        Bright Funds acting for them — writes to verify this donation,{" "}
+        When {employer_prose} — or a platform like Benevity, YourCause or Bright
+        Funds acting for them — writes to verify this donation,{" "}
         <strong>tell them it was refunded</strong> so the claim is withdrawn
         before it pays. If the verification has already been answered, it is
         worth reaching out rather than waiting.
@@ -89,8 +91,8 @@ function Jsx(d: IData) {
         <KeyValue label="Donor email" value={d.donor_email} />
         <KeyValue
           label="Employer"
-          value={d.employer_name}
-          note="Entered by the donor"
+          value={employer ?? "Not given"}
+          note={employer && "Entered by the donor"}
         />
         <KeyValue label="Grant recipient" value={d.to_name} />
         <KeyValue label="Amount" value={<Amount {...d.donation.amount} />} />
@@ -123,7 +125,7 @@ function Jsx(d: IData) {
         }}
       >
         Filing is self-reported: the donor pressed "I filed this" on their
-        donation page. Nothing here confirms {d.employer_name} received a claim,
+        donation page. Nothing here confirms {employer_prose} received a claim,
         runs a matching program, or intends to pay one.
       </Text>
     </PlatformLayout>

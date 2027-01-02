@@ -3328,6 +3328,28 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
     expect(report_error_mock).not.toHaveBeenCalled();
   });
 
+  it("lowercases subscriber email on both the donation and subscription rows", async () => {
+    await seed_donation({
+      frequency: "monthly",
+      from_email: PLACEHOLDER_EMAIL,
+    });
+
+    const res = await deliver(
+      activated_ev({
+        subscriber: {
+          email_address: "Subscriber@Test.COM",
+          name: { given_name: "Sub", surname: "Scriber" },
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect((await sub_rows())[0]!.from_id).toBe("subscriber@test.com");
+    expect((await donation_get(ORDER_ID))!.from_email).toBe(
+      "subscriber@test.com"
+    );
+  });
+
   it("cancels an approval that lands after the partner site ended its gift", async () => {
     await seed_donation({ frequency: "monthly" });
     await seed_partner_recurring(db(), {

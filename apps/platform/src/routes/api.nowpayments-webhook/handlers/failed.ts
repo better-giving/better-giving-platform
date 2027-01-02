@@ -2,6 +2,7 @@ import { donation_error as email } from "emails";
 import type { IDonation } from "@/donations";
 import { report_error } from "@/errors/report";
 import { from_full } from "@/helpers/name";
+import { checkout_min } from "@/nowpayments/min";
 import type { NP } from "@/nowpayments/types";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
@@ -49,7 +50,7 @@ export async function handle_failed(
           reason: "The amount paid is less than the minimum we can process.",
           below_minimum: {
             paid: { value: payment.actually_paid, currency },
-            minimum: { value: pay.min, currency },
+            minimum: { value: checkout_min(pay).min, currency },
           },
         }
       : { reason: "Unknown error occurred" };

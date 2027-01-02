@@ -6,12 +6,23 @@ import { richtext_content } from "#/types/components";
 import {
   $,
   $req,
-  ein_ref,
   https_url,
   org_designation,
   org_slug,
+  reg_number,
   social_media_urls,
 } from "@/npo/schema";
+
+/** a dashed u.s. ein normalized to its nine digits, or any valid
+ * registration number */
+export const org_reg_number = v.union([
+  v.pipe(
+    $,
+    v.regex(/^\d{2}-\d{7}$/),
+    v.transform((x) => x.replace("-", ""))
+  ),
+  reg_number,
+]);
 
 export const VALID_MIME_TYPES: ImageMIMEType[] = [
   "image/png",
@@ -36,7 +47,7 @@ export const bannerSpec: ImgSpec = {
 export const schema = v.object({
   logo: upload_value({ required: true }),
   name: $req,
-  registration_number: ein_ref,
+  registration_number: org_reg_number,
   endow_designation: org_designation,
   hq_country: $req,
   slug: org_slug,

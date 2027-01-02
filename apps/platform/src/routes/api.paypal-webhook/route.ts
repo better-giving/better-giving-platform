@@ -158,7 +158,7 @@ async function build_sub_record(args: {
     to_name: don.to_name,
     platform: "paypal",
     status,
-    from_id: from_email,
+    from_id: from_email.trim().toLowerCase(),
   };
 }
 
@@ -1363,6 +1363,8 @@ export async function action({ request }: Route.ActionArgs) {
           subscriber.name,
           subscriber.shipping_address?.address
         );
+        if (!donor.from_email)
+          return unroutable(ev, "missing subscriber email");
 
         // update the donation with donor info
         const updated_don = await donation_update(db, don_id, donor);
@@ -2033,6 +2035,8 @@ export async function action({ request }: Route.ActionArgs) {
         if (!email) return unroutable(ev, "missing subscriber email");
 
         const donor = donor_update(email, name, shipping_address?.address);
+        if (!donor.from_email)
+          return unroutable(ev, "missing subscriber email");
 
         const don = await donation_get(don_id);
         if (!don) return new Response("don record not found", { status: 500 });
@@ -2057,7 +2061,7 @@ export async function action({ request }: Route.ActionArgs) {
             // use the subscriber email directly: if SALE.COMPLETED races ahead
             // of BILLING.SUBSCRIPTION.ACTIVATED, don.from_email is still the
             // placeholder, and sub_put's onConflictDoNothing would freeze it in.
-            from_email: email,
+            from_email: donor.from_email,
             last_charge_time: create_date,
           });
           if (typeof rec === "string") return unroutable(ev, rec);

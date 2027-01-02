@@ -137,4 +137,11 @@ describe("paypal_donor_update", () => {
   test("an empty payer is an empty patch", () => {
     expect(paypal_donor_update({})).toEqual({});
   });
+
+  test("lowercases and trims payer email, and omits a blank email", () => {
+    expect(
+      paypal_donor_update({ email_address: "  Jane.Doe@Example.COM  " })
+    ).toEqual({ from_email: "jane.doe@example.com" });
+    expect(paypal_donor_update({ email_address: "   " })).toEqual({});
+  });
 });

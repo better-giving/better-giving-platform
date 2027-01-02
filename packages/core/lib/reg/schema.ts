@@ -1,6 +1,14 @@
 import { country_names } from "../constants/countries";
 import type { PayoutMethod } from "../payouts";
-import { $, $req, https_url, org_designation, org_slug } from "../schemas";
+import {
+  $,
+  $req,
+  https_url,
+  org_designation,
+  org_slug,
+  reg_number_format,
+  reg_number_lower,
+} from "../schemas";
 import { person_name } from "../schemas/person-name";
 
 export type { OrgDesignation as EndowDesignation, UnSdgNum } from "../schemas";
@@ -301,7 +309,7 @@ const country_message = "Select your country of registration.";
 const intl_identity = {
   o_type: v.literal("other"),
   o_hq_country: v.pipe($req, v.check(international_country, country_message)),
-  o_registration_number: v.pipe($req, v.toLowerCase()),
+  o_registration_number: reg_number_lower("Enter your registration number."),
 } as const;
 
 const reg_new_base = {
@@ -363,6 +371,19 @@ export const reg_start_fv = v.pipe(
       "Enter your registration number."
     ),
     ["o_registration_number"]
+  ),
+  v.forward(
+    v.partialCheck(
+      [["o_type"], ["o_registration_number"]],
+      (i) =>
+        i.o_type !== "other" ||
+        !i.o_registration_number ||
+        v.is(reg_number_format, i.o_registration_number),
+      ({ input }) =>
+        v.safeParse(reg_number_format, input.o_registration_number).issues?.[0]
+          ?.message ?? "Enter a valid registration number."
+    ),
+    ["o_registration_number"]
   )
 );
 export interface IRegStartFv extends v.InferOutput<typeof reg_start_fv> {}
@@ -405,7 +426,9 @@ export const fsa_docs_fv = v.object({
    * `o_hq_country` */
   o_jurisdiction: v.optional(short_text),
   /** required for `other`; optional for path b; path a's is `o_ein` */
-  o_registration_number: v.optional(v.pipe($, v.toLowerCase())),
+  o_registration_number: v.optional(
+    v.lazy((x) => (typeof x === "string" && x.trim() ? reg_number_lower() : $))
+  ),
   /** project description for the 2024 agreement */
   o_project_description: v.optional(long_text),
   o_project_name: v.optional(short_text),

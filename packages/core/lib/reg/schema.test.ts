@@ -1,9 +1,13 @@
 import { flatten, parse, safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
+import { npo_update, reg_number } from "../npo/schema";
 import type { IReg } from "./schema";
 import {
   all_signed,
+  fsa_docs_fv,
   open_docs,
+  reg_new,
+  reg_start_fv,
   reg_update,
   sign_docs,
   signing_status,
@@ -204,4 +208,70 @@ describe("bank details for a manual wire", () => {
       "River Cleanup"
     );
   });
+});
+
+describe("international registration number agreement across application and organization", () => {
+  const intl_start = (o_registration_number: string) => ({
+    o_type: "other" as const,
+    o_hq_country: "Kenya",
+    o_registration_number,
+  });
+
+  const valid = [
+    "1234567",
+    "ngo-98765",
+    "NGO-98765",
+    "OP.218/051/20-123/4567",
+    "12345 6789 RR0001",
+    "E-1234 (M)",
+    "NGO_123",
+  ];
+
+  const invalid = [
+    "",
+    "   ",
+    "---",
+    "...",
+    "/",
+    "ngo@98765",
+    "project:550e8400-e29b-41d4-a716-446655440000",
+    "a".repeat(101),
+    "line1\nline2",
+  ];
+
+  it.each(valid)(
+    "application intake and Manage -> Organization both accept %j",
+    (value) => {
+      expect(safeParse(reg_start_fv, intl_start(value)).success).toBe(true);
+      expect(
+        safeParse(reg_new, { r_id: "a@example.com", ...intl_start(value) })
+          .success
+      ).toBe(true);
+      expect(
+        safeParse(fsa_docs_fv, {
+          o_legal_entity_type: "Trust",
+          o_registration_number: value,
+        }).success
+      ).toBe(true);
+      expect(safeParse(reg_number, value).success).toBe(true);
+      expect(
+        safeParse(npo_update, { registration_number: value }).success
+      ).toBe(true);
+    }
+  );
+
+  it.each(invalid)(
+    "application intake and Manage -> Organization both reject %j",
+    (value) => {
+      expect(safeParse(reg_start_fv, intl_start(value)).success).toBe(false);
+      expect(
+        safeParse(reg_new, { r_id: "a@example.com", ...intl_start(value) })
+          .success
+      ).toBe(false);
+      expect(safeParse(reg_number, value).success).toBe(false);
+      expect(
+        safeParse(npo_update, { registration_number: value }).success
+      ).toBe(false);
+    }
+  );
 });

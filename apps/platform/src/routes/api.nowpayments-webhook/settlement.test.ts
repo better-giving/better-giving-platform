@@ -1109,7 +1109,54 @@ describe("nowpayments ipn settlement", () => {
     expect(text).toMatch(/^Hi Jane,$/m);
     expect(text).toContain("less than the minimum we can process.");
     expect(text).toContain("Paid: 0.0001 ETH");
-    expect(text).toContain("Minimum: 0.001 ETH");
+    expect(text).toContain("Minimum: 0.00103 ETH");
+  });
+
+  it("emails checkout's $1 + 3% minimum when NOWPayments' pair minimum is under $1", async () => {
+    await seed_donation();
+    vi.mocked(np.min_amount).mockResolvedValueOnce({
+      min: 0.0001,
+      min_usd: 0.2,
+    });
+
+    await deliver(
+      payment({
+        payment_status: "failed",
+        actually_paid: 0.00005,
+        actually_paid_at_fiat: 0,
+        fee: null,
+      })
+    );
+
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const [mail] = send_email_mock.mock.calls[0]!;
+    const text = await render_text(mail.node);
+    expect(text).toContain("less than the minimum we can process.");
+    expect(text).toContain("Paid: 0.00005 ETH");
+    expect(text).toContain("Minimum: 0.000515 ETH");
+  });
+
+  it("judges too-small against NOWPayments' minimum rather than checkout's raised minimum", async () => {
+    await seed_donation();
+    vi.mocked(np.min_amount).mockResolvedValueOnce({
+      min: 0.0001,
+      min_usd: 0.2,
+    });
+
+    await deliver(
+      payment({
+        payment_status: "failed",
+        actually_paid: 0.0002,
+        actually_paid_at_fiat: 0,
+        fee: null,
+      })
+    );
+
+    expect(send_email_mock).toHaveBeenCalledOnce();
+    const [mail] = send_email_mock.mock.calls[0]!;
+    const text = await render_text(mail.node);
+    expect(text).toContain("Unknown error occurred");
+    expect(text).not.toContain("Minimum:");
   });
 
   it.each([

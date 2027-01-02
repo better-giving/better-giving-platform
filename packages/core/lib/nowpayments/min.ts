@@ -21,18 +21,28 @@ export interface IDonationQuote {
   price_usdpu: number;
 }
 
+/** checkout's floor and minimum for a coin from NOWPayments' pair minimum */
+export function checkout_min(pay: { min: number; min_usd: number }): {
+  floor: number;
+  min: number;
+} {
+  const floor =
+    pay.min_usd >= BG_MIN_USD ? pay.min : (BG_MIN_USD * pay.min) / pay.min_usd;
+  return { floor, min: floor * SPREAD_ALLOWANCE };
+}
+
 export async function donation_quote(
   np: Pick<Nowpayments, "min_amount" | "estimate">,
   token_code: string
 ): Promise<IDonationQuote> {
-  const [{ min, min_usd }, { usdpu: price_usdpu }] = await Promise.all([
+  const [pay, { usdpu: price_usdpu }] = await Promise.all([
     np.min_amount(token_code),
     np.estimate(token_code),
   ]);
-  const floor = min_usd >= BG_MIN_USD ? min : (BG_MIN_USD * min) / min_usd;
+  const { floor, min } = checkout_min(pay);
   return {
     floor,
-    min: floor * SPREAD_ALLOWANCE,
+    min,
     usdpu: pinned_usdpu(token_code) ?? price_usdpu,
     price_usdpu,
   };
