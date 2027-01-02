@@ -718,10 +718,10 @@ const pairings: Pairing[] = [
   // legend above prints each value as text, so only the hairline floor binds;
   // the lower of the two polarities is the one recorded.
   p(
-    "slider grant (--primary) beside savings (--warning)",
-    colors.primary,
+    "slider grant (--gray-9) beside savings (--warning)",
+    colors.gray_9,
     colors.warning,
-    33.1,
+    16.2,
     min.hairline
   ),
   p(

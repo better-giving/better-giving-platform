@@ -83,7 +83,7 @@
    `:has(input:focus)` in styles/components.css is the same set of moments under
    another name. */
 @utility radio {
-  @apply flex items-center-safe gap-4 data-[required=true]:after:ms-1 data-[required=true]:after:content-['*'] data-[required=true]:after:text-destructive-subtle-fg;
+  @apply flex items-center-safe gap-2 data-[required=true]:after:ms-1 data-[required=true]:after:content-['*'] data-[required=true]:after:text-destructive-subtle-fg;
   & > input {
     @apply appearance-none block-4 relative aspect-square border border-input bg-surface rounded-full before:content-[''] before:block-2.5 before:aspect-square before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full checked:before:bg-primary disabled:bg-gray-3 disabled:border-hairline disabled:checked:before:bg-gray-11 focus-visible:outline-2 focus-visible:outline-ring;
     /* not inside a `check-group` (see `checkbox`) */
@@ -145,7 +145,7 @@
 }
 
 @utility check-field {
-  @apply grid grid-cols-[auto_1fr] justify-items-start gap-x-3 items-center-safe;
+  @apply grid grid-cols-[auto_1fr] justify-items-start gap-x-2 items-center-safe;
   & > label {
     @apply data-[required=true]:after:ms-1 data-[required=true]:after:content-['*'] data-[required=true]:after:text-destructive-subtle-fg;
   }

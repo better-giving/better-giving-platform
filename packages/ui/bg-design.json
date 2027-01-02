@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "src",
-  "registryVersion": "11.11.0",
+  "registryVersion": "11.17.0",
   "items": {
     "app-shell": {
       "version": "3.4.0",
@@ -68,10 +68,10 @@
       }
     },
     "column-filter": {
-      "version": "2.0.3",
+      "version": "2.0.4",
       "files": {
-        "components/column-filter.tsx": "c8719fb464e6527cfe9b1a62e1e642952b38bb6b85ccd520895e12a4d1829758",
-        "components/column-filter.usage.md": "73dee057b62d681cb2ffa4616d89f1698d84bfbe241c473be68f54279e4bae2d"
+        "components/column-filter.tsx": "c30107c711103b168c07bb6288a5bb07de435b0cc277e24e313116e514ce9b75",
+        "components/column-filter.usage.md": "a185a75051590a525be35ab983b4a5d1735f80e974c499d6d0bdcc9dda89549f"
       }
     },
     "date-range-field": {
@@ -217,6 +217,28 @@
         "components/page-state.usage.md": "30b861e55814421d5a10b4c799e2c08f9d1d3ea31c02c91e59e5b4e03e71f1b9"
       }
     },
+    "payment-logos": {
+      "version": "1.1.0",
+      "files": {
+        "styles/payment-logos.usage.md": "de5f02a641775c87306abc62f20d35debb92afa1815f1de66e61a21488d8288a",
+        "styles/payment-logos/apple.svg": "45097e4ab0400046bd3defe35a64483bd900b3c8099c4cd5e21811243cf83b9d",
+        "styles/payment-logos/bitcoin.svg": "5f4e6918d1bac8f96f8afded5ee3db16e88f76f13f2bda64306898b5374886c2",
+        "styles/payment-logos/chariot.svg": "5ade52f4a73a058996c9d46a975953bc6b28d5651dce8cf7f89a64eb2d32b674",
+        "styles/payment-logos/google.svg": "0f5195cd03de435d94fa54b57ce5627a9f378aeb85559c1898304a1d0cb0ea9d",
+        "styles/payment-logos/nowpayments.png": "f286d4fe12cd6434337035f144feb54ec733760d3dea621314546a70057e9a84",
+        "styles/payment-logos/paypal.svg": "06ec9143bab81966d3ca4865316dfb7234eaf1d928ac1cef2c5e14f1fefe082b",
+        "styles/payment-logos/stripe.svg": "f5cbf8f55db2a7fc6f332798b3c5a97d3b49b16d8694a9e72a314d0e7a3d8b09",
+        "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
+      }
+    },
+    "popover": {
+      "version": "1.0.0",
+      "files": {
+        "components/popover.tsx": "36ba77073c30ab622c29d69e47ea89528f77a3ccfa2ca2454206678ac8a00bf6",
+        "components/popover.usage.md": "0b29f674901ee6dbc11451d9c6cbabd7840d647221089da04ce431a408532004",
+        "helpers/theme-host.ts": "5a534ff0ee45f29b1dfef3f2865119e191bd76718aafd9815dbc62778a94211b"
+      }
+    },
     "progress": {
       "version": "1.2.0",
       "files": {
@@ -260,10 +282,10 @@
       }
     },
     "split-donut": {
-      "version": "1.0.0",
+      "version": "1.0.2",
       "files": {
-        "components/split-donut.tsx": "bee6c3ceaef42dc59a401e6a29caea919f0435f90427303a6034ede858f0427e",
-        "components/split-donut.usage.md": "ec3e91e7d4dcd874e93b04541b9a7490b35d397f4c00b1dbfde04f70bdd9b09e"
+        "components/split-donut.tsx": "a5b564e6a26f89e7db0a225f7193a0a4a669ec1ae5f1541b5e159517c531b45d",
+        "components/split-donut.usage.md": "29db7aba4ce57af471a4945c9c5202db81020dacaf676a0775e3570ac743f8f6"
       }
     },
     "switch": {
@@ -288,14 +310,14 @@
       }
     },
     "tokens": {
-      "version": "2.17.0",
+      "version": "2.17.1",
       "files": {
         "styles/base.css": "a9c6e90c3985cfef299d95891c1cce3cfbf16b7d7933cf59fbb1231275aeba92",
         "styles/components.css": "879f23f166525510f36509b29cdc40486b3aff2b2330fc10759c8d988ee8c2d1",
         "styles/index.css": "f450924c19f01fc7b32b86af2e693aeb7e27ee1fc7e5b88da3782ef961813b93",
         "styles/theme.css": "d0b82e0cd2caa8d0bdfe9fd3fe0b8ff3cec0696833b1e59ba95c773a50ddb34f",
         "styles/tokens.usage.md": "004fb026396c878e33399af9e16d7383549dc4c67be6d5c1fe101e426fc06ef6",
-        "styles/utilities.css": "7053d79824985975b3e0a8365d4a8c7cb2c7d1812ba77bbcdb33425be16e0289"
+        "styles/utilities.css": "d7e04aa3be7502698fb7affe056ea71a381aa7ceafd1156f2a1db81fafa25290"
       }
     },
     "tooltip": {

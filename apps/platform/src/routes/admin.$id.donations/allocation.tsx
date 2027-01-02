@@ -8,8 +8,8 @@ interface Props {
   classes?: string;
 }
 
-/** the donut's inks go by place: primary, warning, success */
-const shares = (x: IAllocation) => [x.cash, x.liq, x.lock] as const;
+/** the donut's inks go by place: gray, warning, success */
+export const shares = (x: IAllocation) => [x.cash, x.liq, x.lock] as const;
 
 const link_name = (x: IAllocation) =>
   `Edit allocation: Grants ${x.cash}%, Savings ${x.liq}%, Investments ${x.lock}%`;

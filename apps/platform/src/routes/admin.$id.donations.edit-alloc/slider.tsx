@@ -41,7 +41,7 @@ export function AllocationSlider({
       <div className="grid grid-cols-[auto_auto_1fr_auto] gap-y-2">
         <Row
           title="Grant"
-          icon={<HandCoins className="text-primary icon-xl" />}
+          icon={<HandCoins className="text-gray-11 icon-xl" />}
           pct={value.cash}
         />
         <Row
@@ -76,7 +76,7 @@ export function AllocationSlider({
               disabled
                 ? undefined
                 : {
-                    backgroundImage: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${boundary[0]}%, var(--success) ${boundary[0]}%, var(--success) 100%)`,
+                    backgroundImage: `linear-gradient(to right, var(--gray-9) 0%, var(--gray-9) ${boundary[0]}%, var(--success) ${boundary[0]}%, var(--success) 100%)`,
                   }
             }
             className="inset-shadow-track bg-gray-4 group-aria-disabled/slider:bg-gray-3 relative grow rounded-full h-2"

@@ -28,8 +28,8 @@ type Props<T extends string> = {
   /** off its default: the funnel draws active. */
   active: boolean;
   /** opens no list, for a load on a screen whose ticks cannot build on the
-   *  newest selection. the trigger keeps focus and its tooltip
-   *  (`aria-disabled`). @default false */
+   *  newest selection. the trigger keeps focus (`aria-disabled`).
+   *  @default false */
   disabled?: boolean;
 };
 
@@ -60,6 +60,7 @@ export function ColumnFilter<T extends string>({
           icon={<Funnel aria-hidden="true" />}
           size="xs"
           is_active={active}
+          tip={false}
           data-filter-trigger={id}
           aria-label={aria_label}
           aria-disabled={disabled || undefined}

@@ -8,12 +8,14 @@ import { default_allocation } from "@/constants/common";
 import { is_reversed } from "@/donations";
 import { to_utc_day } from "@/helpers/date";
 import { rd2num } from "@/helpers/decimal";
-import { AmountFlow } from "./amount-flow";
+import { AllocationPopover } from "./allocation-detail";
 import { Fees } from "./fees";
 import { type IRow, origin_text } from "./helpers";
 
 export function Row(props: IRow) {
   const reversed = !!props.status && is_reversed(props.status);
+  const allocation = props.allocation ?? default_allocation;
+  const net = to_usd(rd2num(props.net_usd), 2);
   return (
     <>
       <td className="whitespace-nowrap">
@@ -60,31 +62,30 @@ export function Row(props: IRow) {
         <Fees {...props.fees} />
       </td>
       <td className="num whitespace-nowrap">
-        <span
-          className={reversed ? "line-through text-destructive-subtle-fg" : ""}
-        >
-          {/* rounded down, as AmountFlow rounds each branch */}
-          {to_usd(rd2num(props.net_usd), 2)}
-        </span>
-        {reversed && (
-          <Tooltip
-            tip={
-              <Content className="max-w-xs text-xs">
-                <Arrow />
-                {props.cancelled ? cancelled_note() : "Refunded"}
-              </Content>
-            }
-          >
-            <InfoIcon className="inline ml-1 text-destructive icon-sm" />
-          </Tooltip>
-        )}
-      </td>
-      <td>
-        <AmountFlow
-          total={+props.net_usd}
-          allocation={props.allocation ?? default_allocation}
-          stripe_payout={props.stripe_payout}
-        />
+        <div className="inline-flex items-center justify-end gap-2">
+          {reversed ? (
+            <span className="inline-flex items-center gap-1 text-destructive-subtle-fg">
+              <Tooltip
+                tip={
+                  <Content className="max-w-xs text-xs">
+                    <Arrow />
+                    {props.cancelled ? cancelled_note() : "Refunded"}
+                  </Content>
+                }
+              >
+                <InfoIcon className="block text-destructive icon-sm" />
+              </Tooltip>
+              <s className="figures">{net}</s>
+            </span>
+          ) : (
+            <span className="figures">{net}</span>
+          )}
+          <AllocationPopover
+            total={+props.net_usd}
+            allocation={allocation}
+            stripe_payout={props.stripe_payout}
+          />
+        </div>
       </td>
       <td>
         <div>{props?.donor_name ?? <Missing />}</div>

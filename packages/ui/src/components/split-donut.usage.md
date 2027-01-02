@@ -22,10 +22,10 @@ A 14px ring that shows how one whole is split into up to three parts. It goes in
 </Button>
 ```
 
-- `shares`: required, one to three numbers in any unit they share; each arc is its number over their sum. The place in the list sets the color: `--primary`, `--warning`, then `--success`.
+- `shares`: required, one to three numbers in any unit they share; each arc is its number over their sum. The place in the list sets the color: `--gray-9`, `--warning`, then `--success`.
 - `classes`: appended last.
 
-In a `bare-icon-button` use `size="xs-plus"`, which is 14px: that button draws its icon at its own size. In a `button` the ring keeps its 14px. Use a `secondary`, `ghost` or `outline` one: a `primary`, `warning` or `success` button is filled with the color of one of the arcs, which then disappears.
+In a `bare-icon-button` use `size="xs-plus"`, which is 14px: that button draws its icon at its own size. In a `button` the ring keeps its 14px. Use a `secondary`, `ghost` or `outline` one: on a `primary`, `warning` or `success` button, the solid fill hides or blends with the arcs.
 
 ### Shares
 
@@ -46,4 +46,4 @@ While the button or link around it is hovered (where the pointer can hover) or p
 
 ## Theming
 
-Reads `--primary`, `--warning` and `--success`, and `--primary-hover`, `--warning-hover` and `--success-hover`, so a theme or `.dark` recolors it. Its size is in rem, so it follows the reader's browser font size as the text beside it does.
+Reads `--gray-9`, `--warning`, `--success`, `--gray-10`, `--warning-hover` and `--success-hover` (so a theme or `.dark` recolors it), plus `--duration-fast`. Its size is in rem, so it follows the reader's browser font size as the text beside it does. The plain-CSS look is `split-donut-css`.
