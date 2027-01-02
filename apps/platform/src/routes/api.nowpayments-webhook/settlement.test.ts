@@ -1136,7 +1136,7 @@ describe("nowpayments ipn settlement", () => {
     expect(text).toContain("Minimum: 0.00052 ETH");
   });
 
-  it("rounds repeating-decimal checkout minimums up cleanly in the failed email", async () => {
+  it("uses pinned USDC unit pricing and token precision so the failed email matches checkout", async () => {
     await seed_donation({ currency: "USDC", upusd: 1 });
     vi.mocked(np.min_amount).mockResolvedValueOnce({
       min: 0.98,
@@ -1156,7 +1156,7 @@ describe("nowpayments ipn settlement", () => {
     expect(send_email_mock).toHaveBeenCalledOnce();
     const [mail] = send_email_mock.mock.calls[0]!;
     const text = await render_text(mail.node);
-    expect(text).toContain("Minimum: 1.1 USDC");
+    expect(text).toContain("Minimum: 1.06 USDC");
   });
 
   it("judges too-small against NOWPayments' minimum rather than checkout's raised minimum", async () => {

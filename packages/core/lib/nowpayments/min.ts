@@ -1,3 +1,4 @@
+import { snap } from "../helpers/decimal";
 import { pinned_usdpu } from "./usdpu";
 import type { Nowpayments } from "./index";
 
@@ -28,7 +29,7 @@ export function checkout_min(pay: { min: number; min_usd: number }): {
 } {
   const floor =
     pay.min_usd >= BG_MIN_USD ? pay.min : (BG_MIN_USD * pay.min) / pay.min_usd;
-  return { floor, min: floor * SPREAD_ALLOWANCE };
+  return { floor, min: snap(floor * SPREAD_ALLOWANCE) };
 }
 
 export async function donation_quote(
