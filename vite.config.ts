@@ -151,11 +151,11 @@ export default defineConfig({
   //
   // each member is type-checked under its own tsconfig, because the repo root
   // has none (only tsconfig.base.json), so tsc-files is anchored with -p. the
-  // built members (paypal, chariot, crypto, stocks) have no hook: their build
+  // built packages (paypal, chariot, crypto, stocks) have no hook: their build
   // in `vp run` and CI is the type gate, and vp check below still covers their
   // staged files.
   staged: {
-    "*.{ts,tsx,css}": "vp check --fix",
+    "*.{ts,tsx,cjs,css}": "vp check --fix",
     // blog-types has no standalone tsconfig: its query overloads only mean
     // anything in platform's program, so it is checked under platform's
     // (jsx, paths, react-router types).

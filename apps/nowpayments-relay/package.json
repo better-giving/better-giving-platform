@@ -1,7 +1,7 @@
 {
   "name": "nowpayments-relay",
   "private": true,
-  "description": "Sends the platform's NOWPayments requests from a Cloudflare Container, which NOWPayments answers",
+  "description": "Sends the platform's and partner API's NOWPayments requests from a Cloudflare Container, which NOWPayments answers",
   "type": "module",
   "sideEffects": false,
   "engines": {
