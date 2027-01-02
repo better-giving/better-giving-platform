@@ -1,8 +1,12 @@
+import { tokens_map } from "@better-giving/crypto";
 import { donation_error as email } from "emails";
 import type { IDonation } from "@/donations";
 import { report_error } from "@/errors/report";
+import { ru_vdec, snap } from "@/helpers/decimal";
 import { from_full } from "@/helpers/name";
+import { checkout_min } from "@/nowpayments/min";
 import type { NP } from "@/nowpayments/types";
+import { pinned_usdpu } from "@/nowpayments/usdpu";
 import { send_email } from "$/email";
 import { np } from "$/kit/nowpayments";
 import { alert, alert_all } from "./alert";
@@ -43,13 +47,16 @@ export async function handle_failed(
   // which never emails
   const pay = await np.min_amount(payment.pay_currency);
   const currency = payment.pay_currency.toUpperCase();
+  const { min } = checkout_min(pay);
+  const usdpu = pinned_usdpu(currency) ?? snap(pay.min_usd / pay.min);
+  const precision = tokens_map[currency]?.precision ?? Number.POSITIVE_INFINITY;
   const failure: Pick<email.IData, "reason" | "below_minimum"> =
     payment.actually_paid < pay.min
       ? {
           reason: "The amount paid is less than the minimum we can process.",
           below_minimum: {
             paid: { value: payment.actually_paid, currency },
-            minimum: { value: pay.min, currency },
+            minimum: { value: +ru_vdec(min, usdpu, precision), currency },
           },
         }
       : { reason: "Unknown error occurred" };

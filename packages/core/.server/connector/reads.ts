@@ -620,13 +620,19 @@ type PayMethod =
   | "paypal"
   | "venmo"
   | "daf"
-  | "crypto";
+  | "crypto"
+  | "stock"
+  | "ira_qcd"
+  | "employer_match";
 type GiftFrequency = "one_time" | "monthly" | "yearly";
 
 export function payment_method(via: string): PayMethod {
   if (via === "wire") return "wire";
   if (via === "cash") return "cash";
   if (via === "check" || via === "cheque") return "check";
+  if (via === "stocks") return "stock";
+  if (via === "ira_qcd") return "ira_qcd";
+  if (via === "match") return "employer_match";
   if (via.startsWith("crypto")) return "crypto";
   if (via === "daf" || via.startsWith("chariot")) return "daf";
   if (via === "venmo" || via.includes("venmo")) return "venmo";

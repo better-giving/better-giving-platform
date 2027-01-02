@@ -128,10 +128,7 @@ export function Filter({ classes = "", isDisabled }: Props) {
                 />
 
                 <Actions band align="split" classes="lg:mt-2">
-                  <button
-                    type="reset"
-                    className="text-primary underline text-sm"
-                  >
+                  <button type="reset" className="link text-sm">
                     Reset filters
                   </button>
                   <button type="submit" className="btn btn-primary font-bold">

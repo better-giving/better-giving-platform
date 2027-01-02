@@ -51,7 +51,9 @@ function hash_target(hash: string) {
 }
 
 export function focus_without_ring(el: HTMLElement, options?: FocusOptions) {
-  if (!el.hasAttribute("tabindex")) {
+  // natively focusable elements (tabIndex >= 0, such as form inputs) keep
+  // their tab order and focus ring
+  if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
     el.setAttribute("tabindex", "-1");
     // chromium paints the UA focus-visible ring on script focus that follows a keypress
     el.style.outline = "none";

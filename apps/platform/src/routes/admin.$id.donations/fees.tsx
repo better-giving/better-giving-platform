@@ -1,6 +1,9 @@
 import { to_usd } from "@better-giving/ui/helpers";
 import { SparklesIcon } from "lucide-react";
+import { to_units } from "@/helpers/decimal";
 import type { IFees } from "./helpers";
+
+const fee_usd = (n: number) => to_usd(to_units(n, 2) / 100, 2);
 
 interface Props extends IFees {
   classes?: string;
@@ -16,13 +19,13 @@ export function Fees({ classes = "", ...f }: Props) {
       {f.base > 0 && (
         <div>
           <p className="text-xs text-gray-11">Base</p>
-          <span>{to_usd(f.base, 2)}</span>
+          <span>{fee_usd(f.base)}</span>
         </div>
       )}
       {f.fsa > 0 && (
         <div>
           <p className="text-xs text-gray-11">Fiscal sponsorship</p>
-          <span>{to_usd(f.fsa, 2)}</span>
+          <span>{fee_usd(f.fsa)}</span>
         </div>
       )}
       {f.processing > 0 && (
@@ -32,7 +35,7 @@ export function Fees({ classes = "", ...f }: Props) {
             <span
               className={`${covered_by_donor ? "line-through text-gray-11" : ""}`}
             >
-              {to_usd(f.processing, 2)}
+              {fee_usd(f.processing)}
             </span>
             {covered_by_donor && (
               <SparklesIcon className="fill-success stroke-success ml-1 icon-xs" />

@@ -234,11 +234,37 @@ const pairings: Pairing[] = [
 
   // --- fill or ink: every token measured on the real page ground
   p("--primary on gray-1", colors.primary, page, 75.1, min.content),
-  // the hover rung of the `link` recipe, and the first place step 10 is spent
-  // as ink rather than as a fill. the ramp pairs a step 10 with nothing, so
-  // this is the palette's own combination and is measured rather than inferred
-  // from the step below it.
+  // step 10, the hover rung of every solid primary fill; the ramp pairs a step
+  // 10 with nothing, so this is measured rather than inferred from the step
+  // below it.
   p("--primary-hover on gray-1", colors.primary_hover, page, 80.7, min.content),
+  // the `link` recipe inks across neutral and subtle status grounds
+  p("--link on gray-1", colors.link, page, 74.3, min.content),
+  p("--link on --card", colors.link, card, 72.3, min.content),
+  p("--link on success-2", colors.link, colors.success_2, 72.7, min.content),
+  p(
+    "--link on --warning-subtle",
+    colors.link,
+    colors.warning_subtle,
+    67.4,
+    min.content
+  ),
+  p("--link-hover on gray-1", colors.link_hover, page, 93.9, min.content),
+  p("--link-hover on --card", colors.link_hover, card, 92.0, min.content),
+  p(
+    "--link-hover on success-2",
+    colors.link_hover,
+    colors.success_2,
+    92.3,
+    min.content
+  ),
+  p(
+    "--link-hover on --warning-subtle",
+    colors.link_hover,
+    colors.warning_subtle,
+    87.1,
+    min.content
+  ),
   // fill only by rule (gray-12 is the app's dark ink), so no threshold binds.
   p("--primary-deep on gray-1", colors.primary_deep, page, 93.9, null),
   p("--success glyph on gray-1", colors.success, page, 67.0, min.detail),

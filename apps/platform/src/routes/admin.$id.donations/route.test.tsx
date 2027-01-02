@@ -325,6 +325,7 @@ test.each([
   {
     ...bitcoin_arrival,
     printed: "BTC0.00019992$10.04",
+    admin_printed: "BTC0.00019992$9.72",
     printed_tip: "+$1.51",
     printed_fee: "$0.12",
     lifetime: "$10",
@@ -343,6 +344,7 @@ test.each([
     },
     // the gift takes the extra cent left after rounding the tip and both fees
     printed: "JPY1000$6.75",
+    admin_printed: "JPY1000$6.42",
     printed_tip: "+$1.01",
     printed_fee: "$0.23",
     lifetime: "$7",
@@ -361,6 +363,7 @@ test.each([
     },
     // the lifetime total rounds $65.496 directly to whole dollars
     printed: "JPY10000$65.50",
+    admin_printed: "JPY10000$65.17",
     printed_tip: "+$0.98",
     printed_fee: null,
     lifetime: "$65",
@@ -378,6 +381,7 @@ test.each([
       contribution_fee_cover: 0,
     },
     printed: "BTC0.00020206$10.00",
+    admin_printed: "BTC0.00020206$9.68",
     printed_tip: "+$1.50",
     printed_fee: null,
     lifetime: "$10",
@@ -391,12 +395,13 @@ test.each([
     amount: null,
     // fee coverage is the $0.11 left on the $10.12 receipt after the $10.01 gift
     printed: "BTC0.00020012$10.01",
+    admin_printed: "BTC0.00020012$9.68",
     printed_tip: "+$1.51",
     printed_fee: "$0.11",
     lifetime: "$10",
   },
 ])(
-  "the $currency gift of $base matches the receipt in donor and nonprofit lists",
+  "the $currency gift of $base matches the receipt in the donor list and uses settled gross USD with receipt coin quantities in nonprofit lists",
   async (payment) => {
     const {
       currency,
@@ -406,6 +411,7 @@ test.each([
       upusd,
       amount,
       printed,
+      admin_printed,
       printed_tip,
       printed_fee,
       lifetime,
@@ -507,7 +513,7 @@ test.each([
     );
     await expect
       .element(screen.getByRole("row", { name: /gift@example\.org/ }))
-      .toMatchTextContent(printed);
+      .toMatchTextContent(admin_printed);
     await cleanup();
     const Detail = createRoutesStub([
       {
@@ -527,7 +533,7 @@ test.each([
       <Detail initialEntries={[`/admin/${npo.id}/donors/${email}`]} />
     );
     const gift = detail.getByRole("row", { name: new RegExp(currency) });
-    await expect.element(gift).toMatchTextContent(printed);
+    await expect.element(gift).toMatchTextContent(admin_printed);
     await expect.element(gift).toMatchTextContent(printed_tip);
     await expect
       .element(detail.getByText(lifetime, { exact: true }))

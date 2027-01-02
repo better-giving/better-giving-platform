@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { INpoDonation } from "$/pg/queries/dist";
-import { origin_text, to_csv_row } from "./helpers";
+import { origin_text, to_csv_row, to_row } from "./helpers";
 
 describe("origin_text", () => {
   test("names the widget and Better Giving page channels", () => {
@@ -204,4 +204,60 @@ describe("a cancelled duplicate's stripe payout", () => {
       expect(row.stripe_payout).toBe(payout);
     }
   );
+});
+
+describe("to_row's settled gross amount_usd", () => {
+  test("excludes donor-covered processing fee on a EUR gift while CSV keeps quoted amount_usd", () => {
+    const eur: INpoDonation = {
+      ...dist,
+      amount: 100,
+      amount_denom: "EUR",
+      amount_usd: 107.04,
+      net: 103.43,
+      fee_base: 1.61,
+      fee_fsa: 1.48,
+      fee_processing: 4.47,
+      fee_allowance: 4.47,
+    };
+    expect(to_row(eur).amount_usd).toBe(106.52);
+    expect(to_csv_row(eur).amount_usd).toBe(107.04);
+  });
+
+  test("includes processing fee on an uncovered ETH gift while CSV keeps quoted amount_usd", () => {
+    const eth: INpoDonation = {
+      ...dist,
+      amount: 0.005,
+      amount_denom: "ETH",
+      amount_usd: 13.6,
+      net: 12.2,
+      fee_base: 0,
+      fee_fsa: 0,
+      fee_processing: 1.18,
+      fee_allowance: 0,
+    };
+    expect(to_row(eth).amount_usd).toBe(13.38);
+    expect(to_csv_row(eth).amount_usd).toBe(13.6);
+  });
+
+  test("uses settled_net over cut net after a partial refund", () => {
+    expect(
+      to_row({
+        ...dist,
+        amount_usd: 105,
+        net: 60,
+        settled_net: 100,
+        fee_base: 0,
+        fee_fsa: 0,
+        fee_processing: 3.2,
+        fee_allowance: 0,
+      }).amount_usd
+    ).toBe(103.2);
+  });
+
+  test("falls back to quoted amount_usd when net and settled_net are null", () => {
+    expect(
+      to_row({ ...dist, amount_usd: 15, net: null, settled_net: null })
+        .amount_usd
+    ).toBe(15);
+  });
 });

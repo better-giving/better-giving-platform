@@ -23,4 +23,11 @@ describe("donation fees cell", () => {
       .element(screen.getByText("$2.76", { exact: true }))
       .toBeVisible();
   });
+
+  test("a half-cent float snaps before formatting", async () => {
+    const screen = await render(<Fees {...none} base={15 * 0.015} />);
+    await expect
+      .element(screen.getByText("$0.23", { exact: true }))
+      .toBeVisible();
+  });
 });

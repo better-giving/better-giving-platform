@@ -78,7 +78,7 @@ function SetupModal({ id }: { id: string }) {
       <button
         type="button"
         onClick={() => set_open(true)}
-        className="font-medium underline hover:text-gray-12"
+        className="link font-medium"
       >
         View setup instructions
       </button>
