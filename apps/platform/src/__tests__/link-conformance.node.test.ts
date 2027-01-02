@@ -184,6 +184,8 @@ const recipe =
 
 describe("the link recipe", () => {
   test("the hover rung fires on a fine pointer only", () => {
+    const hover_blocks = [...recipe.matchAll(/&:hover\s*\{/g)];
+    expect(hover_blocks).toHaveLength(1);
     expect(recipe).toMatch(
       /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*&:hover\s*\{/
     );

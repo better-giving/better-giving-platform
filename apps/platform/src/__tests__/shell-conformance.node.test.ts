@@ -159,14 +159,14 @@ describe("the dashboard shell", () => {
   test("a dashboard page sets no anchored offset of its own", () => {
     // the root leaves the room under the phone's bar (`[data-shell-bar]` in
     // packages/ui/src/styles/components.css) and from md there is no bar, so a
-    // `scroll-mt-*` adds a gap above the landing. the shared fields
-    // (`ImgEditor`, `DocUpload`) are also on public pages, so the frame
+    // `scroll-mt-*` or `scroll-mbs-*` adds a gap above the landing. the shared
+    // fields (`ImgEditor`, `DocUpload`) are also on public pages, so the frame
     // cancels theirs.
     const dashboard_only =
       /^apps\/platform\/src\/(?:routes\/(?:admin\.\$id|dashboard|platform)[._/]|routes\/_helpers\/owed-history\.tsx$|pages\/(?:admin|platform-admin|user-dashboard)\/)/;
     const is_scroll_mt = (token: string) => {
       const c = token.split(":").pop() ?? token;
-      return /^scroll-mt-(?!0$|\[0(?:px|rem|em)?\]$)/.test(c);
+      return /^-?scroll-(?:mt|mbs)-(?!0$|\[0(?:px|rem|em)?\]$)/.test(c);
     };
     const offenders = class_values
       .filter((c) => dashboard_only.test(c.file))

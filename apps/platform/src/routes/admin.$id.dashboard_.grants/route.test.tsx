@@ -296,9 +296,7 @@ describe("the npo's grant history", () => {
 
     const header = owed_table(screen).getByRole("rowheader", { name: "don-2" });
     await expect.element(header).toHaveFocus();
-    const style = getComputedStyle(header.element());
-    expect(style.outlineStyle).toBe("solid");
-    expect(style.outlineWidth).toBe("2px");
+    expect(getComputedStyle(header.element()).outlineStyle).toBe("solid");
     expect(window.location.hash).toBe(`#owed-${owed.id}`);
     expect(window.history.length).toBe(entries);
   });

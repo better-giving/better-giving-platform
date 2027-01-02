@@ -1,9 +1,12 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { describe_lead_form } from "#/__tests__/fixtures/lead-form-contract";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { ILeadValues } from "@/reg/lead";
 import { EligibilityForm, type IEligibilityErrors } from "./eligibility-form";
+import { Hero } from "./hero";
 
 interface Opts {
   errors?: IEligibilityErrors;
@@ -144,6 +147,33 @@ describe("EligibilityForm", () => {
         screen.getByRole("link", { name: /continue with this account/i })
       )
       .toBeVisible();
+  });
+});
+
+describe("Hero CTA link to EligibilityForm", () => {
+  afterEach(async () => {
+    await cleanup();
+    await reset_viewport();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search
+    );
+  });
+
+  test("focuses the Organization name input and replaces the hash without adding a history entry", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([{ path: "/", Component: () => <Hero /> }]);
+    const screen = await render(<Stub />);
+    const entries = window.history.length;
+
+    await screen.getByRole("link", { name: "Unlock U.S. donors" }).click();
+
+    const name_input = screen.getByLabelText(/organization name/i);
+    await expect.element(name_input).toHaveFocus();
+    expect(name_input.element().hasAttribute("tabindex")).toBe(false);
+    expect(window.location.hash).toBe("#o_name");
+    expect(window.history.length).toBe(entries);
   });
 });
 

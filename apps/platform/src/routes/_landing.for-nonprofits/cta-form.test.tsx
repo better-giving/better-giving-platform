@@ -1,9 +1,12 @@
 import { createRoutesStub } from "react-router";
-import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import { describe_lead_form } from "#/__tests__/fixtures/lead-form-contract";
+import { reset_viewport } from "#/__tests__/fixtures/viewport";
 import type { ILeadValues } from "@/reg/lead";
 import { CtaForm, type ICtaFormErrors } from "./cta-form";
+import { Hero } from "./hero";
 
 /** the action echoes every posted name; this page leaves the intl-only ones empty */
 const posted = (over: Partial<ILeadValues> = {}): ILeadValues => ({
@@ -142,6 +145,43 @@ describe("CtaForm", () => {
     expect(
       screen.getByRole("button", { name: "Join free forever" }).query()
     ).toBeNull();
+  });
+});
+
+describe("Hero CTA link to CtaForm", () => {
+  afterEach(async () => {
+    await cleanup();
+    await reset_viewport();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search
+    );
+  });
+
+  it("focuses the EIN input and replaces the hash without adding a history entry", async () => {
+    await page.viewport(1440, 900);
+    const Stub = createRoutesStub([
+      {
+        path: "/",
+        Component: () => (
+          <>
+            <Hero />
+            <CtaForm />
+          </>
+        ),
+      },
+    ]);
+    const screen = await render(<Stub />);
+    const entries = window.history.length;
+
+    await screen.getByRole("link", { name: "Join free forever" }).click();
+
+    const ein_input = screen.getByLabelText(/ein/i);
+    await expect.element(ein_input).toHaveFocus();
+    expect(ein_input.element().hasAttribute("tabindex")).toBe(false);
+    expect(window.location.hash).toBe("#o_ein");
+    expect(window.history.length).toBe(entries);
   });
 });
 
