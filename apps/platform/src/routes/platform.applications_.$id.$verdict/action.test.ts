@@ -1175,6 +1175,77 @@ describe("approve, with the org slug", () => {
   });
 });
 
+describe("approve, with a referrer", () => {
+  test("copies a user referral code and expiry from the application onto the nonprofit", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2027-01-02T12:00:00.000Z"),
+    });
+    const db = test_db.current!.db;
+    await db.insert(user).values({
+      id: "u-referrer",
+      name: "Referrer User",
+      first_name: "Referrer",
+      last_name: "User",
+      email: "referrer@example.com",
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      referral_code: "USER-REF-1",
+    });
+    await db
+      .update(registrations)
+      .set({ rm: "referral", rm_referral_code: "USER-REF-1" });
+
+    const res = await verdict("approved");
+
+    expect(res.status).toBe(302);
+    const [npo] = await db
+      .select()
+      .from(npos)
+      .where(eq(npos.registration_number, IN_REVIEW.o_ein));
+    expect(npo?.referrer_user).toBe("USER-REF-1");
+    expect(npo?.referrer_npo).toBeNull();
+    expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
+      "2030-01-02T12:00:00.000Z"
+    );
+    expect(npo?.referral_id).toMatch(/^NPO-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  });
+
+  test("copies an NPO referral code and expiry from the application onto the nonprofit", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2027-01-02T12:00:00.000Z"),
+    });
+    const db = test_db.current!.db;
+    await db.insert(npos).values({
+      registration_number: "EIN-REF-NPO",
+      name: "Referrer NPO",
+      endow_designation: "Charity",
+      overview_pt: "[]",
+      hq_country: "United States",
+      referral_id: "NPO-REF-1",
+    });
+    await db
+      .update(registrations)
+      .set({ rm: "referral", rm_referral_code: "NPO-REF-1" });
+
+    const res = await verdict("approved");
+
+    expect(res.status).toBe(302);
+    const [npo] = await db
+      .select()
+      .from(npos)
+      .where(eq(npos.registration_number, IN_REVIEW.o_ein));
+    expect(npo?.referrer_npo).toBe("NPO-REF-1");
+    expect(npo?.referrer_user).toBeNull();
+    expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
+      "2030-01-02T12:00:00.000Z"
+    );
+    expect(npo?.referral_id).toMatch(/^NPO-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  });
+});
+
 describe("reject", () => {
   const STRIPE_LINE =
     "Your Stripe account is still connected to this application. If you're not reapplying, you can disconnect Better Giving from your Stripe dashboard.";
