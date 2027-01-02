@@ -1,5 +1,6 @@
 import { EmptyRow, LoadMoreRow } from "@better-giving/ui";
 import { format } from "date-fns";
+import { SectionLink } from "#/components/org-page/section-link";
 import { GrantAmount } from "#/components/returned-payout";
 import type { IPaginator } from "#/types/components";
 import { humanize } from "@/helpers/decimal";
@@ -47,9 +48,9 @@ export function GrantsTable({
                           {d.usd < 0
                             ? "Paid back for gift "
                             : "Deducted for gift "}
-                          <a href={`#owed-${d.owed_id}`} className="link">
+                          <SectionLink id={`owed-${d.owed_id}`} classes="link">
                             {d.donation_id}
-                          </a>{" "}
+                          </SectionLink>{" "}
                           {d.usd < 0 ? `+${usd(-d.usd)}` : `-${usd(d.usd)}`}
                         </li>
                       ))}

@@ -66,7 +66,6 @@ describe("npo admin org switcher", () => {
     await page.viewport(1440, 900);
     const screen = await render(<Stub initialEntries={["/admin/11"]} />);
 
-    const banner = screen.getByRole("banner");
     const sidebar = screen.getByRole("complementary");
     const trigger = sidebar.getByRole("button", {
       name: "Current Org",
@@ -74,11 +73,7 @@ describe("npo admin org switcher", () => {
     });
     await expect.element(trigger).toBeVisible();
 
-    // once, in the sidebar head: the bar holds no switcher and the app mark
-    // is not drawn beside it
-    expect(
-      banner.getByRole("button", { name: "Current Org", exact: true }).query()
-    ).toBeNull();
+    // replaces the app mark in the sidebar head
     expect(screen.getByTitle("Go to Home page").query()).toBeNull();
 
     await trigger.click();

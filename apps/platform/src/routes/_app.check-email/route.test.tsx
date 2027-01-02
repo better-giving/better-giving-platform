@@ -70,8 +70,9 @@ describe("check-email", () => {
     const screen = await screen_for(false);
 
     await expect.element(screen.getByText(EMAIL)).toBeVisible();
+    await expect.element(screen.getByText(/wrong address\?/i)).toBeVisible();
     await expect
-      .element(screen.getByRole("link", { name: /wrong address/i }))
+      .element(screen.getByRole("link", { name: "Start over", exact: true }))
       .toHaveAttribute("href", "/signup");
   });
 

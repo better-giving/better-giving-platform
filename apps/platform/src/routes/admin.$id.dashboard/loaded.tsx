@@ -171,7 +171,7 @@ export function Loaded({ classes = "", ...props }: Props) {
           <div className="flex items-center gap-x-2 mb-2">
             <h4 className="text-lg">Grant items</h4>
             {props.recent_payouts.items.length > 0 && (
-              <NavLink to="payouts" className="text-primary text-sm">
+              <NavLink to="payouts" className="link text-sm">
                 see all
               </NavLink>
             )}
@@ -220,7 +220,7 @@ export function Loaded({ classes = "", ...props }: Props) {
             <h4 className="text-lg">Payout history</h4>
             {props.recent_settlements.next &&
               props.recent_settlements.items.length > 0 && (
-                <NavLink to="grants" className="text-primary text-sm">
+                <NavLink to="grants" className="link text-sm">
                   see all
                 </NavLink>
               )}

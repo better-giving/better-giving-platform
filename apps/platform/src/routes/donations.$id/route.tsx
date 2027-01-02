@@ -66,7 +66,7 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
             </span>
             <span className="text-sm font-semibold">
               Share a message in{" "}
-              <NavLink to={data.profile_url} className="text-primary">
+              <NavLink to={data.profile_url} className="link">
                 {data.to_name}
               </NavLink>
               {data.to_type === "fund"
@@ -99,7 +99,7 @@ export default function Page({ loaderData: data }: Route.ComponentProps) {
             ) : (
               <span className="text-sm font-semibold">
                 Send a private message to{" "}
-                <NavLink to={data.profile_url} className="text-primary">
+                <NavLink to={data.profile_url} className="link">
                   {data.to_name}
                 </NavLink>
               </span>

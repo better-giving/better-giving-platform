@@ -159,14 +159,18 @@ describe("the dashboard shell", () => {
   test("a dashboard page sets no anchored offset of its own", () => {
     // the root leaves the room under the phone's bar (`[data-shell-bar]` in
     // packages/ui/src/styles/components.css) and from md there is no bar, so a
-    // `scroll-mt-N` adds a gap above the landing. the shared fields
+    // `scroll-mt-*` adds a gap above the landing. the shared fields
     // (`ImgEditor`, `DocUpload`) are also on public pages, so the frame
     // cancels theirs.
     const dashboard_only =
-      /^apps\/platform\/src\/routes\/(admin\.\$id|dashboard|platform)[._/]|^apps\/platform\/src\/routes\/_helpers\/owed-history\.tsx$/;
+      /^apps\/platform\/src\/(?:routes\/(?:admin\.\$id|dashboard|platform)[._/]|routes\/_helpers\/owed-history\.tsx$|pages\/(?:admin|platform-admin|user-dashboard)\/)/;
+    const is_scroll_mt = (token: string) => {
+      const c = token.split(":").pop() ?? token;
+      return /^scroll-mt-(?!0$|\[0(?:px|rem|em)?\]$)/.test(c);
+    };
     const offenders = class_values
       .filter((c) => dashboard_only.test(c.file))
-      .filter((c) => /(^|\s)scroll-mt-\d/.test(c.value))
+      .filter((c) => tokens(c.value).some(is_scroll_mt))
       .map((c) => `${c.file}:${c.n}`);
     expect(offenders).toEqual([]);
   });

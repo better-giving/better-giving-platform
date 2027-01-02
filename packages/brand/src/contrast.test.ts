@@ -234,10 +234,9 @@ const pairings: Pairing[] = [
 
   // --- fill or ink: every token measured on the real page ground
   p("--primary on gray-1", colors.primary, page, 75.1, min.content),
-  // the hover rung of the `link` recipe, and the first place step 10 is spent
-  // as ink rather than as a fill. the ramp pairs a step 10 with nothing, so
-  // this is the palette's own combination and is measured rather than inferred
-  // from the step below it.
+  // step 10, the hover rung of every solid primary fill; the ramp pairs a step
+  // 10 with nothing, so this is measured rather than inferred from the step
+  // below it. links use --link (accent-11) and --link-hover (accent-12).
   p("--primary-hover on gray-1", colors.primary_hover, page, 80.7, min.content),
   // fill only by rule (gray-12 is the app's dark ink), so no threshold binds.
   p("--primary-deep on gray-1", colors.primary_deep, page, 93.9, null),

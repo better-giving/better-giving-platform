@@ -62,7 +62,7 @@ export function OwedHistory({ rows, run_noun, received_label }: IOwedHistory) {
                       scope="row"
                       id={`owed-${r.id}`}
                       tabIndex={-1}
-                      className="text-left font-normal focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 target:outline-2 target:outline-ring target:-outline-offset-2"
+                      className="text-left font-normal focus:outline-2 focus:outline-ring focus:-outline-offset-2"
                     >
                       <div>{r.donation_id}</div>
                       <div className="text-xs text-gray-11">

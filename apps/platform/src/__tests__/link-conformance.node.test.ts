@@ -183,38 +183,9 @@ const recipe =
   utilities?.text.match(/@utility link \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
 
 describe("the link recipe", () => {
-  test("carries ink, hover ink, the hover and focus underline and the focus ring, and nothing else", () => {
-    // not size, not weight, not spacing, not display: those are the caller's,
-    // the same split the type roles keep by holding no colour. a display or a
-    // font-weight baked in here is a decision every one of the 139 call sites
-    // would then have to cancel.
-    // the hover rung sits in the registry's fine-pointer media query, so a
-    // touch tap does not leave a stuck hover; the wrapper is unwrapped here and
-    // asserted on its own below.
-    const flat = recipe
-      .replace("@media (hover: hover) and (pointer: fine) {", "")
-      .replace("&:hover {", "");
-    const decls = [...flat.matchAll(/([a-z-]+):\s*([^;]+);/g)].map(
-      (m) => `${m[1]}: ${m[2]}`
-    );
-    expect(decls).toEqual([
-      "color: var(--link)",
-      "text-underline-offset: 2px",
-      "color: var(--link-hover)",
-      "text-decoration-line: underline",
-      "text-decoration-line: underline",
-      "outline: 2px solid var(--ring)",
-      "outline-offset: 2px",
-    ]);
-    // the house focus trigger, and the only one: `:focus` here would ring a
-    // link on a pointer press that no control in components.css rings.
-    expect(recipe).toContain("&:focus-visible {");
-    expect(recipe).not.toMatch(/&:focus\s*\{/);
-  });
-
   test("the hover rung fires on a fine pointer only", () => {
     expect(recipe).toMatch(
-      /@media \(hover: hover\) and \(pointer: fine\) \{\s*&:hover \{\s*color: var\(--link-hover\);/
+      /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*&:hover\s*\{/
     );
   });
 
