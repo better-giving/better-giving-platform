@@ -1,14 +1,9 @@
 import { Marquee } from "@ark-ui/react/marquee";
 import { motion } from "motion/react";
-import { static_url } from "@/constants/urls";
+import { partner_logos } from "./logos";
 import { Stats } from "./stats";
 
-const logo_url = (num: number) => static_url(`partners/${num}.webp`);
-
-const partners = Array.from({ length: 76 }, (_, i) => ({
-  id: i + 1,
-  url: logo_url(i + 1),
-}));
+const partners = partner_logos(76);
 
 interface Props {
   classes?: string;
@@ -53,7 +48,7 @@ export function Partners({
                 <img
                   key={partner.id}
                   src={partner.url}
-                  alt={`Partner ${partner.id}`}
+                  alt=""
                   width={80}
                   height={80}
                   className="object-contain"

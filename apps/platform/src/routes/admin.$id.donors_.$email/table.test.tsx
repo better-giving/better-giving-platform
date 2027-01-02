@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { cdp } from "vitest/browser";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import type { ISubDist } from "$/pg/queries/subscription";
 import { since_label } from "./helpers";
 import { GiftsTable } from "./table";
@@ -112,25 +112,47 @@ describe("a donor's reversed gifts' note", () => {
   );
 });
 
-describe("a gift made just past midnight utc", () => {
-  const set_zone = (timezoneId: string) =>
-    cdp().send("Emulation.setTimezoneOverride", { timezoneId });
-  afterEach(() => set_zone(""));
-
-  test("has one day and one month to a reader west of utc", async () => {
-    await set_zone("America/Los_Angeles");
-    const at = "2026-01-01T00:30:00.000Z";
-    const Stub = createRoutesStub([
-      {
-        path: "/",
-        Component: () => (
-          <GiftsTable dists={[dist("d", 33, { date_created: at })]} subs={[]} />
-        ),
-      },
-    ]);
-    const screen = await render(<Stub initialEntries={["/"]} />);
-
-    await expect.element(screen.getByText("Jan 1, 2026")).toBeVisible();
-    expect(since_label(at, new Date("2027-03-01"))).toBe("Jan 2026");
+describe("a donor's gifts' date", () => {
+  test("formats the donor's since month in UTC to a reader west of utc", async () => {
+    await with_timezone("America/Los_Angeles", async () => {
+      expect(
+        since_label("2026-01-01T00:30:00.000Z", new Date("2027-03-01"))
+      ).toBe("Jan 2026");
+    });
   });
+
+  test.each([
+    ["settlement date", { sttl_date: "2026-11-30T03:00:00.000Z" }],
+    [
+      "distribution date when settlement date is absent",
+      { sttl_date: null, date_created: "2026-11-30T03:00:00.000Z" },
+    ],
+  ] as const)(
+    "prints the UTC calendar day from %s in a western time zone",
+    async (_, dates) => {
+      const at = "2026-11-30T03:00:00.000Z";
+      await with_timezone("America/Los_Angeles", async () => {
+        expect(
+          new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
+            new Date(at)
+          )
+        ).toBe("Nov 29, 2026");
+
+        const Stub = createRoutesStub([
+          {
+            path: "/",
+            Component: () => (
+              <GiftsTable dists={[dist("d-utc", 11, dates)]} subs={[]} />
+            ),
+          },
+        ]);
+        const screen = await render(<Stub initialEntries={["/"]} />);
+        await expect
+          .element(
+            screen.getByRole("cell", { name: "Nov 30, 2026", exact: true })
+          )
+          .toBeVisible();
+      });
+    }
+  );
 });

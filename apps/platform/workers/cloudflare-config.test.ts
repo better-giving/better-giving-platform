@@ -123,7 +123,7 @@ describe("cloudflare.config.ts stages", () => {
     const staging = await load();
     expect(staging.name).toBe("bg-platform-staging");
     expect(texts(staging).STAGE).toBe("staging");
-    expect((await load("preview")).name).toBe("bg-platform-staging");
+    await expect(load("preview")).rejects.toThrow("CLOUDFLARE_ENV");
     const production = await load("production");
     expect(production.name).toBe("better-giving-platform");
     expect(texts(production).STAGE).toBe("production");
@@ -267,12 +267,17 @@ describe("cloudflare.config.ts stages", () => {
       "apps/platform/jobs",
       "apps/partner-api/src",
       "apps/partner-api/workers",
+      "apps/nowpayments-relay/src",
       "packages/core/lib",
       "packages/core/.server",
     ];
     const files = roots.flatMap((root) =>
       readdirSync(new URL(root, repo), { recursive: true, encoding: "utf8" })
-        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .filter(
+          (f) =>
+            /\.(?:[cm]?js|tsx?)$/.test(f) &&
+            !/\.test\.(?:[cm]?js|tsx?)$/.test(f)
+        )
         .map((f) => `${root}/${f}`)
     );
     expect(files.length).toBeGreaterThan(1000);

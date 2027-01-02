@@ -1,5 +1,28 @@
 import { describe, expect, test } from "vitest";
-import { charged_amount, paypal_donor_update, via_name } from "./helpers";
+import {
+  charged_amount,
+  no_tax_receipt_reason,
+  paypal_donor_update,
+  via_name,
+} from "./helpers";
+
+describe("no_tax_receipt_reason", () => {
+  test.each(["daf", "match"])("explains why %s gets no tax receipt", (via) => {
+    expect(no_tax_receipt_reason(via)).toMatch(/tax receipt/i);
+  });
+
+  test.each([
+    "stripe:card",
+    "chariot",
+    "chariot:daf",
+    "ach",
+    "wire",
+    "cheque",
+    "stocks",
+  ])("leaves %s eligible", (via) => {
+    expect(no_tax_receipt_reason(via)).toBeUndefined();
+  });
+});
 
 describe("via_name", () => {
   // the label is donor- and nonprofit-visible: it feeds the zapier trigger and

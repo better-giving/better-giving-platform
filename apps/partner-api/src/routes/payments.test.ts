@@ -449,8 +449,8 @@ describe("POST /api/partner/v1/payments", () => {
     expect((await res.json()).id).toBe(minted);
   });
 
-  test("a paypal order voided after an hour is replaced under the same gift_id", async () => {
-    const { key } = await seed();
+  test("a paypal order voided after an hour is replaced under the same gift_id and emits payment.expired for the old payment", async () => {
+    const { key, mine } = await seed();
     const first = await (
       await post(key.key, body({ method: "paypal" }))
     ).json();
@@ -471,6 +471,20 @@ describe("POST /api/partner/v1/payments", () => {
       .from(donations)
       .where(eq(donations.id, first.id));
     expect(old[0]!.status).toBe("expired");
+    const told = (await events_of(db(), mine.id)).filter((e) =>
+      e.type.startsWith("payment.")
+    );
+    expect(told).toEqual([
+      expect.objectContaining({
+        type: "payment.expired",
+        data: expect.objectContaining({
+          id: first.id,
+          gift_id: "gift-1",
+          status: "cancelled",
+          reason: "order_voided",
+        }),
+      }),
+    ]);
   });
 
   test("a refused repeat leaves a voided paypal order's payment as it was", async () => {

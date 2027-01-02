@@ -464,6 +464,7 @@ const sc_query = () =>
   db
     .select({
       ...campaign_columns,
+      is_supporter: sql<boolean>`true`,
       sc: supporter_campaigns,
       npo: {
         id: npos.id,

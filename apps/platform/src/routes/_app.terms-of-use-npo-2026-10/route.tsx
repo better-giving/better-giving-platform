@@ -36,7 +36,10 @@ export default function TermsNonprofits2026Oct() {
       <p>
         These are the Nonprofit Organization Terms of Use effective from{" "}
         {EFFECTIVE} until {SUPERSEDED}. The version that replaces them is at{" "}
-        <Link to={href("/terms-of-use-npo")}>Nonprofit Terms of Use</Link>.
+        <Link to={href("/terms-of-use-npo-2027-01-04")}>
+          Nonprofit Terms of Use (January 4, 2027)
+        </Link>
+        .
       </p>
       <i className="text-gray-11 text-right block">Effective {EFFECTIVE}</i>
       <h2 className="text-center">

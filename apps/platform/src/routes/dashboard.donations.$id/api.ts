@@ -4,7 +4,7 @@ import { getValidatedFormData } from "remix-hook-form";
 import { user_ctx } from "#/.server/auth";
 import { dataWithError, redirectWithSuccess } from "#/.server/toast";
 import { is_reversed } from "@/donations";
-import { bank_transfer_name } from "@/donations/helpers";
+import { bank_transfer_name, no_tax_receipt_reason } from "@/donations/helpers";
 import { report_error } from "@/errors/report";
 import { resp } from "@/helpers/https";
 import { send_email_or_throw } from "$/email";
@@ -78,6 +78,11 @@ export const action = async ({
         },
       },
     };
+  }
+
+  const no_receipt = no_tax_receipt_reason(don.via);
+  if (no_receipt) {
+    return dataWithError(null, no_receipt);
   }
 
   // a partial stripe refund writes nothing to the donation or its dists, so

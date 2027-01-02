@@ -503,3 +503,42 @@ test("a resent stock gift's receipt names its shares and the day they came", asy
     received_on: "Oct 3, 2026",
   });
 });
+
+describe("resending a DAF grant or employer match", () => {
+  beforeEach(() => {
+    send_email_or_throw.mockClear();
+    store.refund_statuses = [];
+    store.receipt_sent = true;
+  });
+
+  test.each([
+    ["daf", /DAF/i],
+    ["match", /employer/i],
+  ] as const)(
+    "a settled %s gift mails nothing and explains why",
+    async (via, pattern) => {
+      store.don = { ...fund_don([]), via } as IDonation;
+
+      const res = await resend();
+
+      expect(send_email_or_throw).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        error: expect.stringMatching(pattern),
+      });
+    }
+  );
+
+  test("a settled chariot gift still resends its non-tax donation summary", async () => {
+    store.don = { ...fund_don(["10"]), via: "chariot" } as IDonation;
+
+    const res = await resend();
+
+    expect(res).toBeInstanceOf(Response);
+    expect((res as Response).status).toBe(302);
+    expect(send_email_or_throw).toHaveBeenCalledOnce();
+    expect(
+      (send_email_or_throw.mock.calls[0]![0].node.props as dr.IData)
+        .tax_receipt_id
+    ).toBeUndefined();
+  });
+});

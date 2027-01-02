@@ -1,7 +1,7 @@
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { cdp } from "vitest/browser";
+import { with_timezone } from "#/__tests__/fixtures/timezone";
 import type { IRow } from "./helpers";
 import { Row } from "./row";
 
@@ -64,23 +64,23 @@ async function mount(row: IRow) {
 }
 
 describe("a row's date", () => {
-  const set_zone = (timezoneId: string) =>
-    cdp().send("Emulation.setTimezoneOverride", { timezoneId });
-  afterEach(() => set_zone(""));
-
   // the export's file and its date range go by the utc day
-  test.each(["America/Los_Angeles", "Asia/Manila"])(
+  test.each(["America/Los_Angeles", "Asia/Manila"] as const)(
     "is the utc day to a reader in %s",
     async (zone) => {
-      await set_zone(zone);
-      for (const time of ["00:30", "23:30"]) {
-        const screen = await mount({
-          ...refunded,
-          date: `2026-01-02T${time}:00.000Z`,
-        });
-        await expect.element(screen.getByText("Jan 2, 2026")).toBeVisible();
-        await screen.unmount();
-      }
+      await with_timezone(zone, async () => {
+        for (const time of ["00:30", "23:30"]) {
+          const screen = await mount({
+            ...refunded,
+            status: "settled",
+            date: `2026-01-02T${time}:00.000Z`,
+          });
+          await expect
+            .element(screen.getByRole("cell").first())
+            .toHaveTextContent("Jan 2, 2026");
+          await screen.unmount();
+        }
+      });
     }
   );
 });

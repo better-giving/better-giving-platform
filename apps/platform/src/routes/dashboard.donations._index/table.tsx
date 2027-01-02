@@ -8,7 +8,8 @@ import { Money } from "#/components/money";
 import { PaymentResumer } from "#/pages/user-dashboard/donations/payment-resumer";
 import type { IPaginator } from "#/types/components";
 import { is_cancelled_duplicate, is_reversed } from "@/donations";
-import { toPP } from "@/helpers/date";
+import { no_tax_receipt_reason } from "@/donations/helpers";
+import { to_utc_day } from "@/helpers/date";
 import { type IRow, status_label, status_text_color } from "./helpers";
 
 interface Props extends IPaginator<IRow> {
@@ -67,7 +68,7 @@ export function Table({
               return (
                 <tr key={row.id}>
                   <td className="whitespace-nowrap">
-                    {row.date ? toPP(row.date) : "--"}
+                    {row.date ? to_utc_day(row.date) : "--"}
                   </td>
                   <td className="whitespace-nowrap">
                     <span
@@ -175,6 +176,7 @@ function RowAction({ row }: { row: IRow }) {
 
   // settled: tax receipt, emailed from the detail route's form
   if (row.status === "settled") {
+    if (no_tax_receipt_reason(row.via_id)) return null;
     return (
       <Link
         to={row.id}

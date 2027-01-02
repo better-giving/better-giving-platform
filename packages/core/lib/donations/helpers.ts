@@ -118,6 +118,16 @@ export const bank_transfer_name = (via: string): string | undefined => {
 export const is_pledged_check = (d: { via: string; source: string }): boolean =>
   d.via === "cheque" && d.source === "partner-api";
 
+/** why a payment method has no dashboard receipt; undefined when a tax receipt or (for chariot) a non-tax donation summary can be sent */
+export const no_tax_receipt_reason = (via: string): string | undefined => {
+  if (via === "daf") {
+    return "DAF grants have no tax receipt from Better Giving because your DAF provider issues one when you contribute to your DAF.";
+  }
+  if (via === "match") {
+    return "Employer matching gifts have no tax receipt for you because the gift comes from your employer.";
+  }
+};
+
 export const via_name = (via: string): string => {
   if (via.startsWith("crypto")) return "Crypto";
   if (via.startsWith("chariot") || via === "daf") return "DAF";

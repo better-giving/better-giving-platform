@@ -162,12 +162,14 @@ describe("nonprofit terms", () => {
     expect(cut_off).toContain("Section 4(i) as it applies to Recovery Amounts");
   });
 
-  test("4(k) claims no other fees, deducts processing fees before allocation, and hides nothing", async () => {
+  test("4(k) separates optional paid services from the fiscal sponsorship fee, deducts processing fees before allocation, and hides nothing", async () => {
     const screen = await render_terms();
     const k = clause(screen.container, 4, "k");
 
     expect(k).toContain("any Recovery Amount under Sections 4(g) through 4(j)");
-    expect(k).toContain("There are no other fees or recurring charges.");
+    expect(k).toContain(
+      "There are no other fees or recurring charges for using the Platform or for fiscal sponsorship. Better Giving may offer optional paid services to fiscally sponsored NPOs, such as funder research and letters of inquiry, under separate terms that the NPO accepts before the service starts. The fiscal sponsorship fee covers administering the NPO’s fund and grants. Fees for these optional services are separate, are paid by the NPO from its own funds, and are never taken from donations or grants."
+    );
     expect(k).toContain(
       "Payment Processing Fees. Card, bank and other payment processing fees charged on a donation are deducted from it before it is allocated, unless the Donor chooses to cover them."
     );
@@ -203,7 +205,7 @@ describe("nonprofit terms", () => {
     expect(survival).not.toMatch(/invoice|collect/);
   });
 
-  test("a change takes effect seven days after posting, in 9(d) as in the intro, and both earlier versions stay linked", async () => {
+  test("a change takes effect seven days after posting, in 9(d) as in the intro, and earlier versions stay linked", async () => {
     const screen = await render_terms();
 
     expect(screen.container.textContent).not.toContain("effective immediately");
@@ -213,6 +215,13 @@ describe("nonprofit terms", () => {
     expect(clause(screen.container, 9, "d")).toContain(
       "shall automatically be effective and legally binding upon you seven (7) days after having been posted."
     );
+    await expect
+      .element(
+        screen.getByRole("link", {
+          name: "Nonprofit Terms of Use (January 4, 2027)",
+        })
+      )
+      .toHaveAttribute("href", "/terms-of-use-npo-2027-01-04");
     await expect
       .element(
         screen.getByRole("link", {
