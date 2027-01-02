@@ -112,30 +112,15 @@ describe("a donor's reversed gifts' note", () => {
   );
 });
 
-describe("a gift made just past midnight utc", () => {
-  test("has one day and one month to a reader west of utc", async () => {
-    const at = "2026-01-01T00:30:00.000Z";
+describe("a donor's gifts' date", () => {
+  test("formats the donor's since month in UTC to a reader west of utc", async () => {
     await with_timezone("America/Los_Angeles", async () => {
-      const Stub = createRoutesStub([
-        {
-          path: "/",
-          Component: () => (
-            <GiftsTable
-              dists={[dist("d", 33, { date_created: at })]}
-              subs={[]}
-            />
-          ),
-        },
-      ]);
-      const screen = await render(<Stub initialEntries={["/"]} />);
-
-      await expect.element(screen.getByText("Jan 1, 2026")).toBeVisible();
-      expect(since_label(at, new Date("2027-03-01"))).toBe("Jan 2026");
+      expect(
+        since_label("2026-01-01T00:30:00.000Z", new Date("2027-03-01"))
+      ).toBe("Jan 2026");
     });
   });
-});
 
-describe("a donor's gifts' date", () => {
   test.each([
     ["settlement date", { sttl_date: "2026-11-30T03:00:00.000Z" }],
     [

@@ -64,23 +64,23 @@ async function mount(row: IRow) {
 }
 
 describe("a row's date", () => {
-  const set_zone = (timezoneId: string) =>
-    cdp().send("Emulation.setTimezoneOverride", { timezoneId });
-  afterEach(() => set_zone(""));
-
   // the export's file and its date range go by the utc day
-  test.each(["America/Los_Angeles", "Asia/Manila"])(
+  test.each(["America/Los_Angeles", "Asia/Manila"] as const)(
     "is the utc day to a reader in %s",
     async (zone) => {
-      await set_zone(zone);
-      for (const time of ["00:30", "23:30"]) {
-        const screen = await mount({
-          ...refunded,
-          date: `2026-01-02T${time}:00.000Z`,
-        });
-        await expect.element(screen.getByText("Jan 2, 2026")).toBeVisible();
-        await screen.unmount();
-      }
+      await with_timezone(zone, async () => {
+        for (const time of ["00:30", "23:30"]) {
+          const screen = await mount({
+            ...refunded,
+            status: "settled",
+            date: `2026-01-02T${time}:00.000Z`,
+          });
+          await expect
+            .element(screen.getByRole("cell").first())
+            .toHaveTextContent("Jan 2, 2026");
+          await screen.unmount();
+        }
+      });
     }
   );
 });
@@ -261,26 +261,5 @@ describe("where a donation's net went", () => {
     expect(
       await render_row({ ...refunded, stripe_payout: "not_sent" })
     ).toEqual({ flow: "$14.32- Not sent to Stripe", struck: true });
-  });
-});
-
-describe("a donation row's date", () => {
-  test("prints the UTC calendar day in a western time zone", async () => {
-    const at = "2026-11-30T03:00:00.000Z";
-    await with_timezone("America/Los_Angeles", async () => {
-      expect(
-        new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
-          new Date(at)
-        )
-      ).toBe("Nov 29, 2026");
-
-      const screen = await mount({
-        ...refunded,
-        status: "settled",
-        date: at,
-      });
-      const date_cell = screen.getByRole("cell").first();
-      await expect.element(date_cell).toHaveTextContent("Nov 30, 2026");
-    });
   });
 });

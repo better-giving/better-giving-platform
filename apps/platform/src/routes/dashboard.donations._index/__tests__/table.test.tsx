@@ -32,7 +32,9 @@ async function render_table(items: IRow[]) {
 }
 
 test("my donations: the columns, in order", async () => {
-  const screen = await render_table([row({ date: "1/1/2025" })]);
+  const screen = await render_table([
+    row({ date: "2025-01-01T00:00:00.000Z" }),
+  ]);
   await expect.element(screen.getByText("Test NPO")).toBeVisible();
   const text = (cells: "th" | "td") =>
     [...screen.container.querySelectorAll(cells)].map((x) => x.textContent);
