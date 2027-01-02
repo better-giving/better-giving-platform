@@ -309,9 +309,9 @@ export const RELEASE = (process.env.WORKERS_CI_COMMIT_SHA ?? "")
   .slice(0, 8);
 
 // the environment is picked when the app is built, not when it is deployed:
-// `CLOUDFLARE_ENV=production cf build` picks the production stage and
-// `CLOUDFLARE_ENV=test` the test stage; unset, or anything else, picks staging,
-// so a bare build and deploy can only ever be staging. vite's own mode can't
+// `CLOUDFLARE_ENV=production cf build` picks the production stage,
+// `CLOUDFLARE_ENV=test` the test stage, and unset, empty, or `staging` picks
+// staging; any other value throws at build time. vite's own mode can't
 // pick it: a bare build is mode "production" too, and the mode also selects
 // which `.env.<mode>` file the build reads (check-env.ts). cf does not merge
 // stages, so each stage entry is complete.
@@ -357,7 +357,13 @@ const STAGES = {
   },
 } as const;
 
-const picked = process.env.CLOUDFLARE_ENV;
-export const stage_name =
-  picked === "production" || picked === "test" ? picked : "staging";
+export const resolve_stage = (env: string | undefined): keyof typeof STAGES => {
+  if (!env || env === "staging") return "staging";
+  if (env === "production" || env === "test") return env;
+  throw new Error(
+    `Unrecognized CLOUDFLARE_ENV "${env}": expected staging, test, or production`
+  );
+};
+
+export const stage_name = resolve_stage(process.env.CLOUDFLARE_ENV);
 export const stage = STAGES[stage_name];
