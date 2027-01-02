@@ -257,6 +257,11 @@ export async function settle_npo(db: DbOrTx, i: IInput) {
     await commission_put(db, plan.commission);
   }
 
+  // a dispute or refund recorded before this dist existed owed nothing for it;
+  // run before book_pooled so any dist lock in owe_takes is taken before
+  // nav_lock inside nav_log_append, matching process_refund's lock order
+  await owe_takes(db, i.prnt.id, new Date().toISOString());
+
   // a routed plan carries none of what this books: the transfer that pays it
   // runs after the commit, off the msg the plan carries
   if (plan.kind === "pooled") await book_pooled(db, +i.id, plan, txs);
@@ -281,9 +286,6 @@ export async function settle_npo(db: DbOrTx, i: IInput) {
 
   if (i.source) await form_ltd_inc(db, i.source.id, dist.net, 1);
   if (i.program) await npo_prog_contrib(db, i.program.id, dist.net);
-
-  // a dispute or refund recorded before this dist existed owed nothing for it
-  await owe_takes(db, i.prnt.id, new Date().toISOString());
 
   // a partner site learns the share's split or its Stripe routing
   const events = await emit_payment_updated(db, {

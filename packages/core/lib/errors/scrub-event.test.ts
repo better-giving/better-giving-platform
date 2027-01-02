@@ -35,10 +35,13 @@ describe("scrub_event", () => {
     );
   });
 
-  test("filters credential params in an outgoing request breadcrumb's query", () => {
-    const [crumb] = scrub_event(vercel_event()).breadcrumbs;
-    expect(crumb!.data["http.query"]).toBe(`?symbol=AAPL&token=${F}`);
-    expect(crumb!.data.url).toBe("https://finnhub.io/api/v1/quote");
+  test("filters credential params in an outgoing request breadcrumb's query and url", () => {
+    const [http_crumb, fetch_crumb] = scrub_event(vercel_event()).breadcrumbs;
+    expect(http_crumb!.data["http.query"]).toBe(`?symbol=AAPL&token=${F}`);
+    expect(http_crumb!.data.url).toBe("https://finnhub.io/api/v1/quote");
+    expect(fetch_crumb!.data.url).toBe(
+      `https://finnhub.io/api/v1/quote?symbol=AAPL&token=${F}`
+    );
   });
 
   test("leaves no secret anywhere in the event", () => {
