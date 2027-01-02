@@ -79,7 +79,7 @@ export function Features({ classes = "" }: { classes?: string }) {
               <p className="mt-2 text-lg  @max-3xl:text-center">
                 {item.description}
               </p>
-              <p className="mt-1 italic font-semibold text-primary  @max-3xl:text-center">
+              <p className="mt-1 italic font-semibold text-gray-11  @max-3xl:text-center">
                 {item.result}
               </p>
             </div>

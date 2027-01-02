@@ -19,6 +19,8 @@ describe("payment_method", () => {
     ["stripe:us_bank_account", "ach"],
     ["stripe:ach", "ach"],
     ["stripe:card", "card"],
+    ["stripe", "card"],
+    ["unknown", "card"],
   ] as const)("maps %s to %s", (via, expected) => {
     expect(payment_method(via)).toBe(expected);
   });

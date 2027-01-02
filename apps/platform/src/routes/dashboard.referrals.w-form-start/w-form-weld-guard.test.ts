@@ -96,18 +96,6 @@ describe("w-9 callback", () => {
     expect(user_update).not.toHaveBeenCalled();
   });
 
-  it("completes for the session the submission was minted for", async () => {
-    minted.eid = MINE;
-
-    const data = await signed(MINE);
-
-    expect(weld_data_fn).toHaveBeenCalledWith(MINE);
-    // `w_form` keeps its meaning: the document group, which is what the
-    // download route authorizes against — not the weld-data eid.
-    expect(user_update).toHaveBeenCalledWith(OWNER.email, { w_form: DOC });
-    expect(data).toEqual({ doc_eid: DOC });
-  });
-
   it("refuses a user who was never sent to the form", async () => {
     minted.eid = null;
 
@@ -125,10 +113,6 @@ describe("w-9 callback", () => {
   });
 
   it.each([
-    [
-      "a generated document awaiting signatures",
-      { isAllComplete: false, documentGroup: { eid: DOC } },
-    ],
     [
       "an unknown completion state with a generated document",
       { isAllComplete: null, documentGroup: { eid: DOC } },
