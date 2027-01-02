@@ -257,6 +257,9 @@ describe("paypal_intent recurring", () => {
       quantity: "1",
       plan: priced("USD", "26.04"),
     });
+    // omit start_time so paypal starts billing on approval and shows the gift
+    // total instead of $0.00 on its card checkout page
+    expect(req).not.toHaveProperty("start_time");
     expect(request_id).toBe(`subs-${donation_put_mock.mock.calls[0]![1].id}`);
     expect(res).toMatchObject({ body: { tx_id: "I-SUB1", amount: "26.04" } });
   });
