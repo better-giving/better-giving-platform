@@ -50,7 +50,13 @@ beforeEach(() => {
   session.user = { ...OWNER };
   minted.eid = undefined;
   user_w_form_weld_eid.mockImplementation(async () => minted.eid);
-  weld_data_fn.mockResolvedValue({ documentGroup: { eid: DOC } });
+  user_w_form_weld_eid_set.mockImplementation(async (_email, eid) => {
+    minted.eid = eid;
+  });
+  weld_data_fn.mockResolvedValue({
+    isAllComplete: true,
+    documentGroup: { eid: DOC },
+  });
   weld_fn.mockResolvedValue({ eid: "weld-1" });
   weld_data_create.mockResolvedValue({ eid: MINE, continueURL: CONTINUE });
 });
@@ -118,16 +124,57 @@ describe("w-9 callback", () => {
     expect(user_update).not.toHaveBeenCalled();
   });
 
-  it("reports an unfinished submission rather than crashing", async () => {
-    // the eid is valid from the moment it is minted, so the signer's own
-    // in-flight weld now passes the guard — anvil has no document group for it
-    // until they finish
+  it.each([
+    [
+      "a generated document awaiting signatures",
+      { isAllComplete: false, documentGroup: { eid: DOC } },
+    ],
+    [
+      "an unknown completion state with a generated document",
+      { isAllComplete: null, documentGroup: { eid: DOC } },
+    ],
+    [
+      "a completed form with no document group",
+      { isAllComplete: true, documentGroup: null },
+    ],
+  ] as const)("returns 409 and stores nothing for %s", async (_, data) => {
     minted.eid = MINE;
-    weld_data_fn.mockResolvedValue({ documentGroup: null });
+    weld_data_fn.mockResolvedValue(data);
 
     expect(await status(signed(MINE))).toBe(409);
     expect(user_update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["W-9", "irs-w9", "weld-w9", "doc-w9"],
+    ["W-8BEN", "fw8ben", "weld-w8", "doc-w8"],
+  ] as const)(
+    "records a completed %s submission and rejects a pending one",
+    async (_, slug, weld_eid, doc_eid) => {
+      weld_data_create.mockResolvedValueOnce({
+        eid: weld_eid,
+        continueURL: CONTINUE,
+      });
+      expect((await start(slug)).status).toBe(302);
+
+      weld_data_fn.mockResolvedValueOnce({
+        isAllComplete: false,
+        documentGroup: { eid: doc_eid },
+      });
+      expect(await status(signed(weld_eid))).toBe(409);
+      expect(user_update).not.toHaveBeenCalled();
+
+      weld_data_fn.mockResolvedValueOnce({
+        isAllComplete: true,
+        documentGroup: { eid: doc_eid },
+      });
+      const data = await signed(weld_eid);
+      expect(user_update).toHaveBeenCalledWith(OWNER.email, {
+        w_form: doc_eid,
+      });
+      expect(data).toEqual({ doc_eid });
+    }
+  );
 
   it("refuses a callback with no eid at all", async () => {
     minted.eid = MINE;

@@ -21,14 +21,14 @@ export const items: Item[] = [
     description:
       "Accept cash, credit, stock, crypto, DAF donations. One simple form. No multiple platforms. No complexity.",
     result: "Result: Never lose a donor due to payment limitations.",
-    icon: <TargetIcon className="text-primary-fg pictogram-sm" />,
+    icon: <TargetIcon className="pictogram-sm" />,
   },
   {
     title: "Register online",
     description:
       "No platform fee while the optional donor contribution stays on. Turning that ask off is a 1.5% fee.",
     result: "Add the donation form to your site after you register.",
-    icon: <ZapIcon className="text-primary-fg pictogram-sm" />,
+    icon: <ZapIcon className="pictogram-sm" />,
   },
   {
     title: "Security & Compliance",
@@ -39,23 +39,21 @@ export const items: Item[] = [
       </>
     ),
     result: "Result: Full card numbers never reach our servers.",
-    icon: <Shield className="text-primary-fg pictogram-sm" />,
+    icon: <Shield className="pictogram-sm" />,
   },
   {
     title: "Real-Time Dashboard. Zero Spreadsheets.",
     description:
       "See every donation, track growth, download reports instantly. No more manual tracking.",
     result: "Result: Financial clarity in seconds, not hours.",
-    icon: (
-      <ChartNoAxesColumnIncreasingIcon className="text-primary-fg pictogram-sm" />
-    ),
+    icon: <ChartNoAxesColumnIncreasingIcon className="pictogram-sm" />,
   },
   {
     title: "Your Money, Your Control",
     description:
       "Choose savings and the Sustainability Fund. Savings withdrawals are paid out every 3 days once your balance reaches your payout minimum. Sustainability Fund withdrawals are reviewed before payout. Returns vary, and past performance isn't a guarantee.",
     result: "Result: Flexibility without sacrificing growth.",
-    icon: <DollarSignIcon className="text-primary-fg pictogram-sm" />,
+    icon: <DollarSignIcon className="pictogram-sm" />,
   },
 ];
 
@@ -74,14 +72,14 @@ export function Features({ classes = "" }: { classes?: string }) {
             <div className="flex items-center justify-center p-4 rounded-full bg-secondary text-primary">
               {item.icon}
             </div>
-            <div className="ml-4">
+            <div className="@3xl:ml-4">
               <h4 className="text-2xl @max-3xl:text-center font-semibold">
                 {item.title}
               </h4>
               <p className="mt-2 text-lg  @max-3xl:text-center">
                 {item.description}
               </p>
-              <p className="mt-1 italic font-semibold text-primary-fg  @max-3xl:text-center">
+              <p className="mt-1 italic font-semibold text-primary  @max-3xl:text-center">
                 {item.result}
               </p>
             </div>

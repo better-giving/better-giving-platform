@@ -24,11 +24,12 @@ export const loader = async ({ context, url }: Route.LoaderArgs) => {
   // reach the api, let alone reach `w_form` and unlock the download guard.
   if (!minted || minted !== weld_data_eid) throw resp.status(403);
 
-  const { documentGroup } = await weld_data_fn(weld_data_eid);
-  // the eid is minted before the signer opens the form, so a match here does
-  // not mean they finished it. no document group means no document to file
-  // under `w_form` and none to download.
-  if (!documentGroup?.eid) throw resp.status(409, "tax form not submitted");
+  const { documentGroup, isAllComplete } = await weld_data_fn(weld_data_eid);
+  // the eid is minted before the signer opens the form, and anvil can create
+  // a document group while signatures are still outstanding. require both
+  // completion and a document group before filing `w_form`.
+  if (isAllComplete !== true || !documentGroup?.eid)
+    throw resp.status(409, "tax form not submitted");
 
   await user_update(user.email, { w_form: documentGroup.eid });
 
