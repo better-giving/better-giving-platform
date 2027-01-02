@@ -1805,11 +1805,10 @@ describe("E2E: start screen", () => {
     const screen = await render_start();
 
     await screen.getByText("Another country", { exact: true }).click();
-    await expect
-      .element(screen.getByPlaceholder("Select a country"))
-      .toBeVisible();
+    const country = screen.getByPlaceholder("Select a country");
+    await expect.element(country).toBeVisible();
 
-    await screen.getByPlaceholder("Select a country").fill("United States");
+    await country.fill("United States");
     await expect
       .element(
         screen.getByRole("option", { name: /United States Virgin Islands/ })
@@ -1818,7 +1817,12 @@ describe("E2E: start screen", () => {
     expect(
       screen.getByRole("option", { name: /United States$/ }).query()
     ).toBeNull();
-    await screen.getByPlaceholder("Select a country").fill("Kenya");
+    // @zag-js/combobox runs syncInputValue in a passive useEffect after the
+    // filtered list commits; clearing first ensures the second fill starts
+    // from an empty box instead of appending to the prior query.
+    await country.clear();
+    await expect.element(country).toHaveValue("");
+    await country.fill("Kenya");
     await expect
       .element(screen.getByRole("option", { name: /Kenya/i }).nth(0))
       .toBeVisible();

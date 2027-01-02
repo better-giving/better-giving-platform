@@ -18,9 +18,9 @@ const FORWARDED = ["x-api-key", "content-type"];
 const UPSTREAM_TIMEOUT_MS = 6000;
 // nowpayments answers 429 to a request that follows another from the same
 // address by less than about 150 ms. every request leaves from this one, and a
-// single price check sends two at once, so they go out one at a time. each
-// opens its own connection, so they can arrive closer together than they left:
-// at 250 ms some were still refused
+// single price check sends two at once, so their starts are spaced 350 ms apart
+// (calls can still overlap in flight). each opens its own connection, so they
+// can arrive closer together than they left: at 250 ms some were still refused
 const GAP_MS = 350;
 // a longer wait would leave nowpayments too little of the 6 s to answer in
 const MAX_WAIT_MS = 3000;
@@ -84,7 +84,7 @@ function create(upstream) {
           () => out.destroy(new Error("timeout")),
           UPSTREAM_TIMEOUT_MS - wait
         );
-        // the caller left (its own deadline passed): stop sending too
+        // the caller left, or the relay's 9 s limit passed (src/relay.ts): stop sending too
         res.on("close", () => {
           if (!res.writableEnded) out.destroy();
         });
