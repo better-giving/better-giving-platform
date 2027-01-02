@@ -70,6 +70,30 @@ afterEach(async () => {
   await reset_viewport();
 });
 
+describe("step 2 countries field", () => {
+  test("selects countries via the labelled combobox and sends them on Continue", async () => {
+    let body: unknown;
+    const action = vi.fn(async ({ request }: { request: Request }) => {
+      body = await request.json();
+      return null;
+    });
+    const { screen } = await render_step(action);
+
+    const countries = screen.getByRole("combobox", {
+      name: "Select the countries your organization is active in",
+    });
+    await countries.fill("Kenya");
+    await screen.getByRole("option", { name: "Kenya", exact: true }).click();
+    await continue_(screen);
+
+    await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(body).toMatchObject({
+      update_type: "org",
+      o_active_in_countries: ["Kenya"],
+    });
+  });
+});
+
 describe("step 2 organization slug", () => {
   test("an optional field after countries, previewing the page's address as it's typed", async () => {
     const { screen, slug } = await render_step(vi.fn());

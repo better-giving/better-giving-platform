@@ -20,10 +20,9 @@ let last_ms = 0;
  *   own `now`
  *
  * so real time when it has moved on, and the last stamp plus a millisecond when
- * it hasn't. within one process that is a guarantee. two processes settling
- * concurrently can still land on the same millisecond — that residual needs the
- * surrogate key, which needs a migration on a table `nav_holders` references by
- * date, and it fails loudly rather than silently when it happens.
+ * it hasn't. within one process that keeps stamps strictly increasing; across
+ * concurrent transactions, `nav_log_append` serializes on `nav_lock` and
+ * advances past `prev.date` via `next_nav_date`.
  */
 export function nav_log_date(): string {
   last_ms = Math.max(Date.now(), last_ms + 1);

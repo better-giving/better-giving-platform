@@ -7,14 +7,14 @@ vi.mock("#/api/sanity", () => ({ sanity: { fetch: fetch_mock } }));
 import { compare_generated, compare_pages } from "#/content/compare/data";
 import { loader } from "./[sitemap.xml]";
 
-const sitemap = async () => {
-  const res = (await loader({
+const sitemap_response = async () =>
+  (await loader({
     ...doc_args(new Request("https://better.giving/sitemap.xml")),
     params: {},
     context: {},
   } as any)) as Response;
-  return res.text();
-};
+
+const sitemap = async () => (await sitemap_response()).text();
 
 describe("sitemap", () => {
   test("a post slug with xml metacharacters yields a well-formed <loc> matching the card link", async () => {
@@ -82,8 +82,18 @@ describe("sitemap", () => {
     expect(locs.filter((l) => l.includes("/blog/bad-"))).toEqual([]);
     expect(log).toHaveBeenCalledOnce();
   });
+
+  test("returns 404 without fetching posts when ROBOTS_NOINDEX=on", async () => {
+    vi.stubEnv("ROBOTS_NOINDEX", "on");
+    fetch_mock.mockClear();
+    const res = await sitemap_response();
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("");
+    expect(fetch_mock).not.toHaveBeenCalled();
+  });
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });

@@ -321,15 +321,19 @@ describe("Crypto form: price estimate after a token pick", () => {
     );
 
     const screen = await render(<Form type="crypto" step="form" />);
+    const live = screen.container.querySelector(
+      '[aria-live="polite"][aria-atomic="true"]'
+    );
+    expect(live).not.toBeNull();
+    // no role="status" on the field wrapper so shared donation forms keep their own status region first
+    expect(live?.getAttribute("role")).toBeNull();
+    expect(screen.getByRole("status").query()).toBeNull();
+
     await pick_btc(screen);
 
-    await expect
-      .element(
-        screen.getByText(
-          "This token isn't available right now. Choose another."
-        )
-      )
-      .toBeVisible();
+    const msg = "This token isn't available right now. Choose another.";
+    await expect.element(screen.getByText(msg)).toBeVisible();
+    expect(live?.textContent).toContain(msg);
     await expect.element(screen.getByRole("combobox")).toHaveValue("");
   });
 });

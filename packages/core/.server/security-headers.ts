@@ -16,6 +16,12 @@ const FRAME_HEADERS: readonly [string, string][] = [
   ["Content-Security-Policy", "frame-ancestors 'self'"],
 ];
 
+export const ROBOTS_NOINDEX_HEADER = "noindex, nofollow";
+
+export const robots_noindex = (
+  env: { ROBOTS_NOINDEX?: string } = process.env
+): boolean => env.ROBOTS_NOINDEX === "on";
+
 export function with_security_headers(
   request: Request,
   response: Response
@@ -29,6 +35,9 @@ export function with_security_headers(
   const headers = new Headers(response.headers);
   for (const [name, value] of ALWAYS_HEADERS) {
     if (!headers.has(name)) headers.set(name, value);
+  }
+  if (robots_noindex()) {
+    headers.set("X-Robots-Tag", ROBOTS_NOINDEX_HEADER);
   }
   if (!FRAMEABLE_ROUTE.test(new URL(request.url).pathname)) {
     for (const [name, value] of FRAME_HEADERS) {

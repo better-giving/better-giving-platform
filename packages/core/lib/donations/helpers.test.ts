@@ -37,6 +37,8 @@ describe("via_name", () => {
     expect(via_name("check")).toBe("Cheque");
     expect(via_name("cash")).toBe("Cash");
     expect(via_name("daf")).toBe("DAF");
+    expect(via_name("stocks")).toBe("Stocks");
+    expect(via_name("ira_qcd")).toBe("IRA / QCD");
   });
 });
 
