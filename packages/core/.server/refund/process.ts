@@ -501,7 +501,7 @@ async function notify_filed_claim_refunded(
     donor_email: don.from_email,
     // the donor's own input, unresolved — the same string every other surface
     // in this workflow echoes back
-    employer_name: don.from_company_name || "their employer",
+    employer_name: don.from_company_name?.trim() || undefined,
     donation: {
       id: don.id,
       amount: to_amount(

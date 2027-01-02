@@ -53,7 +53,8 @@ export const paypal_donor_update = (payer: IPaypalPayer): IDonationUpdate => {
   const { email_address: email, name, address: addr } = payer;
   const update: IDonationUpdate = {};
 
-  if (email) update.from_email = email;
+  const normalized_email = email?.trim().toLowerCase();
+  if (normalized_email) update.from_email = normalized_email;
 
   // guard the raw parts — `to_full_or_anonymous` defaults to "Anonymous",
   // which would clobber the form-entered name recorded at intent time

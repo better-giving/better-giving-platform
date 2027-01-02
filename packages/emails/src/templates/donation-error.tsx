@@ -17,8 +17,8 @@ export interface IData {
   /** the processor's id for the payment or its setup, for the donor to quote
    * to us */
   reference?: string;
-  /** a crypto gift too small to process: what came in, and the
-   * processor's minimum for the coin */
+  /** a crypto gift too small to process: what came in, and checkout's
+   * minimum for the coin */
   below_minimum?: { paid: IMoney; minimum: IMoney };
 }
 

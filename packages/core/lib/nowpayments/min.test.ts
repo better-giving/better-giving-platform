@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { donation_quote } from "./min";
+import { checkout_min, donation_quote } from "./min";
 
 /** eth at $2000 */
 const np = (min_amount: number, fiat_equivalent: number) => ({
   min_amount: async () => ({ min: min_amount, min_usd: fiat_equivalent }),
   estimate: async () => ({ usdpu: 2000 }),
+});
+
+describe("checkout_min", () => {
+  it("snaps binary floating-point drift on the spread-adjusted minimum", () => {
+    expect(checkout_min({ min: 0.00001, min_usd: 1 }).min).toBe(0.0000103);
+    expect(checkout_min({ min: 0.1, min_usd: 1 }).min).toBe(0.103);
+  });
 });
 
 describe("donation_quote", () => {
