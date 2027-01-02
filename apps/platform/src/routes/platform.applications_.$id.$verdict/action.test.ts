@@ -1177,6 +1177,10 @@ describe("approve, with the org slug", () => {
 
 describe("approve, with a referrer", () => {
   test("copies a user referral code and expiry from the application onto the nonprofit", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2027-01-02T12:00:00.000Z"),
+    });
     const db = test_db.current!.db;
     await db.insert(user).values({
       id: "u-referrer",
@@ -1202,11 +1206,17 @@ describe("approve, with a referrer", () => {
       .where(eq(npos.registration_number, IN_REVIEW.o_ein));
     expect(npo?.referrer_user).toBe("USER-REF-1");
     expect(npo?.referrer_npo).toBeNull();
-    expect(npo?.referrer_expiry).toEqual(expect.any(String));
+    expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
+      "2030-01-02T12:00:00.000Z"
+    );
     expect(npo?.referral_id).toMatch(/^NPO-/);
   });
 
   test("copies an NPO referral code and expiry from the application onto the nonprofit", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: Date.parse("2027-01-02T12:00:00.000Z"),
+    });
     const db = test_db.current!.db;
     await db.insert(npos).values({
       registration_number: "EIN-REF-NPO",
@@ -1229,7 +1239,9 @@ describe("approve, with a referrer", () => {
       .where(eq(npos.registration_number, IN_REVIEW.o_ein));
     expect(npo?.referrer_npo).toBe("NPO-REF-1");
     expect(npo?.referrer_user).toBeNull();
-    expect(npo?.referrer_expiry).toEqual(expect.any(String));
+    expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
+      "2030-01-02T12:00:00.000Z"
+    );
     expect(npo?.referral_id).toMatch(/^NPO-/);
   });
 });

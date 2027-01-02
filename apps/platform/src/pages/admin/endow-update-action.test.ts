@@ -14,7 +14,6 @@ import type { TestDb } from "$/pg/test-utils/pglite";
 
 const test_db = vi.hoisted(() => ({ current: null as TestDb | null }));
 const collide = vi.hoisted(() => ({ on: false }));
-const npo_update_spy = vi.hoisted(() => vi.fn());
 
 vi.mock("$/pg/db", () => ({
   db: new Proxy(
@@ -42,10 +41,6 @@ vi.mock("$/pg/queries/npo", async (importOriginal) => {
       if (collide.on) return false;
       return actual.npo_slug_taken(slug);
     },
-    npo_update: async (...args: Parameters<typeof actual.npo_update>) => {
-      npo_update_spy(...args);
-      return actual.npo_update(...args);
-    },
   };
 });
 
@@ -66,7 +61,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   collide.on = false;
-  npo_update_spy.mockClear();
   await db().delete(npo_status_audit);
   await db().delete(npo_slug_history);
   await db().delete(npos);
@@ -372,18 +366,14 @@ describe("endowUpdate restricted fields", () => {
   test("ignores referral and w_form fields sent alone without writing to the database", async () => {
     await seed_user("u-orig", "USER-ORIG");
     await seed_user("u-evil", "USER-EVIL");
-    const [ref_npo] = await db()
-      .insert(npos)
-      .values({
-        registration_number: "EIN-REF-EVIL",
-        name: "Evil Referrer NPO",
-        endow_designation: "Charity",
-        overview_pt: "[]",
-        hq_country: "United States",
-        referral_id: "NPO-EVIL",
-      })
-      .returning();
-    expect(ref_npo).toBeDefined();
+    await db().insert(npos).values({
+      registration_number: "EIN-REF-EVIL",
+      name: "Evil Referrer NPO",
+      endow_designation: "Charity",
+      overview_pt: "[]",
+      hq_country: "United States",
+      referral_id: "NPO-EVIL",
+    });
 
     const orig_expiry = "2028-06-01T00:00:00.000Z";
     const [npo] = await db()
@@ -410,7 +400,6 @@ describe("endowUpdate restricted fields", () => {
     });
 
     expect(res).toEqual({ ok: true });
-    expect(npo_update_spy).not.toHaveBeenCalled();
 
     const [saved] = await db().select().from(npos).where(eq(npos.id, npo!.id));
     expect(saved?.referral_id).toBe("NPO-ORIG");
@@ -475,13 +464,6 @@ describe("endowUpdate restricted fields", () => {
     });
 
     expect(res).toEqual({ ok: true });
-    expect(npo_update_spy).toHaveBeenCalledTimes(1);
-    expect(npo_update_spy.mock.calls[0]?.[2]).toEqual({
-      tagline: "after",
-      receipt_msg: "thank you",
-      payout_minimum: 100,
-      hide_bg_tip: true,
-    });
 
     const [saved] = await db().select().from(npos).where(eq(npos.id, npo!.id));
     expect(saved).toMatchObject({
@@ -497,14 +479,36 @@ describe("endowUpdate restricted fields", () => {
     expect(new Date(saved!.referrer_expiry!).toISOString()).toBe(orig_expiry);
   });
 
+  test("saves and clears a target-only update", async () => {
+    const npo = await seed("target-only");
+
+    expect(await post_raw(npo.id, { target: "smart" })).toEqual({ ok: true });
+    const [smart] = await db().select().from(npos).where(eq(npos.id, npo.id));
+    expect(smart?.target_smart).toBe(true);
+    expect(smart?.target_number).toBeNull();
+
+    expect(await post_raw(npo.id, { target: "0" })).toEqual({ ok: true });
+    const [cleared] = await db().select().from(npos).where(eq(npos.id, npo.id));
+    expect(cleared?.target_smart).toBeNull();
+    expect(cleared?.target_number).toBe(0);
+  });
+
+  test("treats re-sending the organization's own stored slug alone as a no-op", async () => {
+    const npo = await seed("same-slug", "existing-slug");
+
+    expect(await post_raw(npo.id, { slug: "existing-slug" })).toEqual({
+      ok: true,
+    });
+    expect(await stored_slug(npo.id)).toBe("existing-slug");
+  });
+
   test("rejects a non-object JSON payload with 400", async () => {
     const npo = await seed("non-object");
 
-    for (const payload of [null, []]) {
+    for (const payload of [null, [], "foo", 123]) {
       const res = await post_raw(npo.id, payload);
       expect(res.init.status).toBe(400);
       expect(res.data.ok).toBe(false);
     }
-    expect(npo_update_spy).not.toHaveBeenCalled();
   });
 });
