@@ -1,7 +1,7 @@
 import { donation_error as email } from "emails";
 import type Stripe from "stripe";
 import { from_full } from "@/helpers/name";
-import type { IMetadata } from "@/stripe";
+import { type IMetadata, stripe_error_reason } from "@/stripe";
 import { send_email } from "$/email";
 import { donation_get } from "$/pg/queries/donation";
 
@@ -20,7 +20,7 @@ export async function handle_setup_intent_failed(
   const x: email.IData = {
     recipient_name: order.to_name,
     donor_first_name: from_full(order.from_name).fn ?? "Donor",
-    reason: err?.message ?? "Our payment processor gave no reason.",
+    reason: stripe_error_reason(err) ?? "Our payment processor gave no reason.",
     reference: data.object.id,
   };
   const { node, subject } = email.template(x);

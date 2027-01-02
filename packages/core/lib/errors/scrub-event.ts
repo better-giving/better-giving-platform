@@ -128,14 +128,24 @@ type RequestData = {
 
 type Breadcrumb = { data?: Record<string, unknown> };
 
-// an outgoing fetch's breadcrumb carries its raw query in `http.query`, apart
-// from its url, and an API key can ride there (finnhub's `?token=`)
+// outgoing fetch breadcrumbs carry the query string in `http.query` (Node http
+// integration) or inline on `url` (Workers/browser fetch integration), and an
+// API key can ride there (finnhub's `?token=`)
 const scrub_breadcrumb = <B extends Breadcrumb>(crumb: B): B => {
-  const query = crumb.data?.["http.query"];
-  if (typeof query !== "string") return crumb;
+  const { data } = crumb;
+  if (!data) return crumb;
+  const query = data["http.query"];
+  const url = data.url;
+  const next_query = typeof query === "string" ? scrub_query(query) : query;
+  const next_url = typeof url === "string" ? scrub_url(url) : url;
+  if (next_query === query && next_url === url) return crumb;
   return {
     ...crumb,
-    data: { ...crumb.data, "http.query": scrub_query(query) },
+    data: {
+      ...data,
+      ...(typeof query === "string" ? { "http.query": next_query } : {}),
+      ...(typeof url === "string" ? { url: next_url } : {}),
+    },
   };
 };
 

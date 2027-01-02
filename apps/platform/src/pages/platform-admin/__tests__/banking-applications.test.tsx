@@ -743,6 +743,50 @@ describe("action edge cases", () => {
     );
   });
 
+  it.each(["approved", "default", "rejected"] as const)(
+    "throws 409 and changes nothing when rejecting an already %s application",
+    async (status) => {
+      const npo = await seed_npo();
+      const id = await seed_bapp(npo.id, {
+        status,
+        rejection_reason: status === "rejected" ? "Original reason" : "",
+      });
+      const form = new FormData();
+      form.set("type", "rejected");
+      form.set("reason", "Stale reject");
+
+      const thrown = await Promise.resolve(
+        (action as (...args: unknown[]) => unknown)({
+          params: { id },
+          ...doc_args(
+            new Request(`http://test/platform/banking-applications/${id}`, {
+              method: "POST",
+              body: form,
+            })
+          ),
+          context: {},
+        })
+      ).then(
+        () => undefined,
+        (e: unknown) => e
+      );
+
+      expect(thrown).toBeInstanceOf(Response);
+      expect((thrown as Response).status).toBe(409);
+      expect(await (thrown as Response).text()).toBe(
+        "This application is no longer under review."
+      );
+      const after = await get_bapp(id);
+      expect(after.status).toBe(status);
+      expect(after.rejection_reason).toBe(
+        status === "rejected" ? "Original reason" : ""
+      );
+      expect(get_outbox_events().some((e) => e.id === "banking-rejected")).toBe(
+        false
+      );
+    }
+  );
+
   it("throws 404 for non-existent bapp", async () => {
     const form = new FormData();
     form.set("type", "approved");

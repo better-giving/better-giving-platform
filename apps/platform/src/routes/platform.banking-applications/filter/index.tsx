@@ -93,7 +93,7 @@ export function Filter({ classes = "", isDisabled }: Props) {
           <Popover.Positioner>
             <Popover.Content
               asChild
-              className={`grid content-start gap-4 w-(--reference-width) bg-popover rounded-card shadow-floating text-gray-12 ${popup_anim}`}
+              className={`z-floating grid content-start gap-4 w-(--reference-width) bg-popover rounded-card shadow-floating text-gray-12 ${popup_anim}`}
             >
               <form
                 onSubmit={handleSubmit(submit)}

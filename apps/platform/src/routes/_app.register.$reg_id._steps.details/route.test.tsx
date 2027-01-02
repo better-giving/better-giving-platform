@@ -434,6 +434,26 @@ describe("path b project step", () => {
     answer(new Response(null, { status: 204 }));
   });
 
+  test("one Continue marks every missing answer at once", async () => {
+    const action = vi.fn();
+    const screen = await render_step({ action });
+
+    await screen.getByText("Enter a summary").click();
+    await screen.getByText(/^A responsible individual/).click();
+    await screen.getByRole("button", { name: "Continue" }).click();
+
+    await expect
+      .element(screen.getByText("Add at least one person."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/whole dollars from 1/))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("required", { exact: true }))
+      .toBeVisible();
+    expect(action).not.toHaveBeenCalled();
+  });
+
   test("Continue on finished, unchanged answers moves on without saving", async () => {
     const action = vi.fn();
     const screen = await render_step({ action, reg: ANSWERED });

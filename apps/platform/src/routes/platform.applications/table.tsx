@@ -7,7 +7,7 @@ import {
 import { Folder } from "lucide-react";
 import { href, NavLink, useNavigation, useSearchParams } from "react-router";
 import type { IPaginator } from "#/types/components";
-import { toPP } from "@/helpers/date";
+import { to_utc_day } from "@/helpers/date";
 import type { IReg, TStatus } from "@/reg";
 import { Progress } from "@/reg/progress";
 import { signing_status, type TRegsSortKey } from "@/reg/schema";
@@ -110,7 +110,9 @@ export function Table({
             items.map((row) => (
               <tr key={row.id} className="text-sm">
                 <td>{row.o_name}</td>
-                <td className="whitespace-nowrap">{toPP(row.updated_at)}</td>
+                <td className="whitespace-nowrap">
+                  {to_utc_day(row.updated_at)}
+                </td>
                 <td>{row.o_hq_country}</td>
                 <td>
                   <Status status={row.status} reg={row} />

@@ -16,6 +16,8 @@ export interface IData extends IDonation {
   base_url: string;
   to_id: string;
   is_recurring?: boolean;
+  /** label for the Item row when the gift isn't a bank transfer or online gift (e.g. "Stocks", "IRA / QCD") */
+  gift_type?: string;
   from?: IDonor;
   from_private_msg_to_to?: string;
   /** the gift reached us before `date`, the day staff recorded it */
@@ -24,6 +26,7 @@ export interface IData extends IDonation {
 
 const item = (d: IData) => {
   if (d.bank_transfer) return `Donation by ${d.bank_transfer}`;
+  if (d.gift_type) return d.gift_type;
   return d.is_recurring ? "Online recurring donation" : "Online donation";
 };
 
@@ -80,7 +83,7 @@ function Jsx(d: IData) {
           lineHeight: 1.4,
         }}
       >
-        For donor's tax purposes, no goods or services are provided in exchange
+        For donor's tax purposes, no goods or services were provided in exchange
         for this donation. If you have any questions, please email{" "}
         <MailTo email={EMAILS.support} />
       </Text>

@@ -177,6 +177,12 @@ export function check_env(
     if (hosting_url && URL.parse(hosting_url)?.protocol !== "https:") {
       throw new Error(`HOSTING_URL=${hosting_url} is not an https url`);
     }
+
+    if (env.ROBOTS_NOINDEX !== undefined && env.ROBOTS_NOINDEX !== "on") {
+      throw new Error(
+        `ROBOTS_NOINDEX=${env.ROBOTS_NOINDEX} must be "on" or unset`
+      );
+    }
   }
 
   // merged after the assertions so a build that is about to throw has not

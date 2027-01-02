@@ -100,6 +100,8 @@ export function ProjectForm({ reg, done, ...step }: IProjectForm) {
     handleSubmit,
     formState: { errors, isDirty },
   } = useForm<IProjectFv>({
+    // evaluate every rule in the pipe so one submit marks every missing answer
+    criteriaMode: "all",
     // keep both budget drafts in the form, but validate only the chosen one.
     resolver: (values, context, options) =>
       validate_project(

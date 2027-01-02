@@ -24,7 +24,7 @@ import { is_unique_violation } from "$/pg/errors";
 import { donation_get, donation_put } from "$/pg/queries/donation";
 import { claim_match_arrival, match_event_get } from "$/pg/queries/match";
 import { nav_ltd } from "$/pg/queries/nav";
-import { npo_get } from "$/pg/queries/npo";
+import { npo_get, npo_lock_many } from "$/pg/queries/npo";
 import { partner_gift_url } from "$/pg/queries/partner-payment";
 import { DONATION_SETTLEMENTS_STTL_ID_IDX } from "$/pg/schema/donation";
 import type { MatchEvent } from "$/pg/schema/match";
@@ -831,6 +831,15 @@ export const action = async ({ request }: Route.ActionArgs) => {
         );
       } else {
         await donation_put(tx, parent_don);
+      }
+      // pre-lock every destination npo in ascending id order before any
+      // per-member settle_npo takes nav_lock so multi-member fund settlements
+      // preserve the global `npos (asc id) -> nav_lock` lock order
+      if (inputs.length > 1) {
+        await npo_lock_many(
+          tx,
+          inputs.map((i) => +i.id)
+        );
       }
       // every destination's msgs, not just the last: a fund's match settles
       // several nonprofits and each is owed its own `don-dist`

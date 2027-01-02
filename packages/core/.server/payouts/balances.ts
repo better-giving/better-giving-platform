@@ -13,6 +13,7 @@ import { npo_return_hold } from "./resend-returned";
 export function next_payout_at(now = new Date()): Date {
   const interval = CronExpressionParser.parse(GRANTS_CRON, {
     currentDate: now,
+    tz: "UTC",
   });
   const ms_delay = GRANTS_EXEC_DELAY_DAYS * 24 * 60 * 60 * 1000;
   const exec_from_prev = new Date(

@@ -353,6 +353,7 @@ describe("stripe express: a payment that dies mid-flight", () => {
     stripe.value = null;
     elements.value = null;
     el.billing = billing_init();
+    reported.length = 0;
     payment_failed_mock.mockReset();
     redirect_mock.mockReset();
     vi.restoreAllMocks();
@@ -416,6 +417,7 @@ describe("stripe express: the wallet sheet is told when a payment dies", () => {
     stripe.value = null;
     elements.value = null;
     el.billing = billing_init();
+    reported.length = 0;
     payment_failed_mock.mockReset();
     redirect_mock.mockReset();
     vi.restoreAllMocks();
@@ -476,6 +478,34 @@ describe("stripe express: the wallet sheet is told when a payment dies", () => {
 
     await vi.waitFor(() => expect(payment_failed_mock).toHaveBeenCalledOnce());
     expect(payment_failed_mock).toHaveBeenCalledWith({ reason: "fail" });
+  });
+
+  test("a 3DS authentication failure tells the donor without reporting to sentry", async () => {
+    elements.value = { submit: async () => ({}) };
+    stripe.value = {
+      confirmPayment: async () => ({
+        error: {
+          type: "invalid_request_error",
+          code: "payment_intent_authentication_failure",
+          message:
+            "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod.",
+        },
+      }),
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ order_id: "ord_1", client_secret: "cs_1" })
+    );
+
+    const on_error = vi.fn();
+    const Stub = mount({ on_error });
+    const screen = await render(<Stub />);
+    await screen.getByTestId("express-btn").click();
+
+    await vi.waitFor(() => expect(payment_failed_mock).toHaveBeenCalledOnce());
+    expect(on_error).toHaveBeenCalledWith(
+      "Your bank couldn't verify this card. Try again or use another card."
+    );
+    expect(reported).toEqual([]);
   });
 
   test("payment details the element itself rejects", async () => {
@@ -580,6 +610,7 @@ describe("stripe express: donor name from wallet billing details", () => {
     stripe.value = null;
     elements.value = null;
     el.billing = billing_init();
+    reported.length = 0;
     payment_failed_mock.mockReset();
     redirect_mock.mockReset();
     vi.restoreAllMocks();
