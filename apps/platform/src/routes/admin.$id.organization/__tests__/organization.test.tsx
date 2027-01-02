@@ -925,7 +925,7 @@ describe("organization — registration number", () => {
     expect(sent).toEqual([{ street_address: "456 New Ave" }]);
   });
 
-  it("takes letters in a non-U.S. project's first number, and refuses a hyphen in it", async () => {
+  it("takes punctuated numbers in a non-U.S. project's first number, and refuses invalid symbols", async () => {
     const npo = await seed_npo({
       hq_country: "Kenya",
       registration_number: project_registration_number(),
@@ -935,19 +935,63 @@ describe("organization — registration number", () => {
     const save = screen.getByRole("button", { name: "Save organization" });
     await expect.element(number).toHaveValue("");
 
-    await number.fill("NGO-98765");
+    await number.fill("NGO@98765");
     await save.click();
     await expect
-      .element(screen.getByText("must only contain letters and numbers"))
+      .element(
+        screen.getByText("Use only letters, numbers, spaces, and - / . ( ) _")
+      )
       .toBeVisible();
     await expect.element(number).toHaveFocus();
 
-    await number.fill("NGO98765");
+    await number.fill("NGO-98765");
     await save.click();
     await vi.waitFor(async () =>
-      expect((await npo_get(npo.id))?.registration_number).toBe("NGO98765")
+      expect((await npo_get(npo.id))?.registration_number).toBe("NGO-98765")
     );
   });
+
+  it.each(["ngo-98765", "ngo@98765"])(
+    "keeps an untouched saved registration number (%s) when saving only the address",
+    async (saved_reg) => {
+      const npo = await seed_npo({
+        hq_country: "Kenya",
+        registration_number: saved_reg,
+      });
+      const { sent, route_action } = recorded();
+      const screen = await render_org(npo.id, route_action);
+      const number = screen.getByLabelText("EIN / Registration#");
+      await expect.element(number).toHaveValue(saved_reg);
+
+      await screen.getByLabelText(/address/i).fill("456 New Ave");
+      await screen.getByRole("button", { name: "Save organization" }).click();
+
+      await vi.waitFor(async () =>
+        expect((await npo_get(npo.id))?.street_address).toBe("456 New Ave")
+      );
+      expect(sent).toEqual([{ street_address: "456 New Ave" }]);
+      expect((await npo_get(npo.id))?.registration_number).toBe(saved_reg);
+
+      if (saved_reg === "ngo@98765") {
+        await number.fill("ngo#98765");
+        await screen.getByRole("button", { name: "Save organization" }).click();
+        await expect
+          .element(
+            screen.getByText(
+              "Use only letters, numbers, spaces, and - / . ( ) _"
+            )
+          )
+          .toBeVisible();
+
+        await number.fill("");
+        await screen.getByRole("button", { name: "Save organization" }).click();
+        await expect
+          .element(screen.getByText(/required/i).first())
+          .toBeVisible();
+        expect((await npo_get(npo.id))?.registration_number).toBe(saved_reg);
+      }
+    }
+  );
 
   it("leaves a U.S. number that is no EIN whole, and takes a hyphenated EIN in its place", async () => {
     const npo = await seed_npo({ registration_number: "12345" });

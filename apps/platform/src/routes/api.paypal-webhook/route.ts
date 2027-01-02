@@ -158,7 +158,7 @@ async function build_sub_record(args: {
     to_name: don.to_name,
     platform: "paypal",
     status,
-    from_id: from_email,
+    from_id: from_email.trim().toLowerCase(),
   };
 }
 
@@ -192,11 +192,10 @@ const dec_sub = (from: string, parts: string[]): number => {
   return parts.reduce((acc, v) => acc - minor(v), minor(from)) / k;
 };
 
-// paypal hands the three parts separately at every call site — an order's
-// payment source, a subscriber, a shipping address — so they are gathered here
-// rather than at each one
+// a subscriber nests its address under `shipping_address.address`, so the
+// three parts are gathered here for subscriber events
 const donor_update = (
-  email: string,
+  email: string | undefined,
   name: IName | undefined,
   address?: IAddress | undefined
 ): IDonationUpdate =>
@@ -1355,14 +1354,13 @@ export async function action({ request }: Route.ActionArgs) {
         if (!don) return new Response("don record not found", { status: 500 });
 
         //create subs record
-        if (!subscriber?.email_address)
-          return unroutable(ev, "missing subscriber email");
-
         const donor = donor_update(
-          subscriber.email_address,
-          subscriber.name,
-          subscriber.shipping_address?.address
+          subscriber?.email_address,
+          subscriber?.name,
+          subscriber?.shipping_address?.address
         );
+        if (!donor.from_email)
+          return unroutable(ev, "missing subscriber email");
 
         // update the donation with donor info
         const updated_don = await donation_update(db, don_id, donor);
@@ -1474,12 +1472,9 @@ export async function action({ request }: Route.ActionArgs) {
 
         const ps = payment_source?.venmo || payment_source?.paypal;
         // written before the capture, so its completed event finds the payer
-        if (ps?.email_address)
-          await donation_update(
-            db,
-            don_id,
-            donor_update(ps.email_address, ps.name, ps.address)
-          );
+        const donor = ps ? paypal_donor_update(ps) : {};
+        if (Object.keys(donor).length > 0)
+          await donation_update(db, don_id, donor);
 
         // a partner site's form never calls our capture, so only this event's
         // own repeats race this one. a throw is a non-2xx, which paypal
@@ -2030,9 +2025,9 @@ export async function action({ request }: Route.ActionArgs) {
         if (!sub.custom_id) return unroutable(ev, "missing onhold id");
         const don_id = sub.custom_id;
         const { email_address: email, shipping_address, name } = sub.subscriber;
-        if (!email) return unroutable(ev, "missing subscriber email");
-
         const donor = donor_update(email, name, shipping_address?.address);
+        if (!donor.from_email)
+          return unroutable(ev, "missing subscriber email");
 
         const don = await donation_get(don_id);
         if (!don) return new Response("don record not found", { status: 500 });
@@ -2057,7 +2052,7 @@ export async function action({ request }: Route.ActionArgs) {
             // use the subscriber email directly: if SALE.COMPLETED races ahead
             // of BILLING.SUBSCRIPTION.ACTIVATED, don.from_email is still the
             // placeholder, and sub_put's onConflictDoNothing would freeze it in.
-            from_email: email,
+            from_email: donor.from_email,
             last_charge_time: create_date,
           });
           if (typeof rec === "string") return unroutable(ev, rec);

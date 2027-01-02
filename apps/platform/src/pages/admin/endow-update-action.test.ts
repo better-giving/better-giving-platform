@@ -193,6 +193,53 @@ describe("endowUpdate registration_number collision", () => {
       .where(eq(npos.id, other!.id));
     expect(saved?.registration_number).toBe("987654321");
   });
+
+  test("accepts a punctuated international registration number and rejects an invalid one", async () => {
+    const [npo] = await db()
+      .insert(npos)
+      .values({
+        registration_number: "987654321",
+        name: "Kenya NPO",
+        endow_designation: "Charity",
+        overview_pt: "[]",
+        hq_country: "Kenya",
+      })
+      .returning();
+
+    const ok = await (action as any)({
+      request: new Request(`http://localhost/admin/${npo!.id}/organization`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          registration_number: "OP.218/051/20-123/4567",
+        }),
+      }),
+      params: { id: String(npo!.id) },
+      context: {
+        get: (key: unknown) => (key === admin_ctx ? npo!.id : undefined),
+      },
+    });
+    expect(ok).toEqual({ ok: true });
+
+    const bad = await (action as any)({
+      request: new Request(`http://localhost/admin/${npo!.id}/organization`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ registration_number: "---" }),
+      }),
+      params: { id: String(npo!.id) },
+      context: {
+        get: (key: unknown) => (key === admin_ctx ? npo!.id : undefined),
+      },
+    });
+    expect(bad.init.status).toBe(400);
+
+    const [saved] = await db()
+      .select({ registration_number: npos.registration_number })
+      .from(npos)
+      .where(eq(npos.id, npo!.id));
+    expect(saved?.registration_number).toBe("OP.218/051/20-123/4567");
+  });
 });
 
 describe("endowUpdate status audit", () => {
