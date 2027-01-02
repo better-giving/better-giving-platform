@@ -41,4 +41,23 @@ describe("SectionLink", () => {
       expect(document.activeElement).toBe(document.getElementById("story"));
     }
   );
+
+  test("focuses a form input without stripping its tab order or outline", async () => {
+    reduce_motion(true);
+    const screen = await render(
+      <>
+        <SectionLink id="o_ein">Join free forever</SectionLink>
+        <input id="o_ein" aria-label="EIN" />
+      </>
+    );
+    const entries = window.history.length;
+    await screen.getByRole("link", { name: "Join free forever" }).click();
+
+    const input = screen.getByRole("textbox", { name: "EIN" }).element();
+    expect(document.activeElement).toBe(input);
+    expect(input.hasAttribute("tabindex")).toBe(false);
+    expect((input as HTMLElement).style.outline).toBe("");
+    expect(window.location.hash).toBe("#o_ein");
+    expect(window.history.length).toBe(entries);
+  });
 });

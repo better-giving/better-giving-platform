@@ -80,6 +80,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await cleanup();
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search
+  );
+  window.scrollTo(0, 0);
 });
 
 /** the $100 card gift's refund: $90 to the npo plus the $3.20 card fee */
@@ -277,19 +283,22 @@ describe("the npo's grant history", () => {
     await expect.element(grant).toMatchTextContent(/Net \$60\.00/);
   });
 
-  it("focuses the gift's own row when its deduction in the grant is followed", async () => {
-    await refunded("don-2");
+  it("focuses and highlights the gift's own row without adding a history entry when its deduction is followed", async () => {
+    const owed = await refunded("don-2");
     await recovering_grant();
     const screen = await render_page();
+    const entries = window.history.length;
 
     await screen
       .getByRole("row", { name: /Gross/ })
       .getByRole("link", { name: "don-2" })
       .click();
 
-    await expect
-      .element(owed_table(screen).getByRole("rowheader", { name: "don-2" }))
-      .toHaveFocus();
+    const header = owed_table(screen).getByRole("rowheader", { name: "don-2" });
+    await expect.element(header).toHaveFocus();
+    expect(getComputedStyle(header.element()).outlineStyle).toBe("solid");
+    expect(window.location.hash).toBe(`#owed-${owed.id}`);
+    expect(window.history.length).toBe(entries);
   });
 
   it("loads the next page of grants with their breakdowns, the history above them unchanged", async () => {

@@ -13,13 +13,15 @@ export default function Page() {
       <h1 className="text-3xl mt-10 text-center">
         {name}’s account has been created!
       </h1>
-      <Link
-        className="mt-6 link text-center text-lg"
-        to={`${href("/admin/:id/organization", { id: id ?? "invalid id" })}#page`}
-      >
-        Start filling out {name}’s Better Giving page and attract donors! Thank
-        you!
-      </Link>
+      <p className="mt-6 text-center text-lg">
+        <Link
+          className="link"
+          to={`${href("/admin/:id/organization", { id: id ?? "invalid id" })}#page`}
+        >
+          Start filling out {name}’s Better Giving page
+        </Link>{" "}
+        and attract donors! Thank you!
+      </p>
     </div>
   );
 }

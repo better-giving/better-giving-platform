@@ -1,4 +1,5 @@
 import { ExtLink } from "@better-giving/ui";
+import { SectionLink } from "#/components/org-page/section-link";
 import { BOOK_A_DEMO } from "@/constants/urls";
 
 interface IHero {
@@ -22,13 +23,12 @@ export function Hero({ classes = "" }: IHero) {
           form is directly below, and its own submit is the primary action —
           two "join free forever" buttons a screen apart is one too many. the
           demo link moves inside the form to keep that door open. the primary
-          targets the form's first field: a fragment navigation to a focusable
-          element focuses it, and a plain <a> keeps the hash away from the
-          router. */}
+          targets the form's EIN field and replaces the hash in place so Back
+          never replays an anchor jump. */}
       <div className="max-lg:hidden flex flex-wrap gap-3.5 mt-7">
-        <a href="#o_ein" className="btn btn-lg btn-primary">
+        <SectionLink id="o_ein" classes="btn btn-lg btn-primary">
           Join free forever
-        </a>
+        </SectionLink>
         <ExtLink href={BOOK_A_DEMO} className="btn btn-lg btn-secondary">
           Book a demo
         </ExtLink>

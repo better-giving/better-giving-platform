@@ -30,6 +30,7 @@ const mount = (props: Shell = {}, lead?: ReactNode) =>
 // vitest's browser default: a width set here would otherwise reach the next file
 afterEach(async () => {
   await cleanup();
+  window.scrollTo(0, 0);
   await page.viewport(414, 896);
 });
 
@@ -93,9 +94,17 @@ describe("AppShell's bar", () => {
     }
   );
 
-  test("under 768px a RouteProgress child spans the page's top edge", async () => {
+  test("under 768px a RouteProgress child stays pinned to the page's top edge when scrolled", async () => {
     await page.viewport(375, 800);
-    const screen = await mount({}, <RouteProgress value={40} />);
+    const screen = await mount(
+      {},
+      <>
+        <RouteProgress value={40} />
+        <div style={{ height: 2000 }} />
+      </>
+    );
+    window.scrollTo(0, 500);
+    expect(window.scrollY).toBeGreaterThan(0);
     const line = screen.getByRole("progressbar", { name: "Loading page" });
     await expect.element(line).toBeVisible();
     const box = line.element().getBoundingClientRect();
