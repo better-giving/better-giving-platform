@@ -29,7 +29,7 @@ export const endowUpdate =
     const raw: unknown = await args.request.json();
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       return data(
-        { ok: false, error: "Invalid update payload" },
+        { ok: false, error: "Unable to save changes. Reload and try again." },
         { status: 400 }
       );
     }

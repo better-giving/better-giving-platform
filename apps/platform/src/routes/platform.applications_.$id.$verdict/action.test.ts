@@ -1209,7 +1209,7 @@ describe("approve, with a referrer", () => {
     expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
       "2030-01-02T12:00:00.000Z"
     );
-    expect(npo?.referral_id).toMatch(/^NPO-/);
+    expect(npo?.referral_id).toMatch(/^NPO-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   });
 
   test("copies an NPO referral code and expiry from the application onto the nonprofit", async () => {
@@ -1242,7 +1242,7 @@ describe("approve, with a referrer", () => {
     expect(new Date(npo!.referrer_expiry!).toISOString()).toBe(
       "2030-01-02T12:00:00.000Z"
     );
-    expect(npo?.referral_id).toMatch(/^NPO-/);
+    expect(npo?.referral_id).toMatch(/^NPO-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   });
 });
 
