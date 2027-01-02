@@ -770,12 +770,26 @@ describe("handle_don_dist npo notification", () => {
     }
   );
 
+  test.each([
+    ["stocks", "Stocks"],
+    ["ira_qcd", "IRA / QCD"],
+  ])(
+    "a %s gift names itself as %j instead of an online donation",
+    async (via, label) => {
+      const text = await notice_text(via);
+      expect(text).toContain(`Item: ${label}`);
+      expect(text).not.toContain("Online donation");
+      expect(text).toContain("no goods or services were provided");
+    }
+  );
+
   test("a card gift's notice gives its amount, id and settlement date, and mentions no payout", async () => {
     const text = await notice_text("stripe:card");
     expect(text).toMatch(/Quantity: 100 EUR\s+approx\. 108\.50 USD/);
     expect(text).toContain("Transaction ID: don-1");
     expect(text).toContain("Transaction date: 2026-09-21 10:00:00 UTC");
     expect(text).toContain("Online donation");
+    expect(text).toContain("no goods or services were provided");
     expect(text).toMatch(/^Full name: Ada Lovelace$/m);
     expect(text).not.toContain("payout");
   });

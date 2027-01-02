@@ -60,6 +60,7 @@ vi.mock("$/kit/stripe", () => ({
 
 // --- imports (after mocks) ---
 
+import { STRIPE_AUTH_FAILURE_MSG } from "@/stripe";
 import { events_of, seed_partner } from "$/__tests__/fixtures/partner";
 import { payment_of } from "$/partner/payment-read";
 import { create_test_db } from "$/pg/test-utils/pglite";
@@ -389,16 +390,51 @@ describe("stripe payment_intent.payment_failed → donor email", () => {
         {
           type: "invalid_request_error",
           code: "payment_intent_authentication_failure",
-          message: "We are unable to authenticate your payment method.",
+          message:
+            "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod to attempt to fulfill this PaymentIntent again.",
           payment_method: { type: "card" },
         }
       )
     );
 
-    expect(await events_of(db(), npo_id)).toHaveLength(1);
+    expect(await events_of(db(), npo_id)).toEqual([
+      expect.objectContaining({
+        type: "payment.failed",
+        data: expect.objectContaining({
+          id: ORDER_ID,
+          reason: STRIPE_AUTH_FAILURE_MSG,
+        }),
+      }),
+    ]);
     expect(await partner_reads()).toBe("pending");
     expect(send_email_mock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    "payment_intent_authentication_failure",
+    "setup_intent_authentication_failure",
+    "authentication_failure",
+  ])(
+    "tells the donor their bank couldn't verify the card on %s",
+    async (code) => {
+      await handle_intent_failed(
+        failed(
+          { order_id: ORDER_ID },
+          {
+            type: "invalid_request_error",
+            code,
+            message:
+              "The provided PaymentMethod has failed authentication. You can provide payment_method_data or a new PaymentMethod to attempt to fulfill this PaymentIntent again.",
+            payment_method: { type: "card" },
+          }
+        )
+      );
+
+      expect(send_email_mock).toHaveBeenCalledOnce();
+      const d = template_mock.mock.calls[0]![0] as any;
+      expect(d.reason).toBe(STRIPE_AUTH_FAILURE_MSG);
+    }
+  );
 
   it('gives a partner site the reason "payment_failed" for a failure stripe sent no message for', async () => {
     await seed_partner_gift();
@@ -592,6 +628,32 @@ describe("stripe setup_intent.setup_failed → donor email", () => {
     expect(text).toContain("mandate refused");
     expect(text).toContain("Reference: seti_1");
   });
+
+  it.each([
+    "setup_intent_authentication_failure",
+    "payment_intent_authentication_failure",
+    "authentication_failure",
+  ])(
+    "tells the donor their bank couldn't verify the card on %s",
+    async (code) => {
+      await handle_setup_intent_failed({
+        object: {
+          id: "seti_1",
+          metadata: { order_id: ORDER_ID },
+          last_setup_error: {
+            type: "invalid_request_error",
+            code,
+            message:
+              "The latest attempt to set up the payment method has failed because authentication failed.",
+          },
+        },
+      } as any);
+
+      expect(send_email_mock).toHaveBeenCalledOnce();
+      const d = template_mock.mock.calls[0]![0] as any;
+      expect(d.reason).toBe(STRIPE_AUTH_FAILURE_MSG);
+    }
+  );
 
   it.each([
     ["", "Donor"],

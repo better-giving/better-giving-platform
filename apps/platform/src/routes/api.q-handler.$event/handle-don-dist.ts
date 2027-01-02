@@ -1,6 +1,6 @@
 import { getWeek } from "date-fns";
 import { donation_nonprofit_notif } from "emails";
-import { bank_transfer_name } from "@/donations/helpers";
+import { bank_transfer_name, via_name } from "@/donations/helpers";
 import { report_degraded, report_error } from "@/errors/report";
 import { to_pretty_utc } from "@/helpers/date";
 import { to_amount } from "@/helpers/email";
@@ -164,6 +164,8 @@ async function send_npo_notice(r: IDonDistPayload) {
   const admin_emails = (await npo_admins(r.to_id)).map((u) => u.email);
 
   const is_recurring = r.frequency ? r.frequency !== "one-time" : false;
+  const gift_type =
+    r.via === "stocks" || r.via === "ira_qcd" ? via_name(r.via) : undefined;
 
   const data: donation_nonprofit_notif.IData = {
     id: r.id,
@@ -174,6 +176,7 @@ async function send_npo_notice(r: IDonDistPayload) {
     program_name: r.program?.name,
     is_recurring,
     bank_transfer: bank_transfer_name(r.via),
+    gift_type,
     from: {
       full_name: r.from?.name?.trim() || "Anonymous",
       first_name: from_full(r.from?.name).fn || "Anonymous",

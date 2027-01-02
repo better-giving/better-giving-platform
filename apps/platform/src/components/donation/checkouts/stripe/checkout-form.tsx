@@ -13,6 +13,7 @@ import {
 } from "react";
 import { error_prompt, user_error_prompt } from "#/helpers/error-prompt";
 import type { IDonationIntent } from "@/donations";
+import { is_auth_failure, STRIPE_AUTH_FAILURE_MSG } from "@/stripe";
 import { ErrorTrigger } from "../../../error";
 import { use_donation_redirect } from "../../common/redirect";
 import {
@@ -26,9 +27,6 @@ import { pin_bar, pin_bleed } from "../../pin";
 import { use_pay_hold } from "../../use-pay-hold";
 import { Loader } from "../loader";
 
-const BANK_COULD_NOT_VERIFY =
-  "Your bank couldn't verify this card. Try again or use another card.";
-
 /** what to tell the donor, or nothing when the failure is ours to report.
  * authentication failures are not `card_error` — stripe sends them as
  * `invalid_request_error` — and a card error's own message is the one the
@@ -38,11 +36,8 @@ function donor_card_message(error: {
   code?: string;
   message?: string;
 }): string | undefined {
-  if (
-    error.code === "payment_intent_authentication_failure" ||
-    error.code === "setup_intent_authentication_failure"
-  ) {
-    return BANK_COULD_NOT_VERIFY;
+  if (is_auth_failure(error.code)) {
+    return STRIPE_AUTH_FAILURE_MSG;
   }
   if (error.type === "card_error" || error.type === "validation_error") {
     return error.message;

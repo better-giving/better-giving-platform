@@ -392,40 +392,46 @@ describe("stripe checkout", () => {
     expect(text).not.toContain("$500.00");
   });
 
-  test("a failed card authentication tells the donor and is not reported", async () => {
-    const Stub = stb(<Checkout {...fv} />);
-    const screen = await render(<Stub />);
-    const donateBtn = screen.getByRole("button", { name: /donate now/i });
-    await expect.element(donateBtn).toBeVisible();
+  test.each([
+    "payment_intent_authentication_failure",
+    "authentication_failure",
+  ] as const)(
+    "a failed card authentication (%s) tells the donor and is not reported",
+    async (code) => {
+      const Stub = stb(<Checkout {...fv} />);
+      const screen = await render(<Stub />);
+      const donateBtn = screen.getByRole("button", { name: /donate now/i });
+      await expect.element(donateBtn).toBeVisible();
 
-    confirm_payment_mock.mockResolvedValueOnce({
-      error: {
-        type: "invalid_request_error",
-        code: "payment_intent_authentication_failure",
-        message:
-          "We are unable to authenticate your payment method. Please choose a different payment method and try again.",
-      } satisfies StripeError,
-    });
+      confirm_payment_mock.mockResolvedValueOnce({
+        error: {
+          type: "invalid_request_error",
+          code,
+          message:
+            "We are unable to authenticate your payment method. Please choose a different payment method and try again.",
+        } satisfies StripeError,
+      });
 
-    await donateBtn.click();
-    const errorModal = screen.getByRole("dialog");
-    await expect
-      .element(errorModal)
-      .toMatchTextContent(/bank couldn't verify this card/i);
-    await expect
-      .element(errorModal)
-      .toMatchTextContent(/try again or use another card/i);
-    expect(screen.getByText(/unexpected error occurred/i).query()).toBeNull();
-    expect(reported).toHaveLength(0);
+      await donateBtn.click();
+      const errorModal = screen.getByRole("dialog");
+      await expect
+        .element(errorModal)
+        .toMatchTextContent(/bank couldn't verify this card/i);
+      await expect
+        .element(errorModal)
+        .toMatchTextContent(/try again or use another card/i);
+      expect(screen.getByText(/unexpected error occurred/i).query()).toBeNull();
+      expect(reported).toHaveLength(0);
 
-    const form = screen
-      .getByTestId("stripe-checkout-form")
-      .element() as HTMLElement;
-    const submit = form.querySelector<HTMLButtonElement>(
-      'button[type="submit"]'
-    );
-    expect(submit?.disabled).toBe(false);
-  });
+      const form = screen
+        .getByTestId("stripe-checkout-form")
+        .element() as HTMLElement;
+      const submit = form.querySelector<HTMLButtonElement>(
+        'button[type="submit"]'
+      );
+      expect(submit?.disabled).toBe(false);
+    }
+  );
 
   test("a failed setup authentication tells the donor and is not reported", async () => {
     const Stub = stb(<Checkout {...fv} frequency="monthly" />);
