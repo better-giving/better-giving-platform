@@ -332,3 +332,154 @@ test("a referrer's earnings carry the donation status, so a cancelled duplicate 
     "rf-d-loss": ["refunded_loss", "refunded_loss"],
   });
 });
+
+test("donor_detail returns settled_net when set and null when absent", async () => {
+  const { db } = test_db.current!;
+  const npo = (await seed_npo(db, {
+    registration_number: "EIN-DONOR-SETTLED-NET",
+  }))!;
+  const email = "settled-net-donor@example.com";
+  await db.insert(donations).values([
+    {
+      id: "dsn-cut",
+      upusd: 1,
+      status: "settled",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    },
+    {
+      id: "dsn-uncut",
+      upusd: 1,
+      status: "settled",
+      amount_base: 40,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "one-time",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    },
+  ]);
+  await db.insert(donation_donors).values([
+    { donation_id: "dsn-cut", email },
+    { donation_id: "dsn-uncut", email },
+  ]);
+  await db.insert(dists).values([
+    {
+      id: "dsn-d-cut",
+      donation_id: "dsn-cut",
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-07-01T00:00:00.000Z",
+      amount_denom: "USD",
+      net: 60,
+      refunds_cut_share: 0.4,
+      settled_net: 100,
+    },
+    {
+      id: "dsn-d-uncut",
+      donation_id: "dsn-uncut",
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-07-02T00:00:00.000Z",
+      amount_denom: "USD",
+      net: 40,
+    },
+  ]);
+
+  const detail = await donor_detail(npo.id, email);
+  const by_dist = Object.fromEntries(
+    detail!.dists.map((x) => [x.id, x.settled_net])
+  );
+  expect(by_dist).toEqual({
+    "dsn-d-cut": 100,
+    "dsn-d-uncut": null,
+  });
+});
+
+test("subscription_dists returns settled_net when set and null when absent", async () => {
+  const { db } = test_db.current!;
+  const npo = (await seed_npo(db, {
+    registration_number: "EIN-SUB-SETTLED-NET",
+  }))!;
+  const now = "2026-07-01T00:00:00.000Z";
+  await db.insert(subscriptions).values({
+    id: "sub-settled-net",
+    interval: "month",
+    interval_count: 1,
+    next_billing: now,
+    amount: 100,
+    amount_usd: 100,
+    currency: "USD",
+    product_id: "prod-settled-net",
+    to_npo_id: npo.id,
+    to_name: "npo",
+    platform: "stripe",
+    status: "active",
+    from_id: "settled-net-sub@example.com",
+    created_at: now,
+    updated_at: now,
+  });
+  await db.insert(donations).values([
+    {
+      id: "ssn-cut",
+      subscription_id: "sub-settled-net",
+      upusd: 1,
+      status: "settled",
+      amount_base: 100,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "month",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    },
+    {
+      id: "ssn-uncut",
+      subscription_id: "sub-settled-net",
+      upusd: 1,
+      status: "settled",
+      amount_base: 40,
+      amount_tip: 0,
+      amount_fee_allowance: 0,
+      currency: "USD",
+      frequency: "month",
+      source: "bg-marketplace",
+      via: "stripe:card",
+    },
+  ]);
+  await db.insert(dists).values([
+    {
+      id: "ssn-d-cut",
+      donation_id: "ssn-cut",
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-07-01T00:00:00.000Z",
+      amount_denom: "USD",
+      net: 60,
+      refunds_cut_share: 0.4,
+      settled_net: 100,
+    },
+    {
+      id: "ssn-d-uncut",
+      donation_id: "ssn-uncut",
+      to_id: npo.id,
+      status: "settled",
+      date_created: "2026-07-02T00:00:00.000Z",
+      amount_denom: "USD",
+      net: 40,
+    },
+  ]);
+
+  const rows = await subscription_dists(npo.id, ["sub-settled-net"]);
+  const by_dist = Object.fromEntries(rows.map((x) => [x.id, x.settled_net]));
+  expect(by_dist).toEqual({
+    "ssn-d-cut": 100,
+    "ssn-d-uncut": null,
+  });
+});
