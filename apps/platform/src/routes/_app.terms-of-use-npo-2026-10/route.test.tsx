@@ -30,11 +30,11 @@ describe("October 2026 nonprofit terms", () => {
     await expect
       .element(
         screen.getByRole("link", {
-          name: "Nonprofit Terms of Use",
+          name: "Nonprofit Terms of Use (January 4, 2027)",
           exact: true,
         })
       )
-      .toHaveAttribute("href", "/terms-of-use-npo");
+      .toHaveAttribute("href", "/terms-of-use-npo-2027-01-04");
     await expect
       .element(
         screen.getByRole("link", {

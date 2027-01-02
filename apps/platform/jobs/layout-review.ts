@@ -116,8 +116,10 @@ async function org_shape(
     name_chars: npo.name.trim().length,
     has_banner: !!npo.image,
     has_logo: !!npo.logo,
-    campaigns: campaigns.length,
-    supporters: funds.filter((f) => fund_item_is_open(f, now)).length,
+    campaigns: campaigns.filter((c) => !c.is_supporter).length,
+    supporters:
+      campaigns.filter((c) => c.is_supporter).length +
+      funds.filter((f) => fund_item_is_open(f, now)).length,
     programs: programs.length,
     // the page plays YouTube links only, so it counts only those
     videos: media.items.filter((m) => extract_youtube_id(m.url)).length,

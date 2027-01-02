@@ -176,12 +176,21 @@ export type GetPlanResponse =
 export type DeactivatePlanResponse =
   subscriptions.paths["/v1/billing/plans/{id}/deactivate"]["post"]["responses"]["204"];
 
+type RawCreateSubscriptionRequest = NonNullable<
+  subscriptions.paths["/v1/billing/subscriptions"]["post"]["requestBody"]
+>["content"]["application/json"];
+
 /**
  * type for create subscription request body
  */
-export type CreateSubscriptionRequest = NonNullable<
-  subscriptions.paths["/v1/billing/subscriptions"]["post"]["requestBody"]
->["content"]["application/json"];
+// openapi-typescript marks properties with OpenAPI defaults as required,
+// though PayPal treats start_time as optional (defaulting to current time)
+export type CreateSubscriptionRequest = Omit<
+  RawCreateSubscriptionRequest,
+  "start_time"
+> & {
+  start_time?: RawCreateSubscriptionRequest["start_time"];
+};
 
 /**
  * type for create subscription response
