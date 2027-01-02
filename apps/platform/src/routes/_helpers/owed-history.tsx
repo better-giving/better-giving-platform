@@ -1,4 +1,5 @@
 import { EmptyRow } from "@better-giving/ui";
+import { useEffect } from "react";
 import { to_utc_day } from "@/helpers/date";
 import { humanize } from "@/helpers/decimal";
 import type { IOwedHistoryRow, IOwedRunLine } from "$/pg/queries/owed-history";
@@ -24,6 +25,14 @@ const STATUS: Record<IOwedHistoryRow["state"], string> = {
 /** the party's owed rows. each gift's row header is `#owed-<id>`, which a
  * run's deductions link to; it takes focus when the link is followed */
 export function OwedHistory({ rows, run_noun, received_label }: IOwedHistory) {
+  // direct loads to `#owed-<id>` focus the row so cold loads share the same
+  // single-row focus ring as in-page SectionLink jumps
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id.startsWith("owed-")) return;
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }, []);
+
   return (
     <section aria-labelledby="owed-history" className="mt-8">
       <h2 id="owed-history" className="font-bold text-lg">
@@ -62,7 +71,7 @@ export function OwedHistory({ rows, run_noun, received_label }: IOwedHistory) {
                       scope="row"
                       id={`owed-${r.id}`}
                       tabIndex={-1}
-                      className="text-left font-normal focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 target:outline-2 target:outline-ring target:-outline-offset-2"
+                      className="text-left font-normal focus:outline-2 focus:outline-ring focus:-outline-offset-2"
                     >
                       <div>{r.donation_id}</div>
                       <div className="text-xs text-gray-11">

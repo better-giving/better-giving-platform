@@ -278,6 +278,7 @@ export interface ISubDist {
   amount_fee_allowance_usd: number | null;
   receipt_fee_usd?: number | null;
   net: number | null;
+  settled_net: number | null;
   fee_base: number | null;
   fee_fsa: number | null;
   fee_processing: number | null;
@@ -308,6 +309,7 @@ export async function subscription_dists(
       amount_tip_usd: sql<number>`(${donations.amount_tip} / NULLIF(${donations.upusd}, 0))::float8`,
       amount_fee_allowance_usd: sql<number>`(${donations.amount_fee_allowance} / NULLIF(${donations.upusd}, 0))::float8`,
       net: dists.net,
+      settled_net: dists.settled_net,
       fee_base: dists.fee_base,
       fee_fsa: dists.fee_fsa,
       fee_processing: dists.fee_processing,
@@ -754,6 +756,7 @@ export async function donor_detail(
         cover: donations.amount_fee_allowance,
         upusd: donations.upusd,
         net: dists.net,
+        settled_net: dists.settled_net,
         fee_base: dists.fee_base,
         fee_fsa: dists.fee_fsa,
         fee_processing: dists.fee_processing,

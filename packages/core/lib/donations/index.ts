@@ -25,3 +25,8 @@ export {
   type SettleResult,
   settle_msgs,
 } from "./settle";
+export {
+  deducted_fee_cents,
+  type ISettledGrossInput,
+  settled_gross_usd,
+} from "./settled-gross";

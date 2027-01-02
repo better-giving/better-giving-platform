@@ -8,7 +8,7 @@ import { upload_value } from "#/components/upload/types";
 import { FormNotice } from "#/pages/@sections/form-notice";
 import type { IReg, TRegUpdate } from "@/reg";
 import { steps } from "@/reg/routes";
-import { $req } from "@/schemas";
+import { reg_number_lower } from "@/schemas";
 import { file_spec } from "../_app.register.$reg_id._steps.details/schema";
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
 }
 
 const schema = v.object({
-  o_registration_number: v.pipe($req, v.toLowerCase()),
+  o_registration_number: reg_number_lower("required"),
   proof_of_identity: upload_value({ required: true }),
   proof_of_reg: upload_value({ required: true }),
 });
@@ -83,7 +83,7 @@ export function DocumentsForm({ reg }: Props) {
 
       <Field
         {...register("o_registration_number")}
-        label="Registration number (numbers and letters only)"
+        label="Registration number"
         required
         classes={{ container: "mb-6 mt-10" }}
         placeholder="e.g. xxxxxxxxxxxx"

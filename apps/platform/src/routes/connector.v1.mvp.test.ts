@@ -853,6 +853,61 @@ describe("donations, donors, results, recurring", () => {
     ]);
   });
 
+  test("maps stock, IRA QCD, and employer match payment methods on donation and donor reads", async () => {
+    const a = await pair("Alpha", "EIN-A", "a@test.com");
+    await insert_gift({
+      id: "g-stock",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 100,
+      via: "stocks",
+      created_at: "2024-03-03T12:00:00.000Z",
+    });
+    await insert_gift({
+      id: "g-ira",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 200,
+      via: "ira_qcd",
+      created_at: "2024-03-02T12:00:00.000Z",
+    });
+    await insert_gift({
+      id: "g-match",
+      npo_id: a.npo.id,
+      email: "ada@example.com",
+      amount: 50,
+      via: "match",
+      created_at: "2024-03-01T12:00:00.000Z",
+    });
+
+    const list = await get(donations_loader, "/connector/v1/donations", a.key);
+    expect(list.status).toBe(200);
+    const body = (await list.json()) as {
+      data: { id: string; method: string }[];
+    };
+    expect(body.data.map((g) => [g.id, g.method])).toEqual([
+      ["g-stock", "stock"],
+      ["g-ira", "ira_qcd"],
+      ["g-match", "employer_match"],
+    ]);
+
+    const donor = await get(
+      donor_loader,
+      "/connector/v1/donors/ada%40example.com",
+      a.key,
+      { id: "ada@example.com" }
+    );
+    expect(donor.status).toBe(200);
+    const detail = (await donor.json()) as {
+      gifts: { data: { id: string; method: string }[] };
+    };
+    expect(detail.gifts.data.map((g) => [g.id, g.method])).toEqual([
+      ["g-stock", "stock"],
+      ["g-ira", "ira_qcd"],
+      ["g-match", "employer_match"],
+    ]);
+  });
+
   test("pages gifts and hides the other nonprofit", async () => {
     const a = await pair("Alpha", "EIN-A", "a@test.com");
     const b = await pair("Beta", "EIN-B", "b@test.com");

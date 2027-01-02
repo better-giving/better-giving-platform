@@ -113,12 +113,12 @@ export default function Page({ loaderData }: Route.ComponentProps) {
 
         {/* the address is the one thing this screen cannot fix in place — a typo
             here is otherwise a dead end with no link out of it */}
-        <NavLink
-          to={href("/signup")}
-          className="text-center text-xs sm:text-sm link mt-3"
-        >
-          Wrong address? Start over
-        </NavLink>
+        <p className="text-center text-xs sm:text-sm text-gray-11 mt-3">
+          Wrong address?{" "}
+          <NavLink to={href("/signup")} className="link font-medium">
+            Start over
+          </NavLink>
+        </p>
       </div>
     </div>
   );

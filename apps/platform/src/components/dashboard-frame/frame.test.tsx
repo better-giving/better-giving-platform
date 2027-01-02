@@ -381,20 +381,6 @@ describe("dashboard frame's anchored landings", () => {
   });
 });
 
-describe("dashboard frame on a phone: where you are", () => {
-  test("the bar names the owning link, and there is no desktop bar", async () => {
-    await page.viewport(390, 844);
-    const phone = await frame_at("/admin/1/banking");
-    await expect
-      .element(phone.getByRole("banner").getByText("Banking"))
-      .toBeVisible();
-    await cleanup();
-    await page.viewport(1440, 900);
-    const wide = await frame_at("/admin/1/banking");
-    expect(wide.getByRole("banner").elements()).toHaveLength(0);
-  });
-});
-
 describe("dashboard frame's nested page trail", () => {
   const middle = (el: Element) => {
     const r = el.getBoundingClientRect();

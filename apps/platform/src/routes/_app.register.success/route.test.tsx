@@ -22,7 +22,14 @@ it("sends a new org on to the Better Giving Page section of its Organization pag
       })
     )
     .toBeVisible();
+  const link = screen.getByRole("link", {
+    name: "Start filling out Acme’s Better Giving page",
+    exact: true,
+  });
   await expect
-    .element(screen.getByRole("link", { name: /Start filling out Acme/ }))
+    .element(link)
     .toHaveAttribute("href", "/admin/7/organization#page");
+  await expect
+    .element(screen.getByText(/and attract donors! Thank you!/))
+    .toBeVisible();
 });

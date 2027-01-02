@@ -199,4 +199,16 @@ describe("paypal_donor_update", () => {
       from_addr_country: "GB",
     });
   });
+
+  test("lowercases and trims payer email, and omits a blank email", () => {
+    expect(
+      paypal_donor_update(
+        { email_address: "  Jane.Doe@Example.COM  " },
+        undefined
+      )
+    ).toEqual({ from_email: "jane.doe@example.com" });
+    expect(paypal_donor_update({ email_address: "   " }, undefined)).toEqual(
+      {}
+    );
+  });
 });

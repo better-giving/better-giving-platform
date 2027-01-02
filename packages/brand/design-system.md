@@ -1632,9 +1632,13 @@ an underline on hover and keyboard focus, and the focus ring. Nothing else.**
 | focus | an underline, `outline: 2px solid var(--ring)`, `outline-offset: 2px`, on `:focus-visible` |
 
 Both inks are read off the ramp rather than picked: accent-11 and accent-12 are
-its two text steps. The focus ring is the house one, restated rather than left to the UA
-outline `styles/base.css` colours, because the width and the offset are what the
-state ladder specifies and a UA outline has neither.
+its two text steps. Measured APCA contrast (all clearing Lc 60): `--link` is
+Lc 74.3 on `gray-1`, Lc 72.3 on `--card`, Lc 72.7 on `success-2`, and Lc 67.4 on
+`--warning-subtle`; `--link-hover` is Lc 93.9 on `gray-1`, Lc 92.0 on `--card`,
+Lc 92.3 on `success-2`, and Lc 87.1 on `--warning-subtle`. The focus ring is the
+house one, restated rather than left to the UA outline `styles/base.css`
+colours, because the width and the offset are what the state ladder specifies
+and a UA outline has neither.
 
 **The underline belongs to the utility.** No call site writes its own beside it:
 `underline`, `decoration-*`, `underline-offset-*` and `no-underline` there draw it
