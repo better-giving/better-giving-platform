@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -6,15 +6,17 @@ import {
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import { npos } from "../schema/npo";
 import { create_test_db, type TestDb } from "../test-utils/pglite";
-import type { DbOrTx } from "./helpers";
-import { npo_get_locked } from "./npo";
+import type { DbOrTx, Tx } from "./helpers";
+import { npo_get_locked, npo_lock_many } from "./npo";
 
 // pglite's drizzle handle differs from neon's only in the result-type HKT,
 // which this query does not read.
 const as_db = (x: unknown) => x as DbOrTx;
+const as_tx = (x: unknown) => x as Tx;
 
 let test_db: TestDb;
 let npo_id: number;
@@ -76,5 +78,64 @@ describe("npo_get_locked", () => {
     });
 
     expect(row!.xmax).toBe(row!.xid);
+  });
+});
+
+describe("npo_lock_many", () => {
+  test("locks distinct npo rows in ascending id order with FOR NO KEY UPDATE", async () => {
+    const [second] = await test_db.db
+      .insert(npos)
+      .values({
+        registration_number: "EIN-LOCKED-2",
+        name: "Locked Read NPO 2",
+        endow_designation: "Charity",
+        overview_pt: "[]",
+        hq_country: "United States",
+      })
+      .returning();
+    const other_id = second!.id;
+    const lock_queries: { text: string; params?: unknown[] }[] = [];
+
+    const orig = test_db.client.transaction.bind(test_db.client);
+    const spy = vi
+      .spyOn(test_db.client, "transaction")
+      .mockImplementation((work) =>
+        orig((tx) => {
+          const query = tx.query.bind(tx);
+          tx.query = ((text: string, params?: any[], options?: any) => {
+            if (/from "npos".*for no key update/i.test(text)) {
+              lock_queries.push({ text, params });
+            }
+            return query(text, params, options);
+          }) as typeof tx.query;
+          return work(tx);
+        })
+      );
+
+    let rows: { id: number; xmax: string; xid: string }[];
+    try {
+      rows = await test_db.db.transaction(async (tx) => {
+        // pass reverse + duplicate ids to verify dedup and ascending lock order
+        await npo_lock_many(as_tx(tx), [other_id, npo_id, other_id]);
+        return tx
+          .select({
+            id: npos.id,
+            xmax: sql<string>`xmax::text`,
+            xid: sql<string>`pg_current_xact_id()::text`,
+          })
+          .from(npos)
+          .where(inArray(npos.id, [npo_id, other_id]));
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(lock_queries).toHaveLength(1);
+    expect(lock_queries[0]!.text).toMatch(
+      /order by "npos"\."id" asc for no key update/i
+    );
+    expect(lock_queries[0]!.params).toEqual([npo_id, other_id]);
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.xmax).toBe(r.xid);
   });
 });

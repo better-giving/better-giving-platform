@@ -278,4 +278,45 @@ describe("redeem request verdict", () => {
 
     expect((await submit("reject")).status).toBe(400);
   });
+
+  test.each(["grant", "liq"] as const)(
+    "approve to %s locks bal_txs, then npos, then nav_logs before reading NAV",
+    async (to) => {
+      await seed_redemption({ cash: 1000, to });
+      const steps: string[] = [];
+      const client = test_db.current!.client;
+      const orig = client.transaction.bind(client);
+      const spy = vi.spyOn(client, "transaction").mockImplementation((work) =>
+        orig((tx) => {
+          const query = tx.query.bind(tx);
+          tx.query = ((text: string, params?: any[], options?: any) => {
+            if (/^update "bal_txs"/i.test(text)) {
+              steps.push("lock_bal_tx");
+            } else if (/from "npos".*for no key update/i.test(text)) {
+              steps.push("lock_npo");
+            } else if (/pg_advisory_xact_lock\(/.test(text)) {
+              steps.push(`lock:${params?.[0]}`);
+            } else if (/^select\b.*from "nav_logs"/i.test(text)) {
+              steps.push("select_nav_logs");
+            }
+            return query(text, params, options);
+          }) as typeof tx.query;
+          return work(tx);
+        })
+      );
+
+      try {
+        expect((await submit("approve")).status).toBe(302);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(steps.slice(0, 4)).toEqual([
+        "lock_bal_tx",
+        "lock_npo",
+        "lock:nav_logs",
+        "select_nav_logs",
+      ]);
+    }
+  );
 });

@@ -46,6 +46,15 @@ export const vercel_event = () => ({
         "http.query": "?symbol=AAPL&token=zz-finnhub-zz",
       },
     },
+    {
+      category: "fetch",
+      type: "http",
+      data: {
+        method: "GET",
+        status_code: 200,
+        url: "https://finnhub.io/api/v1/quote?symbol=AAPL&token=zz-finnhub-worker-zz",
+      },
+    },
   ],
 });
 
@@ -92,4 +101,5 @@ export const SECRETS = [
   "zz-env-ip-zz",
   "zz-password-zz",
   "zz-finnhub-zz",
+  "zz-finnhub-worker-zz",
 ];

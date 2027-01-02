@@ -2,6 +2,7 @@ import type { LoaderFunction } from "react-router";
 import { post_path } from "#/api/get/posts";
 import { sanity } from "#/api/sanity";
 import { compare_generated, compare_pages } from "#/content/compare/data";
+import { robots_noindex } from "$/security-headers";
 
 interface SitemapUrl {
   url: string;
@@ -52,6 +53,15 @@ const staticUrls: SitemapUrl[] = [
 ];
 
 export const loader: LoaderFunction = async ({ url }) => {
+  if (robots_noindex()) {
+    return new Response(null, {
+      status: 404,
+      headers: {
+        "cache-control": "public, max-age=3600",
+      },
+    });
+  }
+
   const base_url = url.origin;
 
   // static pages have no per-page mtime; request time is a valid ISO lastmod
