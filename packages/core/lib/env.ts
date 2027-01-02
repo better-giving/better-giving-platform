@@ -97,6 +97,7 @@ export const SERVER_KEYS = [
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
   "COOKIE_CONSENT",
+  "ROBOTS_NOINDEX",
 ] as const;
 
 export const CLIENT_KEYS = [
@@ -156,6 +157,8 @@ export const OPTIONAL_KEYS = [
   "ANVIL_FSA_2026_TEMPLATE_ID",
   // set to "on" to load the cookie consent banner and third-party tracking scripts
   "COOKIE_CONSENT",
+  // set to "on" to send X-Robots-Tag: noindex, nofollow on every response and suppress the sitemap
+  "ROBOTS_NOINDEX",
   // r2 asset upload: the uploader requires all four for a non-local base
   "ASSETS_S3_ENDPOINT",
   "ASSETS_S3_BUCKET",

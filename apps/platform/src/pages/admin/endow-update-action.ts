@@ -3,6 +3,7 @@ import { type ActionFunction, data, redirect } from "react-router";
 import { safeParse } from "valibot";
 import { admin_ctx, user_ctx } from "#/.server/auth";
 import { dataWithSuccess } from "#/.server/toast";
+import { emails } from "@/constants/common";
 import type { INpoUpdate } from "@/npo";
 import { npo_update } from "@/npo/schema";
 import { db } from "$/pg/db";
@@ -81,6 +82,18 @@ export const endowUpdate =
       ) {
         return data(
           { ok: false, error: `Slug ${rest.slug} is already taken` },
+          { status: 400 }
+        );
+      }
+      if (
+        rest.registration_number &&
+        is_unique_violation(err, "npos_registration_number_unique")
+      ) {
+        return data(
+          {
+            ok: false,
+            error: `Another organization already uses this number. If it's yours, email ${emails.hi}.`,
+          },
           { status: 400 }
         );
       }

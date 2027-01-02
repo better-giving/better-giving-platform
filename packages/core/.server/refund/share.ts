@@ -59,10 +59,11 @@ export const gift_dists_locked = (tx: DbOrTx, donation_id: string) =>
 
 /**
  * one lock order for a gift's rows, on every path that takes more than one:
- * its donation (`donation_lock`), its dists, a dist's payout, then the npo
- * (`npo_get_locked`), each path taking the ones it needs in that order. two
- * take it out of order, neither able to deadlock: `settle_npo` locks its npo
- * before `owe_takes` locks the gift's other dists, under a share lock on the
+ * its donation (`donation_lock`), its dists, a dist's payout, the npo
+ * (`npo_get_locked` / `npo_lock_many` in ascending id order), then `nav_lock`,
+ * each path taking the ones it needs in that order. two take it out of order,
+ * neither able to deadlock: `settle_npo` locks its npo before `owe_takes` locks
+ * the gift's other dists (both before `nav_lock`), under a share lock on the
  * donation that every path locking the donation waits out, and no path
  * holding another npo's dist waits on this one's npo; a grant run's release
  * holds its own claim's payouts before `reverse_unfunded_payout_loss` takes

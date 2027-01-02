@@ -55,11 +55,13 @@ export function TokenField({ ref, ...props }: ITokenField & { ref?: Ref<El> }) {
         </div>
       </div>
 
-      {props.error && (
-        <p id={ERROR_ID} data-error className="field-err mt-1">
-          {props.error}
-        </p>
-      )}
+      <div aria-live="polite" aria-atomic="true">
+        {props.error && (
+          <p id={ERROR_ID} data-error className="field-err mt-1">
+            {props.error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 } from "../../vite.tasks.ts";
 import { devtools_json } from "./plugins/devtools-json";
 import { inline_binary } from "./plugins/inline-binary";
+import { robots_headers } from "./plugins/robots-headers";
 import { BUGSINK_URL } from "./utils/bugsink";
 import { selects_tests, test_selection } from "./utils/test-selection";
 
@@ -159,10 +160,20 @@ export default defineConfig((config) => {
     import("@cloudflare/vite-plugin").then(({ cloudflare }) =>
       cloudflare({ viteEnvironment: { name: "ssr" } })
     );
+  const static_robots_headers =
+    !is_test &&
+    !is_typegen &&
+    config.command === "build" &&
+    import("../../packages/core/config/stages").then(({ stage }) =>
+      robots_headers(
+        "ROBOTS_NOINDEX" in stage.vars && stage.vars.ROBOTS_NOINDEX === "on"
+      )
+    );
   const plugins = [
     devtools_json(),
     inline_binary(),
     cf,
+    static_robots_headers,
     rr7,
     tailwind(),
     sentry,
@@ -248,6 +259,7 @@ export default defineConfig((config) => {
           "ANVIL_TEST_MODE",
           "ANVIL_FSA_2026_TEMPLATE_ID",
           "COOKIE_CONSENT",
+          "ROBOTS_NOINDEX",
           "NOWPAYMENTS_SIMULATE",
           "PAYPAL_SDK_ENV",
           "PAYPAL_WEB_URL",

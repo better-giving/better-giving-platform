@@ -1,7 +1,6 @@
 import {
   Actions,
   ExtLink,
-  Label,
   LoadText,
   MultiCombo,
   Select,
@@ -122,14 +121,12 @@ export default function Page({ loaderData: reg }: Route.ComponentProps) {
         error={errors.o_designation?.message}
       />
 
-      <Label className="mt-6 mb-2">
-        Select the countries your organization is active in
-      </Label>
       <MultiCombo
+        label="Select the countries your organization is active in"
         values={countries.value ?? []}
         on_change={countries.onChange}
         on_reset={() => countries.onChange([])}
-        classes={{ options: "text-sm" }}
+        classes={{ container: "mt-6", options: "text-sm" }}
         options={cnames}
         error={errors.o_active_in_countries?.message}
         ref={countries.ref}

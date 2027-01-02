@@ -315,6 +315,7 @@ describe("cloudflare.config.ts stages", () => {
       "HOSTED_SITE_ORIGIN_OVERRIDES",
       "HUBSPOT_OPTIONAL",
       "NOWPAYMENTS_SIMULATE",
+      "ROBOTS_NOINDEX",
       "SLACK_OPTIONAL",
       "STAFF_SUBJECT_PREFIX",
     ]);
