@@ -19,6 +19,7 @@
     "./styles.css": "./src/styles/index.css",
     "./fonts.css": "./src/styles/fonts.css",
     "./fonts/*": "./src/styles/fonts/*",
+    "./payment-logos/*": "./src/styles/payment-logos/*",
     "./colors.css": "./src/styles/colors.css",
     "./themes/default.css": "./src/styles/themes/default.css"
   },

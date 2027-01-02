@@ -55,18 +55,18 @@ These are the app's, through `filter-params`; the component calls back and draws
 
 ## States
 
-- Closed: the funnel is a `BareIconButton` size `xs` (a 12px lucide `funnel`, no larger than the 14px header label beside it; its hit area is `--ds-hit-target`) in gray-11, with the registry tooltip showing `aria_label` on hover and focus. It does not show the value; the chips carry it.
+- Closed: the funnel is a `BareIconButton` size `xs` (a 12px lucide `funnel`, no larger than the 14px header label beside it; its hit area is `--ds-hit-target`) in gray-11, with no hover or focus tooltip (`tip={false}`): `aria_label` names it for assistive technology without adding a popup that looks like the menu itself. It does not show the value; the chips carry it.
 - Active (`active`): the funnel takes accent-11 ink and a filled glyph (`is_active`), kept on hover.
 - Open: the funnel is held open (`aria-expanded`), in accent-11 and hollow. The list is a `Menu` panel opened `bottom-start`, 4px under the trigger: the All row, a `MenuSeparator`, then a `MenuScroller` with one `MenuCheckboxItem` per option. It stays where it opened (`hold_place` on the `Menu`): the chips row a first tick brings in above the table moves the trigger, not the list, so a second press at the same point lands on the same row. A scroll the reader did not make leaves it in place too: a page left with fewer rows is pulled back to its new end, and a browser scrolls to keep the rows in view (scroll anchoring). The list moves with the reader's own scroll, and is placed afresh when the window resizes and each time it opens.
 - Partly ticked: the All row's box is indeterminate, its `aria-checked` `"mixed"`.
 - Keyboard focus in the list: the highlighted row fills gray-4 and draws a 2px `--ring` 2px inside; the pointer's highlight draws the fill alone.
 - Long list: past 24rem the rows scroll inside the panel while the All row and the separator stay put.
 - Loading: leave the trigger enabled, so the list opens during a load, on a screen where two things hold. Every tick builds on the newest selection, across every filter on the table: the URL recipe below does this. A load that fails puts back the selection the rows show: in react-router a loader that throws still moves to the new URL and shows the route's error boundary, so the app catches the failure and goes back to the last loaded search. A screen that cannot do both passes `disabled` during a load.
-- Disabled (`disabled`): the trigger is `aria-disabled`, at opacity .6 with a not-allowed cursor. It keeps focus and its tooltip, so a reader can still learn what it is, but no list opens from it by click or key. A list already open stays open and live, so a second tick builds on the first.
+- Disabled (`disabled`): the trigger is `aria-disabled`, at opacity .6 with a not-allowed cursor. It keeps focus and its `aria_label`, so a reader can still hear what it is, but no list opens from it by click or key. A list already open stays open and live, so a second tick builds on the first.
 
 ## Accessibility
 
-- The trigger is a menu button: `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, named by `aria_label`, `{Name} filter: {values}`, which lists up to two values by label, then `"{n} selected"`, and the all-label for none or every value.
+- The trigger is a menu button: `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, named by `aria_label`, `{Name} filter: {values}`, which lists up to two values by label, then `"{n} selected"`, and the all-label for none or every value. It opens no hover or focus tooltip (`tip={false}`).
 - The header cell takes the column's label alone in `aria-label`, and the same text in `abbr`, the short name a screen reader can read with each cell under it. Without `aria-label` the cell is named from all it holds, the funnel included: "Status Status filter: Awaiting payment, Failed". A cell with a `SortHeader` is named by that component, so it takes `abbr` alone.
 - Each row is a `menuitemcheckbox` with `aria-checked` `true`, `false` or `mixed`; the box is `aria-hidden` and the row is the control.
 - Enter, Space or ArrowDown on the trigger opens the list on the All row. Space and Enter toggle the highlighted row and the list stays open.

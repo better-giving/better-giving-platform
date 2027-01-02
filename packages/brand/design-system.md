@@ -2103,7 +2103,7 @@ in the same three.
 
 | segment | takes |
 | --- | --- |
-| grant (cash) | `--primary` |
+| grant (cash) | `--gray-9` (legend icon `text-gray-11`) |
 | savings (liq) | `--warning` |
 | investment (lock) | `--success` |
 | disabled | `gray-4`, the track's own fill, for grant and investment, whose inline gradient is left out; savings keeps `--warning` |
@@ -2115,7 +2115,7 @@ gradient is an inline `backgroundImage`, which a class-scoped sweep cannot see,
 so a literal color written there fails nothing.
 
 Adjacent-segment contrast on the token values, the lower of the two polarities:
-grant↔savings **Lc 33.1**, savings↔investment **Lc 24.9**. The second is under
+grant↔savings **Lc 16.2**, savings↔investment **Lc 24.9**. Both are under
 the Lc 30 of semantic non-text, and that is fine rather than overlooked: that
 floor binds a graphic *required to understand the content*, and each segment's
 value is printed as text in the legend directly above, so the bands are

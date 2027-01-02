@@ -73,6 +73,7 @@ export { type NavGroup, type NavItem, NavList } from "./components/nav-list";
 export { type PageAction, PageHeader } from "./components/page-header";
 export { PageState } from "./components/page-state";
 export type { PayoutStatusType } from "./components/payout-status";
+export { Popover } from "./components/popover";
 export { popup_anim } from "./components/popup";
 export type { IPrompt } from "./components/prompt/prompt";
 // not in the published set: a part of `RadioGroup`, not a card of its own.

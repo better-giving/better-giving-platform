@@ -64,10 +64,9 @@ export function Table({
               </Tooltip>
             </div>
           </th>
-          <th className="num">Net</th>
           {/* named here, or the link inside becomes part of the column's name */}
-          <th abbr="Allocation" aria-label="Allocation">
-            <div className="flex items-center gap-x-1">
+          <th className="num" abbr="Allocation" aria-label="Allocation">
+            <div className="flex items-center justify-end gap-2">
               Allocation
               <AllocationDonut
                 allocation={allocation}
@@ -80,7 +79,7 @@ export function Table({
       </thead>
       <tbody>
         {items.length === 0 && (
-          <EmptyRow col_span={9}>No donations yet</EmptyRow>
+          <EmptyRow col_span={8}>No donations yet</EmptyRow>
         )}
         {items.map((record) => (
           <tr key={record.id}>
@@ -90,7 +89,7 @@ export function Table({
       </tbody>
       {load_next && (
         <LoadMoreRow
-          col_span={9}
+          col_span={8}
           disabled={disabled}
           loading={loading}
           on_load_next={load_next}

@@ -10,7 +10,7 @@ const MIN_ARC = 2;
  *  ring, not the ring, so its whole hit area moves them; one that is off
  *  leaves them at rest. */
 const INK = [
-  "stroke-primary [@media(hover:hover)_and_(pointer:fine)]:in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):hover]:stroke-(--primary-hover) in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):active]:stroke-(--primary-hover)",
+  "stroke-gray-9 [@media(hover:hover)_and_(pointer:fine)]:in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):hover]:stroke-gray-10 in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):active]:stroke-gray-10",
   "stroke-warning [@media(hover:hover)_and_(pointer:fine)]:in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):hover]:stroke-(--warning-hover) in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):active]:stroke-(--warning-hover)",
   "stroke-success [@media(hover:hover)_and_(pointer:fine)]:in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):hover]:stroke-(--success-hover) in-[:is(button,a[href]):not(:disabled,[aria-disabled=true]):active]:stroke-(--success-hover)",
 ];
@@ -38,7 +38,7 @@ function arcs_of(drawn: { ink: string; share: number }[]): Arc[] {
 
 type Props = {
   /** one to three shares of one whole, in any unit they share. the place sets
-   *  the ink: `--primary`, `--warning`, then `--success`. a share of 0 or less
+   *  the ink: `--gray-9`, `--warning`, then `--success`. a share of 0 or less
    *  draws nothing, and the ones after it keep their own ink. */
   shares: readonly [number, number?, number?];
   /** appended last. */
